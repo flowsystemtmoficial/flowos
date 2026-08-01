@@ -1,0 +1,677 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'providers/grill_pdv_provider.dart';
+import '../data/models/mesa_model.dart';
+import 'widgets/grill_mesa_card.dart';
+import 'widgets/grill_comanda_panel.dart';
+import 'widgets/grill_salao_header.dart';
+import 'grill_mesa_details_screen.dart';
+
+import '../../../core/theme/flow_background.dart';
+
+// ─── Design Tokens GrillFlow ─────────────────────────────────────────────────
+const _kBackground = Color(0xFF0B0C10);
+const _kSurface = Color(0xFF1F2833);
+const _kBrasa = Color(0xFFFF4500);
+const _kTextSec = Color(0xFFC5C6C7);
+
+/// Tela principal do PDV GrillFlow — "Caixa Principal"
+/// Layout responsivo: Salão (70%) | Comanda (30%)
+class GrillCashierDashboard extends ConsumerWidget {
+  const GrillCashierDashboard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pdvAsync = ref.watch(grillPdvProvider);
+    final pdvNotifier = ref.read(grillPdvProvider.notifier);
+
+    return Theme(
+      data: _grillTheme(),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+          body: pdvAsync.when(
+          loading: () => const Center(
+            child: CircularProgressIndicator(color: _kBrasa),
+          ),
+          error: (err, stack) => Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: _kBrasa, size: 48),
+                const SizedBox(height: 16),
+                Text('Erro ao carregar dados: $err',
+                    style: const TextStyle(color: Colors.white)),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: _kBrasa),
+                  onPressed: () => ref.invalidate(grillPdvProvider),
+                  child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
+                )
+              ],
+            ),
+          ),
+          data: (pdvState) {
+            if (pdvState.mesas.isEmpty) {
+              return const Center(
+                child: Text('Nenhuma mesa encontrada.',
+                    style: TextStyle(color: _kTextSec, fontSize: 18)),
+              );
+            }
+
+            return Column(
+              children: [
+                // Header com KPIs ocupando a largura total no topo
+                GrillSalaoHeader(
+                  nomeEstabelecimento: 'GrillFlow PDV',
+                  faturamentoDia: pdvState.faturamentoDia,
+                  mesasOcupadas: pdvState.mesasOcupadas,
+                  mesasFechando: pdvState.mesasFechando,
+                  totalMesas: pdvState.mesas.length,
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isMobile = constraints.maxWidth < 800;
+
+                      final salaoArea = Expanded(
+                        flex: isMobile ? 6 : 7,
+                        child: Column(
+                          children: [
+                            // Filtros de status
+                            _StatusFilterBar(
+                              mesas: pdvState.mesas,
+                              selectedId: pdvState.mesaSelecionadaId,
+                            ),
+                            // Grid de mesas
+                            Expanded(
+                              child: _SalaoGrid(
+                                mesas: pdvState.mesas,
+                                mesaSelecionadaId: isMobile ? null : pdvState.mesaSelecionadaId,
+                                onMesaTap: (id) {
+                                  if (isMobile) {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => GrillMesaDetailsScreen(mesaId: id),
+                                      ),
+                                    );
+                                  } else {
+                                    if (pdvState.mesaSelecionadaId == id) {
+                                      pdvNotifier.deselecionarMesa();
+                                    } else {
+                                      pdvNotifier.selecionarMesa(id);
+                                    }
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (isMobile) {
+                        return Column(
+                          children: [
+                            salaoArea,
+                          ],
+                        );
+                      } else {
+                        final comandaArea = Expanded(
+                          flex: 3,
+                          child: GrillComandaPanel(
+                            mesa: pdvState.mesaSelecionada,
+                            onFinalizar: pdvState.mesaSelecionada != null && 
+                                         pdvState.mesaSelecionada!.status != StatusMesa.livre
+                                ? () => showPaymentDialog(context, pdvState.mesaSelecionada!)
+                                : null,
+                          ),
+                        );
+                        return Row(
+                          children: [
+                            salaoArea,
+                            comandaArea,
+                          ],
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  ThemeData _grillTheme() {
+    return ThemeData.dark().copyWith(
+      scaffoldBackgroundColor: Colors.transparent,
+      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
+    );
+  }
+}
+
+void showPaymentDialog(BuildContext context, MesaModel mesa) {
+  showDialog(
+    context: context,
+    barrierColor: Colors.black.withOpacity(0.7),
+    builder: (ctx) => PaymentConfirmDialog(mesa: mesa),
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Status Filter Bar
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _StatusFilterBar extends StatefulWidget {
+  final List<MesaModel> mesas;
+  final int? selectedId;
+
+  const _StatusFilterBar({required this.mesas, required this.selectedId});
+
+  @override
+  State<_StatusFilterBar> createState() => _StatusFilterBarState();
+}
+
+class _StatusFilterBarState extends State<_StatusFilterBar> {
+  StatusMesa? _filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final livre = widget.mesas.where((m) => m.status == StatusMesa.livre).length;
+    final ocupada = widget.mesas.where((m) => m.status == StatusMesa.ocupada).length;
+    final fechando = widget.mesas.where((m) => m.status == StatusMesa.fechando).length;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+      child: Row(
+        children: [
+          const Text(
+            'Filtrar:',
+            style: TextStyle(
+              color: _kTextSec,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 12),
+          _FilterChip(
+            label: 'Todas (${widget.mesas.length})',
+            isActive: _filter == null,
+            color: Colors.white,
+            onTap: () => setState(() => _filter = null),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: 'Livres ($livre)',
+            isActive: _filter == StatusMesa.livre,
+            color: Colors.green.shade400,
+            onTap: () => setState(
+                () => _filter = _filter == StatusMesa.livre ? null : StatusMesa.livre),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: 'Ocupadas ($ocupada)',
+            isActive: _filter == StatusMesa.ocupada,
+            color: const Color(0xFFFFB300),
+            onTap: () => setState(
+                () => _filter = _filter == StatusMesa.ocupada ? null : StatusMesa.ocupada),
+          ),
+          const SizedBox(width: 8),
+          _FilterChip(
+            label: 'Pediu Conta ($fechando)',
+            isActive: _filter == StatusMesa.fechando,
+            color: _kBrasa,
+            onTap: () => setState(
+                () => _filter = _filter == StatusMesa.fechando ? null : StatusMesa.fechando),
+          ),
+          const SizedBox(width: 24),
+          // Legenda
+          Row(
+            children: [
+              _LegendaDot(cor: Colors.green.shade400, label: 'Livre'),
+              const SizedBox(width: 12),
+              _LegendaDot(cor: const Color(0xFFFFB300), label: 'Ocupada'),
+              const SizedBox(width: 12),
+              _LegendaDot(cor: _kBrasa, label: 'Pediu Conta'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatefulWidget {
+  final String label;
+  final bool isActive;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _FilterChip({
+    required this.label,
+    required this.isActive,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  State<_FilterChip> createState() => _FilterChipState();
+}
+
+class _FilterChipState extends State<_FilterChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: widget.isActive
+                ? widget.color.withOpacity(0.2)
+                : (_hover ? Colors.white.withOpacity(0.05) : Colors.transparent),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: widget.isActive
+                  ? widget.color.withOpacity(0.6)
+                  : Colors.white.withOpacity(0.1),
+              width: 1,
+            ),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              color: widget.isActive ? widget.color : _kTextSec,
+              fontSize: 11,
+              fontWeight: widget.isActive ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendaDot extends StatelessWidget {
+  final Color cor;
+  final String label;
+  const _LegendaDot({required this.cor, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: cor,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(color: _kTextSec, fontSize: 11),
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Grid de Mesas
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SalaoGrid extends StatelessWidget {
+  final List<MesaModel> mesas;
+  final int? mesaSelecionadaId;
+  final void Function(int) onMesaTap;
+
+  const _SalaoGrid({
+    required this.mesas,
+    required this.mesaSelecionadaId,
+    required this.onMesaTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        int columns = 4;
+        if (constraints.maxWidth < 400) {
+          columns = 2;
+        } else if (constraints.maxWidth < 700) {
+          columns = 3;
+        }
+
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: 0.95,
+          ),
+          itemCount: mesas.length,
+          itemBuilder: (context, index) {
+            final mesa = mesas[index];
+            return GrillMesaCard(
+              mesa: mesa,
+              isSelected: mesaSelecionadaId == mesa.id,
+              onTap: () => onMesaTap(mesa.id),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Dialog de Confirmação de Pagamento
+// ─────────────────────────────────────────────────────────────────────────────
+
+class PaymentConfirmDialog extends StatefulWidget {
+  final MesaModel mesa;
+  const PaymentConfirmDialog({required this.mesa, super.key});
+
+  @override
+  State<PaymentConfirmDialog> createState() => _PaymentConfirmDialogState();
+}
+
+class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _scale;
+  late Animation<double> _fade;
+  int _selectedPayment = 0;
+
+  final _paymentMethods = [
+    ('Cartão Débito', Icons.credit_card),
+    ('Cartão Crédito', Icons.credit_card_outlined),
+    ('PIX', Icons.pix),
+    ('Dinheiro', Icons.money),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+    _scale = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack);
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeIn);
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.mesa.valorAtual * 1.10;
+
+    return FadeTransition(
+      opacity: _fade,
+      child: ScaleTransition(
+        scale: _scale,
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+              child: Container(
+                width: 480,
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: const Color(0xCC09090B),
+                  border: Border.all(color: const Color(0xFF1F2937), width: 1),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Ícone + Título
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _kBrasa.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.payment_outlined,
+                          color: _kBrasa, size: 24),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Finalizar Pagamento',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            'Mesa ${widget.mesa.numero.toString().padLeft(2, '0')} — ${widget.mesa.nomeCliente ?? 'Cliente'}',
+                            style: const TextStyle(
+                              color: _kTextSec,
+                              fontSize: 13,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 28),
+
+                // Total em destaque
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: _kBrasa.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: _kBrasa.withOpacity(0.2), width: 1),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'TOTAL A PAGAR',
+                        style: TextStyle(
+                          color: _kTextSec,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      Text(
+                        'R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
+                        style: const TextStyle(
+                          color: _kBrasa,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // Forma de Pagamento
+                const Text(
+                  'FORMA DE PAGAMENTO',
+                  style: TextStyle(
+                    color: _kTextSec,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    childAspectRatio: 1.5,
+                  ),
+                  itemCount: _paymentMethods.length,
+                  itemBuilder: (ctx, i) {
+                    final (label, icon) = _paymentMethods[i];
+                    final isSelected = _selectedPayment == i;
+                    return GestureDetector(
+                      onTap: () => setState(() => _selectedPayment = i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? _kBrasa.withOpacity(0.15)
+                              : Colors.white.withOpacity(0.04),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? _kBrasa.withOpacity(0.6)
+                                : Colors.white.withOpacity(0.08),
+                            width: isSelected ? 2 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon,
+                                color: isSelected ? _kBrasa : _kTextSec,
+                                size: 22),
+                            const SizedBox(height: 4),
+                            Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isSelected ? _kBrasa : _kTextSec,
+                                fontSize: 10,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                const SizedBox(height: 28),
+
+                // Botões
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _kTextSec,
+                          side: BorderSide(
+                              color: Colors.white.withOpacity(0.15), width: 1),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Cancelar'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _kBrasa,
+                          foregroundColor: Colors.white,
+                          elevation: 8,
+                          shadowColor: _kBrasa.withOpacity(0.5),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _showSuccessSnackbar(context);
+                        },
+                        child: const Text(
+                          'Confirmar Pagamento',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSuccessSnackbar(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.green.shade800,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_outline,
+                color: Colors.white, size: 20),
+            const SizedBox(width: 12),
+            Text(
+              'Pagamento da Mesa ${widget.mesa.numero} confirmado! ✓',
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+}

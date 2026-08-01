@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/app_config.dart';
+import '../auth/clerk_service.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/appointments/presentation/new_appointment_screen.dart';
+import '../../features/appointments/presentation/appointments_screen.dart';
+import '../../features/dashboard/presentation/advanced_dashboard_screen.dart';
+import '../../features/members/presentation/members_screen.dart';
+import '../../features/members/presentation/members_directory_screen.dart';
+import '../../features/members/presentation/members_list_screen.dart';
+import '../../features/members/presentation/new_member_screen.dart';
+import '../../features/members/presentation/new_barber_screen.dart';
+import '../../features/members/presentation/new_admin_screen.dart';
+import '../../features/services/presentation/services_screen.dart';
+import '../../features/services/presentation/new_service_screen.dart';
+import '../../features/finance/presentation/finance_screen.dart';
+import '../../features/finance/presentation/new_expense_screen.dart';
+import '../../features/settings/presentation/profile_screen.dart';
+import '../../features/settings/presentation/business_hours_screen.dart';
+import '../../core/notifications/notifications_screen.dart';
+import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
+import '../../features/grillflow/presentation/restaurant_dashboard_screen.dart';
+import '../../features/grillflow/presentation/grill_menu_screen.dart';
+import '../../features/grillflow/presentation/grill_reports_screen.dart';
+import '../../features/grillflow/presentation/grill_finance_screen.dart';
+import '../../features/grillflow/presentation/grill_add_item_screen.dart';
+import '../../features/grillflow/presentation/grill_product_details_screen.dart';
+import '../../features/grillflow/presentation/grill_employees_screen.dart';
+import '../../features/grillflow/presentation/grill_add_employee_screen.dart';
+import '../../core/config/app_config.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+
+import 'app_shell.dart';
+import 'grillflow_shell.dart';
+
+// O hasWorkspaceProvider agora reside no clerk_service.dart
+
+/// Helper para criar páginas transparentes (evita flash cinza na navegação)
+CustomTransitionPage<T> buildTransparentPage<T>({
+  required BuildContext context,
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    opaque: false,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      return FadeTransition(opacity: animation, child: child);
+    },
+  );
+}
+
+/// Roteador inteligente que lê o AppConfig para decidir a rota raiz do Flavor
+final routerProvider = Provider<GoRouter>((ref) {
+  // Agora escuta o status real de autenticação do Clerk!
+  final isAuth = ref.watch(authStateProvider);
+  
+  final hasWorkspace = ref.watch(hasWorkspaceProvider);
+  final config = ref.watch(appConfigProvider);
+
+  return GoRouter(
+    initialLocation: config.initialRoute,
+    redirect: (context, state) {
+      final isGoingToLogin = state.uri.toString() == '/login';
+      final isGoingToOnboarding = state.uri.toString() == '/onboarding';
+
+      if (!isAuth) {
+        return isGoingToLogin ? null : '/login';
+      }
+
+      if (isAuth && !hasWorkspace) {
+        return isGoingToOnboarding ? null : '/onboarding';
+      }
+
+      if (isAuth && hasWorkspace && (isGoingToLogin || isGoingToOnboarding)) {
+        return config.initialRoute; 
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        name: 'login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      
+      // === ROTAS: BARBER FLOW ===
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/barbers/new',
+                name: 'new_barber',
+                builder: (context, state) => const NewBarberScreen(),
+              ),
+              GoRoute(
+                path: '/admins/new',
+                name: 'new_admin',
+                builder: (context, state) => const NewAdminScreen(),
+              ),
+              GoRoute(
+                path: '/dashboard',
+                name: 'dashboard',
+                builder: (context, state) => const AdvancedDashboardScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    name: 'new_appointment',
+                    builder: (context, state) {
+                      final retroactive = state.uri.queryParameters['retroactive'] == 'true';
+                      return NewAppointmentScreen(isRetroactive: retroactive);
+                    }
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/members',
+                name: 'members',
+                builder: (context, state) => const MembersScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'directory',
+                    name: 'members_directory',
+                    builder: (context, state) => const MembersDirectoryScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'list/:role',
+                        name: 'members_list',
+                        builder: (context, state) {
+                          final role = state.pathParameters['role'] ?? 'all';
+                          return MembersListScreen(role: role);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'new',
+                    name: 'new_member',
+                    builder: (context, state) {
+                      final role = state.uri.queryParameters['role'];
+                      return NewMemberScreen(initialRole: role);
+                    },
+                  ),
+                  GoRoute(
+                    path: 'services',
+                    name: 'services',
+                    builder: (context, state) => const ServicesScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        name: 'new_service',
+                        builder: (context, state) => const NewServiceScreen(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/appointments',
+                name: 'appointments',
+                builder: (context, state) => const AppointmentsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/finance',
+                name: 'finance',
+                builder: (context, state) => const FinanceScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'expense/new',
+                    name: 'new_expense',
+                    builder: (context, state) => const NewExpenseScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
+        builder: (context, state) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'profile',
+            name: 'profile',
+            builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: 'business_hours',
+            name: 'business_hours',
+            builder: (context, state) => const BusinessHoursScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/notifications',
+        name: 'notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+
+      // === ROTAS: GRILL FLOW ===
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return GrillflowShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/grillflow/inicio',
+                name: 'grill_inicio',
+                builder: (context, state) => const GrillReportsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/grillflow/gerenciar',
+                name: 'grill_gerenciar',
+                builder: (context, state) => const RestaurantDashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/grillflow/financeiro',
+                name: 'grill_financeiro',
+                builder: (context, state) => const GrillFinanceScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/grillflow/configuracoes',
+                name: 'grill_configuracoes',
+                builder: (context, state) => const SettingsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/grillflow/mesas',
+        name: 'grill_pdv',
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: const GrillCashierDashboard(),
+        ),
+      ),
+      GoRoute(
+        path: '/grillflow/cardapio',
+        name: 'grill_menu',
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: const GrillMenuScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/grillflow/novo-item',
+        name: 'grill_novo_item',
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: const GrillAddItemScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/grillflow/produto/:id',
+        name: 'grill_product_details',
+        pageBuilder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return buildTransparentPage(
+            context: context,
+            state: state,
+            child: GrillProductDetailsScreen(productId: id),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/grillflow/equipe',
+        name: 'grill_equipe',
+        builder: (context, state) => const GrillEmployeesScreen(),
+        routes: [
+          GoRoute(
+            path: 'novo',
+            name: 'grill_novo_funcionario',
+            builder: (context, state) => const GrillAddEmployeeScreen(),
+          ),
+        ],
+      ),
+      
+      // === ROTAS: GUARDIAN TRACKER ===
+      GoRoute(
+        path: '/map',
+        name: 'tracker_map',
+        builder: (context, state) => Consumer(
+          builder: (context, ref, child) {
+            return Scaffold(
+              appBar: AppBar(
+                title: const Text("GuardianTracker"),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.logout),
+                    onPressed: () => ref.read(authStateProvider.notifier).logout(),
+                    tooltip: 'Sair',
+                  ),
+                ],
+              ),
+              body: const Center(child: Text("GuardianTracker: Mapa de Frota (Em Breve)")),
+            );
+          },
+        ),
+      ),
+    ],
+  );
+});
+

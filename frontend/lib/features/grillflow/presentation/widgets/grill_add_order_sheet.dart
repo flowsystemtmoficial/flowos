@@ -1,0 +1,254 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/grill_menu_provider.dart';
+import '../providers/grill_pdv_provider.dart';
+
+const _kBackground = Color(0xFF0B0C10);
+const _kSurface = Color(0xFF1F2833);
+const _kBrasa = Color(0xFFFF4500);
+const _kTextSec = Color(0xFFC5C6C7);
+
+class GrillAddOrderSheet extends ConsumerStatefulWidget {
+  final int mesaNumero;
+
+  const GrillAddOrderSheet({super.key, required this.mesaNumero});
+
+  @override
+  ConsumerState<GrillAddOrderSheet> createState() => _GrillAddOrderSheetState();
+}
+
+class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
+  final Map<String, int> _quantidades = {};
+
+  void _increment(String id) {
+    setState(() {
+      _quantidades[id] = (_quantidades[id] ?? 0) + 1;
+    });
+  }
+
+  void _decrement(String id) {
+    setState(() {
+      if ((_quantidades[id] ?? 0) > 0) {
+        _quantidades[id] = _quantidades[id]! - 1;
+      }
+    });
+  }
+
+  double _calcularTotal(List<Produto> produtos) {
+    double total = 0;
+    for (var p in produtos) {
+      final qtd = _quantidades[p.id] ?? 0;
+      total += p.preco * qtd;
+    }
+    return total;
+  }
+
+  Future<void> _confirmarPedido(List<Produto> produtos) async {
+    final List<Map<String, dynamic>> itemsParaEnviar = [];
+    
+    for (var p in produtos) {
+      final qtd = _quantidades[p.id] ?? 0;
+      if (qtd > 0) {
+        itemsParaEnviar.add({
+          'id': p.id,
+          'nome': p.nome,
+          'qtd': qtd,
+          'preco': p.preco,
+        });
+      }
+    }
+
+    if (itemsParaEnviar.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecione ao menos um item.')),
+      );
+      return;
+    }
+
+    try {
+      await ref.read(grillPdvProvider.notifier).adicionarItensMesa(widget.mesaNumero, itemsParaEnviar);
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pedido adicionado com sucesso!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao adicionar pedido: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final produtos = ref.watch(grillMenuProvider);
+    final total = _calcularTotal(produtos);
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.75,
+      decoration: const BoxDecoration(
+        color: _kBackground,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: _kSurface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Adicionar à Mesa ${widget.mesaNumero}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+          
+          // Lista de Produtos
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: produtos.length,
+              itemBuilder: (context, index) {
+                final p = produtos[index];
+                final qtd = _quantidades[p.id] ?? 0;
+                
+                return Card(
+                  color: _kSurface,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.nome,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'R\$ ${p.preco.toStringAsFixed(2).replaceAll('.', ',')}',
+                                style: const TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Controles de quantidade
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: () => _decrement(p.id),
+                              icon: const Icon(Icons.remove_circle_outline, color: _kBrasa),
+                            ),
+                            SizedBox(
+                              width: 32,
+                              child: Text(
+                                '$qtd',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => _increment(p.id),
+                              icon: const Icon(Icons.add_circle_outline, color: _kBrasa),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          
+          // Footer / Checkout
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: _kSurface,
+              border: Border(top: BorderSide(color: Colors.white10)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Total do Pedido',
+                        style: TextStyle(color: _kTextSec, fontSize: 14),
+                      ),
+                      Text(
+                        'R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: total > 0 ? () => _confirmarPedido(produtos) : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _kBrasa,
+                    disabledBackgroundColor: _kBrasa.withOpacity(0.3),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Confirmar',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

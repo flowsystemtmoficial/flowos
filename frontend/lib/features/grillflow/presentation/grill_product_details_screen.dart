@@ -1,0 +1,203 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/theme/flow_background.dart';
+import 'providers/grill_menu_provider.dart';
+
+const _kSurface = Color(0xFF1F2833);
+const _kBrasa = Color(0xFFFF4500);
+
+class GrillProductDetailsScreen extends ConsumerWidget {
+  final String productId;
+
+  const GrillProductDetailsScreen({super.key, required this.productId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final produtos = ref.watch(grillMenuProvider);
+    // Tenta encontrar o produto pelo ID. Se não achar (ex: foi apagado), volta.
+    final produto = produtos.where((p) => p.id == productId).firstOrNull;
+
+    if (produto == null) {
+      return FlowBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              onPressed: () => context.pop(),
+            ),
+          ),
+          body: const Center(
+            child: Text('Produto não encontrado.', style: TextStyle(color: Colors.white)),
+          ),
+        ),
+      );
+    }
+
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          slivers: [
+          SliverAppBar(
+            backgroundColor: Colors.transparent,
+            expandedHeight: 300,
+            pinned: true,
+            leading: IconButton(
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+              ),
+              onPressed: () => context.pop(),
+            ),
+            actions: [
+              IconButton(
+                icon: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent.withOpacity(0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                ),
+                onPressed: () {
+                  ref.read(grillMenuProvider.notifier).removerProduto(produto.id);
+                  context.pop();
+                },
+              ),
+              const SizedBox(width: 8),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: _buildProductImage(produto),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: _kBrasa.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: _kBrasa.withOpacity(0.3)),
+                              ),
+                              child: Text(
+                                produto.categoria.toUpperCase(),
+                                style: const TextStyle(
+                                  color: _kBrasa,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              produto.nome,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Text(
+                        'R\$ ${produto.preco.toStringAsFixed(2).replaceAll('.', ',')}',
+                        style: const TextStyle(
+                          color: _kBrasa,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  const Text(
+                    'Descrição',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    produto.descricao.isNotEmpty ? produto.descricao : 'Sem descrição detalhada para este produto.',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 16,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 120), // Bottom padding
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ));
+  }
+
+  Widget _buildProductImage(Produto produto) {
+    if (produto.imageUrl != null && produto.imageUrl!.isNotEmpty) {
+      return Image.network(produto.imageUrl!, fit: BoxFit.cover);
+    }
+    
+    // Placeholder estilizado
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Container(
+          color: _kSurface,
+          child: const Center(
+            child: Icon(Icons.restaurant_menu, size: 80, color: Colors.white12),
+          ),
+        ),
+        // Gradiente para suavizar a transição com o fundo preto
+        Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 100,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: [
+                  Color(0xFF0B0C10),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

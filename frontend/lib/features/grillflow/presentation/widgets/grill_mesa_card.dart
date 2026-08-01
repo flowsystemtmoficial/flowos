@@ -1,0 +1,352 @@
+import 'dart:ui';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../../data/models/mesa_model.dart';
+
+// ────────────────────────────────────────────────────────────────────────────
+//  Constantes de cor GrillFlow
+// ────────────────────────────────────────────────────────────────────────────
+const _kBackground = Color(0xFF0B0C10);
+const _kSurface = Color(0xFF1F2833);
+const _kBrasa = Color(0xFFFF4500);
+const _kAmbar = Color(0xFFFFB300);
+const _kTextSec = Color(0xFFC5C6C7);
+const _kSurfaceHigh = Color(0xFF2A3644);
+
+// ────────────────────────────────────────────────────────────────────────────
+//  Card de Mesa — "GrillMesaCard"
+// ────────────────────────────────────────────────────────────────────────────
+class GrillMesaCard extends StatefulWidget {
+  final MesaModel mesa;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const GrillMesaCard({
+    super.key,
+    required this.mesa,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  State<GrillMesaCard> createState() => _GrillMesaCardState();
+}
+
+class _GrillMesaCardState extends State<GrillMesaCard>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _pulseCtrl;
+  late Animation<double> _pulseAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _pulseAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
+    );
+
+    if (widget.mesa.status == StatusMesa.fechando) {
+      _pulseCtrl.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(GrillMesaCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mesa.status == StatusMesa.fechando && !_pulseCtrl.isAnimating) {
+      _pulseCtrl.repeat(reverse: true);
+    } else if (widget.mesa.status != StatusMesa.fechando && _pulseCtrl.isAnimating) {
+      _pulseCtrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  Color get _borderColor {
+    return switch (widget.mesa.status) {
+      StatusMesa.livre => Colors.white12,
+      StatusMesa.ocupada => _kAmbar,
+      StatusMesa.fechando => _kBrasa,
+    };
+  }
+
+  Color get _statusBadgeColor {
+    return switch (widget.mesa.status) {
+      StatusMesa.livre => Colors.green.shade400,
+      StatusMesa.ocupada => _kAmbar,
+      StatusMesa.fechando => _kBrasa,
+    };
+  }
+
+  String get _statusLabel {
+    return switch (widget.mesa.status) {
+      StatusMesa.livre => 'Livre',
+      StatusMesa.ocupada => 'Ocupada',
+      StatusMesa.fechando => 'Pediu Conta',
+    };
+  }
+
+  IconData get _statusIcon {
+    return switch (widget.mesa.status) {
+      StatusMesa.livre => Icons.check_circle_outline,
+      StatusMesa.ocupada => Icons.people_alt_outlined,
+      StatusMesa.fechando => Icons.receipt_long_outlined,
+    };
+  }
+
+  /// Tempo decorrido desde abertura
+  String get _tempoAberto {
+    if (widget.mesa.horaAbertura == null) return '';
+    final diff = DateTime.now().difference(widget.mesa.horaAbertura!);
+    final h = diff.inHours;
+    final m = diff.inMinutes % 60;
+    if (h > 0) return '${h}h ${m}min';
+    return '${m}min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pulseAnim,
+      builder: (context, child) {
+        final pulseOpacity = widget.mesa.status == StatusMesa.fechando
+            ? 0.1 + (_pulseAnim.value * 0.25)
+            : 0.0;
+        final borderWidth = widget.isSelected ? 2.5 : 1.5;
+        final borderOpacity = widget.mesa.status == StatusMesa.fechando
+            ? 0.5 + (_pulseAnim.value * 0.5)
+            : 1.0;
+
+        return GestureDetector(
+          onTap: widget.onTap,
+          child: RepaintBoundary(
+            child: Stack(
+              children: [
+                // Efeito de brilho de fundo (Glow)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: RadialGradient(
+                        center: Alignment.topLeft,
+                        radius: 1.5,
+                        colors: [
+                          _statusBadgeColor.withOpacity(0.15 + (pulseOpacity * 0.5)),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        splashColor: _statusBadgeColor.withOpacity(0.1),
+                        highlightColor: _statusBadgeColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: widget.onTap,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF09090B).withOpacity(0.8),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: widget.isSelected
+                                  ? _kBrasa.withOpacity(borderOpacity)
+                                  : const Color(0xFF1F2937),
+                              width: borderWidth,
+                            ),
+                            boxShadow: [
+                              if (widget.isSelected)
+                                BoxShadow(
+                                  color: _kBrasa.withOpacity(0.4),
+                                  blurRadius: 16,
+                                  spreadRadius: 2,
+                                ),
+                            ],
+                          ),
+                          child: Stack(
+                            children: [
+                              // Ícone grande e desfocado no fundo (marca d'água)
+                              Positioned(
+                                right: -16,
+                                bottom: -16,
+                                child: Icon(
+                                  _statusIcon,
+                                  size: 72,
+                                  color: _statusBadgeColor.withOpacity(0.08 + (pulseOpacity * 0.1)),
+                                ),
+                              ),
+                              // Selecionado overlay
+                              if (widget.isSelected)
+                                Positioned.fill(
+                                  child: Container(
+                                    color: _kBrasa.withOpacity(0.08),
+                                  ),
+                                ),
+
+                  // Conteúdo do card
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Header: número + badge
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'MESA',
+                                    style: TextStyle(
+                                      color: _kTextSec,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
+                                  Text(
+                                    widget.mesa.numero.toString().padLeft(2, '0'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.1,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _statusBadgeColor.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: _statusBadgeColor.withOpacity(0.4),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(_statusIcon,
+                                      size: 11, color: _statusBadgeColor),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _statusLabel,
+                                    style: TextStyle(
+                                      color: _statusBadgeColor,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const Spacer(),
+
+                        // Divisor sutil
+                        Container(
+                          height: 1,
+                          color: Colors.white.withOpacity(0.06),
+                          margin: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+
+                        // Footer: valor e tempo
+                        if (widget.mesa.status != StatusMesa.livre) ...[
+                          if (widget.mesa.nomeCliente != null)
+                            Text(
+                              widget.mesa.nomeCliente!,
+                              style: TextStyle(
+                                color: _kTextSec,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'R\$ ${widget.mesa.valorAtual.toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                    color: widget.mesa.status == StatusMesa.fechando
+                                        ? _kBrasa
+                                        : Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.access_time,
+                                      size: 11, color: _kTextSec),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    _tempoAberto,
+                                    style: const TextStyle(
+                                      color: _kTextSec,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ] else
+                          Text(
+                            'Disponível',
+                            style: TextStyle(
+                              color: Colors.green.shade400.withOpacity(0.8),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ],
+),
+          ),
+        );
+      },
+    );
+  }
+}

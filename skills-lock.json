@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "skills": {
+    "clean-code": {
+      "source": "vudovn/ag-kit",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/clean-code/SKILL.md",
+      "computedHash": "340fae0a81e164cc8751ae295b882e39a93fde668270bdc89c4ecc63bfe631f7"
+    },
+    "flutter-expert": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/flutter-expert/SKILL.md",
+      "computedHash": "139b7409b4d0d4b31724a4fb886749fe062f5e27c822e3d1acc7bf0cdc460817"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "4eabc66183767153e404b39d1b839b1c37f2d82d86f0a0d7e880a579d8d62336"
+    },
+    "memory-system": {
+      "source": "vudovn/ag-kit",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/memory-system/SKILL.md",
+      "computedHash": "bfb51ab6bc2538004a7a9ad9ad6e52a9f099a91f9c4da7ab5b3021bef5ec4acb"
+    },
+    "software-architecture": {
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/software-architecture/SKILL.md",
+      "computedHash": "893844373d632d1a3a876a16326aba4e7cc797e43ddc6b3a289b00712ee082ec"
+    }
+  }
+}
