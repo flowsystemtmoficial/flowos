@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/auth/clerk_service.dart';
 import '../../../../core/providers/settings_provider.dart';
+import '../../../../core/widgets/flow_header.dart';
+import '../../../../core/widgets/admin_avatar_button.dart';
+import 'dart:io';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -14,23 +18,19 @@ class SettingsScreen extends ConsumerWidget {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
     final settingsAsync = ref.watch(settingsProvider);
+    final profileDataAsync = ref.watch(profileDataProvider);
+
+    final profileData = profileDataAsync.value ?? {
+      'name': appConfig.isGrill ? "Admin Grill" : "Admin Barber",
+      'email': appConfig.isGrill ? "admin@grillflow.com" : "admin@barberflow.com",
+      'imagePath': null,
+    };
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.pop(),
-        ),
-        title: const Text(
-          "Configurações",
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      appBar: const FlowHeader(
+        title: "Configurações",
+        icon: Icons.settings,
       ),
       body: SafeArea(
         child: ListView(
@@ -42,15 +42,27 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/settings/profile'),
                 child: Column(
                   children: [
-                    CircleAvatar(
-                      radius: 40,
-                      backgroundColor: primaryColor.withOpacity(0.2),
-                      child: Icon(Icons.person, size: 40, color: primaryColor),
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: primaryColor.withOpacity(0.2),
+                        image: profileData['imagePath'] != null && File(profileData['imagePath']!).existsSync()
+                            ? DecorationImage(
+                                image: FileImage(File(profileData['imagePath']!)),
+                                fit: BoxFit.cover,
+                              )
+                            : null,
+                      ),
+                      child: profileData['imagePath'] == null || !File(profileData['imagePath']!).existsSync()
+                          ? Icon(Icons.person, size: 40, color: primaryColor)
+                          : null,
                     ),
                     const SizedBox(height: 16),
-                    const Text(
-                      "Barbeiro (Admin)",
-                      style: TextStyle(
+                    Text(
+                      profileData['name'] ?? '',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -58,7 +70,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      "contato@barberflow.com",
+                      profileData['email'] ?? '',
                       style: TextStyle(
                         color: Colors.grey[500],
                         fontSize: 14,
@@ -92,9 +104,9 @@ class SettingsScreen extends ConsumerWidget {
             _buildSettingsBlock([
               _buildSettingsTile(
                 icon: Icons.store,
-                title: "Dados da Barbearia",
+                title: appConfig.flavor == Flavor.grillflow ? "Dados do Restaurante" : "Dados da Barbearia",
                 onTap: () {
-                  _showSnack(context, 'Editar perfil da barbearia');
+                  _showSnack(context, 'Editar perfil do negócio');
                 },
               ),
               _buildDivider(),
@@ -254,14 +266,20 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Widget _buildSettingsBlock(List<Widget> children) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1F2833),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
-      ),
-      child: Column(
-        children: children,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF161B22).withOpacity(0.6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withOpacity(0.05)),
+          ),
+          child: Column(
+            children: children,
+          ),
+        ),
       ),
     );
   }

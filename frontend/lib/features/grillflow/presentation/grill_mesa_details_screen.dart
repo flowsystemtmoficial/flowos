@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -33,7 +34,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
-            title: const Text('Detalhes da Mesa', style: TextStyle(fontWeight: FontWeight.w700)),
+            title: FlowAppBarTitle(title: 'Detalhes da Mesa', icon: Icons.table_restaurant, gradientColors: [Colors.orangeAccent, Colors.deepOrange]),
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
               onPressed: () => Navigator.of(context).pop(),

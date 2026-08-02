@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/widgets/flow_header.dart';
 import 'widgets/glass_kpi_card.dart';
 import 'widgets/financial_distribution_chart.dart';
 import 'widgets/revenue_evolution_chart.dart';
@@ -28,34 +29,16 @@ class AdvancedDashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent, // Deixa a imagem do app transparecer
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: primaryColor.withOpacity(0.2),
-              radius: 16,
-              child: Icon(Icons.cut, size: 16, color: primaryColor),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              appName,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+      appBar: FlowHeader(
+        title: appName,
+        icon: appConfig.isGrill ? Icons.restaurant : Icons.cut,
+        automaticallyImplyLeading: false,
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined, color: Colors.grey),
             onPressed: () => context.push('/settings'),
             tooltip: 'Configurações',
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(

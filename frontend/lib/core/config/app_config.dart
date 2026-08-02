@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -18,6 +19,8 @@ class AppConfig {
     required this.primaryColor,
   });
 
+  bool get isGrill => flavor == Flavor.grillflow;
+
   /// Inicializa o gerenciador de variáveis de ambiente carregando o arquivo correto
   /// com base na compilação do target atual.
   static Future<void> initEnv(Flavor flavor) async {
@@ -27,6 +30,9 @@ class AppConfig {
       Flavor.grillflow  => '.env.grillflow',
     };
     await dotenv.load(fileName: fileName);
+    
+    // Configura o App para abrir em tela cheia (Fullscreen / Immersive Mode) em dispositivos móveis
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 }
 

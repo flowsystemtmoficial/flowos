@@ -1,8 +1,13 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import 'providers/grill_menu_provider.dart';
 
@@ -21,6 +26,8 @@ class GrillAddItemScreen extends ConsumerStatefulWidget {
 class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
   final _formKey = GlobalKey<FormState>();
   String _selectedCategory = 'Carnes';
+  String? _imageUrl;
+  bool _isUploading = false;
 
   final _nomeController = TextEditingController();
   final _precoController = TextEditingController();
@@ -46,7 +53,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
             icon: const Icon(Icons.close, color: Colors.white),
             onPressed: () => context.pop(),
           ),
-          title: const Text('Novo Item', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: FlowAppBarTitle(title: 'Novo Item', icon: Icons.restaurant_menu, gradientColors: [Colors.orangeAccent, Colors.deepOrange]),
           centerTitle: true,
         ),
         body: SingleChildScrollView(
@@ -85,19 +92,82 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
   }
 
   Widget _buildPhotoUpload() {
-    return Center(
-      child: Stack(
-        alignment: Alignment.bottomRight,
+    return GestureDetector(
+      onTap: _isUploading ? null : () async {
+        final picker = ImagePicker();
+        final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+        
+        if (image != null) {
+          setState(() {
+            _isUploading = true;
+          });
+          
+          try {
+            final convex = ref.read(convexClientProvider);
+            
+            // 1. Generate upload URL
+            final uploadUrl = await convex.mutation('api:generateUploadUrl', <String, dynamic>{});
+            
+            if (uploadUrl != null && uploadUrl is String) {
+              // 2. Post file to URL
+              final bytes = await image.readAsBytes();
+              final uri = Uri.parse(uploadUrl);
+              
+              final request = http.Request('POST', uri);
+              request.headers['Content-Type'] = 'image/jpeg';
+              request.bodyBytes = bytes;
+              
+              final response = await request.send();
+              final responseBody = await response.stream.bytesToString();
+              
+              if (response.statusCode == 200) {
+                final json = jsonDecode(responseBody);
+                final storageId = json['storageId'];
+                
+                // 3. Get image URL
+                final imageUrl = await convex.query('api:getImageUrl', <String, dynamic>{'storageId': storageId});
+                
+                if (imageUrl != null && imageUrl is String) {
+                  setState(() {
+                    _imageUrl = imageUrl;
+                  });
+                }
+              }
+            }
+          } catch (e) {
+            debugPrint("Error uploading image: $e");
+          } finally {
+            if (mounted) {
+              setState(() {
+                _isUploading = false;
+              });
+            }
+          }
+        }
+      },
+      child: Center(
+        child: Stack(
+          alignment: Alignment.bottomRight,
         children: [
-          Container(
-            width: 140,
-            height: 140,
-            decoration: BoxDecoration(
-              color: const Color(0xFF161B22).withOpacity(0.8),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.1), width: 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(70),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+              child: Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF09090B).withOpacity(0.8),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
+                ),
+                child: _isUploading 
+                    ? const Center(child: CircularProgressIndicator(color: _kBrasa))
+                    : _imageUrl != null && _imageUrl!.isNotEmpty
+                        ? Image.network(_imageUrl!, fit: BoxFit.cover)
+                        : const Icon(Icons.add_a_photo_outlined, size: 40, color: Colors.white38),
+              ),
             ),
-            child: const Icon(Icons.add_a_photo_outlined, size: 40, color: Colors.white38),
           ),
           Container(
             padding: const EdgeInsets.all(8),
@@ -108,6 +178,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
             child: const Icon(Icons.edit, size: 20, color: Colors.white),
           ),
         ],
+        ),
       ),
     );
   }
@@ -121,34 +192,40 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
           style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          style: const TextStyle(color: Colors.white),
-          keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-          maxLines: maxLines,
-          validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'Campo obrigatório';
-            }
-            return null;
-          },
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(color: Colors.white24),
-            prefixIcon: maxLines == 1 ? Icon(icon, color: Colors.white38) : null,
-            filled: true,
-            fillColor: const Color(0xFF161B22).withOpacity(0.8),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.05)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.05)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: _kBrasa, width: 1.5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+            child: TextFormField(
+              controller: controller,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+              maxLines: maxLines,
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Campo obrigatório';
+                }
+                return null;
+              },
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: const TextStyle(color: Colors.white24),
+                prefixIcon: maxLines == 1 ? Icon(icon, color: Colors.white38) : null,
+                filled: true,
+                fillColor: const Color(0xFF09090B).withOpacity(0.8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: Color(0xFF1F2937)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: Color(0xFF1F2937)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: _kBrasa, width: 1.5),
+                ),
+              ),
             ),
           ),
         ),
@@ -165,14 +242,18 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
           style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF161B22).withOpacity(0.8),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withOpacity(0.05)),
-          ),
-          child: DropdownButtonHideUnderline(
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF09090B).withOpacity(0.8),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF1F2937)),
+              ),
+              child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: _selectedCategory,
               dropdownColor: const Color(0xFF1F2833),
@@ -184,13 +265,15 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                   setState(() => _selectedCategory = newValue);
                 }
               },
-              items: <String>['Carnes', 'Bebidas', 'Acompanhamentos', 'Sobremesas']
+              items: <String>['Carnes', 'Adicionais', 'Saladas', 'Sobremesas', 'Outros']
                   .map<DropdownMenuItem<String>>((String value) {
                 return DropdownMenuItem<String>(
                   value: value,
                   child: Text(value),
                 );
               }).toList(),
+            ),
+          ),
             ),
           ),
         ),
@@ -210,6 +293,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
             descricao: _descricaoController.text,
             preco: preco,
             categoria: _selectedCategory,
+            imageUrl: _imageUrl,
           );
 
           ref.read(grillMenuProvider.notifier).adicionarProduto(novoProduto);

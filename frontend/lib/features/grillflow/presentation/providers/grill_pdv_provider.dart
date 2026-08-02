@@ -107,6 +107,7 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
           descricao: item['nome'],
           quantidade: (item['qtd'] as num).toInt(),
           valorUnitario: (item['preco'] as num).toDouble(),
+          imageUrl: item['imageUrl'] as String?,
         ));
       }
 
@@ -215,6 +216,24 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
       await _fetchData();
     } catch (e) {
       print('Erro ao adicionar itens à mesa: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> fecharMesa(int tableNumber) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      const orgSlug = 'brasa-viva';
+      
+      await convex.mutation('grill:closeTable', {
+        'organizationSlug': orgSlug,
+        'tableNumber': tableNumber,
+      });
+
+      deselecionarMesa();
+      await _fetchData();
+    } catch (e) {
+      print('Erro ao fechar mesa: $e');
       rethrow;
     }
   }

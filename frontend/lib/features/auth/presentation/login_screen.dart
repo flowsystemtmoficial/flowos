@@ -39,6 +39,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         videoPath = 'assets/videos/barberflow_login.mp4';
       } else if (config.flavor == Flavor.grillflow) {
         videoPath = 'assets/videos/grillflow_login.mp4';
+      } else if (config.flavor == Flavor.tracker) {
+        videoPath = 'assets/videos/guardiantracker_login.mp4';
       }
 
       if (videoPath != null) {
@@ -125,6 +127,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _buildLogo(AppConfig config, {double size = 48}) {
     if (config.flavor == Flavor.grillflow) {
       return Icon(Icons.local_fire_department, color: config.primaryColor, size: size);
+    } else if (config.flavor == Flavor.tracker) {
+      return Image.asset('assets/logos/barbeflow/guardiantracker.png', height: size);
     } else {
       return Image.asset('assets/logos/barbeflow/barberflow.png', height: size);
     }

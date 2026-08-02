@@ -5,11 +5,13 @@ class ItemComanda {
   final String descricao;
   final int quantidade;
   final double valorUnitario;
+  final String? imageUrl;
 
   const ItemComanda({
     required this.descricao,
     required this.quantidade,
     required this.valorUnitario,
+    this.imageUrl,
   });
 
   double get subtotal => quantidade * valorUnitario;

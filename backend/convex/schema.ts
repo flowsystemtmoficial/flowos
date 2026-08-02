@@ -15,6 +15,8 @@ export default defineSchema({
     clerkId: v.string(),
     name: v.string(),
     email: v.string(),
+    username: v.optional(v.string()), // <--- NEW
+    needsPasswordChange: v.optional(v.boolean()), // <--- NEW
     role: v.union(
       v.literal("Admin"),
       v.literal("Manager"),
@@ -37,6 +39,8 @@ export default defineSchema({
     name: v.string(),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
+    username: v.optional(v.string()), // <--- NEW
+    needsPasswordChange: v.optional(v.boolean()), // <--- NEW
     role: v.string(),
     createdAt: v.number(),
   }).index("by_organizationId", ["organizationId"]),
@@ -112,4 +116,198 @@ export default defineSchema({
   })
     .index("by_table", ["tableId"])
     .index("by_status", ["status"]),
+
+  // ── GuardianTracker: Tabelas ─────────────────
+  gt_clients: defineTable({
+    name: v.string(),
+    document: v.string(), // CPF/CNPJ
+    email: v.string(),
+    phone: v.string(),
+    status: v.union(v.literal("active"), v.literal("inactive")),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_document", ["document"])
+    .index("by_status", ["status"]),
+
+  gt_vehicles: defineTable({
+    plate: v.string(),
+    brand: v.string(),
+    model: v.string(),
+    year: v.number(),
+    imageUrl: v.optional(v.string()),
+    color: v.optional(v.string()),
+    chassisNumber: v.optional(v.string()),
+    engineNumber: v.optional(v.string()),
+    vehicleType: v.union(v.literal("motorcycle"), v.literal("car"), v.literal("truck")),
+    status: v.union(v.literal("active"), v.literal("inactive")),
+    trackingStatus: v.union(v.literal("online"), v.literal("offline")),
+    clientId: v.optional(v.id("gt_clients")),
+    imei: v.optional(v.string()),
+    simCard: v.optional(v.string()),
+    simOperator: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_plate", ["plate"])
+    .index("by_client", ["clientId"])
+    .index("by_status", ["status"]),
+
+  gt_trackers: defineTable({
+    imei: v.string(),
+    model: v.string(),
+    manufacturer: v.optional(v.string()),
+    simCard: v.optional(v.string()),
+    simOperator: v.optional(v.string()),
+    firmwareVersion: v.optional(v.string()),
+    ipAddress: v.optional(v.string()),
+    port: v.optional(v.number()),
+    vehicleId: v.optional(v.id("gt_vehicles")),
+    status: v.union(v.literal("online"), v.literal("offline"), v.literal("inactive"), v.literal("no_signal")),
+    batteryLevel: v.optional(v.number()),
+    signalStrength: v.optional(v.number()),
+    lastSeenAt: v.optional(v.number()),
+    lastLatitude: v.optional(v.number()),
+    lastLongitude: v.optional(v.number()),
+    lastSpeed: v.optional(v.number()),
+    lastIgnition: v.optional(v.boolean()), // Estado real de ignição (ACC) vindo do rastreador
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_imei", ["imei"])
+    .index("by_vehicle", ["vehicleId"])
+    .index("by_status", ["status"]),
+
+  gt_commands: defineTable({
+    trackerId: v.id("gt_trackers"),
+    sentByUserId: v.id("users"),
+    commandType: v.union(
+      v.literal("block_engine"),
+      v.literal("unblock_engine"),
+      v.literal("request_location"),
+      v.literal("reset_device"),
+      v.literal("set_interval"),
+      v.literal("get_info"),
+      v.literal("custom")
+    ),
+    payload: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("failed")),
+    sentAt: v.number(),
+    confirmedAt: v.optional(v.number()),
+    errorMessage: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_tracker", ["trackerId"])
+    .index("by_status", ["status"]),
+
+  gt_alerts: defineTable({
+    vehicleId: v.optional(v.id("gt_vehicles")),
+    trackerId: v.optional(v.id("gt_trackers")),
+    alertType: v.union(
+      v.literal("speed_exceeded"),
+      v.literal("geofence_exit"),
+      v.literal("geofence_enter"),
+      v.literal("low_battery"),
+      v.literal("signal_lost"),
+      v.literal("panic"),
+      v.literal("engine_blocked"),
+      v.literal("engine_unblocked"),
+      v.literal("ignition_on"),
+      v.literal("ignition_off")
+    ),
+    severity: v.union(v.literal("critical"), v.literal("warning"), v.literal("info")),
+    message: v.string(),
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
+    speed: v.optional(v.number()),
+    acknowledged: v.boolean(),
+    acknowledgedAt: v.optional(v.number()),
+    acknowledgedByUserId: v.optional(v.id("users")),
+    createdAt: v.number(),
+  })
+    .index("by_vehicle", ["vehicleId"])
+    .index("by_acknowledged", ["acknowledged"])
+    .index("by_severity", ["severity"]),
+
+  gt_subscriptions: defineTable({
+    vehicleId: v.optional(v.id("gt_vehicles")),
+    clientId: v.optional(v.id("gt_clients")),
+    userId: v.optional(v.id("users")),
+    plan: v.string(),
+    status: v.union(v.literal("active"), v.literal("suspended"), v.literal("cancelled"), v.literal("expired")),
+    priceMonthly: v.number(),
+    setupFee: v.optional(v.number()),
+    startsAt: v.number(),
+    expiresAt: v.number(),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_vehicle", ["vehicleId"])
+    .index("by_status", ["status"]),
+
+  gt_history: defineTable({
+    vehicleId: v.id("gt_vehicles"),
+    trackerId: v.id("gt_trackers"),
+    latitude: v.number(),
+    longitude: v.number(),
+    speed: v.number(),
+    ignition: v.boolean(),
+    alertType: v.optional(v.string()),
+    timestamp: v.number(),
+  })
+    .index("by_vehicle_time", ["vehicleId", "timestamp"])
+    .index("by_timestamp", ["timestamp"]),
+
+  gt_trips: defineTable({
+    vehicleId: v.id("gt_vehicles"),
+    trackerId: v.id("gt_trackers"),
+    startTime: v.number(),
+    endTime: v.optional(v.number()),
+    startLatitude: v.number(),
+    startLongitude: v.number(),
+    endLatitude: v.optional(v.number()),
+    endLongitude: v.optional(v.number()),
+    distance: v.number(), // in meters
+    maxSpeed: v.number(),
+    status: v.union(v.literal("active"), v.literal("completed")),
+  })
+    .index("by_vehicle_status", ["vehicleId", "status"])
+    .index("by_vehicle_start", ["vehicleId", "startTime"]),
+
+  gt_expenses: defineTable({
+    description: v.string(),
+    amount: v.number(),
+    quantity: v.optional(v.number()),
+    unitPrice: v.optional(v.number()),
+    isRecurring: v.optional(v.boolean()),
+    recurringAmount: v.optional(v.number()),
+    recurringUnitPrice: v.optional(v.number()),
+    link: v.optional(v.string()),
+    category: v.union(v.literal("equipment"), v.literal("sim_card"), v.literal("marketing"), v.literal("other")),
+    date: v.number(),
+    notes: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_date", ["date"])
+    .index("by_category", ["category"]),
+
+  gt_plans: defineTable({
+    name: v.string(),
+    price: v.number(),
+    setupFee: v.optional(v.number()),
+    type: v.string(),
+    features: v.array(v.string()),
+    popular: v.optional(v.boolean()),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_type", ["type"])
+    .index("by_active", ["active"]),
 });

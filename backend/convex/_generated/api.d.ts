@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as adminAuth from "../adminAuth.js";
 import type * as api_ from "../api.js";
 import type * as authProxy from "../authProxy.js";
 import type * as grill from "../grill.js";
@@ -20,6 +21,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adminAuth: typeof adminAuth;
   api: typeof api_;
   authProxy: typeof authProxy;
   grill: typeof grill;

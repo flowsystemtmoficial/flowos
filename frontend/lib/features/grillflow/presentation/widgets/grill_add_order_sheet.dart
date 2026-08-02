@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/grill_menu_provider.dart';
 import '../providers/grill_pdv_provider.dart';
+import 'dart:ui';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -88,21 +89,25 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
     final produtos = ref.watch(grillMenuProvider);
     final total = _calcularTotal(produtos);
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      decoration: const BoxDecoration(
-        color: _kBackground,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: const BoxDecoration(
-              color: _kSurface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        child: Container(
+          height: MediaQuery.of(context).size.height * 0.75,
+          decoration: BoxDecoration(
+            color: const Color(0xCC09090B),
+            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1), width: 1)),
+          ),
+          child: Column(
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.03),
+                  border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06), width: 1)),
+                ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -131,11 +136,12 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                 final p = produtos[index];
                 final qtd = _quantidades[p.id] ?? 0;
                 
-                return Card(
-                  color: _kSurface,
+                return Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.03),
                     borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withOpacity(0.06)),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -200,9 +206,9 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           // Footer / Checkout
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: const BoxDecoration(
-              color: _kSurface,
-              border: Border(top: BorderSide(color: Colors.white10)),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
             ),
             child: Row(
               children: [
@@ -249,6 +255,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  ),
+);
+}
 }

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -100,13 +101,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          "Agenda do Dia",
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: const FlowAppBarTitle(title: 'Agenda do Dia', icon: Icons.calendar_today, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_none, color: Colors.white),

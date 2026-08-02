@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
+import "../../../core/widgets/flow_app_bar_title.dart";
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/flow_theme.dart';
@@ -128,15 +130,15 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
       backgroundColor: FlowTheme.background,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: Text(
-          widget.isRetroactive ? 'Corte Realizado' : 'Novo Agendamento',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.white),
+        title: FlowAppBarTitle(
+          title: widget.isRetroactive ? 'Corte Realizado' : 'Novo Agendamento',
+          icon: Icons.calendar_today,
+          gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),
       ),
       body: SafeArea(

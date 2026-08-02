@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 
 class MembersScreen extends StatelessWidget {
@@ -13,10 +14,7 @@ class MembersScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          "Barbearia",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+        title: const FlowAppBarTitle(title: 'Barbearia', icon: Icons.people_outline, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
       ),
       body: SafeArea(
         child: Padding(

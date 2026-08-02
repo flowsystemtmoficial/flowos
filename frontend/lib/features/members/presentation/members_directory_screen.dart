@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 
 class MembersDirectoryScreen extends StatelessWidget {
@@ -13,10 +14,7 @@ class MembersDirectoryScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          "Membros",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+        title: const FlowAppBarTitle(title: 'Membros', icon: Icons.people_outline, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),

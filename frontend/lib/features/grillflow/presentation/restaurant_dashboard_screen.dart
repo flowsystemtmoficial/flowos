@@ -107,37 +107,10 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: primaryColor.withOpacity(0.2),
-              radius: 16,
-              child: Icon(Icons.restaurant, size: 16, color: primaryColor),
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              'Gerenciamento',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout, color: Colors.redAccent),
-            onPressed: () {
-              ref.read(authStateProvider.notifier).logout();
-            },
-            tooltip: 'Sair',
-          ),
-          const SizedBox(width: 8),
-        ],
+      appBar: const FlowHeader(
+        title: 'Gerenciamento',
+        icon: Icons.restaurant,
+        automaticallyImplyLeading: false,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

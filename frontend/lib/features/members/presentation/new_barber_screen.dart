@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -120,10 +121,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Novo Barbeiro',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
+        title: const FlowAppBarTitle(title: 'Novo Barbeiro', icon: Icons.people_outline, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
       ),
       body: SafeArea(
         child: Column(

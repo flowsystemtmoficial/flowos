@@ -179,6 +179,7 @@ final authStateProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
 
 // Provider simulado até implementarmos a checagem real de Workspace no backend
 final hasWorkspaceProvider = StateProvider<bool>((ref) => false);
+final needsPasswordChangeProvider = StateProvider<bool>((ref) => false);
 
 class AuthNotifier extends StateNotifier<bool> {
   final Ref ref;
@@ -219,14 +220,26 @@ class AuthNotifier extends StateNotifier<bool> {
   Future<void> _checkAndSetWorkspace(dynamic convex) async {
     try {
       final contextData = await convex.query("api:getUserContext", <String, dynamic>{});
-      if (contextData != null && contextData['organization'] != null) {
-        ref.read(hasWorkspaceProvider.notifier).state = true;
+      if (contextData != null) {
+        if (contextData['organization'] != null) {
+          ref.read(hasWorkspaceProvider.notifier).state = true;
+        } else {
+          ref.read(hasWorkspaceProvider.notifier).state = false;
+        }
+
+        if (contextData['user']?['needsPasswordChange'] == true) {
+          ref.read(needsPasswordChangeProvider.notifier).state = true;
+        } else {
+          ref.read(needsPasswordChangeProvider.notifier).state = false;
+        }
       } else {
         ref.read(hasWorkspaceProvider.notifier).state = false;
+        ref.read(needsPasswordChangeProvider.notifier).state = false;
       }
     } catch (e) {
       print("Erro ao checar workspace no Convex: $e");
       ref.read(hasWorkspaceProvider.notifier).state = false;
+      ref.read(needsPasswordChangeProvider.notifier).state = false;
     }
   }
 

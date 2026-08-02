@@ -1,0 +1,15 @@
+{
+  "name": "@workspace/servidor-tcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "convex": "^1.37.0",
+    "dotenv": "^16.4.7"
+  }
+}

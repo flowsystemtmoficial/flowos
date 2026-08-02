@@ -22,3 +22,9 @@ O FlowOS é um sistema multi-tenant que hospeda diferentes sistemas no mesmo apl
 ## Aplicação Prática em Componentes
 - Ao usar o `FlowHeader` ou qualquer componente universal (ex: `SettingsScreen`), garanta que o componente receba o contexto do sistema atual (BarberFlow ou GrillFlow) para adaptar suas cores de destaque automaticamente. 
 - Evite código duplicado: Não crie uma tela idêntica de configurações para cada app, use componentes universais responsivos à identidade visual do momento.
+
+## Padrão de Cabeçalho (Header)
+1. **Todas as subtelas** devem usar o componente padronizado de título para a AppBar: `FlowAppBarTitle` (localizado em `lib/core/widgets/flow_app_bar_title.dart`) em vez de um simples `Text()`.
+2. Este componente contém um ícone com fundo gradiente (Glassmorphism) acompanhado do texto do título.
+3. As cores do gradiente desse ícone devem acompanhar a identidade visual do Flavor atual (ex: laranja para GrillFlow, roxo para BarberFlow).
+4. Telas principais podem continuar usando o `FlowHeader` (que também implementa essa mesma lógica visual do ícone com gradiente).

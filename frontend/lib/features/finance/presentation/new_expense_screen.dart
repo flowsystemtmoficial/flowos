@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
@@ -153,10 +154,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Nova Despesa',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
+        title: const FlowAppBarTitle(title: 'Nova Despesa', icon: Icons.attach_money, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
       ),
       body: SafeArea(
         child: Column(

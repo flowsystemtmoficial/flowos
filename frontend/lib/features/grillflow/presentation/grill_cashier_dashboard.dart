@@ -383,15 +383,15 @@ class _SalaoGrid extends StatelessWidget {
 //  Dialog de Confirmação de Pagamento
 // ─────────────────────────────────────────────────────────────────────────────
 
-class PaymentConfirmDialog extends StatefulWidget {
+class PaymentConfirmDialog extends ConsumerStatefulWidget {
   final MesaModel mesa;
   const PaymentConfirmDialog({required this.mesa, super.key});
 
   @override
-  State<PaymentConfirmDialog> createState() => _PaymentConfirmDialogState();
+  ConsumerState<PaymentConfirmDialog> createState() => _PaymentConfirmDialogState();
 }
 
-class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
+class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
     with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _scale;
@@ -439,17 +439,19 @@ class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
               child: Container(
-                width: 480,
+                width: double.infinity,
+                constraints: const BoxConstraints(maxWidth: 480),
                 padding: const EdgeInsets.all(32),
                 decoration: BoxDecoration(
                   color: const Color(0xCC09090B),
-                  border: Border.all(color: const Color(0xFF1F2937), width: 1),
+                  border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
                   borderRadius: BorderRadius.circular(24),
                 ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 // Ícone + Título
                 Row(
                   children: [
@@ -503,17 +505,20 @@ class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
                         color: _kBrasa.withOpacity(0.2), width: 1),
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'TOTAL A PAGAR',
-                        style: TextStyle(
-                          color: _kTextSec,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.5,
+                      const Expanded(
+                        child: Text(
+                          'TOTAL A PAGAR',
+                          style: TextStyle(
+                            color: _kTextSec,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.5,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         'R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
                         style: const TextStyle(
@@ -542,12 +547,11 @@ class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 110,
+                    mainAxisExtent: 80,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 8,
-                    childAspectRatio: 1.5,
                   ),
                   itemCount: _paymentMethods.length,
                   itemBuilder: (ctx, i) {
@@ -626,9 +630,20 @@ class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          _showSuccessSnackbar(context);
+                        onPressed: () async {
+                          try {
+                            await ref.read(grillPdvProvider.notifier).fecharMesa(widget.mesa.numero);
+                            if (context.mounted) {
+                              Navigator.of(context).pop();
+                              _showSuccessSnackbar(context);
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Erro ao fechar mesa: $e')),
+                              );
+                            }
+                          }
                         },
                         child: const Text(
                           'Confirmar Pagamento',
@@ -644,11 +659,12 @@ class _PaymentConfirmDialogState extends State<PaymentConfirmDialog>
               ],
             ),
           ),
-            ),
-          ),
         ),
       ),
-    );
+    ),
+  ),
+),
+);
   }
 
   void _showSuccessSnackbar(BuildContext context) {

@@ -16,4 +16,26 @@ class Funcionario {
     required this.avatarUrl,
     required this.corCargo,
   });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'nome': nome,
+      'cargo': cargo,
+      'ativo': ativo,
+      'avatarUrl': avatarUrl,
+      'corCargo': corCargo.value,
+    };
+  }
+
+  factory Funcionario.fromJson(Map<String, dynamic> json) {
+    return Funcionario(
+      id: json['id'] as String,
+      nome: json['nome'] as String,
+      cargo: json['cargo'] as String,
+      ativo: json['ativo'] as bool? ?? true,
+      avatarUrl: json['avatarUrl'] as String? ?? 'https://i.pravatar.cc/150',
+      corCargo: Color(json['corCargo'] as int? ?? Colors.grey.value),
+    );
+  }
 }

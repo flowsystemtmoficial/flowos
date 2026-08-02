@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import "../../../core/widgets/flow_app_bar_title.dart";
 
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
@@ -89,13 +90,14 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: Text(
-          widget.initialRole == 'barbeiro'
+        title: FlowAppBarTitle(
+          title: widget.initialRole == 'barbeiro'
               ? 'Novo Barbeiro'
               : widget.initialRole == 'cliente'
                   ? 'Novo Cliente'
                   : 'Novo Membro',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          icon: Icons.people_outline,
+          gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),
       ),
       body: SafeArea(

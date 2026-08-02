@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -83,7 +84,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
       builder: (ctx) {
         return AlertDialog(
           backgroundColor: FlowTheme.surfaceHighlight,
-          title: const Text('Nova Categoria', style: TextStyle(color: Colors.white)),
+          title: FlowAppBarTitle(title: 'Nova Categoria', icon: Icons.content_cut, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
           content: TextField(
             controller: catController,
             autofocus: true,

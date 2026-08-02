@@ -99,6 +99,15 @@ class GrillflowShell extends ConsumerWidget {
             // TODO: Rota de abrir mesa
           },
         ),
+        AdminMenuOption(
+          icon: Icons.person_add,
+          title: 'Novo Funcionário',
+          color: primaryColor,
+          onTap: () {
+            Navigator.pop(context);
+            context.push('/grillflow/equipe/novo');
+          },
+        ),
       ],
     ),
   );

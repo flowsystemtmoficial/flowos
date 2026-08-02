@@ -167,3 +167,46 @@ export const openTable = mutation({
     return { success: true };
   },
 });
+
+// ─── closeTable ───────────────────────────────────────────────────────────────
+// Fecha uma mesa (muda status para livre, zera total, marca pedidos como pagos)
+export const closeTable = mutation({
+  args: {
+    organizationSlug: v.string(),
+    tableNumber: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { organizationSlug, tableNumber } = args;
+
+    const table = await ctx.db
+      .query("grill_tables")
+      .withIndex("by_slug_table", (q) =>
+        q.eq("organizationSlug", organizationSlug).eq("tableNumber", tableNumber)
+      )
+      .unique();
+
+    if (!table) {
+      throw new Error("Mesa não encontrada.");
+    }
+
+    // 1. Zera a mesa e libera
+    await ctx.db.patch(table._id, {
+      status: "livre",
+      currentTotal: 0,
+      waiterName: undefined,
+    });
+
+    // 2. Marca todos os pedidos da mesa como "pago"
+    const activeOrders = await ctx.db
+      .query("grill_orders")
+      .withIndex("by_table", (q) => q.eq("tableId", table._id))
+      .filter((q) => q.neq(q.field("status"), "pago"))
+      .collect();
+
+    for (const order of activeOrders) {
+      await ctx.db.patch(order._id, { status: "pago" });
+    }
+
+    return { success: true };
+  },
+});

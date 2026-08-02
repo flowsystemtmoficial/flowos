@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import "../../../core/widgets/flow_app_bar_title.dart";
 
 import '../../../../core/config/app_config.dart';
 import '../data/member_service.dart';
@@ -46,6 +47,7 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
+
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -53,12 +55,10 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
         ),
-        title: Text(
-          _getTitle(),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
+        title: FlowAppBarTitle(
+          title: _getTitle(),
+          icon: Icons.people_outline,
+          gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),
       ),
 

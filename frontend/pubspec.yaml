@@ -41,11 +41,14 @@ dependencies:
   convex: ^0.0.3+1
   http: ^1.6.0
   video_player: ^2.13.0
-  intl: ^0.20.3
+  intl: ^0.20.2
   fl_chart: ^0.68.0
   share_plus: ^13.3.0
   image_picker: ^1.2.3
   shared_preferences: ^2.5.5
+  google_maps_flutter: ^2.6.2
+  clerk_flutter: ^0.0.18-beta
+  clerk_auth: any
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +79,7 @@ flutter:
     - .env.grillflow
     - assets/videos/barberflow_login.mp4
     - assets/videos/grillflow_login.mp4
+    - assets/videos/guardiantracker_login.mp4
     - assets/logos/barbeflow/
     - assets/capas/barberflow/
     - assets/capas/grillflow/

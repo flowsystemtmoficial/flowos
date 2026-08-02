@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
 import 'grill_add_order_sheet.dart';
+import '../../../members/data/member_service.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -32,10 +33,10 @@ class GrillComandaPanel extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
         child: Container(
-          decoration: const BoxDecoration(
-            color: Color(0xCC09090B),
+          decoration: BoxDecoration(
+            color: const Color(0xCC09090B),
             border: Border(
-              left: BorderSide(color: Color(0xFF1F2937), width: 1),
+              left: BorderSide(color: Colors.white.withOpacity(0.1), width: 1),
             ),
           ),
           child: Column(
@@ -241,66 +242,7 @@ class _MesaLivreState extends ConsumerWidget {
             onPressed: () async {
               final garcomName = await showDialog<String>(
                 context: context,
-                builder: (context) {
-                  String name = '';
-                  return Dialog(
-                    backgroundColor: Colors.transparent,
-                    elevation: 0,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                        child: Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC09090B),
-                            border: Border.all(color: const Color(0xFF1F2937), width: 1),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Abrir Mesa', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 16),
-                              TextField(
-                                autofocus: true,
-                                style: const TextStyle(color: Colors.white),
-                                decoration: InputDecoration(
-                                  labelText: 'Nome do Garçom (Opcional)',
-                                  labelStyle: TextStyle(color: _kTextSec.withOpacity(0.8)),
-                                  enabledBorder: const UnderlineInputBorder(
-                                    borderSide: BorderSide(color: _kTextSec),
-                                  ),
-                                  focusedBorder: const UnderlineInputBorder(
-                                    borderSide: BorderSide(color: _kBrasa),
-                                  ),
-                                ),
-                                onChanged: (val) => name = val,
-                                onSubmitted: (val) => Navigator.pop(context, val),
-                              ),
-                              const SizedBox(height: 24),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Cancelar', style: TextStyle(color: _kTextSec)),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context, name),
-                                    child: const Text('Abrir', style: TextStyle(color: _kBrasa, fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                builder: (context) => const _AbrirMesaDialog(),
               );
 
               if (garcomName == null) return; // Cancelado
@@ -382,6 +324,27 @@ class _ComandaItemRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          
+          // Foto do Item
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.05),
+              borderRadius: BorderRadius.circular(8),
+              image: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                  ? DecorationImage(
+                      image: NetworkImage(item.imageUrl!),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
+            child: item.imageUrl == null || item.imageUrl!.isEmpty
+                ? const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec)
+                : null,
+          ),
+          const SizedBox(width: 12),
+          
           // Nome e valor unitário
           Expanded(
             child: Column(
@@ -682,3 +645,108 @@ class _PaymentChipState extends State<_PaymentChip> {
     );
   }
 }
+
+class _AbrirMesaDialog extends ConsumerStatefulWidget {
+  const _AbrirMesaDialog();
+
+  @override
+  ConsumerState<_AbrirMesaDialog> createState() => _AbrirMesaDialogState();
+}
+
+class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
+  String? _selectedWaiter;
+
+  @override
+  Widget build(BuildContext context) {
+    final membersAsync = ref.watch(membersProvider);
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xCC09090B),
+              border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Abrir Mesa', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                
+                membersAsync.when(
+                  data: (members) {
+                    final waiters = members.where((m) => m.role.toLowerCase() != 'client' && m.role.toLowerCase() != 'admin').toList();
+                    return Theme(
+                      data: Theme.of(context).copyWith(
+                        canvasColor: const Color(0xFF1F2833),
+                      ),
+                      child: DropdownButtonFormField<String>(
+                        value: _selectedWaiter,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Selecione o Garçom',
+                          labelStyle: TextStyle(color: _kTextSec.withOpacity(0.8)),
+                          enabledBorder: const UnderlineInputBorder(
+                            borderSide: BorderSide(color: _kTextSec),
+                          ),
+                          focusedBorder: const UnderlineInputBorder(
+                            borderSide: BorderSide(color: _kBrasa),
+                          ),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: null,
+                            child: Text('Nenhum', style: TextStyle(color: Colors.white)),
+                          ),
+                          ...waiters.map((w) => DropdownMenuItem<String>(
+                            value: w.name,
+                            child: Text(w.name, style: const TextStyle(color: Colors.white)),
+                          )),
+                        ],
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedWaiter = val;
+                          });
+                        },
+                      ),
+                    );
+                  },
+                  loading: () => const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Center(child: CircularProgressIndicator(color: _kBrasa)),
+                  ),
+                  error: (err, stack) => Text('Erro ao carregar garçons', style: const TextStyle(color: Colors.red)),
+                ),
+                
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancelar', style: TextStyle(color: _kTextSec)),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, _selectedWaiter ?? ''),
+                      child: const Text('Abrir', style: TextStyle(color: _kBrasa, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+

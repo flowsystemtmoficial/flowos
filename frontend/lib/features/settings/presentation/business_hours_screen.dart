@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/flow_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/app_config.dart';
 
-class BusinessHoursScreen extends StatefulWidget {
+class BusinessHoursScreen extends ConsumerStatefulWidget {
   const BusinessHoursScreen({super.key});
 
   @override
-  State<BusinessHoursScreen> createState() => _BusinessHoursScreenState();
+  ConsumerState<BusinessHoursScreen> createState() => _BusinessHoursScreenState();
 }
 
-class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
+class _BusinessHoursScreenState extends ConsumerState<BusinessHoursScreen> {
   bool _isLoading = false;
 
   final List<Map<String, dynamic>> _days = [
@@ -48,16 +51,18 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
       minute: int.parse(timeParts[1]),
     );
 
+    final primaryColor = ref.read(appConfigProvider).primaryColor;
+
     final picked = await showTimePicker(
       context: context,
       initialTime: initialTime,
       builder: (context, child) {
         return Theme(
           data: ThemeData.dark().copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: FlowTheme.accentCyan,
+            colorScheme: ColorScheme.dark(
+              primary: primaryColor,
               onPrimary: Colors.black,
-              surface: Color(0xFF1E1E1E),
+              surface: const Color(0xFF1E1E1E),
               onSurface: Colors.white,
             ),
           ),
@@ -80,6 +85,12 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appConfig = ref.watch(appConfigProvider);
+    final primaryColor = appConfig.primaryColor;
+    final gradientColors = appConfig.flavor == Flavor.grillflow 
+        ? const [Colors.orangeAccent, Colors.deepOrange]
+        : const [Colors.purpleAccent, Colors.deepPurple];
+
     return Scaffold(
       backgroundColor: FlowTheme.background,
       appBar: AppBar(
@@ -90,13 +101,10 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary, size: 20),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Horário de Funcionamento',
-          style: TextStyle(
-            color: FlowTheme.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
+        title: FlowAppBarTitle(
+          title: 'Horário de Funcionamento', 
+          icon: Icons.settings, 
+          gradientColors: gradientColors,
         ),
       ),
       body: SafeArea(
@@ -118,7 +126,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                       color: isOpen ? FlowTheme.surface : FlowTheme.surface.withOpacity(0.3),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isOpen ? FlowTheme.accentCyan.withOpacity(0.3) : Colors.white10,
+                        color: isOpen ? primaryColor.withOpacity(0.3) : Colors.white10,
                         width: 1,
                       ),
                     ),
@@ -142,8 +150,8 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                                   day['isOpen'] = val;
                                 });
                               },
-                              activeColor: FlowTheme.accentCyan,
-                              activeTrackColor: FlowTheme.accentCyan.withOpacity(0.3),
+                              activeColor: primaryColor,
+                              activeTrackColor: primaryColor.withOpacity(0.3),
                             ),
                           ],
                         ),
@@ -158,6 +166,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                                 child: _buildTimeSelector(
                                   label: 'Abertura',
                                   time: day['start'],
+                                  primaryColor: primaryColor,
                                   onTap: () => _selectTime(index, true),
                                 ),
                               ),
@@ -166,6 +175,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                                 child: _buildTimeSelector(
                                   label: 'Fechamento',
                                   time: day['end'],
+                                  primaryColor: primaryColor,
                                   onTap: () => _selectTime(index, false),
                                 ),
                               ),
@@ -190,7 +200,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _save,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: FlowTheme.accentCyan,
+                    backgroundColor: primaryColor,
                     foregroundColor: Colors.black,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -216,7 +226,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
     );
   }
 
-  Widget _buildTimeSelector({required String label, required String time, required VoidCallback onTap}) {
+  Widget _buildTimeSelector({required String label, required String time, required VoidCallback onTap, required Color primaryColor}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -249,7 +259,7 @@ class _BusinessHoursScreenState extends State<BusinessHoursScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Icon(Icons.access_time, color: FlowTheme.accentCyan, size: 16),
+                Icon(Icons.access_time, color: primaryColor, size: 16),
               ],
             ),
           ),

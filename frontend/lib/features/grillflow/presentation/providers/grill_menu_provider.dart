@@ -47,6 +47,10 @@ class GrillMenuNotifier extends Notifier<List<Produto>> {
   void removerProduto(String id) {
     state = state.where((p) => p.id != id).toList();
   }
+
+  void editarProduto(Produto produtoEditado) {
+    state = state.map((p) => p.id == produtoEditado.id ? produtoEditado : p).toList();
+  }
 }
 
 final grillMenuProvider = NotifierProvider<GrillMenuNotifier, List<Produto>>(() {

@@ -2,6 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+import '../../../../core/widgets/flow_header.dart';
+
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
 const _kBrasa = Color(0xFFFF4500);
@@ -20,31 +22,10 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
+      appBar: const FlowHeader(
+        title: 'Saúde Financeira',
+        icon: Icons.account_balance_wallet_rounded,
         automaticallyImplyLeading: false,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Colors.tealAccent, Colors.blueAccent],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(Icons.account_balance_wallet_rounded, size: 20, color: Colors.white),
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              'Saúde Financeira',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12),

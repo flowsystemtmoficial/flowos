@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../auth/clerk_service.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/change_password_screen.dart'; // <--- NEW
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/appointments/presentation/new_appointment_screen.dart';
 import '../../features/appointments/presentation/appointments_screen.dart';
@@ -25,17 +26,21 @@ import '../../core/notifications/notifications_screen.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/grillflow/presentation/restaurant_dashboard_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
+import '../../features/grillflow/presentation/grill_category_items_screen.dart';
 import '../../features/grillflow/presentation/grill_reports_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
 import '../../features/grillflow/presentation/grill_add_item_screen.dart';
+import '../../features/grillflow/presentation/grill_edit_item_screen.dart';
 import '../../features/grillflow/presentation/grill_product_details_screen.dart';
 import '../../features/grillflow/presentation/grill_employees_screen.dart';
+import '../../features/grillflow/presentation/grill_category_employees_screen.dart';
 import '../../features/grillflow/presentation/grill_add_employee_screen.dart';
 import '../../core/config/app_config.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 
 import 'app_shell.dart';
 import 'grillflow_shell.dart';
+import '../../features/tracking/presentation/map_screen.dart';
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
 
@@ -59,8 +64,8 @@ CustomTransitionPage<T> buildTransparentPage<T>({
 final routerProvider = Provider<GoRouter>((ref) {
   // Agora escuta o status real de autenticação do Clerk!
   final isAuth = ref.watch(authStateProvider);
-  
   final hasWorkspace = ref.watch(hasWorkspaceProvider);
+  final needsPasswordChange = ref.watch(needsPasswordChangeProvider);
   final config = ref.watch(appConfigProvider);
 
   return GoRouter(
@@ -68,16 +73,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final isGoingToLogin = state.uri.toString() == '/login';
       final isGoingToOnboarding = state.uri.toString() == '/onboarding';
+      final isGoingToChangePassword = state.uri.toString() == '/change-password';
 
       if (!isAuth) {
         return isGoingToLogin ? null : '/login';
+      }
+
+      if (isAuth && needsPasswordChange) {
+        return isGoingToChangePassword ? null : '/change-password';
       }
 
       if (isAuth && !hasWorkspace) {
         return isGoingToOnboarding ? null : '/onboarding';
       }
 
-      if (isAuth && hasWorkspace && (isGoingToLogin || isGoingToOnboarding)) {
+      if (isAuth && hasWorkspace && !needsPasswordChange && (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
         return config.initialRoute; 
       }
 
@@ -88,6 +98,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/login',
         name: 'login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/change-password',
+        name: 'change_password',
+        builder: (context, state) => const ChangePasswordScreen(),
       ),
       GoRoute(
         path: '/onboarding',
@@ -289,6 +304,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/grillflow/cardapio/:categoria',
+        name: 'grill_category_items',
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: GrillCategoryItemsScreen(
+            category: state.pathParameters['categoria'] ?? 'Todos',
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/grillflow/novo-item',
         name: 'grill_novo_item',
         pageBuilder: (context, state) => buildTransparentPage(
@@ -296,6 +322,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           state: state,
           child: const GrillAddItemScreen(),
         ),
+      ),
+      GoRoute(
+        path: '/grillflow/editar-item/:id',
+        name: 'grill_editar_item',
+        pageBuilder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return buildTransparentPage(
+            context: context,
+            state: state,
+            child: GrillEditItemScreen(productId: id),
+          );
+        },
       ),
       GoRoute(
         path: '/grillflow/produto/:id',
@@ -312,7 +350,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/grillflow/equipe',
         name: 'grill_equipe',
-        builder: (context, state) => const GrillEmployeesScreen(),
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: const GrillEmployeesScreen(),
+        ),
         routes: [
           GoRoute(
             path: 'novo',
@@ -321,28 +363,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      GoRoute(
+        path: '/grillflow/equipe/:role',
+        name: 'grill_category_employees',
+        pageBuilder: (context, state) => buildTransparentPage(
+          context: context,
+          state: state,
+          child: GrillCategoryEmployeesScreen(
+            role: state.pathParameters['role'] ?? 'Todos',
+          ),
+        ),
+      ),
       
       // === ROTAS: GUARDIAN TRACKER ===
       GoRoute(
         path: '/map',
         name: 'tracker_map',
-        builder: (context, state) => Consumer(
-          builder: (context, ref, child) {
-            return Scaffold(
-              appBar: AppBar(
-                title: const Text("GuardianTracker"),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.logout),
-                    onPressed: () => ref.read(authStateProvider.notifier).logout(),
-                    tooltip: 'Sair',
-                  ),
-                ],
-              ),
-              body: const Center(child: Text("GuardianTracker: Mapa de Frota (Em Breve)")),
-            );
-          },
-        ),
+        builder: (context, state) => const MapScreen(),
       ),
     ],
   );

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import "admin_avatar_button.dart";
 
 class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
   final String title;
   final IconData? icon;
   final List<Widget>? actions;
   final bool automaticallyImplyLeading;
+  final Widget? leading;
 
   const FlowHeader({
     Key? key,
@@ -15,6 +17,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
     this.icon,
     this.actions,
     this.automaticallyImplyLeading = true,
+    this.leading,
   }) : super(key: key);
 
   @override
@@ -26,16 +29,23 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
       backgroundColor: Colors.transparent,
       elevation: 0,
       automaticallyImplyLeading: automaticallyImplyLeading,
+      leading: leading,
       title: Row(
         children: [
           if (icon != null) ...[
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: primaryColor.withOpacity(0.15),
+                gradient: LinearGradient(
+                  colors: appConfig.flavor == Flavor.grillflow
+                      ? const [Colors.orangeAccent, Colors.deepOrange]
+                      : const [Colors.purpleAccent, Colors.deepPurple],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 20, color: primaryColor),
+              child: Icon(icon, size: 20, color: Colors.white),
             ),
             const SizedBox(width: 12),
           ],
@@ -55,6 +65,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
       actions: [
         if (actions != null) ...actions!,
         const SizedBox(width: 8),
+        const AdminAvatarButton(),
       ],
     );
   }

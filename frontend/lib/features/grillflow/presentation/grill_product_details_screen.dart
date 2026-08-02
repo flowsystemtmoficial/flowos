@@ -64,6 +64,17 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                 icon: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
+                    color: Colors.blueAccent.withOpacity(0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.edit, color: Colors.blueAccent, size: 20),
+                ),
+                onPressed: () => context.push('/grillflow/editar-item/${produto.id}'),
+              ),
+              IconButton(
+                icon: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
                     color: Colors.redAccent.withOpacity(0.2),
                     shape: BoxShape.circle,
                   ),
@@ -172,10 +183,23 @@ class GrillProductDetailsScreen extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Container(
-          color: _kSurface,
-          child: const Center(
-            child: Icon(Icons.restaurant_menu, size: 80, color: Colors.white12),
+        ClipRRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF09090B).withOpacity(0.8),
+                border: Border(
+                  bottom: BorderSide(
+                    color: const Color(0xFF1F2937),
+                    width: 1.0,
+                  ),
+                ),
+              ),
+              child: const Center(
+                child: Icon(Icons.restaurant_menu, size: 80, color: Colors.white12),
+              ),
+            ),
           ),
         ),
         // Gradiente para suavizar a transição com o fundo preto

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:io';
 import 'package:image_picker/image_picker.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/flow_theme.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -14,13 +17,71 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  File? _profileImage;
   bool _isUploadingPhoto = false;
+  bool _isSavingProfile = false;
+  bool _initialized = false;
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
 
-  Future<void> _changeProfilePhoto() async {
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
+    _phoneController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProfileData(bool isGrill) async {
+    final prefs = await SharedPreferences.getInstance();
+    final prefix = isGrill ? 'grill_' : 'barber_';
+    
+    final savedName = prefs.getString('${prefix}profile_name');
+    final savedEmail = prefs.getString('${prefix}profile_email');
+    final savedPhone = prefs.getString('${prefix}profile_phone');
+    final savedImagePath = prefs.getString('${prefix}profile_image_path');
+
+    if (savedName != null) _nameController.text = savedName;
+    if (savedEmail != null) _emailController.text = savedEmail;
+    if (savedPhone != null) _phoneController.text = savedPhone;
+    if (savedImagePath != null) {
+      final file = File(savedImagePath);
+      if (file.existsSync()) {
+        setState(() {
+          _profileImage = file;
+        });
+      }
+    }
+  }
+
+  Future<void> _saveProfileData(bool isGrill) async {
+    final prefs = await SharedPreferences.getInstance();
+    final prefix = isGrill ? 'grill_' : 'barber_';
+    
+    await prefs.setString('${prefix}profile_name', _nameController.text);
+    await prefs.setString('${prefix}profile_email', _emailController.text);
+    await prefs.setString('${prefix}profile_phone', _phoneController.text);
+    if (_profileImage != null) {
+      await prefs.setString('${prefix}profile_image_path', _profileImage!.path);
+    }
+    
+    ref.read(profileUpdateProvider.notifier).state++;
+  }
+
+  Future<void> _changeProfilePhoto(Color primaryColor, bool isGrill) async {
     final ImagePicker picker = ImagePicker();
     final ImageSource? source = await showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: const Color(0xFF161616),
+      backgroundColor: const Color(0xFF09090B),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -38,20 +99,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const ListTile(
-                title: Text(
-                  'Alterar Foto de Perfil',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+              ListTile(
+                title: FlowAppBarTitle(
+                  title: 'Alterar Foto',
+                  icon: Icons.camera_alt,
                 ),
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: FlowTheme.accentCyan,
+                  color: primaryColor,
                 ),
                 title: const Text(
                   'Escolher da Galeria',
@@ -60,9 +117,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 onTap: () => context.pop(ImageSource.gallery),
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: FlowTheme.accentCyan,
+                  color: primaryColor,
                 ),
                 title: const Text(
                   'Tirar Foto',
@@ -79,11 +136,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     if (source == null) return;
     
-    // final XFile? image = await picker.pickImage(source: source);
-    // Here we would upload to backend. For now we just mock loading.
+    final XFile? image = await picker.pickImage(source: source);
+    if (image == null) return;
+    
     setState(() => _isUploadingPhoto = true);
     await Future.delayed(const Duration(seconds: 2));
-    setState(() => _isUploadingPhoto = false);
+    setState(() {
+      _profileImage = File(image.path);
+      _isUploadingPhoto = false;
+    });
+    await _saveProfileData(isGrill);
     
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,7 +154,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  void _showChangePasswordDialog() {
+  void _showChangePasswordDialog(Color primaryColor) {
     final currentPasswordController = TextEditingController();
     final newPasswordController = TextEditingController();
     final confirmPasswordController = TextEditingController();
@@ -105,7 +167,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF121212),
+              backgroundColor: const Color(0xFF09090B),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFF1F2937)),
+              ),
               title: const Text(
                 'Alterar Senha',
                 style: TextStyle(
@@ -126,7 +192,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           color: Colors.white,
                           fontSize: 13,
                         ),
-                        decoration: _inputDecoration('Senha Atual'),
+                        decoration: _inputDecoration('Senha Atual', primaryColor),
                         validator: (v) => v == null || v.isEmpty
                             ? 'Informe a senha atual'
                             : null,
@@ -141,6 +207,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                         decoration: _inputDecoration(
                           'Nova Senha (mín. 8 caracteres)',
+                          primaryColor
                         ),
                         validator: (v) {
                           if (v == null || v.length < 8) {
@@ -166,7 +233,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           color: Colors.white,
                           fontSize: 13,
                         ),
-                        decoration: _inputDecoration('Confirmar Nova Senha'),
+                        decoration: _inputDecoration('Confirmar Nova Senha', primaryColor),
                         validator: (v) => v != newPasswordController.text
                             ? 'As senhas não coincidem'
                             : null,
@@ -194,7 +261,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           setDialogState(() => isUpdating = true);
 
                           try {
-                            // Aqui chamaria a API do Clerk ou Convex para atualizar
                             await Future.delayed(const Duration(seconds: 2));
 
                             if (context.mounted) {
@@ -222,7 +288,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: FlowTheme.accentCyan,
+                    backgroundColor: primaryColor,
                   ),
                   child: isUpdating
                       ? const SizedBox(
@@ -230,12 +296,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           width: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.black,
+                            color: Colors.white,
                           ),
                         )
                       : const Text(
                           'Salvar',
-                          style: TextStyle(color: Colors.black),
+                          style: TextStyle(color: Colors.white),
                         ),
                 ),
               ],
@@ -246,7 +312,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(String label) {
+  InputDecoration _inputDecoration(String label, Color primaryColor) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
@@ -258,21 +324,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: FlowTheme.accentCyan, width: 1.5),
+        borderSide: BorderSide(color: primaryColor, width: 1.5),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final appConfig = ref.watch(appConfigProvider);
+    final primaryColor = appConfig.primaryColor;
+    final isGrill = appConfig.flavor == Flavor.grillflow;
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         backgroundColor: const Color(0xFF000000),
-        title: const Text(
-          'Meu Perfil',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
+        title: const FlowAppBarTitle(title: 'Meu Perfil', icon: Icons.person),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
           onPressed: () => context.pop(),
@@ -280,51 +347,67 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         elevation: 0,
         centerTitle: true,
       ),
-      body: _buildProfileContent(),
+      body: _buildProfileContent(primaryColor, isGrill),
     );
   }
 
-  Widget _buildProfileContent() {
+  Widget _buildProfileContent(Color primaryColor, bool isGrill) {
+    final roleName = isGrill ? "Gerente (Admin)" : "Barbeiro (Admin)";
+    final email = isGrill ? "admin@grillflow.com" : "admin@barberflow.com";
+    final flavorName = isGrill ? "GrillFlow" : "BarberFlow";
+
+    if (!_initialized) {
+      _nameController.text = roleName;
+      _emailController.text = email;
+      _phoneController.text = "(11) 99999-9999";
+      _initialized = true;
+      _loadProfileData(isGrill);
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Photo / Name Card
-          Card(
-            color: const Color(0xFF121212),
-            shape: RoundedRectangleBorder(
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B),
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF1F2937)),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20.0),
               child: Column(
                 children: [
                   GestureDetector(
-                    onTap: _isUploadingPhoto ? null : _changeProfilePhoto,
+                    onTap: _isUploadingPhoto ? null : () => _changeProfilePhoto(primaryColor, isGrill),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
                         CircleAvatar(
                           radius: 38,
-                          backgroundColor: FlowTheme.accentCyan.withOpacity(0.1),
+                          backgroundColor: primaryColor.withOpacity(0.1),
                           child: CircleAvatar(
                             radius: 36,
                             backgroundColor: const Color(0xFF1A1A1A),
+                            backgroundImage: _profileImage != null ? FileImage(_profileImage!) : null,
                             child: _isUploadingPhoto
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.0,
-                                      valueColor: AlwaysStoppedAnimation<Color>(FlowTheme.accentCyan),
+                                      valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
                                     ),
                                   )
-                                : const Icon(
-                                    Icons.person,
-                                    size: 40,
-                                    color: FlowTheme.accentCyan,
-                                  ),
+                                : (_profileImage == null
+                                    ? Icon(
+                                        Icons.person,
+                                        size: 40,
+                                        color: primaryColor,
+                                      )
+                                    : null),
                           ),
                         ),
                         if (!_isUploadingPhoto)
@@ -333,14 +416,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             right: 0,
                             child: Container(
                               padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                color: FlowTheme.accentCyan,
+                              decoration: BoxDecoration(
+                                color: primaryColor,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.camera_alt_outlined,
                                 size: 12,
-                                color: Colors.black,
+                                color: Colors.white,
                               ),
                             ),
                           ),
@@ -348,37 +431,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    "Barbeiro (Admin)",
-                    style: TextStyle(
+                  Text(
+                    roleName,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'BarberFlow',
-                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                  Text(
+                    flavorName,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                   const SizedBox(height: 12),
                   // Badge
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: FlowTheme.accentCyan.withOpacity(0.15),
+                      color: primaryColor.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: FlowTheme.accentCyan.withOpacity(0.3)),
+                      border: Border.all(color: primaryColor.withOpacity(0.3)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.verified, color: FlowTheme.accentCyan, size: 14),
-                        SizedBox(width: 4),
+                        Icon(Icons.verified, color: primaryColor, size: 14),
+                        const SizedBox(width: 4),
                         Text(
                           "Conta Verificada",
                           style: TextStyle(
-                            color: FlowTheme.accentCyan,
+                            color: primaryColor,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -403,24 +486,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 12),
           TextFormField(
-            initialValue: "Barbeiro (Admin)",
+            controller: _nameController,
             style: const TextStyle(color: Colors.white),
-            decoration: _inputDecoration('Nome Completo'),
-            readOnly: true,
+            decoration: _inputDecoration('Nome Completo', primaryColor),
           ),
           const SizedBox(height: 12),
           TextFormField(
-            initialValue: "contato@barberflow.com",
+            controller: _emailController,
             style: const TextStyle(color: Colors.white),
-            decoration: _inputDecoration('E-mail'),
-            readOnly: true,
+            decoration: _inputDecoration('E-mail', primaryColor),
           ),
           const SizedBox(height: 12),
           TextFormField(
-            initialValue: "(11) 99999-9999",
+            controller: _phoneController,
             style: const TextStyle(color: Colors.white),
-            decoration: _inputDecoration('Telefone'),
-            readOnly: true,
+            decoration: _inputDecoration('Telefone', primaryColor),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: _isSavingProfile ? null : () async {
+              setState(() => _isSavingProfile = true);
+              await Future.delayed(const Duration(seconds: 2));
+              await _saveProfileData(isGrill);
+              setState(() => _isSavingProfile = false);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Perfil atualizado com sucesso!'), backgroundColor: Colors.green),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: _isSavingProfile 
+              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Text('Salvar Alterações', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
           const SizedBox(height: 32),
           
@@ -435,8 +537,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: _showChangePasswordDialog,
-            icon: const Icon(Icons.lock_outline, color: FlowTheme.accentCyan),
+            onPressed: () => _showChangePasswordDialog(primaryColor),
+            icon: Icon(Icons.lock_outline, color: primaryColor),
             label: const Text(
               'Alterar Senha',
               style: TextStyle(color: Colors.white),

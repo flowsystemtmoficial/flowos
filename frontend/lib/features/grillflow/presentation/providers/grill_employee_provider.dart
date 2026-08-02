@@ -1,11 +1,27 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/models/funcionario_model.dart';
 
-class GrillEmployeeNotifier extends Notifier<List<Funcionario>> {
+class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
+  static const _prefsKey = 'grill_employees';
+
   @override
-  List<Funcionario> build() {
-    // Retornando os dados mockados que antes estavam na UI
+  Future<List<Funcionario>> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? data = prefs.getString(_prefsKey);
+    
+    if (data != null && data.isNotEmpty) {
+      try {
+        final List<dynamic> decoded = jsonDecode(data);
+        return decoded.map((e) => Funcionario.fromJson(e as Map<String, dynamic>)).toList();
+      } catch (e) {
+        debugPrint('Erro ao ler funcionários: $e');
+      }
+    }
+
+    // Retorna os dados mockados como default se não houver salvos
     return [
       Funcionario(
         id: '1',
@@ -42,31 +58,52 @@ class GrillEmployeeNotifier extends Notifier<List<Funcionario>> {
     ];
   }
 
-  void adicionarFuncionario(Funcionario funcionario) {
-    state = [...state, funcionario];
+  Future<void> _saveToPrefs(List<Funcionario> lista) async {
+    final prefs = await SharedPreferences.getInstance();
+    final String encoded = jsonEncode(lista.map((f) => f.toJson()).toList());
+    await prefs.setString(_prefsKey, encoded);
   }
 
-  void removerFuncionario(String id) {
-    state = state.where((f) => f.id != id).toList();
+  Future<void> adicionarFuncionario(Funcionario funcionario) async {
+    if (state is AsyncData) {
+      final currentState = state.value!;
+      final newState = [...currentState, funcionario];
+      state = AsyncValue.data(newState);
+      await _saveToPrefs(newState);
+    }
   }
 
-  void alternarStatus(String id) {
-    state = state.map((f) {
-      if (f.id == id) {
-        return Funcionario(
-          id: f.id,
-          nome: f.nome,
-          cargo: f.cargo,
-          ativo: !f.ativo,
-          avatarUrl: f.avatarUrl,
-          corCargo: f.corCargo,
-        );
-      }
-      return f;
-    }).toList();
+  Future<void> removerFuncionario(String id) async {
+    if (state is AsyncData) {
+      final currentState = state.value!;
+      final newState = currentState.where((f) => f.id != id).toList();
+      state = AsyncValue.data(newState);
+      await _saveToPrefs(newState);
+    }
+  }
+
+  Future<void> alternarStatus(String id) async {
+    if (state is AsyncData) {
+      final currentState = state.value!;
+      final newState = currentState.map((f) {
+        if (f.id == id) {
+          return Funcionario(
+            id: f.id,
+            nome: f.nome,
+            cargo: f.cargo,
+            ativo: !f.ativo,
+            avatarUrl: f.avatarUrl,
+            corCargo: f.corCargo,
+          );
+        }
+        return f;
+      }).toList();
+      state = AsyncValue.data(newState);
+      await _saveToPrefs(newState);
+    }
   }
 }
 
-final grillEmployeeProvider = NotifierProvider<GrillEmployeeNotifier, List<Funcionario>>(() {
+final grillEmployeeProvider = AsyncNotifierProvider<GrillEmployeeNotifier, List<Funcionario>>(() {
   return GrillEmployeeNotifier();
 });
