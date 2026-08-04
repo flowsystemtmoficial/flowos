@@ -44,7 +44,6 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 // ─────────────────────────────────────────────────────────────────────────────
 export const getVehicleStops = query({
   args: {
-    token: v.string(),
     vehicleId: v.string(),
     timestampRange: v.object({
       start: v.number(),
@@ -52,7 +51,8 @@ export const getVehicleStops = query({
     }),
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
 
     const records: any[] = await ctx.db
       .query("gt_history")
@@ -66,6 +66,8 @@ export const getVehicleStops = query({
       .collect();
 
     if (records.length < 2) return [];
+
+    // ... resto do código igual ...
 
     // ── Algoritmo de agrupamento de paradas ──────────────────────────────────
     const STOP_RADIUS_METERS = 50;    // raio máximo para considerar "mesmo local"
@@ -161,15 +163,14 @@ export const getVehicleStops = query({
 });
 
 export const getVehicleTimeline = query({
-
   args: {
-    token: v.string(),
     vehicleId: v.id("gt_vehicles"),
     startDay: v.number(), // timestamp
     endDay: v.number(), // timestamp
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
     const history = await ctx.db
       .query("gt_history")
       .withIndex("by_vehicle_time", (q: any) =>
@@ -190,7 +191,6 @@ export const getVehicleTimeline = query({
 // ─────────────────────────────────────────────────────────────────────────────
 export const getVehicleHistory = query({
   args: {
-    token: v.string(),
     vehicleId: v.string(), // Aceita string para flexibilidade no cliente Flutter
     timestampRange: v.object({
       start: v.number(), // epoch ms - início do intervalo
@@ -198,7 +198,8 @@ export const getVehicleHistory = query({
     }),
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
 
     // Busca com o índice composto já existente (vehicleId + timestamp)
     // O índice 'by_vehicle_time' retorna resultados ordenados por timestamp (asc)

@@ -1,0 +1,120 @@
+// ============================================================
+// Schema Prisma — db_fitflow
+// FitFlow — Sistema de Gestão de Academia
+// Schema base expansível (sem tabelas no Convex atual)
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/.prisma/fitflow"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("FITFLOW_DATABASE_URL")
+}
+
+// ── Organizações (Academias) ──────────────────────────────────────────────────
+model Organization {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique @db.VarChar(100)
+  stripeCustomerId String?  @map("stripe_customer_id") @db.VarChar(100)
+  ecosystem        String?  @default("fit_flow") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  users   User[]
+  members Member[]
+  plans   FitPlan[]
+
+  @@map("organizations")
+}
+
+// ── Usuários (Admins) ─────────────────────────────────────────────────────────
+model User {
+  id              String   @id @default(uuid()) @db.Uuid
+  tokenIdentifier String?  @unique @map("token_identifier") @db.VarChar(512)
+  name            String   @db.VarChar(255)
+  email           String   @unique @db.VarChar(255)
+  username        String?  @unique @db.VarChar(100)
+  role            UserRole @default(Employee)
+  organizationId  String?  @map("organization_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([tokenIdentifier])
+  @@index([organizationId])
+  @@map("users")
+}
+
+// ── Alunos/Membros ────────────────────────────────────────────────────────────
+model Member {
+  id               String     @id @default(uuid()) @db.Uuid
+  organizationId   String     @map("organization_id") @db.Uuid
+  name             String     @db.VarChar(255)
+  email            String?    @db.VarChar(255)
+  phone            String?    @db.VarChar(20)
+  cpf              String?    @db.VarChar(14)
+  birthDate        DateTime?  @map("birth_date") @db.Date
+  enrollmentDate   DateTime   @default(now()) @map("enrollment_date") @db.Timestamptz
+  status           MemberStatus @default(active)
+  planId           String?    @map("plan_id") @db.Uuid
+  photoUrl         String?    @map("photo_url") @db.VarChar(512)
+  notes            String?    @db.Text
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         FitPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  checkins     Checkin[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@map("members")
+}
+
+// ── Planos de Academia ────────────────────────────────────────────────────────
+model FitPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  priceCents     Int      @map("price_cents")
+  durationDays   Int      @map("duration_days")
+  features       String[] // Array de benefícios
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      Member[]
+
+  @@index([organizationId])
+  @@map("fit_plans")
+}
+
+// ── Check-ins ─────────────────────────────────────────────────────────────────
+model Checkin {
+  id        String   @id @default(uuid()) @db.Uuid
+  memberId  String   @map("member_id") @db.Uuid
+  checkedAt DateTime @default(now()) @map("checked_at") @db.Timestamptz
+  notes     String?  @db.Text
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@index([checkedAt])
+  @@map("checkins")
+}
+
+// ── ENUMs ─────────────────────────────────────────────────────────────────────
+enum UserRole {
+  Admin
+  Manager
+  Employee
+}
+
+enum MemberStatus {
+  active
+  inactive
+  suspended
+}

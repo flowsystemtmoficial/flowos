@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/auth/clerk_service.dart';
-import '../../../core/services/convex_service.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/network/convex_client.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TrackerModel
@@ -211,93 +211,61 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
     return;
   }
 
-  final convexService = ConvexService.instance;
+  final convex = ref.watch(convexClientProvider);
   
-  String? email;
-  try {
-    final contextData = await convexService.query('api:getUserContext', {});
-    email = contextData?['user']?['email'] as String?;
-  } catch (e) {
-    print('[TrackingProvider] Erro ao obter getUserContext: $e');
-  }
-
-  print('[TrackingProvider] Stream iniciada para e-mail: $email');
-
-  if (email == null) {
-    print('[TrackingProvider] E-mail nulo. Encerrando stream.');
-    yield [];
-    return;
-  }
-
-  yield* convexService
+  // Debug para confirmar a URL no momento da consulta
+  print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}');
+  
+  yield* convex
       .watchQuery('gt_trackers:list', {}, interval: const Duration(seconds: 1))
       .asyncMap((trackersData) async {
         print('[TrackingProvider] Recebeu ${trackersData?.length} rastreadores do Convex.');
         if (trackersData == null || trackersData is! List) return <TrackerModel>[];
 
-        print('[TrackingProvider] Buscando veículos em gt_vehicles:list...');
-        final List<dynamic> vehiclesData = await convexService.query('gt_vehicles:list', {}) ?? [];
-        print('[TrackingProvider] Recebeu ${vehiclesData.length} veículos do Convex.');
-
         final List<TrackerModel> list = [];
 
         for (var t in trackersData) {
           final trackerImei = t['imei'] as String? ?? 'Sem IMEI';
-          final vehicleId = t['vehicleId'] as String?;
+          final vehicle = t['vehicle'];
 
-          print('[TrackingProvider] Analisando rastreador IMEI: $trackerImei | vehicleId no rastreador: $vehicleId');
+          final client = vehicle?['client'] as Map?;
+          final clientEmail = client?['email'] as String? ?? '';
+          final plate = vehicle?['plate'] as String? ?? 'Sem Veículo';
+          final brand = vehicle?['brand'] as String? ?? 'Desconhecida';
+          final vehicleModel = vehicle?['model'] as String? ?? 'Desconhecido';
+          final vehicleId = vehicle?['_id'] as String?;
 
-          if (vehicleId == null) {
-            print('[TrackingProvider] Pulo: Este rastreador não possui vehicleId vinculado no banco.');
-            continue;
+          double lat = -23.55052; // Default (São Paulo)
+          double lng = -46.633308;
+
+          final rawLat = t['lastLatitude'];
+          final rawLng = t['lastLongitude'];
+
+          if (rawLat != null && rawLng != null) {
+            lat = (rawLat as num).toDouble();
+            lng = (rawLng as num).toDouble();
+          } else {
+            // Tenta fallback do mock se houver
+            final mock = mockLocations[plate];
+            if (mock != null) {
+              lat = (mock['lat'] as num).toDouble();
+              lng = (mock['lng'] as num).toDouble();
+            } else {
+              print('[TrackingProvider] IMEI $trackerImei sem coordenadas e sem mock. Usando default.');
+            }
           }
 
-          final vehicle = vehiclesData.firstWhere(
-            (v) => v['_id'] == vehicleId,
-            orElse: () => null,
-          );
-
-          if (vehicle == null) {
-            print('[TrackingProvider] Pulo: Veículo ID $vehicleId correspondente não encontrado em gt_vehicles:list.');
-            continue;
-          }
-
-          final client = vehicle['client'] as Map?;
-          final clientEmail = client?['email'] as String?;
-
-          print('[TrackingProvider] Veículo encontrado: Placa ${vehicle['plate']}. Dono: ${client?['name']} | E-mail: $clientEmail');
-
-          if (clientEmail != email) {
-            print('[TrackingProvider] Pulo: E-mail do dono ($clientEmail) não bate com o do login ($email).');
-            continue;
-          }
-
-          final plate = vehicle['plate'] as String? ?? 'Sem Placa';
-          final mock = mockLocations[plate] ?? {
-            'lat': -23.55052,
-            'lng': -46.633308,
-          };
-
-          final lat = (t['lastLatitude'] as num?)?.toDouble() ?? mock['lat'] as double;
-          final lng = (t['lastLongitude'] as num?)?.toDouble() ?? mock['lng'] as double;
           final speed = (t['lastSpeed'] as num?)?.toDouble() ?? 0.0;
           
-          // ── Leitura de ignição REAL do banco ─────────────────────────────────
-          // CORREÇÃO: Antes usava `speed > 5` como proxy de ignição, o que causava
-          // oscilação entre LIGADO/DESLIGADO. Agora lê o valor real enviado pelo
-          // rastreador e salvo em `lastIgnition` pelo servidor TCP.
-          // Fallback: se o campo ainda não existir (rastreadores antigos), considera
-          // ligado se estiver online e com velocidade.
           final bool ignition;
           final rawIgnition = t['lastIgnition'];
           if (rawIgnition != null) {
             ignition = rawIgnition as bool;
           } else {
-            // Fallback para rastreadores que ainda não têm o campo no banco
             ignition = t['status'] == 'online' && speed > 2;
           }
 
-          print('[TrackingProvider] SUCESSO: Veículo vinculado e adicionado à lista. Lat: $lat, Lng: $lng');
+          print('[TrackingProvider] SUCESSO: Veículo adicionado à lista. Lat: $lat, Lng: $lng');
 
           list.add(TrackerModel(
             id: t['_id'] as String,
@@ -311,12 +279,12 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             signalStrength: (t['signalStrength'] as num?)?.toInt(),
             lastSeenAt: (t['lastSeenAt'] as num?)?.toInt(),
             plate: plate,
-            brand: vehicle['brand'] as String? ?? '',
-            vehicleModel: vehicle['model'] as String? ?? '',
-            clientEmail: clientEmail ?? '',
+            brand: brand,
+            vehicleModel: vehicleModel,
+            clientEmail: clientEmail,
             ignition: ignition,
-            imageUrl: vehicle['imageUrl'] as String?,
-            vehicleId: vehicleId, // ← Campo novo: expõe o ID do veículo
+            imageUrl: vehicle?['imageUrl'] as String?,
+            vehicleId: t['vehicleId'] as String?, // ← Campo novo: expõe o ID do veículo
           ));
         }
 
@@ -353,6 +321,7 @@ final selectedTripIdProvider = StateProvider<String?>((ref) => null);
 // vehicleTripsProvider — Lista de viagens (gt_trips) do veículo no período
 // ─────────────────────────────────────────────────────────────────────────────
 final vehicleTripsProvider = FutureProvider.autoDispose<List<TripModel>>((ref) async {
+  final convex = ref.watch(convexClientProvider);
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
@@ -368,7 +337,7 @@ final vehicleTripsProvider = FutureProvider.autoDispose<List<TripModel>>((ref) a
 
   // Busca as viagens deste veículo
   try {
-    final raw = await ConvexService.instance.query(
+    final raw = await convex.query(
       'gt_trips:listByVehicle',
       {'vehicleId': vehicleId},
     );
@@ -410,6 +379,7 @@ final vehicleTripsProvider = FutureProvider.autoDispose<List<TripModel>>((ref) a
 // É invalidado automaticamente quando o veículo, período ou data customizada mudam.
 // ─────────────────────────────────────────────────────────────────────────────
 final vehicleHistoryProvider = FutureProvider.autoDispose<List<HistoryPoint>>((ref) async {
+  final convex = ref.watch(convexClientProvider);
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
@@ -463,7 +433,7 @@ final vehicleHistoryProvider = FutureProvider.autoDispose<List<HistoryPoint>>((r
 
     if (selectedTripId != null) {
       // Busca apenas a rota da viagem específica
-      final raw = await ConvexService.instance.query(
+      final raw = await convex.query(
         'gt_trips:getTripRoute',
         {'tripId': selectedTripId},
       );
@@ -472,7 +442,7 @@ final vehicleHistoryProvider = FutureProvider.autoDispose<List<HistoryPoint>>((r
       return points;
     }
 
-    final raw = await ConvexService.instance.query(
+    final raw = await convex.query(
       'gt_history:getVehicleHistory',
       {
         'vehicleId': vehicleId,
@@ -498,6 +468,7 @@ final vehicleHistoryProvider = FutureProvider.autoDispose<List<HistoryPoint>>((r
 // Dependências: mesmo vehicleId, period e customDate do historyProvider
 // ─────────────────────────────────────────────────────────────────────────────
 final vehicleStopsProvider = FutureProvider.autoDispose<List<StopEvent>>((ref) async {
+  final convex = ref.watch(convexClientProvider);
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
@@ -533,7 +504,7 @@ final vehicleStopsProvider = FutureProvider.autoDispose<List<StopEvent>>((ref) a
 
   try {
     print('[StopsProvider] Buscando paradas para vehicleId=$vehicleId, período: ${period.label}');
-    final raw = await ConvexService.instance.query(
+    final raw = await convex.query(
       'gt_history:getVehicleStops',
       {
         'vehicleId': vehicleId,

@@ -1,24 +1,100 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
-async function assertSession(ctx: any, token: string) {
-  const session = await ctx.db
-    .query("sessions")
-    .withIndex("by_token", (q: any) => q.eq("token", token))
+// Helper to determine auth level: Admin (can see all) vs Client (can see only theirs)
+async function getAuthContext(ctx: any) {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) {
+    console.error("[AuthContext] No identity found in ctx.auth");
+    throw new Error("Unauthorized");
+  }
+
+  console.log("[AuthContext] Identity found:", identity.tokenIdentifier);
+
+  // 1. Check if it's a client by token
+  const client = await ctx.db
+    .query("gt_clients")
+    .withIndex("by_token", (q: any) => q.eq("tokenIdentifier", identity.tokenIdentifier))
     .unique();
-  if (!session || session.expiresAt < Date.now()) throw new Error("Unauthorized");
-  return session;
+    
+  if (client) {
+    console.log("[AuthContext] User is Client:", client.name, "ID:", client._id);
+    return { isAdmin: false, clientId: client._id };
+  }
+
+  // 2. Check if it's a client by email
+  if (identity.email) {
+    console.log("[AuthContext] Searching client by email:", identity.email);
+    const clientByEmail = await ctx.db
+      .query("gt_clients")
+      .filter((q) => q.eq(q.field("email"), identity.email))
+      .first();
+    if (clientByEmail) {
+      console.log("[AuthContext] Found Client by Email. Auto-syncing token identifier...");
+      await ctx.db.patch(clientByEmail._id, { tokenIdentifier: identity.tokenIdentifier });
+      return { isAdmin: false, clientId: clientByEmail._id };
+    }
+  }
+
+  // 3. Check if it's an admin (in users table)
+  // Apenas usuários Administradores que NÃO pertencem a uma organização (Tenant) são System Admins
+  const user = await ctx.db
+    .query("users")
+    .withIndex("by_token", (q: any) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+    .unique();
+    
+  if (user && user.role === "Admin") {
+    if (!user.organizationId) {
+      console.log("[AuthContext] User is System Admin:", user.name);
+      return { isAdmin: true, clientId: null };
+    } else {
+      console.log("[AuthContext] User is a Tenant Admin (not System Admin):", user.name);
+    }
+  }
+  
+  // 4. Fallback: If identity is valid but not found or not admin
+  console.warn("User not found in users or gt_clients, or not Admin. Identity:", identity.tokenIdentifier);
+  throw new Error("Acesso negado: Usuário não é cliente nem administrador.");
 }
 
 export const list = query({
-  args: { token: v.string() },
-  handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
-    const trackers = await ctx.db.query("gt_trackers").order("desc").collect();
+  args: {}, // No more token arg required
+  handler: async (ctx) => {
+    const authCtx = await getAuthContext(ctx);
+    console.log("[gt_trackers:list] AuthContext:", JSON.stringify(authCtx));
+    let trackers;
+    
+    if (authCtx.isAdmin) {
+      console.log("[gt_trackers:list] Admin detected, collecting all trackers...");
+      trackers = await ctx.db.query("gt_trackers").order("desc").collect();
+    } else {
+      console.log("[gt_trackers:list] Client detected (ID: " + authCtx.clientId + "), filtering...");
+      // Busca todos os veículos deste cliente
+      const vehicles = await ctx.db
+        .query("gt_vehicles")
+        .withIndex("by_client", (q: any) => q.eq("clientId", authCtx.clientId))
+        .collect();
+
+      console.log("[gt_trackers:list] Vehicles found for client:", vehicles.length);
+      const vehicleIds = new Set(vehicles.map((v: any) => v._id.toString()));
+      
+      // Busca rastreadores vinculados a esses veículos
+      const allTrackers = await ctx.db.query("gt_trackers").order("desc").collect();
+      console.log("[gt_trackers:list] Total trackers in DB:", allTrackers.length);
+
+      trackers = allTrackers.filter((t: any) => t.vehicleId && vehicleIds.has(t.vehicleId.toString()));
+      console.log("[gt_trackers:list] Trackers after filter:", trackers.length);
+    }
+
+    // Enriquece o rastreador com os dados do Veículo e do Cliente (necessário para o App)
     const enriched = await Promise.all(
       trackers.map(async (t: any) => {
         const vehicle = t.vehicleId ? await ctx.db.get(t.vehicleId) : null;
-        return { ...t, vehicle };
+        if (vehicle) {
+          const client = vehicle.clientId ? await ctx.db.get(vehicle.clientId) : null;
+          return { ...t, vehicle: { ...vehicle, client } };
+        }
+        return { ...t, vehicle: null };
       })
     );
     return enriched;
@@ -26,11 +102,21 @@ export const list = query({
 });
 
 export const get = query({
-  args: { token: v.string(), id: v.id("gt_trackers") },
+  args: { id: v.id("gt_trackers") },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const authCtx = await getAuthContext(ctx);
     const tracker = await ctx.db.get(args.id);
     if (!tracker) return null;
+    
+    if (!authCtx.isAdmin) {
+      // Ensure this tracker belongs to the client's vehicle
+      if (!tracker.vehicleId) throw new Error("Unauthorized");
+      const vehicle = await ctx.db.get(tracker.vehicleId);
+      if (!vehicle || vehicle.clientId !== authCtx.clientId) {
+        throw new Error("Unauthorized");
+      }
+    }
+    
     const vehicle = tracker.vehicleId ? await ctx.db.get(tracker.vehicleId) : null;
     return { ...tracker, vehicle };
   },
@@ -38,7 +124,6 @@ export const get = query({
 
 export const create = mutation({
   args: {
-    token: v.string(),
     imei: v.string(),
     model: v.string(),
     manufacturer: v.optional(v.string()),
@@ -51,10 +136,11 @@ export const create = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
-    const { token, ...data } = args;
+    const authCtx = await getAuthContext(ctx);
+    if (!authCtx.isAdmin) throw new Error("Apenas administradores podem criar rastreadores.");
+    
     return await ctx.db.insert("gt_trackers", {
-      ...data,
+      ...args,
       status: "inactive",
       batteryLevel: undefined,
       signalStrength: undefined,
@@ -70,7 +156,6 @@ export const create = mutation({
 
 export const update = mutation({
   args: {
-    token: v.string(),
     id: v.id("gt_trackers"),
     imei: v.optional(v.string()),
     model: v.optional(v.string()),
@@ -92,17 +177,33 @@ export const update = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
-    const { token, id, ...updates } = args;
+    const authCtx = await getAuthContext(ctx);
+    if (!authCtx.isAdmin) throw new Error("Apenas administradores podem atualizar rastreadores.");
+    const { id, ...updates } = args;
     await ctx.db.patch(id, { ...updates, updatedAt: Date.now() });
   },
 });
 
 export const remove = mutation({
-  args: { token: v.string(), id: v.id("gt_trackers") },
+  args: { id: v.id("gt_trackers") },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const authCtx = await getAuthContext(ctx);
+    if (!authCtx.isAdmin) throw new Error("Apenas administradores podem remover rastreadores.");
     await ctx.db.delete(args.id);
+  },
+});
+
+export const unlinkVehicle = mutation({
+  args: { id: v.id("gt_trackers") },
+  handler: async (ctx, args) => {
+    const authCtx = await getAuthContext(ctx);
+    if (!authCtx.isAdmin) throw new Error("Apenas administradores podem desvincular rastreadores.");
+
+    await ctx.db.patch(args.id, {
+      vehicleId: undefined,
+      status: "inactive",
+      updatedAt: Date.now(),
+    });
   },
 });
 

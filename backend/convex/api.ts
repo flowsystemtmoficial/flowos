@@ -15,13 +15,13 @@ export const createOrganization = mutation({
 
     let user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user) {
       // Se não passou pelo Webhook ainda, cria o usuário sob demanda (Lazy Creation)
       const userId = await ctx.db.insert("users", {
-        clerkId: identity.subject,
+        tokenIdentifier: identity.tokenIdentifier,
         name: identity.name ?? "Membro da Equipe",
         email: (identity.email as string | undefined) ?? "",
         role: "Employee",
@@ -58,17 +58,23 @@ export const createOrganization = mutation({
   },
 });
 
-// === Mutações Internas (Webhook do Clerk) ===
-export const storeUser = internalMutation({
+// === Mutações Internas/Públicas (Integração Auth) ===
+export const storeUser = mutation({
   args: {
-    clerkId: v.string(),
     name: v.string(),
     email: v.string(),
   },
   handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) {
+      throw new Error("Não autorizado");
+    }
+
+    const tokenIdentifier = identity.tokenIdentifier;
+
     const existingUser = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
       .unique();
 
     if (existingUser) {
@@ -82,7 +88,7 @@ export const storeUser = internalMutation({
 
     // Insere novo usuário com role default e sem org (será preenchido no onboarding)
     const userId = await ctx.db.insert("users", {
-      clerkId: args.clerkId,
+      tokenIdentifier: tokenIdentifier,
       name: args.name,
       email: args.email,
       role: "Employee",
@@ -101,23 +107,52 @@ export const getUserContext = query({
       throw new Error("Usuário não autenticado");
     }
 
-    const user = await ctx.db
+    let user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
+
+    if (!user && identity.email) {
+      // Tenta achar por email se não achar por token (auto-fix)
+      const userByEmail = await ctx.db
+        .query("users")
+        .filter((q) => q.eq(q.field("email"), identity.email))
+        .first();
+
+      if (userByEmail) {
+        console.log("[getUserContext] Auto-fixing user token for:", userByEmail.name);
+        await ctx.db.patch(userByEmail._id, { tokenIdentifier: identity.tokenIdentifier });
+        user = userByEmail;
+      }
+    }
 
     if (!user) {
       return null;
     }
 
     let organization = null;
+    let member = null;
+
     if (user.organizationId) {
       organization = await ctx.db.get(user.organizationId);
+      
+      member = await ctx.db
+        .query("members")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", user.organizationId!))
+        .filter((q) => q.eq(q.field("email"), user.email))
+        .first();
     }
+
+    let gtClient = await ctx.db
+      .query("gt_clients")
+      .filter((q) => q.eq(q.field("email"), user.email))
+      .first();
 
     return {
       user,
       organization,
+      member,
+      gtClient,
     };
   },
 });
@@ -135,7 +170,7 @@ export const createAppointment = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) throw new Error("Usuário não vinculado a uma organização.");
@@ -160,7 +195,7 @@ export const getAppointments = query({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) {
@@ -191,7 +226,7 @@ export const createMember = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!user || !user.organizationId) {
@@ -219,7 +254,7 @@ export const getMembers = query({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) {
@@ -254,7 +289,7 @@ export const createService = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!user || !user.organizationId) {
@@ -286,7 +321,7 @@ export const getServices = query({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) {
@@ -318,7 +353,7 @@ export const createTransaction = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!user || !user.organizationId) {
@@ -347,7 +382,7 @@ export const getTransactions = query({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) {
@@ -403,7 +438,7 @@ export const createCategory = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!user || !user.organizationId) {
@@ -427,7 +462,7 @@ export const getCategories = query({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
       
     if (!user || !user.organizationId) {
@@ -459,7 +494,7 @@ export const createExpense = mutation({
 
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!user || !user.organizationId) {

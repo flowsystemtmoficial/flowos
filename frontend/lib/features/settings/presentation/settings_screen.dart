@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/auth/clerk_service.dart';
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/widgets/admin_avatar_button.dart';
@@ -20,9 +20,11 @@ class SettingsScreen extends ConsumerWidget {
     final settingsAsync = ref.watch(settingsProvider);
     final profileDataAsync = ref.watch(profileDataProvider);
 
+    final isTracker = appConfig.flavor == Flavor.tracker;
+
     final profileData = profileDataAsync.value ?? {
-      'name': appConfig.isGrill ? "Admin Grill" : "Admin Barber",
-      'email': appConfig.isGrill ? "admin@grillflow.com" : "admin@barberflow.com",
+      'name': appConfig.isGrill ? "Admin Grill" : (isTracker ? "Usuário Guardian" : "Admin Barber"),
+      'email': appConfig.isGrill ? "admin@grillflow.com" : (isTracker ? "cliente@guardiantracker.com" : "admin@barberflow.com"),
       'imagePath': null,
     };
 
@@ -99,30 +101,50 @@ class SettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 32),
 
-            // Seção: Negócio
-            _buildSectionTitle("NEGÓCIO"),
+            // Seção: Negócio / Dispositivos
+            _buildSectionTitle(isTracker ? "MONITORAMENTO" : "NEGÓCIO"),
             _buildSettingsBlock([
               _buildSettingsTile(
-                icon: Icons.store,
-                title: appConfig.flavor == Flavor.grillflow ? "Dados do Restaurante" : "Dados da Barbearia",
+                icon: isTracker ? Icons.directions_car : Icons.store,
+                title: isTracker ? "Meus Veículos" : (appConfig.flavor == Flavor.grillflow ? "Dados do Restaurante" : "Dados da Barbearia"),
                 onTap: () {
-                  _showSnack(context, 'Editar perfil do negócio');
+                  if (isTracker) {
+                    context.push('/map');
+                  } else {
+                    _showSnack(context, 'Editar perfil do negócio');
+                  }
                 },
               ),
-              _buildDivider(),
-              _buildSettingsTile(
-                icon: Icons.schedule,
-                title: "Horário de Funcionamento",
-                onTap: () {
-                  context.push('/settings/business_hours');
-                },
-              ),
-              _buildDivider(),
-              _buildSettingsTile(
-                icon: Icons.groups,
-                title: "Equipe",
-                onTap: () => context.push('/members'),
-              ),
+              if (!isTracker) ...[
+                _buildDivider(),
+                _buildSettingsTile(
+                  icon: Icons.schedule,
+                  title: "Horário de Funcionamento",
+                  onTap: () {
+                    context.push('/settings/business_hours');
+                  },
+                ),
+                _buildDivider(),
+                _buildSettingsTile(
+                  icon: Icons.groups,
+                  title: "Equipe",
+                  onTap: () => context.push('/members'),
+                ),
+              ],
+              if (isTracker) ...[
+                _buildDivider(),
+                _buildSettingsTile(
+                  icon: Icons.settings_remote,
+                  title: "Configurar Comandos",
+                  onTap: () => context.push('/commands'),
+                ),
+                _buildDivider(),
+                _buildSettingsTile(
+                  icon: Icons.history,
+                  title: "Alertas e Histórico",
+                  onTap: () => context.push('/history'),
+                ),
+              ],
               if (appConfig.flavor == Flavor.grillflow) ...[
                 _buildDivider(),
                 _buildSettingsTile(
@@ -198,7 +220,11 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 onTap: () {
-                  _showSnack(context, 'Gerenciar assinatura');
+                  if (isTracker) {
+                    context.push('/billing');
+                  } else {
+                    _showSnack(context, 'Gerenciar assinatura');
+                  }
                 },
               ),
               _buildDivider(),

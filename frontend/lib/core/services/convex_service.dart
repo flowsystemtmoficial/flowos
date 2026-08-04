@@ -4,27 +4,25 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 
-import '../config/env_vars.dart';
-
 class ConvexService {
-  static String get baseUrl => EnvVars.convexUrl;
+  static String baseUrl = "http://167.172.136.42:4000";
   
   static final ConvexService instance = ConvexService._internal();
   ConvexService._internal();
 
   String? _sessionToken;
-  String? _clerkJwt;
+  String? _authJwt;
 
   void setToken(String? token) {
     _sessionToken = token;
   }
 
-  void setClerkJwt(String? jwt) {
-    _clerkJwt = jwt;
+  void setAuth(String? jwt) {
+    _authJwt = jwt;
   }
 
-  void clearClerkJwt() {
-    _clerkJwt = null;
+  void clearAuth() {
+    _authJwt = null;
   }
 
   Future<dynamic> _request(
@@ -32,18 +30,18 @@ class ConvexService {
     String path,
     Map<String, dynamic> args, {
     bool skipToken = false,
-    bool useClerkAuth = false,
+    bool useAuth = false,
   }) async {
     final url = Uri.parse('$baseUrl/api/$type');
     final Map<String, dynamic> finalArgs = Map.from(args);
 
-    if (!useClerkAuth && !skipToken && _sessionToken != null && !finalArgs.containsKey('token')) {
+    if (!useAuth && !skipToken && _sessionToken != null && !finalArgs.containsKey('token')) {
       finalArgs['token'] = _sessionToken;
     }
 
     String? authHeaderToken;
-    if (useClerkAuth) {
-      authHeaderToken = _clerkJwt;
+    if (useAuth) {
+      authHeaderToken = _authJwt;
     }
 
     final headers = {'Content-Type': 'application/json'};
@@ -87,8 +85,8 @@ class ConvexService {
     return _request('query', path, args, skipToken: skipToken);
   }
 
-  Future<dynamic> mutation(String path, [Map<String, dynamic> args = const {}, bool skipToken = false, bool useClerkAuth = false]) async {
-    return _request('mutation', path, args, skipToken: skipToken, useClerkAuth: useClerkAuth);
+  Future<dynamic> mutation(String path, [Map<String, dynamic> args = const {}, bool skipToken = false, bool useAuth = false]) async {
+    return _request('mutation', path, args, skipToken: skipToken, useAuth: useAuth);
   }
 
   Future<dynamic> action(String path, [Map<String, dynamic> args = const {}, bool skipToken = false]) async {

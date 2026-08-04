@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
-import '../auth/clerk_service.dart';
+import '../auth/auth_service.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart'; // <--- NEW
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -40,7 +40,21 @@ import '../../features/settings/presentation/settings_screen.dart';
 
 import 'app_shell.dart';
 import 'grillflow_shell.dart';
+import 'guardian_shell.dart';
+import 'admin_shell.dart';
 import '../../features/tracking/presentation/map_screen.dart';
+import '../../features/tracking/presentation/guardian_admin_dashboard.dart';
+import '../../features/tracking/presentation/admin_system_config_screen.dart';
+import '../../features/dashboard/presentation/flowos_admin_dashboard.dart';
+import '../../features/dashboard/presentation/flowos_client_details_screen.dart';
+import '../../features/dashboard/presentation/flowos_new_client_screen.dart';
+import '../../features/dashboard/presentation/flowos_vps_monitor_screen.dart';
+import '../../features/dashboard/presentation/flowos_kanban_screen.dart';
+import '../../features/tracking/presentation/guardian_history_screen.dart';
+import '../../features/tracking/presentation/guardian_billing_screen.dart';
+import '../../features/tracking/presentation/guardian_commands_screen.dart';
+import '../../features/tracking/presentation/guardian_vehicles_screen.dart';
+import '../../features/tracking/presentation/about_app_screen.dart';
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
 
@@ -83,11 +97,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToChangePassword ? null : '/change-password';
       }
 
-      if (isAuth && !hasWorkspace) {
+      final needsWorkspace = config.flavor != Flavor.flowos;
+
+      if (isAuth && !hasWorkspace && needsWorkspace) {
         return isGoingToOnboarding ? null : '/onboarding';
       }
 
-      if (isAuth && hasWorkspace && !needsPasswordChange && (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
+      if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
         return config.initialRoute; 
       }
 
@@ -376,10 +392,135 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       
       // === ROTAS: GUARDIAN TRACKER ===
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return GuardianShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/map',
+                name: 'tracker_map',
+                builder: (context, state) => const MapScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/history',
+                name: 'tracker_history',
+                builder: (context, state) => const GuardianHistoryScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/billing',
+                name: 'tracker_billing',
+                builder: (context, state) => const GuardianBillingScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/commands',
+                name: 'tracker_commands',
+                builder: (context, state) => const GuardianCommandsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(
-        path: '/map',
-        name: 'tracker_map',
-        builder: (context, state) => const MapScreen(),
+        path: '/vehicles',
+        name: 'tracker_vehicles',
+        builder: (context, state) => const GuardianVehiclesScreen(),
+      ),
+      GoRoute(
+        path: '/admin/guardian',
+        name: 'guardian_admin',
+        builder: (context, state) => const GuardianAdminDashboard(),
+      ),
+      GoRoute(
+        path: '/about_app',
+        name: 'about_app',
+        builder: (context, state) => const AboutAppScreen(),
+      ),
+
+      // === NOVO SHELL ADMIN FLOWOS ===
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AdminShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/dashboard',
+                name: 'admin_dashboard',
+                builder: (context, state) => const FlowOSAdminDashboard(),
+              ),
+              GoRoute(
+                path: '/admin/client_details',
+                name: 'admin_client_details',
+                builder: (context, state) {
+                  final clientData = state.extra as Map<String, dynamic>? ?? {};
+                  return FlowOSClientDetailsScreen(clientData: clientData);
+                },
+              ),
+              GoRoute(
+                path: '/admin/new_client',
+                name: 'admin_new_client',
+                builder: (context, state) => const FlowOSNewClientScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/trackers',
+                name: 'admin_trackers',
+                builder: (context, state) => const GuardianAdminDashboard(initialTab: 0),
+              ),
+              GoRoute(
+                path: '/admin/map',
+                name: 'admin_map',
+                builder: (context, state) => const MapScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/kanban',
+                name: 'admin_kanban',
+                builder: (context, state) => const FlowOSKanbanScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/vps',
+                name: 'admin_vps',
+                builder: (context, state) => const FlowOSVPSMonitorScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/settings',
+                name: 'admin_settings',
+                builder: (context, state) => const SettingsScreen(),
+              ),
+            ],
+          ),
+        ],
       ),
     ],
   );

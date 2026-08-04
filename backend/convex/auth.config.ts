@@ -1,8 +1,8 @@
 export default {
   providers: [
     {
-      domain: process.env.CLERK_ISSUER_URL,
-      applicationID: "convex",
+      domain: "https://securetoken.google.com/flowos-app-fe912",
+      applicationID: "flowos-app-fe912",
     },
   ],
 };

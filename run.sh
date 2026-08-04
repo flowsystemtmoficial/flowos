@@ -30,21 +30,109 @@ cleanup_jobs() {
 # Configura o gatilho para limpar jobs quando o script de fato sair
 trap cleanup_jobs EXIT
 
-# Função para rodar app flutter no celular com fallback
+# Função interativa para o backend do Convex
+run_convex_backend() {
+    while true; do
+        echo -e "${GREEN}Iniciando Backend Local (TCP + API Emulada) com PostgreSQL...${NC}"
+        
+        # Habilita a captura do SIGINT para não fechar o script principal
+        trap ':' SIGINT
+        
+        (cd servidor && npm run dev)
+        
+        # Remove a captura para que Ctrl+C volte a fechar se tiver nos menus
+        trap - SIGINT
+        
+        echo -e "\n${CYAN}Backend parado.${NC}"
+        echo -e "  ${YELLOW}[1]${NC} Voltar ao Menu Principal"
+        echo -e "  ${YELLOW}[2]${NC} Reiniciar Backend"
+        echo -e "  ${YELLOW}[0]${NC} Sair do Script"
+        echo -e ""
+        
+        local POST_ACT
+        read -p "Digite a opção [0-2]: " POST_ACT
+        
+        case "$POST_ACT" in
+            2)
+                continue
+                ;;
+            0)
+                exit 0
+                ;;
+            *)
+                echo -e "Voltando ao menu principal..."
+                break
+                ;;
+        esac
+    done
+}
+
+# Função para rodar app flutter perguntando qual plataforma usar
 run_flutter_app() {
     local target_file=$1
     cd frontend || return
-    ANDROID_DEV=$(flutter devices | grep -m 1 "android-arm" | awk -F'•' '{print $2}' | xargs)
-    if [ -n "$ANDROID_DEV" ]; then
-        if ! flutter run -d "$ANDROID_DEV" -t "$target_file"; then
-            echo -e "\n${RED}Erro no Mobile.${NC} ${YELLOW}Pressione [ENTER] para continuar para o Linux/Chrome ou [CTRL+C] para sair...${NC}"
-            read
-            flutter run -d linux -t "$target_file" || flutter run -d chrome -t "$target_file"
-        fi
-    else
-        flutter run -d linux -t "$target_file" || flutter run -d chrome -t "$target_file"
-    fi
+    
+    echo -e "\n${CYAN}Onde deseja rodar o Frontend?${NC}"
+    echo -e "  ${YELLOW}[1]${NC} Mobile (Android)"
+    echo -e "  ${YELLOW}[2]${NC} Web (Chrome)"
+    echo -e "  ${YELLOW}[3]${NC} Desktop (Linux App)"
+    echo -e "  ${YELLOW}[0]${NC} Cancelar"
+    echo -e ""
+    read -p "Digite a opção [0-3]: " DEVICE_OPT
+    
+    case $DEVICE_OPT in
+        1)
+            echo -e "${GREEN}Iniciando no Mobile...${NC}"
+            ANDROID_DEV=$(flutter devices | grep -m 1 "android-arm" | awk -F'•' '{print $2}' | xargs)
+            if [ -n "$ANDROID_DEV" ]; then
+                flutter run -d "$ANDROID_DEV" -t "$target_file"
+            else
+                echo -e "${RED}Nenhum dispositivo Android encontrado.${NC}"
+                echo -e "${YELLOW}Iniciando no Chrome como fallback...${NC}"
+                flutter run -d chrome -t "$target_file"
+            fi
+            ;;
+        2)
+            echo -e "${GREEN}Iniciando na Web (Chrome)...${NC}"
+            flutter run -d chrome -t "$target_file"
+            ;;
+        3)
+            echo -e "${GREEN}Iniciando no Desktop (Linux)...${NC}"
+            flutter run -d linux -t "$target_file"
+            ;;
+        0)
+            echo -e "Execução do Frontend cancelada."
+            ;;
+        *)
+            echo -e "${RED}Opção inválida.${NC}"
+            ;;
+    esac
     cd ..
+}
+
+# Move o APK gerado para a Área de Trabalho do Usuário com nome amigável
+move_apk_to_desktop() {
+    local app_name=$1
+    local dest_dir="$HOME/Desktop"
+    local output_dir="frontend/build/app/outputs/flutter-apk"
+    
+    mkdir -p "$dest_dir"
+    
+    if [ -f "$output_dir/app-release.apk" ]; then
+        mv "$output_dir/app-release.apk" "$dest_dir/${app_name}.apk"
+        echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
+    elif [ -f "$output_dir/app-debug.apk" ]; then
+        mv "$output_dir/app-debug.apk" "$dest_dir/${app_name}.apk"
+        echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
+    else
+        local found_apk=$(find "$output_dir" -maxdepth 1 -name "*.apk" | head -n 1)
+        if [ -n "$found_apk" ]; then
+            mv "$found_apk" "$dest_dir/${app_name}.apk"
+            echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
+        else
+            echo -e "${RED}Erro: Arquivo APK não encontrado na pasta de build.${NC}"
+        fi
+    fi
 }
 
 while true; do
@@ -64,17 +152,18 @@ while true; do
     echo -e "  ${YELLOW}[1]${NC} BarberFlow (Barbearias)"
     echo -e "  ${YELLOW}[2]${NC} GuardianTracker (Rastreamento)"
     echo -e "  ${YELLOW}[3]${NC} GrillFlow (Churrascarias)"
-    echo -e "  ${YELLOW}[4]${NC} Iniciar Página (Next.js)"
-    echo -e "  ${YELLOW}[5]${NC} Gerar APK (Flutter)"
+    echo -e "  ${YELLOW}[4]${NC} FlowOS Admin (Backoffice)"
+    echo -e "  ${YELLOW}[5]${NC} Iniciar Página (Next.js)"
+    echo -e "  ${YELLOW}[6]${NC} Gerar APK (Flutter)"
     echo -e "  ${YELLOW}[0]${NC} Sair"
     echo -e ""
-    read -p "Digite a opção desejada [0-5]: " APP_OPTION
+    read -p "Digite a opção desejada [0-6]: " APP_OPTION
 
     case $APP_OPTION in
         1)
             clear
             echo -e "\n${CYAN}=== BarberFlow ===${NC}"
-            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend (Convex)"
+            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
             echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
             echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos (Backend + Frontend)"
             echo -e "  ${YELLOW}[4]${NC} Iniciar Frontend (Celular + Web Simultâneos)"
@@ -85,9 +174,8 @@ while true; do
             
             case $CMD_OPTION in
                 1)
-                    echo -e "${GREEN}Iniciando Backend (Convex)...${NC}"
-                    cd backend && npx convex dev --env-file .env.barber
-                    break
+                    echo -e "${GREEN}Iniciando Backend Local (PostgreSQL)...${NC}"
+                    run_convex_backend
                     ;;
                 2)
                     echo -e "${GREEN}Iniciando Frontend (BarberFlow)...${NC}"
@@ -95,8 +183,8 @@ while true; do
                     break
                     ;;
                 3)
-                    echo -e "${GREEN}Iniciando Ambos (Convex e BarberFlow)...${NC}"
-                    (cd backend && npx convex dev --env-file .env.barber) &
+                    echo -e "${GREEN}Iniciando Ambos (Backend + BarberFlow)...${NC}"
+                    (cd servidor && npm run dev) &
                     sleep 3
                     run_flutter_app "lib/main_barber.dart"
                     break
@@ -117,7 +205,7 @@ while true; do
                     ;;
                 5)
                     echo -e "${GREEN}Iniciando Build Web do BarberFlow para Vercel...${NC}"
-                    cd frontend && flutter build web -t lib/main_barber.dart --web-renderer html --release
+                    cd frontend && flutter build web -t lib/main_barber.dart --release
                     echo -e "${CYAN}Build concluído na pasta: frontend/build/web${NC}"
                     break
                     ;;
@@ -134,19 +222,18 @@ while true; do
         2)
             clear
             echo -e "\n${CYAN}=== GuardianTracker ===${NC}"
-            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend (Convex)"
+            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
             echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
             echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos (Backend + Frontend)"
-            echo -e "  ${YELLOW}[4]${NC} Iniciar Servidor TCP"
+            echo -e "  ${YELLOW}[4]${NC} Iniciar Simulador J16"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
             read -p "Digite a opção [0-4]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
-                    echo -e "${GREEN}Iniciando Backend (Convex)...${NC}"
-                    cd backend && npx convex dev --env-file .env.tracker
-                    break
+                    echo -e "${GREEN}Iniciando Backend Local (PostgreSQL)...${NC}"
+                    run_convex_backend
                     ;;
                 2)
                     echo -e "${GREEN}Iniciando Frontend (GuardianTracker)...${NC}"
@@ -154,14 +241,14 @@ while true; do
                     break
                     ;;
                 3)
-                    echo -e "${GREEN}Iniciando Ambos (Convex e GuardianTracker)...${NC}"
-                    (cd backend && npx convex dev --env-file .env.tracker) &
+                    echo -e "${GREEN}Iniciando Ambos (Backend + GuardianTracker)...${NC}"
+                    (cd servidor && npm run dev) &
                     sleep 3
                     run_flutter_app "lib/main_tracker.dart"
                     break
                     ;;
                 4)
-                    echo -e "${GREEN}Iniciando Servidor TCP...${NC}"
+                    echo -e "${GREEN}Iniciando Simulador J16 (Motos)...${NC}"
                     cd servidor && node simulador_j16.js
                     break
                     ;;
@@ -178,18 +265,17 @@ while true; do
         3)
             clear
             echo -e "\n${CYAN}=== GrillFlow ===${NC}"
-            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend (Convex)"
+            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
             echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
-            echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos (Backend + Frontend Web)"
+            echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos (Backend + Frontend)"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
             read -p "Digite a opção [0-3]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
-                    echo -e "${GREEN}Iniciando Backend (Convex)...${NC}"
-                    cd backend && npx convex dev --env-file .env.grillflow
-                    break
+                    echo -e "${GREEN}Iniciando Backend Local (PostgreSQL)...${NC}"
+                    run_convex_backend
                     ;;
                 2)
                     echo -e "${GREEN}Iniciando Frontend (GrillFlow)...${NC}"
@@ -197,13 +283,10 @@ while true; do
                     break
                     ;;
                 3)
-                    echo -e "${GREEN}Iniciando Ambos (Convex e GrillFlow Web)...${NC}"
-                    (cd backend && npx convex dev --env-file .env.grillflow) &
+                    echo -e "${GREEN}Iniciando Ambos (Backend + GrillFlow)...${NC}"
+                    (cd servidor && npm run dev) &
                     sleep 3
-                    cd frontend || break
-                    echo -e "${CYAN}Iniciando no Chrome...${NC}"
-                    flutter run -d chrome -t lib/main_grillflow.dart
-                    cd ..
+                    run_flutter_app "lib/main_grillflow.dart"
                     break
                     ;;
                 0)
@@ -218,38 +301,93 @@ while true; do
             
         4)
             clear
+            echo -e "\n${CYAN}=== FlowOS Admin ===${NC}"
+            echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
+            echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
+            echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos"
+            echo -e "  ${YELLOW}[4]${NC} Fazer Build Web (Vercel)"
+            echo -e "  ${YELLOW}[0]${NC} Voltar"
+            echo -e ""
+            read -p "Digite a opção [0-4]: " CMD_OPTION
+            
+            case $CMD_OPTION in
+                1)
+                    echo -e "${GREEN}Iniciando Backend Local (PostgreSQL)...${NC}"
+                    run_convex_backend
+                    ;;
+                2)
+                    echo -e "${GREEN}Iniciando Frontend (FlowOS Admin)...${NC}"
+                    run_flutter_app "lib/main_admin.dart"
+                    break
+                    ;;
+                3)
+                    echo -e "${GREEN}Iniciando Ambos (Backend + Admin)...${NC}"
+                    (cd servidor && npm run dev) &
+                    sleep 3
+                    run_flutter_app "lib/main_admin.dart"
+                    break
+                    ;;
+                4)
+                    echo -e "${GREEN}Iniciando Build Web do FlowOS Admin para Vercel...${NC}"
+                    cd frontend && flutter build web -t lib/main_admin.dart --release
+                    echo -e "${CYAN}Build concluído na pasta: frontend/build/web${NC}"
+                    break
+                    ;;
+                0)
+                    echo -e "Voltando..."
+                    ;;
+                *)
+                    echo -e "${RED}Opção inválida.${NC}"
+                    sleep 1
+                    ;;
+            esac
+            ;;
+            
+        5)
+            clear
             echo -e "${GREEN}Iniciando Página Next.js...${NC}"
             cd pagina && npm run dev
             break
             ;;
             
-        5)
+        6)
             clear
             echo -e "\n${CYAN}=== Gerar APK ===${NC}"
             echo -e "  ${YELLOW}[1]${NC} BarberFlow"
             echo -e "  ${YELLOW}[2]${NC} GuardianTracker"
             echo -e "  ${YELLOW}[3]${NC} GrillFlow"
+            echo -e "  ${YELLOW}[4]${NC} FlowOS Admin"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
-            read -p "Qual app deseja gerar o APK? [0-3]: " APK_OPTION
+            read -p "Qual app deseja gerar o APK? [0-4]: " APK_OPTION
             case $APK_OPTION in
                 1)
                     echo -e "${GREEN}Gerando APK do BarberFlow...${NC}"
-                    cd frontend && flutter build apk -t lib/main_barber.dart
-                    echo -e "${CYAN}Build concluído na pasta: frontend/build/app/outputs/flutter-apk/${NC}"
-                    break
+                    (cd frontend && flutter build apk -t lib/main_barber.dart)
+                    move_apk_to_desktop "BarberFlow"
+                    echo -e ""
+                    read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 2)
                     echo -e "${GREEN}Gerando APK do GuardianTracker...${NC}"
-                    cd frontend && flutter build apk -t lib/main_tracker.dart
-                    echo -e "${CYAN}Build concluído na pasta: frontend/build/app/outputs/flutter-apk/${NC}"
-                    break
+                    (cd frontend && flutter build apk -t lib/main_tracker.dart)
+                    move_apk_to_desktop "GuardianTracker"
+                    echo -e ""
+                    read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 3)
                     echo -e "${GREEN}Gerando APK do GrillFlow...${NC}"
-                    cd frontend && flutter build apk -t lib/main_grillflow.dart
-                    echo -e "${CYAN}Build concluído na pasta: frontend/build/app/outputs/flutter-apk/${NC}"
-                    break
+                    (cd frontend && flutter build apk -t lib/main_grillflow.dart)
+                    move_apk_to_desktop "GrillFlow"
+                    echo -e ""
+                    read -p "Pressione [Enter] para voltar ao menu..."
+                    ;;
+                4)
+                    echo -e "${GREEN}Gerando APK do FlowOS Admin...${NC}"
+                    (cd frontend && flutter build apk -t lib/main_admin.dart)
+                    move_apk_to_desktop "FlowOS_Admin"
+                    echo -e ""
+                    read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 0)
                     echo -e "Voltando..."

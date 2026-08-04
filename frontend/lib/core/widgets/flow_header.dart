@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import "admin_avatar_button.dart";
 
+import '../network/convex_client.dart';
+
 class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
   final String title;
   final IconData? icon;
@@ -20,10 +22,52 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
     this.leading,
   }) : super(key: key);
 
+  void _showContextSelector(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF09090B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              const Text("SELECIONAR ECOSSISTEMA (POSTGRESQL)", style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+              const SizedBox(height: 12),
+              _buildContextTile(ref, ctx, "Guardian Tracker", Icons.shield, "http://167.172.136.42:4000", const Color(0xFF00E5FF)),
+              _buildContextTile(ref, ctx, "BarberFlow", Icons.content_cut, "http://167.172.136.42:4000", Colors.purpleAccent),
+              _buildContextTile(ref, ctx, "GrillFlow", Icons.local_fire_department, "http://167.172.136.42:4000", Colors.orangeAccent),
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildContextTile(WidgetRef ref, BuildContext context, String label, IconData icon, String url, Color color) {
+    final currentUrl = ref.watch(convexUrlProvider);
+    final isSelected = currentUrl == url;
+
+    return ListTile(
+      leading: Icon(icon, color: color),
+      title: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      subtitle: Text(url, style: const TextStyle(color: Colors.white24, fontSize: 10)),
+      trailing: isSelected ? Icon(Icons.check_circle, color: color) : null,
+      onTap: () {
+        ref.read(convexUrlProvider.notifier).state = url;
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Conectado ao banco do $label"), backgroundColor: color.withOpacity(0.8)));
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
-    final primaryColor = appConfig.primaryColor;
+    final isAdmin = appConfig.flavor == Flavor.flowos;
+    // ... resto do build igual ...
 
     return AppBar(
       backgroundColor: Colors.transparent,
@@ -39,7 +83,11 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
                 gradient: LinearGradient(
                   colors: appConfig.flavor == Flavor.grillflow
                       ? const [Colors.orangeAccent, Colors.deepOrange]
-                      : const [Colors.purpleAccent, Colors.deepPurple],
+                      : appConfig.flavor == Flavor.tracker
+                          ? const [Color(0xFF00E5FF), Color(0xFF00B0FF)] // Azul Tecnológico para Guardian
+                          : appConfig.flavor == Flavor.flowos
+                              ? const [Color(0xFF00FF66), Color(0xFF00C853)] // Verde FlowOS Admin
+                              : const [Colors.purpleAccent, Colors.deepPurple],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),

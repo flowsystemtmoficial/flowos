@@ -1,0 +1,387 @@
+// ============================================================
+// Schema Prisma — db_guardian
+// GuardianTracker360 — Rastreadores J16
+// Banco: PostgreSQL 15 + PostGIS 3.4
+// ============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../../../node_modules/.prisma/guardian"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("GUARDIAN_DATABASE_URL")
+  extensions = [uuidOssp(map: "uuid-ossp"), postgis, pg_trgm]
+}
+
+// ── Clientes (Tenants/Usuários Finais) ───────────────────────────────────────
+model GtClient {
+  id              String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name            String   @db.VarChar(255)
+  document        String   @unique @db.VarChar(20)  // CPF/CNPJ
+  email           String   @unique @db.VarChar(255)
+  phone           String   @db.VarChar(20)
+  status          ClientStatus @default(active)
+  notes           String?  @db.Text
+  tokenIdentifier String?  @unique @map("token_identifier") @db.VarChar(512)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  vehicles      GtVehicle[]
+  subscriptions GtSubscription[]
+
+  @@index([status])
+  @@index([tokenIdentifier])
+  @@map("gt_clients")
+}
+
+// ── Veículos ─────────────────────────────────────────────────────────────────
+model GtVehicle {
+  id              String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  plate           String       @unique @db.VarChar(20)
+  brand           String       @db.VarChar(100)
+  model           String       @db.VarChar(100)
+  year            Int
+  imageUrl        String?      @map("image_url") @db.VarChar(512)
+  color           String?      @db.VarChar(50)
+  chassisNumber   String?      @map("chassis_number") @db.VarChar(50)
+  engineNumber    String?      @map("engine_number") @db.VarChar(50)
+  vehicleType     VehicleType  @map("vehicle_type")
+  status          AssetStatus  @default(active)
+  trackingStatus  TrackingStatus @default(offline) @map("tracking_status")
+  imei            String?      @db.VarChar(20)
+  simCard         String?      @map("sim_card") @db.VarChar(50)
+  simOperator     String?      @map("sim_operator") @db.VarChar(50)
+  notes           String?      @db.Text
+  clientId        String?      @map("client_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  client        GtClient?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  trackers      GtTracker[]
+  history       GtHistory[]
+  trips         GtTrip[]
+  alerts        GtAlert[]
+  subscriptions GtSubscription[]
+
+  @@index([clientId])
+  @@index([status])
+  @@index([imei])
+  @@map("gt_vehicles")
+}
+
+// ── Rastreadores (Dispositivos J16) ──────────────────────────────────────────
+model GtTracker {
+  id              String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  imei            String        @unique @db.VarChar(20)
+  model           String        @db.VarChar(100)
+  manufacturer    String?       @db.VarChar(100)
+  simCard         String?       @map("sim_card") @db.VarChar(50)
+  simOperator     String?       @map("sim_operator") @db.VarChar(50)
+  firmwareVersion String?       @map("firmware_version") @db.VarChar(50)
+  ipAddress       String?       @map("ip_address") @db.VarChar(45)
+  port            Int?
+  vehicleId       String?       @map("vehicle_id") @db.Uuid
+  status          TrackerStatus @default(inactive)
+  batteryLevel    Int?          @map("battery_level")       // 0-100
+  signalStrength  Int?          @map("signal_strength")     // 0-5
+  lastSeenAt      DateTime?     @map("last_seen_at") @db.Timestamptz
+  lastLatitude    Float?        @map("last_latitude")
+  lastLongitude   Float?        @map("last_longitude")
+  lastSpeed       Float?        @map("last_speed")
+  lastIgnition    Boolean?      @map("last_ignition")
+  notes           String?       @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  vehicle  GtVehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  commands GtCommand[]
+  history  GtHistory[]
+  trips    GtTrip[]
+  alerts   GtAlert[]
+
+  @@index([status])
+  @@index([vehicleId])
+  @@map("gt_trackers")
+}
+
+// ── Histórico de Posições (PostGIS) ──────────────────────────────────────────
+// CRÍTICO: usa GEOMETRY(Point, 4326) do PostGIS para lat/lng
+// Isso habilita: bounding box queries, raio em metros, índice espacial GIST
+model GtHistory {
+  id         String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  vehicleId  String   @map("vehicle_id") @db.Uuid
+  trackerId  String   @map("tracker_id") @db.Uuid
+  /// Coluna PostGIS — WKT: POINT(longitude latitude) SRID 4326
+  /// Criada via SQL raw na migração (Prisma não suporta Geometry nativamente)
+  /// Acesse via: SELECT ST_X(location), ST_Y(location) FROM gt_history
+  speed      Float
+  ignition   Boolean  @default(false)
+  alertType  String?  @map("alert_type") @db.VarChar(50)
+  timestamp  DateTime @default(now()) @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  vehicle GtVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  tracker GtTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+
+  // Índice composto para consulta de rota por veículo + período
+  @@index([vehicleId, timestamp])
+  @@index([timestamp])
+  @@map("gt_history")
+}
+
+// ── Viagens/Rotas ─────────────────────────────────────────────────────────────
+model GtTrip {
+  id             String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  vehicleId      String     @map("vehicle_id") @db.Uuid
+  trackerId      String     @map("tracker_id") @db.Uuid
+  startTime      DateTime   @map("start_time") @db.Timestamptz
+  endTime        DateTime?  @map("end_time") @db.Timestamptz
+  startLatitude  Float      @map("start_latitude")
+  startLongitude Float      @map("start_longitude")
+  endLatitude    Float?     @map("end_latitude")
+  endLongitude   Float?     @map("end_longitude")
+  distance       Float      @default(0)   // metros
+  maxSpeed       Float      @map("max_speed")  // km/h
+  status         TripStatus @default(active)
+
+  vehicle GtVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  tracker GtTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, status])
+  @@index([vehicleId, startTime])
+  @@map("gt_trips")
+}
+
+// ── Comandos Remotos ──────────────────────────────────────────────────────────
+model GtCommand {
+  id              String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  trackerId       String        @map("tracker_id") @db.Uuid
+  sentByUserId    String?       @map("sent_by_user_id") @db.Uuid
+  commandType     CommandType   @map("command_type")
+  payload         String?       @db.Text
+  notes           String?       @db.Text
+  tokenIdentifier String?       @map("token_identifier") @db.VarChar(512)
+  status          CommandStatus @default(pending)
+  sentAt          DateTime      @default(now()) @map("sent_at") @db.Timestamptz
+  confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz
+  errorMessage    String?       @map("error_message") @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  tracker GtTracker @relation(fields: [trackerId], references: [id], onDelete: Cascade)
+
+  @@index([trackerId, status])  // Query crítica: buscar pendentes por IMEI
+  @@index([status])
+  @@map("gt_commands")
+}
+
+// ── Alertas ───────────────────────────────────────────────────────────────────
+model GtAlert {
+  id                   String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  vehicleId            String?     @map("vehicle_id") @db.Uuid
+  trackerId            String?     @map("tracker_id") @db.Uuid
+  alertType            AlertType   @map("alert_type")
+  severity             AlertSeverity
+  message              String      @db.Text
+  latitude             Float?
+  longitude            Float?
+  speed                Float?
+  acknowledged         Boolean     @default(false)
+  acknowledgedAt       DateTime?   @map("acknowledged_at") @db.Timestamptz
+  acknowledgedByUserId String?     @map("acknowledged_by_user_id") @db.Uuid
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  vehicle GtVehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  tracker GtTracker? @relation(fields: [trackerId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([acknowledged])
+  @@index([severity])
+  @@map("gt_alerts")
+}
+
+// ── Assinaturas ───────────────────────────────────────────────────────────────
+model GtSubscription {
+  id           String             @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  vehicleId    String?            @map("vehicle_id") @db.Uuid
+  clientId     String?            @map("client_id") @db.Uuid
+  plan         String             @db.VarChar(100)
+  status       SubscriptionStatus @default(active)
+  priceMonthly Float              @map("price_monthly")
+  setupFee     Float?             @map("setup_fee")
+  startsAt     DateTime           @map("starts_at") @db.Timestamptz
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz
+  notes        String?            @db.Text
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+
+  vehicle GtVehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  client  GtClient?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([status])
+  @@map("gt_subscriptions")
+}
+
+// ── Despesas Operacionais ─────────────────────────────────────────────────────
+model GtExpense {
+  id                 String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  description        String          @db.VarChar(255)
+  amount             Float
+  quantity           Float?
+  unitPrice          Float?          @map("unit_price")
+  isRecurring        Boolean?        @map("is_recurring")
+  recurringAmount    Float?          @map("recurring_amount")
+  recurringUnitPrice Float?          @map("recurring_unit_price")
+  link               String?         @db.VarChar(512)
+  category           ExpenseCategory
+  date               DateTime        @db.Timestamptz
+  notes              String?         @db.Text
+  tokenIdentifier    String?         @map("token_identifier") @db.VarChar(512)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([date])
+  @@index([category])
+  @@map("gt_expenses")
+}
+
+// ── Planos de Assinatura ──────────────────────────────────────────────────────
+model GtPlan {
+  id        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name      String   @db.VarChar(100)
+  price     Float
+  setupFee  Float?   @map("setup_fee")
+  type      String   @db.VarChar(50)
+  features  String[] // Array de strings PostgreSQL
+  popular   Boolean? @default(false)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([type])
+  @@index([active])
+  @@map("gt_plans")
+}
+
+// ── Usuários do Sistema ───────────────────────────────────────────────────────
+model GtUser {
+  id                  String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  tokenIdentifier     String?     @unique @map("token_identifier") @db.VarChar(512)
+  name                String      @db.VarChar(255)
+  email               String      @unique @db.VarChar(255)
+  username            String?     @unique @db.VarChar(100)
+  role                UserRole    @default(Employee)
+  needsPasswordChange Boolean     @default(false) @map("needs_password_change")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  sessions GtSession[]
+
+  @@index([tokenIdentifier])
+  @@map("gt_users")
+}
+
+// ── Sessões de Autenticação ────────────────────────────────────────────────────
+model GtSession {
+  id        String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique @db.VarChar(512)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user GtUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("gt_sessions")
+}
+
+// ── ENUMs ─────────────────────────────────────────────────────────────────────
+enum ClientStatus {
+  active
+  inactive
+}
+
+enum VehicleType {
+  motorcycle
+  car
+  truck
+}
+
+enum AssetStatus {
+  active
+  inactive
+}
+
+enum TrackingStatus {
+  online
+  offline
+}
+
+enum TrackerStatus {
+  online
+  offline
+  inactive
+  no_signal
+}
+
+enum TripStatus {
+  active
+  completed
+}
+
+enum CommandType {
+  block_engine
+  unblock_engine
+  request_location
+  reset_device
+  set_interval
+  get_info
+  custom
+}
+
+enum CommandStatus {
+  pending
+  confirmed
+  failed
+}
+
+enum AlertType {
+  speed_exceeded
+  geofence_exit
+  geofence_enter
+  low_battery
+  signal_lost
+  panic
+  engine_blocked
+  engine_unblocked
+  ignition_on
+  ignition_off
+}
+
+enum AlertSeverity {
+  critical
+  warning
+  info
+}
+
+enum SubscriptionStatus {
+  active
+  suspended
+  cancelled
+  expired
+}
+
+enum ExpenseCategory {
+  equipment
+  sim_card
+  marketing
+  other
+}
+
+enum UserRole {
+  Admin
+  Manager
+  Employee
+}

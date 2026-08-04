@@ -101,11 +101,11 @@ class _GrillAddEmployeeScreenState extends ConsumerState<GrillAddEmployeeScreen>
           
           // Adiciona localmente também para a tela de equipe atualizar rápido
           final novoFuncionario = Funcionario(
-            id: result['clerkId'] as String,
+            id: result['uid'] as String,
             nome: nome,
             cargo: _selectedRole,
             ativo: true,
-            avatarUrl: _imageUrl ?? 'https://i.pravatar.cc/150?u=${result['clerkId']}',
+            avatarUrl: _imageUrl ?? 'https://i.pravatar.cc/150?u=${result['uid']}',
             corCargo: _getRoleColor(_selectedRole),
           );
           ref.read(grillEmployeeProvider.notifier).adicionarFuncionario(novoFuncionario);

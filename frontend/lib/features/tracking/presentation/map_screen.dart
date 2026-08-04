@@ -9,12 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
-import '../../../core/auth/clerk_service.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
 import '../../../core/theme/flow_theme.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
-  const MapScreen({super.key});
+  final bool isGlobalMap;
+  const MapScreen({super.key, this.isGlobalMap = false});
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -715,57 +717,59 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     // ── Auto-center ───────────────────────────────────────────────────────────
     if (trackers.isNotEmpty) {
-      final activeId = selectedId ?? trackers.first.id;
-      if (selectedId == null) {
+      if (selectedId == null && !widget.isGlobalMap) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           ref.read(selectedTrackerIdProvider.notifier).state = trackers.first.id;
         });
       }
 
-      final targetTracker = trackers.firstWhere(
-        (t) => t.id == activeId,
-        orElse: () => trackers.first,
-      );
+      final activeId = selectedId ?? (widget.isGlobalMap ? null : trackers.first.id);
 
-      if (_lastCenteredId != activeId) {
-        // Trocou de rastreador: força recentramento com zoom
-        _lastCenteredId = activeId;
-        _lastCenteredLat = null;
-        _lastCenteredLng = null;
-        _isFollowing = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _centerOnTracker(targetTracker, forceZoom: true);
-        });
-      } else {
-        // Regra de negócio: se a ignição estiver ligada, o app obrigatoriamente segue o veículo
-        if (targetTracker.ignition && !_isFollowing) {
+      if (activeId != null) {
+        final targetTracker = trackers.firstWhere(
+          (t) => t.id == activeId,
+          orElse: () => trackers.first,
+        );
+
+        if (_lastCenteredId != activeId) {
+          // Trocou de rastreador: força recentramento com zoom
+          _lastCenteredId = activeId;
+          _lastCenteredLat = null;
+          _lastCenteredLng = null;
           _isFollowing = true;
-          // Chama o recentramento imediatamente se o usuário tinha tirado o foco
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _centerOnTracker(targetTracker, forceZoom: false);
+            _centerOnTracker(targetTracker, forceZoom: true);
           });
+        } else {
+          if (_isFollowing && hasChanges) {
+            final movedEnough = _lastCenteredLat == null ||
+              _distanceMeters(
+                _lastCenteredLat!,
+                _lastCenteredLng!,
+                targetTracker.latitude,
+                targetTracker.longitude,
+              ) >= _cameraFollowMinDistanceMeters;
+
+            if (movedEnough) {
+              // ── Debounce: agenda câmera 250ms após o último update ────────────
+              // Evita chamar animateCamera a cada frame da animação do marcador.
+              _cameraMoveTimer?.cancel();
+              _cameraMoveTimer = Timer(const Duration(milliseconds: 250), () {
+                if (mounted) _centerOnTracker(targetTracker, forceZoom: false);
+              });
+            }
+          }
         }
-
-        if (_isFollowing && hasChanges) {
-          final movedEnough = _lastCenteredLat == null ||
-            _distanceMeters(
-              _lastCenteredLat!,
-              _lastCenteredLng!,
-              targetTracker.latitude,
-              targetTracker.longitude,
-            ) >= _cameraFollowMinDistanceMeters;
-
-        if (movedEnough) {
-          // ── Debounce: agenda câmera 250ms após o último update ────────────
-          // Evita chamar animateCamera a cada frame da animação do marcador.
-          _cameraMoveTimer?.cancel();
-          _cameraMoveTimer = Timer(const Duration(milliseconds: 250), () {
-            if (mounted) _centerOnTracker(targetTracker, forceZoom: false);
+      } else {
+        // Global Map sem seleção inicial
+        if (_lastCenteredId == null) {
+          _lastCenteredId = 'global_init';
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _centerOnTracker(trackers.first, forceZoom: false);
           });
         }
       }
     }
-    } // Fechamento do else que adicionei
   }
 
   Future<void> _centerOnTracker(TrackerModel tracker, {bool forceZoom = false}) async {
@@ -827,6 +831,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
     });
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: const FlowHeader(
+        title: 'GUARDIAN',
+        icon: Icons.shield,
+      ),
       body: trackingStream.when(
         skipError: true,
         data: (trackers) {
@@ -852,25 +861,23 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                         const SizedBox(height: 24),
                         const Text(
-                          'Nenhum veículo vinculado',
+                          'Aguardando Sinal GPS',
                           style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Não encontramos nenhum veículo ativo na sua conta.',
+                          'Seu veículo ainda não enviou coordenadas reais para o satélite.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: FlowTheme.textSecondary),
                         ),
                         const SizedBox(height: 32),
                         ElevatedButton.icon(
-                          onPressed: () {
-                            ref.read(authStateProvider.notifier).logout();
-                          },
-                          icon: const Icon(Icons.logout_rounded),
-                          label: const Text('Sair da Conta'),
+                          onPressed: () => ref.invalidate(trackingStreamProvider),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Tentar Atualizar'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: FlowTheme.errorRed,
-                            foregroundColor: Colors.white,
+                            backgroundColor: const Color(0xFF00E5FF),
+                            foregroundColor: Colors.black,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
@@ -888,29 +895,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
             orElse: () => trackers.first,
           );
 
+          final showCard = !widget.isGlobalMap || selectedTrackerId != null;
+
           final stopsList = stopsAsync.valueOrNull ?? [];
           final lastStop = stopsList.isNotEmpty ? stopsList.last : null;
-
-          final stopMarkers = <Marker>{
-            if (lastStop != null)
-              Marker(
-                markerId: const MarkerId('stop_last'),
-                position: LatLng(lastStop.lat, lastStop.lng),
-                icon: _stopMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
-                anchor: const Offset(0.5, 0.5),
-                zIndex: 5,
-                onTap: () => _showStopDetail(context, lastStop),
-              ),
-          };
 
           return Stack(
             children: [
               // Map View
               Listener(
                 onPointerDown: (event) {
-                  // Cancela o acompanhamento automático assim que o usuário tocar no mapa,
-                  // EXCETO se a regra de negócio for obrigatoriamente seguir a moto (ignição ligada).
-                  if (!selectedTracker.ignition && _isFollowing) {
+                  // Cancela o acompanhamento automático assim que o usuário tocar no mapa
+                  if (_isFollowing) {
                     _isFollowing = false;
                   }
                 },
@@ -921,19 +917,21 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   target: LatLng(selectedTracker.latitude, selectedTracker.longitude),
                   zoom: 19,
                 ),
-                scrollGesturesEnabled: !selectedTracker.ignition,
-                zoomGesturesEnabled: !selectedTracker.ignition,
-                rotateGesturesEnabled: !selectedTracker.ignition,
-                tiltGesturesEnabled: !selectedTracker.ignition,
-                markers: {
-                  ..._markers.values,
-                  ...stopMarkers,
-                },
+                scrollGesturesEnabled: true,
+                zoomGesturesEnabled: true,
+                rotateGesturesEnabled: true,
+                tiltGesturesEnabled: true,
+                markers: _markers.values.toSet(),
                 zoomControlsEnabled: false,
                 myLocationButtonEnabled: false,
                 onCameraMoveStarted: () {
-                  if (!_isProgrammaticScroll && _isFollowing && !selectedTracker.ignition) {
+                  if (!_isProgrammaticScroll && _isFollowing) {
                     _isFollowing = false;
+                  }
+                },
+                onTap: (latLng) {
+                  if (widget.isGlobalMap) {
+                    ref.read(selectedTrackerIdProvider.notifier).state = null;
                   }
                 },
               ),
@@ -945,7 +943,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 left: 0,
                 right: 0,
                 child: Container(
-                  height: 300,
+                  height: 120,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
@@ -960,93 +958,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
               ),
 
-              // Title and Logout Action
-              Positioned(
-                top: 48,
-                left: 20,
-                right: 20,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'GUARDIAN',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                            shadows: [
-                              Shadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 2)),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          'MONITORAMENTO ATIVO',
-                          style: TextStyle(
-                            color: FlowTheme.textPrimary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const Placeholder(),
-                          ),
-                        );
-                      },
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: FlowTheme.surface.withOpacity(0.4),
-                              border: Border.all(
-                                color: const Color(0xFF00F0FF).withOpacity(0.3),
-                                width: 1.5,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: profilePhotoPath != null
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Image.file(
-                                      File(profilePhotoPath),
-                                      fit: BoxFit.cover,
-                                    ),
-                                  )
-                                : const Center(
-                                    child: Icon(
-                                      Icons.person_rounded,
-                                      color: Color(0xFF00F0FF),
-                                      size: 22,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
               // Floating map layer toggle quick action
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOutCubic,
-                right: 20,
-                bottom: _isMinimized ? 200 : 335,
+                curve: Curves.easeInOut,
+                right: 16,
+                bottom: showCard ? (_isMinimized ? 200 : 335) : 80,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: BackdropFilter(
@@ -1088,9 +1005,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
               // Floating camera re-center quick action
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOutCubic,
-                right: 20,
-                bottom: _isMinimized ? 140 : 275,
+                curve: Curves.easeInOut,
+                right: 16,
+                bottom: showCard ? (_isMinimized ? 140 : 275) : 24,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: BackdropFilter(
@@ -1123,7 +1040,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ),
 
               // Bottom Details Panel (Smart Bottom Sheet - Glassmorphism)
-              Positioned(
+              if (showCard) Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
@@ -1234,6 +1151,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                   letterSpacing: 1.0,
                                                 ),
                                               ),
+                                              if (!selectedTracker.ignition && lastStop != null) ...[
+                                                const SizedBox(height: 4),
+                                                Row(
+                                                  children: [
+                                                    Icon(Icons.timer_outlined, size: 12, color: const Color(0xFFFF7A00).withOpacity(0.8)),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      'PARADO HÁ: ${lastStop.durationString.toUpperCase()}',
+                                                      style: TextStyle(
+                                                        color: const Color(0xFFFF7A00).withOpacity(0.8),
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.w900,
+                                                        letterSpacing: 0.5,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),

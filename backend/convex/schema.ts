@@ -7,12 +7,14 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     stripeCustomerId: v.optional(v.string()),
+    ecosystem: v.optional(v.string()), // <--- NEW: Identifica de qual app é a org (barber, grill, etc)
     createdAt: v.number(),
   }).index("by_slug", ["slug"]),
 
   // Tabela de usuários vinculados às organizações
   users: defineTable({
-    clerkId: v.string(),
+    tokenIdentifier: v.optional(v.string()), // ID gerado pelo provedor Auth (Firebase Auth)
+    clerkId: v.optional(v.string()), // <--- LEGACY
     name: v.string(),
     email: v.string(),
     username: v.optional(v.string()), // <--- NEW
@@ -24,7 +26,7 @@ export default defineSchema({
     ),
     organizationId: v.optional(v.id("organizations")), // Opcional durante o processo inicial de onboarding
   })
-    .index("by_clerkId", ["clerkId"])
+    .index("by_token", ["tokenIdentifier"])
     .index("by_organizationId", ["organizationId"]),
 
   // Tabela de Categorias de Serviço
@@ -125,10 +127,12 @@ export default defineSchema({
     phone: v.string(),
     status: v.union(v.literal("active"), v.literal("inactive")),
     notes: v.optional(v.string()),
+    tokenIdentifier: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_document", ["document"])
+    .index("by_token", ["tokenIdentifier"])
     .index("by_status", ["status"]),
 
   gt_vehicles: defineTable({
@@ -195,6 +199,7 @@ export default defineSchema({
     ),
     payload: v.optional(v.string()),
     notes: v.optional(v.string()),
+    tokenIdentifier: v.optional(v.string()),
     status: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("failed")),
     sentAt: v.number(),
     confirmedAt: v.optional(v.number()),
@@ -244,6 +249,7 @@ export default defineSchema({
     startsAt: v.number(),
     expiresAt: v.number(),
     notes: v.optional(v.string()),
+    tokenIdentifier: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -291,6 +297,7 @@ export default defineSchema({
     category: v.union(v.literal("equipment"), v.literal("sim_card"), v.literal("marketing"), v.literal("other")),
     date: v.number(),
     notes: v.optional(v.string()),
+    tokenIdentifier: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -310,4 +317,20 @@ export default defineSchema({
   })
     .index("by_type", ["type"])
     .index("by_active", ["active"]),
+
+  // ── Sistema: Configurações Globais dos Ecossistemas ─────────────────
+  system_configs: defineTable({
+    ecosystem: v.union(
+      v.literal("guardian_tracker"),
+      v.literal("barber_flow"),
+      v.literal("grill_flow"),
+      v.literal("flowos_admin")
+    ),
+    convexUrl: v.string(),
+    clerkPublishableKey: v.optional(v.string()),
+    firebaseProjectId: v.optional(v.string()),
+    googleMapsKey: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_ecosystem", ["ecosystem"]),
 });

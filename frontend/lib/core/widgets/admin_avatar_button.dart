@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'dart:io';
 import '../config/app_config.dart';
+import '../auth/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final profileUpdateProvider = StateProvider<int>((ref) => 0);
@@ -12,13 +13,41 @@ final profileUpdateProvider = StateProvider<int>((ref) => 0);
 final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
   ref.watch(profileUpdateProvider);
   final appConfig = ref.watch(appConfigProvider);
-  final isGrill = appConfig.isGrill;
-  final prefix = isGrill ? 'grill_' : 'barber_';
+  final flavor = appConfig.flavor;
+  
+  String prefix;
+  String defaultName;
+  String defaultEmail;
+
+  switch (flavor) {
+    case Flavor.grillflow:
+      prefix = 'grill_';
+      defaultName = "Admin Grill";
+      defaultEmail = "admin@grillflow.com";
+      break;
+    case Flavor.tracker:
+      prefix = 'tracker_';
+      defaultName = "Usuário Guardian";
+      defaultEmail = "cliente@guardiantracker.com";
+      break;
+    case Flavor.flowos:
+      prefix = 'admin_';
+      defaultName = "FlowOS Admin";
+      defaultEmail = "suporte@flowos.com";
+      break;
+    case Flavor.barber:
+    default:
+      prefix = 'barber_';
+      defaultName = "Admin Barber";
+      defaultEmail = "admin@barberflow.com";
+      break;
+  }
+  
   final prefs = await SharedPreferences.getInstance();
   
   return {
-    'name': prefs.getString('${prefix}profile_name') ?? (isGrill ? "Admin Grill" : "Admin Barber"),
-    'email': prefs.getString('${prefix}profile_email') ?? (isGrill ? "admin@grillflow.com" : "admin@barberflow.com"),
+    'name': prefs.getString('${prefix}profile_name') ?? defaultName,
+    'email': prefs.getString('${prefix}profile_email') ?? defaultEmail,
     'imagePath': prefs.getString('${prefix}profile_image_path'),
   };
 });
@@ -26,7 +55,7 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
 class AdminAvatarButton extends ConsumerWidget {
   const AdminAvatarButton({super.key});
 
-  Widget _buildGlassMenu(BuildContext context, Color primaryColor, Map<String, String?> profileData) {
+  Widget _buildGlassMenu(BuildContext context, WidgetRef ref, Color primaryColor, Map<String, String?> profileData, Flavor flavor) {
     return BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
       child: Container(
@@ -106,16 +135,17 @@ class AdminAvatarButton extends ConsumerWidget {
                 context.push('/settings/profile');
               },
             ),
-            _buildMenuOption(
-              context,
-              icon: Icons.settings_outlined,
-              title: "Configurações",
-              color: Colors.white,
-              onTap: () {
-                context.pop();
-                context.push('/settings');
-              },
-            ),
+            if (flavor == Flavor.tracker)
+              _buildMenuOption(
+                context,
+                icon: Icons.directions_car_outlined,
+                title: "Meus Veículos",
+                color: Colors.white,
+                onTap: () {
+                  context.pop();
+                  context.push('/vehicles');
+                },
+              ),
             _buildMenuOption(
               context,
               icon: Icons.star_border,
@@ -138,7 +168,7 @@ class AdminAvatarButton extends ConsumerWidget {
               color: Colors.redAccent,
               onTap: () {
                 context.pop();
-                // TODO: Logout logic
+                ref.read(authStateProvider.notifier).logout();
               },
             ),
             
@@ -233,8 +263,10 @@ class AdminAvatarButton extends ConsumerWidget {
     final profileDataAsync = ref.watch(profileDataProvider);
 
     final profileData = profileDataAsync.value ?? {
-      'name': appConfig.isGrill ? "Admin Grill" : "Admin Barber",
-      'email': appConfig.isGrill ? "admin@grillflow.com" : "admin@barberflow.com",
+      'name': appConfig.flavor == Flavor.grillflow ? "Admin Grill" : 
+              (appConfig.flavor == Flavor.tracker ? "Usuário Guardian" : "Admin Barber"),
+      'email': appConfig.flavor == Flavor.grillflow ? "admin@grillflow.com" : 
+               (appConfig.flavor == Flavor.tracker ? "cliente@guardiantracker.com" : "admin@barberflow.com"),
       'imagePath': null,
     };
 
@@ -246,7 +278,7 @@ class AdminAvatarButton extends ConsumerWidget {
           backgroundColor: Colors.transparent,
           isScrollControlled: true,
           builder: (context) {
-            return _buildGlassMenu(context, primaryColor, profileData);
+            return _buildGlassMenu(context, ref, primaryColor, profileData, appConfig.flavor);
           },
         );
       },

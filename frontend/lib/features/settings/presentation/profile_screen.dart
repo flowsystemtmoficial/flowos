@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/flow_theme.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
+import '../../../core/auth/auth_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -41,9 +42,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _loadProfileData(bool isGrill) async {
+  Future<void> _loadProfileData(AppConfig config) async {
     final prefs = await SharedPreferences.getInstance();
-    final prefix = isGrill ? 'grill_' : 'barber_';
+    final flavor = config.flavor;
+    
+    String prefix;
+    switch (flavor) {
+      case Flavor.grillflow: prefix = 'grill_'; break;
+      case Flavor.tracker:   prefix = 'tracker_'; break;
+      case Flavor.flowos:    prefix = 'admin_'; break;
+      case Flavor.barber:
+      default:               prefix = 'barber_'; break;
+    }
     
     final savedName = prefs.getString('${prefix}profile_name');
     final savedEmail = prefs.getString('${prefix}profile_email');
@@ -63,9 +73,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _saveProfileData(bool isGrill) async {
+  Future<void> _saveProfileData(AppConfig config) async {
     final prefs = await SharedPreferences.getInstance();
-    final prefix = isGrill ? 'grill_' : 'barber_';
+    final flavor = config.flavor;
+    
+    String prefix;
+    switch (flavor) {
+      case Flavor.grillflow: prefix = 'grill_'; break;
+      case Flavor.tracker:   prefix = 'tracker_'; break;
+      case Flavor.flowos:    prefix = 'admin_'; break;
+      case Flavor.barber:
+      default:               prefix = 'barber_'; break;
+    }
     
     await prefs.setString('${prefix}profile_name', _nameController.text);
     await prefs.setString('${prefix}profile_email', _emailController.text);
@@ -77,7 +96,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ref.read(profileUpdateProvider.notifier).state++;
   }
 
-  Future<void> _changeProfilePhoto(Color primaryColor, bool isGrill) async {
+  Future<void> _changeProfilePhoto(Color primaryColor, AppConfig config) async {
     final ImagePicker picker = ImagePicker();
     final ImageSource? source = await showModalBottomSheet<ImageSource>(
       context: context,
@@ -145,7 +164,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _profileImage = File(image.path);
       _isUploadingPhoto = false;
     });
-    await _saveProfileData(isGrill);
+    await _saveProfileData(config);
     
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -333,7 +352,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
-    final isGrill = appConfig.flavor == Flavor.grillflow;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -347,21 +365,71 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         elevation: 0,
         centerTitle: true,
       ),
-      body: _buildProfileContent(primaryColor, isGrill),
+      body: _buildProfileContent(primaryColor, appConfig),
     );
   }
 
-  Widget _buildProfileContent(Color primaryColor, bool isGrill) {
-    final roleName = isGrill ? "Gerente (Admin)" : "Barbeiro (Admin)";
-    final email = isGrill ? "admin@grillflow.com" : "admin@barberflow.com";
-    final flavorName = isGrill ? "GrillFlow" : "BarberFlow";
+  Widget _buildProfileContent(Color primaryColor, AppConfig config) {
+    final userContextAsync = ref.watch(userContextProvider);
+
+    ref.listen(userContextProvider, (previous, next) {
+      if (next is AsyncData && next.value != null) {
+        final user = next.value!['user'];
+        final member = next.value!['member'];
+        final gtClient = next.value!['gtClient'];
+        
+        final dynamic profileSource = member ?? gtClient ?? user;
+
+        if (profileSource != null) {
+          _nameController.text = profileSource['name'] ?? _nameController.text;
+          _emailController.text = profileSource['email'] ?? _emailController.text;
+          _phoneController.text = profileSource['phone'] ?? _phoneController.text;
+        }
+      }
+    });
+
+    String roleName = "";
+    String email = "";
+    String flavorName = "";
+    
+    switch (config.flavor) {
+      case Flavor.grillflow: flavorName = "GrillFlow"; break;
+      case Flavor.tracker:   flavorName = "Guardian Tracker"; break;
+      case Flavor.flowos:    flavorName = "FlowOS Admin"; break;
+      case Flavor.barber:
+      default:               flavorName = "BarberFlow"; break;
+    }
+
+    if (userContextAsync is AsyncData && userContextAsync.value != null) {
+      final user = userContextAsync.value!['user'];
+      final member = userContextAsync.value!['member'];
+      final gtClient = userContextAsync.value!['gtClient'];
+      final dynamic profileSource = member ?? gtClient ?? user;
+      
+      roleName = profileSource?['name'] ?? "Usuário";
+      email = profileSource?['email'] ?? "Email não cadastrado";
+    } else if (userContextAsync is AsyncLoading) {
+      roleName = "Carregando...";
+      email = "Carregando...";
+    } else {
+      roleName = "Visitante";
+      email = "Sem e-mail";
+    }
 
     if (!_initialized) {
       _nameController.text = roleName;
       _emailController.text = email;
-      _phoneController.text = "(11) 99999-9999";
+      if (userContextAsync is AsyncData && userContextAsync.value != null) {
+        final user = userContextAsync.value!['user'];
+        final member = userContextAsync.value!['member'];
+        final gtClient = userContextAsync.value!['gtClient'];
+        final dynamic profileSource = member ?? gtClient ?? user;
+        _phoneController.text = profileSource?['phone'] ?? "";
+      } else {
+        _phoneController.text = "";
+      }
       _initialized = true;
-      _loadProfileData(isGrill);
+      _loadProfileData(config);
     }
 
     return SingleChildScrollView(
@@ -381,7 +449,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: Column(
                 children: [
                   GestureDetector(
-                    onTap: _isUploadingPhoto ? null : () => _changeProfilePhoto(primaryColor, isGrill),
+                    onTap: _isUploadingPhoto ? null : () => _changeProfilePhoto(primaryColor, config),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
@@ -507,7 +575,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onPressed: _isSavingProfile ? null : () async {
               setState(() => _isSavingProfile = true);
               await Future.delayed(const Duration(seconds: 2));
-              await _saveProfileData(isGrill);
+              await _saveProfileData(config);
               setState(() => _isSavingProfile = false);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(

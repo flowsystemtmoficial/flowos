@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/auth/clerk_service.dart';
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../data/appointment_service.dart';
 import '../../finance/data/finance_service.dart';

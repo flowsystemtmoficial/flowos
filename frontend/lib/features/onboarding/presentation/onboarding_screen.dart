@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 
-import '../../../core/auth/clerk_service.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({Key? key}) : super(key: key);
@@ -84,6 +84,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return Icons.restaurant_rounded;
         case Flavor.tracker:
           return Icons.local_shipping_rounded;
+        case Flavor.flowos:
+          return Icons.admin_panel_settings;
       }
     }
 
@@ -95,6 +97,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return 'Ex: Restaurante Bom Gosto';
         case Flavor.tracker:
           return 'Ex: Transportadora Rápida';
+        case Flavor.flowos:
+          return 'Ex: Nome da sua Empresa';
       }
     }
 
@@ -106,6 +110,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return 'seu restaurante';
         case Flavor.tracker:
           return 'sua frota';
+        case Flavor.flowos:
+          return 'sua empresa';
       }
     }
 

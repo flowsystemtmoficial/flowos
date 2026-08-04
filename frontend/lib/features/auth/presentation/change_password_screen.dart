@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
-import '../../../core/auth/clerk_service.dart';
+import '../../../core/auth/auth_service.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});

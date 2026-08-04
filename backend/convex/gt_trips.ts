@@ -3,16 +3,11 @@ import { query } from "./_generated/server";
 
 export const listByVehicle = query({
   args: {
-    token: v.string(),
     vehicleId: v.id("gt_vehicles"),
   },
   handler: async (ctx, args) => {
-    // Verificar sessão (simplificado)
-    const session = await ctx.db
-      .query("sessions")
-      .withIndex("by_token", (q: any) => q.eq("token", args.token))
-      .unique();
-    if (!session || session.expiresAt < Date.now()) throw new Error("Unauthorized");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
 
     const trips = await ctx.db
       .query("gt_trips")
@@ -26,15 +21,11 @@ export const listByVehicle = query({
 
 export const getTripRoute = query({
   args: {
-    token: v.string(),
     tripId: v.id("gt_trips"),
   },
   handler: async (ctx, args) => {
-    const session = await ctx.db
-      .query("sessions")
-      .withIndex("by_token", (q: any) => q.eq("token", args.token))
-      .unique();
-    if (!session || session.expiresAt < Date.now()) throw new Error("Unauthorized");
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
 
     const trip = await ctx.db.get(args.tripId);
     if (!trip) throw new Error("Trip not found");

@@ -12,7 +12,7 @@ class FlowTheme {
   static const Color surfaceHighlight = Color(0xFF2A3644);
 
   // Cores de marca (podem ser referenciadas diretamente quando não quisermos usar a cor dinâmica)
-  static const Color accentOrange = Color(0xFFFF5722);
+  static const Color accentOrange = Color(0xFF00E5FF);
   static const Color accentCyan = Color(0xFF00F0FF);
 
   // === ThemeData Dinâmico ===

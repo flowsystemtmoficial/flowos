@@ -1,0 +1,22 @@
+{
+  "name": "flowos-prisma-schemas",
+  "version": "1.0.0",
+  "description": "Schemas Prisma para o ecossistema FlowOS",
+  "scripts": {
+    "push:guardian":    "DATABASE_URL=$GUARDIAN_DATABASE_URL prisma db push --schema=./guardian/schema.prisma --accept-data-loss",
+    "push:grillflow":   "DATABASE_URL=$GRILLFLOW_DATABASE_URL prisma db push --schema=./grillflow/schema.prisma --accept-data-loss",
+    "push:barberflow":  "DATABASE_URL=$BARBERFLOW_DATABASE_URL prisma db push --schema=./barberflow/schema.prisma --accept-data-loss",
+    "push:fitflow":     "DATABASE_URL=$FITFLOW_DATABASE_URL prisma db push --schema=./fitflow/schema.prisma --accept-data-loss",
+    "push:all": "npm run push:guardian && npm run push:grillflow && npm run push:barberflow && npm run push:fitflow",
+    "studio:guardian":  "DATABASE_URL=$GUARDIAN_DATABASE_URL prisma studio --schema=./guardian/schema.prisma",
+    "studio:grillflow": "DATABASE_URL=$GRILLFLOW_DATABASE_URL prisma studio --schema=./grillflow/schema.prisma",
+    "postgis:apply":    "docker exec flowos-postgres psql -U flowos_user -d db_guardian -f /root/servidor_tcp/prisma/guardian/add_postgis_column.sql",
+    "validate": "prisma validate --schema=./guardian/schema.prisma && prisma validate --schema=./grillflow/schema.prisma && prisma validate --schema=./barberflow/schema.prisma && prisma validate --schema=./fitflow/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.14.0"
+  },
+  "devDependencies": {
+    "prisma": "^5.14.0"
+  }
+}

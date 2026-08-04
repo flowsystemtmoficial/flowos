@@ -1,0 +1,75 @@
+// ============================================================
+// Schema Prisma — db_grillflow
+// GrillFlow — Sistema de Gestão de Restaurante
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/.prisma/grillflow"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("GRILLFLOW_DATABASE_URL")
+}
+
+// ── Organizações (Restaurantes) ──────────────────────────────────────────────
+model Organization {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique @db.VarChar(100)
+  stripeCustomerId String?  @map("stripe_customer_id") @db.VarChar(100)
+  ecosystem        String?  @default("grill_flow") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  // Sem relação explícita: GrillTable usa slug como chave informal
+  // Query: SELECT * FROM grill_tables WHERE organization_slug = org.slug
+
+  @@map("organizations")
+}
+
+// ── Mesas ─────────────────────────────────────────────────────────────────────
+model GrillTable {
+  id               String      @id @default(uuid()) @db.Uuid
+  organizationSlug String      @map("organization_slug") @db.VarChar(100)
+  tableNumber      Int         @map("table_number")
+  status           TableStatus @default(livre)
+  currentTotal     Float       @default(0) @map("current_total")
+  waiterName       String?     @map("waiter_name") @db.VarChar(100)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  orders GrillOrder[]
+
+  @@unique([organizationSlug, tableNumber])
+  @@index([organizationSlug])
+  @@map("grill_tables")
+}
+
+// ── Pedidos ───────────────────────────────────────────────────────────────────
+model GrillOrder {
+  id        String      @id @default(uuid()) @db.Uuid
+  tableId   String      @map("table_id") @db.Uuid
+  items     Json        // Array de {id, nome, qtd, preco} — JSONB no PostgreSQL
+  status    OrderStatus @default(preparando)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  table GrillTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@index([tableId])
+  @@index([status])
+  @@map("grill_orders")
+}
+
+// ── ENUMs ─────────────────────────────────────────────────────────────────────
+enum TableStatus {
+  livre
+  ocupada
+  fechando
+}
+
+enum OrderStatus {
+  preparando
+  entregue
+  pago
+}

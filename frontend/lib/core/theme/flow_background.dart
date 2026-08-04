@@ -11,14 +11,19 @@ class FlowBackground extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(appConfigProvider);
 
+    final backgroundAsset = switch (config.flavor) {
+      Flavor.grillflow => 'assets/capas/grillflow/background-grillfolow.png',
+      Flavor.tracker    => 'assets/capas/barberflow/background.png',
+      _                => 'assets/capas/barberflow/background.png',
+    };
+
     return Stack(
       children: [
         Positioned.fill(
           child: Image.asset(
-            config.flavor == Flavor.grillflow 
-                ? 'assets/capas/grillflow/background-grillfolow.png'
-                : 'assets/capas/barberflow/background.png',
+            backgroundAsset,
             fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(color: Colors.black),
           ),
         ),
         Positioned.fill(

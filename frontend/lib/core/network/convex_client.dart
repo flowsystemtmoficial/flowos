@@ -1,16 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../config/env_vars.dart';
+import '../config/app_config.dart';
 
 class ConvexClient {
   final String url;
   String? _token;
+  String? _flavorHeader;
+  Function? onUnauthorized;
 
   ConvexClient(this.url);
 
   void setAuth(String token) {
     _token = token;
+  }
+
+  void setFlavorHeader(String flavor) {
+    _flavorHeader = flavor;
   }
 
   Future<dynamic> query(String apiRoute, Map<String, dynamic> args) async {
@@ -35,6 +43,9 @@ class ConvexClient {
     if (_token != null) {
       headers['Authorization'] = 'Bearer $_token';
     }
+    if (_flavorHeader != null) {
+      headers['X-App-Flavor'] = _flavorHeader!;
+    }
 
     final body = jsonEncode({
       'path': apiRoute,
@@ -50,9 +61,12 @@ class ConvexClient {
         if (data['status'] == 'success') {
           return data['value'];
         } else {
-          throw Exception(data['errorMessage'] ?? 'Erro desconhecido do Convex');
+          final errorMsg = data['errorMessage'] ?? 'Erro desconhecido do Convex';
+          _handleAuthError(errorMsg, response.statusCode);
+          throw Exception(errorMsg);
         }
       } else {
+        _handleAuthError(response.body, response.statusCode);
         throw Exception('Erro HTTP: ${response.statusCode} - ${response.body}');
       }
     } catch (e) {
@@ -60,11 +74,77 @@ class ConvexClient {
       rethrow;
     }
   }
+
+  void _handleAuthError(String errorBody, int statusCode) {
+    // Detecta erros de OIDC ou 401
+    final isUnauthorized = statusCode == 401 || 
+                          errorBody.contains('Unauthenticated') || 
+                          errorBody.contains('OIDC token claim') ||
+                          errorBody.contains('Expired');
+
+    if (isUnauthorized && onUnauthorized != null) {
+      print('[ConvexClient] Detectado erro de autenticação. Disparando logout automático.');
+      onUnauthorized!();
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // watchQuery — polling HTTP otimizado
+  // ─────────────────────────────────────────────────────────────────────────
+  Stream<dynamic> watchQuery(
+    String path,
+    Map<String, dynamic> args, {
+    Duration interval = const Duration(seconds: 3),
+  }) {
+    StreamController<dynamic>? controller;
+    Timer? timer;
+
+    void fetchData() async {
+      try {
+        final result = await query(path, args);
+        if (controller != null && !controller.isClosed) {
+          controller.add(result);
+        }
+      } catch (e) {
+        if (controller != null && !controller.isClosed) {
+          print('Convex watchQuery error (ignored to preserve map UI): $e');
+        }
+      }
+    }
+
+    controller = StreamController<dynamic>.broadcast(
+      onListen: () {
+        fetchData();
+        timer = Timer.periodic(interval, (t) => fetchData());
+      },
+      onCancel: () {
+        timer?.cancel();
+      },
+    );
+
+    return controller.stream;
+  }
 }
 
 /// Provider global que gerencia a conexão com o Convex.
 final convexClientProvider = Provider<ConvexClient>((ref) {
-  // Inicializa o cliente com a URL da nuvem do target atual
-  final client = ConvexClient(EnvVars.convexUrl);
+  // Pega a URL do estado dinâmico ou do .env como fallback
+  final dynamicUrl = ref.watch(convexUrlProvider);
+  final client = ConvexClient(dynamicUrl);
+  
+  try {
+    final appConfig = ref.read(appConfigProvider);
+    client.setFlavorHeader(appConfig.flavor.name);
+  } catch (e) {
+    print('[ConvexClient] Nao foi possivel obter appConfigProvider: $e');
+  }
+  
   return client;
+});
+
+/// Provider para controlar qual banco de dados o Admin está olhando
+final convexUrlProvider = StateProvider<String>((ref) {
+  return kDebugMode 
+      ? (kIsWeb ? "http://localhost:4000" : "http://10.0.2.2:4000")
+      : "http://167.172.136.42";
 });

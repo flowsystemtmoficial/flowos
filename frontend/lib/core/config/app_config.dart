@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-enum Flavor { barber, tracker, grillflow }
+enum Flavor { barber, tracker, grillflow, flowos }
 
 /// Armazena as configurações visuais e estruturais de cada "Flavor" (Nicho B2B)
 class AppConfig {
@@ -21,15 +20,11 @@ class AppConfig {
 
   bool get isGrill => flavor == Flavor.grillflow;
 
-  /// Inicializa o gerenciador de variáveis de ambiente carregando o arquivo correto
-  /// com base na compilação do target atual.
+  /// Inicializa o gerenciador de variáveis de ambiente
   static Future<void> initEnv(Flavor flavor) async {
-    final fileName = switch (flavor) {
-      Flavor.barber     => '.env.barber',
-      Flavor.tracker    => '.env.tracker',
-      Flavor.grillflow  => '.env.grillflow',
-    };
-    await dotenv.load(fileName: fileName);
+    // Agora o sistema carrega os dados dinamicamente do banco mestre
+    // Não dependemos mais obrigatoriamente de arquivos .env locais
+    // A chamada remota é feita pelo DynamicConfigService
     
     // Configura o App para abrir em tela cheia (Fullscreen / Immersive Mode) em dispositivos móveis
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);

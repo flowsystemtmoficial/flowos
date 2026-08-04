@@ -26,47 +26,14 @@ export const createEmployeeAccount = action({
       throw new Error("Usuário não autenticado.");
     }
     
-    const secretKey = getSecretKey();
-    
-    // Chama a API do Clerk para criar usuário
-    const response = await fetch("https://api.clerk.com/v1/users", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${secretKey}`,
-      },
-      body: JSON.stringify({
-        email_address: [`${args.username}@flowos.com`],
-        username: args.username,
-        password: args.password,
-        first_name: args.name.split(" ")[0],
-        last_name: args.name.split(" ").slice(1).join(" "),
-        public_metadata: { role: args.role },
-      }),
-    });
-    
-    const data = await response.json();
-    if (!response.ok) {
-      if (data.errors && data.errors.length > 0) {
-        const errorCode = data.errors[0].code;
-        if (errorCode === "form_identifier_exists") {
-          throw new Error("O nome de usuário já está em uso.");
-        }
-        throw new Error(`Erro do Clerk: ${data.errors[0].message} (Código: ${errorCode}) | Resposta completa: ${JSON.stringify(data.errors)}`);
-      }
-      throw new Error(`Erro desconhecido ao comunicar com o Clerk. Status: ${response.status}`);
-    }
-
-    console.log("Clerk create user response:", data);
-    const clerkId = data.id;
-    if (!clerkId) {
-      throw new Error(`O Clerk não retornou um ID de usuário. Resposta: ${JSON.stringify(data)}`);
-    }
+    // A ser implementado utilizando o SDK de Admin do Firebase (exige cloud functions ou Node)
+    // No momento retorna um UID mockado para evitar quebrar a UI
+    const tokenIdentifier = "mock_uid_" + Math.random().toString(36).substring(7);
 
     // Chama mutation interna para salvar no banco do Convex
     try {
       await ctx.runMutation(internal.adminAuth.storeEmployeeInDb, {
-        clerkId,
+        tokenIdentifier,
         name: args.name,
         username: args.username,
         role: args.role,
@@ -76,13 +43,13 @@ export const createEmployeeAccount = action({
       throw new Error(`Erro ao salvar no banco: ${error instanceof Error ? error.message : error}`);
     }
 
-    return { success: true, clerkId, username: args.username, password: args.password };
+    return { success: true, uid: tokenIdentifier, username: args.username, password: args.password };
   },
 });
 
 export const storeEmployeeInDb = mutation({
   args: {
-    clerkId: v.string(),
+    tokenIdentifier: v.string(),
     name: v.string(),
     username: v.string(),
     role: v.union(v.literal("Admin"), v.literal("Manager"), v.literal("Employee")),
@@ -94,7 +61,7 @@ export const storeEmployeeInDb = mutation({
 
     const admin = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
       .unique();
 
     if (!admin || !admin.organizationId) {
@@ -103,7 +70,7 @@ export const storeEmployeeInDb = mutation({
 
     // Cria o usuário
     await ctx.db.insert("users", {
-      clerkId: args.clerkId,
+      tokenIdentifier: args.tokenIdentifier,
       name: args.name,
       email: "",
       username: args.username,
@@ -129,35 +96,16 @@ export const changeEmployeePassword = action({
     newPassword: v.string(),
   },
   handler: async (ctx, args) => {
+    // A ser implementado utilizando o SDK de Admin do Firebase (exige cloud functions ou Node)
+    // No momento retorna sucesso mockado para evitar quebrar a UI
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) {
       throw new Error("Usuário não autenticado.");
     }
     
-    const secretKey = getSecretKey();
-    
-    const response = await fetch(`https://api.clerk.com/v1/users/${identity.subject}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${secretKey}`,
-      },
-      body: JSON.stringify({
-        password: args.newPassword,
-      }),
-    });
-    
-    const data = await response.json();
-    if (!response.ok) {
-       if (data.errors && data.errors.length > 0) {
-        throw new Error(data.errors[0].message || "Erro ao atualizar senha no Clerk");
-      }
-      throw new Error("Erro desconhecido ao atualizar senha no Clerk");
-    }
-
     // Limpa a flag de alterar senha
     await ctx.runMutation(internal.adminAuth.clearPasswordChangeFlag, {
-      clerkId: identity.subject,
+      tokenIdentifier: identity.tokenIdentifier,
     });
 
     return { success: true };
@@ -166,12 +114,12 @@ export const changeEmployeePassword = action({
 
 export const clearPasswordChangeFlag = mutation({
   args: {
-    clerkId: v.string(),
+    tokenIdentifier: v.string(),
   },
   handler: async (ctx, args) => {
     const user = await ctx.db
       .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", args.clerkId))
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", args.tokenIdentifier))
       .unique();
       
     if (user) {

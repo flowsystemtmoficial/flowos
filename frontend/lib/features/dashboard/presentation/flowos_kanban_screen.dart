@@ -1,0 +1,457 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/convex_client.dart';
+import '../../../core/widgets/flow_header.dart';
+
+class FlowOSKanbanScreen extends ConsumerStatefulWidget {
+  const FlowOSKanbanScreen({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<FlowOSKanbanScreen> createState() => _FlowOSKanbanScreenState();
+}
+
+class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
+  List<dynamic> _tasks = [];
+  bool _isLoading = true;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchTasks();
+  }
+
+  Future<void> _fetchTasks() async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('gt_tasks:list', {});
+      if (mounted) {
+        setState(() {
+          _tasks = List<dynamic>.from(result ?? []);
+          _isLoading = false;
+          _errorMsg = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMsg = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _updateTaskStatus(String id, String newStatus) async {
+    // Atualiza localmente primeiro para resposta instantânea na UI
+    setState(() {
+      final idx = _tasks.indexWhere((t) => t['_id'] == id);
+      if (idx != -1 && idx >= 0) {
+        _tasks[idx]['status'] = newStatus;
+      }
+    });
+
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('gt_tasks:updateStatus', {
+        'id': id,
+        'status': newStatus,
+      });
+      _fetchTasks(); // Sincroniza
+    } catch (e) {
+      print('Erro ao atualizar status da tarefa: $e');
+      _fetchTasks(); // Reverte em caso de erro
+    }
+  }
+
+  Future<void> _createTask(String title, String description, String status, String priority) async {
+    setState(() => _isLoading = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('gt_tasks:create', {
+        'title': title,
+        'description': description,
+        'status': status,
+        'priority': priority,
+      });
+      _fetchTasks();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao criar tarefa: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _deleteTask(String id) async {
+    setState(() => _isLoading = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('gt_tasks:remove', {'id': id});
+      _fetchTasks();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao excluir tarefa: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _showCreateTaskDialog(String initialStatus) {
+    final titleController = TextEditingController();
+    final descController = TextEditingController();
+    String priority = 'medium';
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1F2833),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('NOVA TAREFA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Título da Tarefa',
+                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    filled: true,
+                    fillColor: const Color(0xFF0B0C10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descController,
+                  maxLines: 3,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Descrição / Detalhes',
+                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    filled: true,
+                    fillColor: const Color(0xFF0B0C10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Prioridade:', style: TextStyle(color: Colors.white70)),
+                    DropdownButton<String>(
+                      value: priority,
+                      dropdownColor: const Color(0xFF1F2833),
+                      style: const TextStyle(color: Colors.white),
+                      items: const [
+                        DropdownMenuItem(value: 'low', child: Text('Baixa', style: TextStyle(color: Colors.greenAccent))),
+                        DropdownMenuItem(value: 'medium', child: Text('Média', style: TextStyle(color: Colors.blueAccent))),
+                        DropdownMenuItem(value: 'high', child: Text('Alta', style: TextStyle(color: Colors.redAccent))),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() => priority = val);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('CANCELAR', style: TextStyle(color: Colors.white54)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final title = titleController.text.trim();
+                if (title.isEmpty) return;
+                _createTask(title, descController.text.trim(), initialStatus, priority);
+                Navigator.pop(context);
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00FF66)),
+              child: const Text('CRIAR', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const accentColor = Color(0xFF00FF66);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0C10),
+      appBar: const FlowHeader(
+        title: 'KANBAN DE TAREFAS',
+        icon: Icons.assignment_rounded,
+        automaticallyImplyLeading: false,
+      ),
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator(color: accentColor))
+            : _errorMsg != null
+                ? Center(child: Text('Erro: $_errorMsg', style: const TextStyle(color: Colors.redAccent)))
+                : Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      children: [
+                        // Cabeçalho descritivo
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Arraste e solte os cards para atualizar o status das tarefas em tempo real.',
+                            style: TextStyle(color: Colors.white54, fontSize: 13),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Tabuleiro Kanban
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isWide = constraints.maxWidth > 900;
+                              if (isWide) {
+                                // Modo Horizontal para Web/Desktop
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: _buildKanbanColumn('A Fazer', 'todo', Colors.blueGrey)),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _buildKanbanColumn('Em Progresso', 'in_progress', Colors.amber)),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _buildKanbanColumn('Em Revisão', 'review', Colors.purpleAccent)),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _buildKanbanColumn('Concluído', 'done', accentColor)),
+                                  ],
+                                );
+                              } else {
+                                // Modo Lista Vertical para Mobile
+                                return ListView(
+                                  children: [
+                                    _buildKanbanVerticalSection('A Fazer', 'todo', Colors.blueGrey),
+                                    const SizedBox(height: 16),
+                                    _buildKanbanVerticalSection('Em Progresso', 'in_progress', Colors.amber),
+                                    const SizedBox(height: 16),
+                                    _buildKanbanVerticalSection('Em Revisão', 'review', Colors.purpleAccent),
+                                    const SizedBox(height: 16),
+                                    _buildKanbanVerticalSection('Concluído', 'done', accentColor),
+                                  ],
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  Widget _buildKanbanColumn(String title, String status, Color color) {
+    final columnTasks = _tasks.where((t) => t['status'] == status).toList();
+
+    return DragTarget<String>(
+      onWillAccept: (data) => true,
+      onAccept: (taskId) => _updateTaskStatus(taskId, status),
+      builder: (context, candidateData, rejectedData) {
+        final isOver = candidateData.isNotEmpty;
+        return Container(
+          decoration: BoxDecoration(
+            color: isOver ? const Color(0xFF1F2833).withOpacity(0.8) : const Color(0xFF1F2833).withOpacity(0.4),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isOver ? color : Colors.white.withOpacity(0.05),
+              width: isOver ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Título da Coluna
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          title,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add, color: Colors.white54, size: 20),
+                      onPressed: () => _showCreateTaskDialog(status),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(color: Colors.white10, height: 1),
+
+              // Lista de Tarefas
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: columnTasks.length,
+                  itemBuilder: (context, index) {
+                    final task = columnTasks[index];
+                    return _buildTaskCard(task, color);
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildKanbanVerticalSection(String title, String status, Color color) {
+    final columnTasks = _tasks.where((t) => t['status'] == status).toList();
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF1F2833).withOpacity(0.4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+      ),
+      child: ExpansionTile(
+        title: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '$title (${columnTasks.length})',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ],
+        ),
+        trailing: IconButton(
+          icon: const Icon(Icons.add, color: Colors.white54, size: 20),
+          onPressed: () => _showCreateTaskDialog(status),
+        ),
+        childrenPadding: const EdgeInsets.all(8),
+        children: columnTasks.map((task) => _buildTaskCard(task, color)).toList(),
+      ),
+    );
+  }
+
+  Widget _buildTaskCard(dynamic task, Color color) {
+    final String id = task['_id'];
+    final String priority = task['priority'] ?? 'medium';
+
+    Color priorityColor;
+    String priorityText;
+    if (priority == 'high') {
+      priorityColor = Colors.redAccent;
+      priorityText = 'ALTA';
+    } else if (priority == 'low') {
+      priorityColor = Colors.greenAccent;
+      priorityText = 'BAIXA';
+    } else {
+      priorityColor = Colors.blueAccent;
+      priorityText = 'MÉDIA';
+    }
+
+    final cardChild = Card(
+      color: const Color(0xFF0B0C10),
+      elevation: 2,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.white.withOpacity(0.05)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Badge de Prioridade
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: priorityColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: priorityColor.withOpacity(0.3), width: 0.8),
+                  ),
+                  child: Text(
+                    priorityText,
+                    style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                // Botão Deletar
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Colors.white30, size: 16),
+                  onPressed: () => _deleteTask(id),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              task['title'] ?? '',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            if (task['description'] != null && task['description'].toString().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                task['description'],
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    // Draggable card
+    return LongPressDraggable<String>(
+      data: id,
+      feedback: SizedBox(
+        width: 200,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Opacity(
+            opacity: 0.9,
+            child: cardChild,
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.3,
+        child: cardChild,
+      ),
+      child: cardChild,
+    );
+  }
+}

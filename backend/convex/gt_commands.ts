@@ -14,12 +14,13 @@ async function assertSession(ctx: any, token: string) {
 
 export const list = query({
   args: {
-    token: v.string(),
     trackerId: v.optional(v.id("gt_trackers")),
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await assertSession(ctx, args.token);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
+
     let commands = await ctx.db.query("gt_commands").order("desc").collect();
     if (args.trackerId) {
       commands = commands.filter((c: any) => c.trackerId === args.trackerId);
@@ -46,7 +47,6 @@ export const list = query({
 
 export const send = mutation({
   args: {
-    token: v.string(),
     trackerId: v.id("gt_trackers"),
     commandType: v.union(
       v.literal("block_engine"),
@@ -57,15 +57,30 @@ export const send = mutation({
       v.literal("get_info"),
       v.literal("custom")
     ),
-    payload: v.optional(v.string()),
+    payload: v.optional(v.union(v.string(), v.null())),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const session = await assertSession(ctx, args.token);
-    const { token, ...data } = args;
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthorized");
+
+    // Buscar o usuário no banco para pegar o ID real dele
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!user) throw new Error("Usuário não encontrado no banco de dados.");
+
+    // Remove campos nulos para evitar erro no insert da tabela que usa v.optional
+    const { payload, notes, ...rest } = args;
+    const cleanData: any = { ...rest };
+    if (payload !== null && payload !== undefined) cleanData.payload = payload;
+    if (notes !== null && notes !== undefined) cleanData.notes = notes;
+
     return await ctx.db.insert("gt_commands", {
-      ...data,
-      sentByUserId: session.userId,
+      ...cleanData,
+      sentByUserId: user._id,
       status: "pending",
       sentAt: Date.now(),
       confirmedAt: undefined,
@@ -88,5 +103,25 @@ export const updateStatus = mutation({
       errorMessage: errorMessage ?? undefined,
       confirmedAt: status === "confirmed" ? Date.now() : undefined,
     });
+  },
+});
+
+export const getPendingByImei = query({
+  args: { imei: v.string() },
+  handler: async (ctx, args) => {
+    // Busca o rastreador pelo IMEI
+    const tracker = await ctx.db
+      .query("gt_trackers")
+      .withIndex("by_imei", (q) => q.eq("imei", args.imei))
+      .unique();
+
+    if (!tracker) return [];
+
+    // Busca comandos pendentes para este rastreador
+    return await ctx.db
+      .query("gt_commands")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", tracker._id))
+      .filter((q) => q.eq(q.field("status"), "pending"))
+      .collect();
   },
 });

@@ -1,0 +1,264 @@
+// ============================================================
+// db.js — Pool de Conexão PostgreSQL para o Guardian Tracker
+// FlowOS — Servidor TCP J16
+// ============================================================
+import pg from 'pg';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const { Pool } = pg;
+
+// Pool de conexão com o db_guardian
+// Reutiliza conexões de forma eficiente — ideal para alta frequência de pings
+const pool = new Pool({
+  connectionString: process.env.GUARDIAN_DATABASE_URL,
+  max: parseInt(process.env.DB_POOL_MAX || '20'),
+  idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000'),
+  connectionTimeoutMillis: parseInt(process.env.DB_POOL_CONNECTION_TIMEOUT || '2000'),
+});
+
+pool.on('error', (err) => {
+  console.error('[DB] Unexpected error on idle client:', err.message);
+});
+
+pool.on('connect', () => {
+  console.log('[DB] New connection established to db_guardian');
+});
+
+// ── Funções de Alto Nível ─────────────────────────────────────────────────────
+
+/**
+ * Reporta posição de um rastreador.
+ * Atualiza o status do tracker e insere no histórico via função PostGIS.
+ * 
+ * @returns {{ success: boolean, trackerId?: string, vehicleId?: string, reason?: string }}
+ */
+export async function reportPositionPg(imei, latitude, longitude, speed, ignition, batteryLevel, signalStrength) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // 1. Busca o tracker pelo IMEI
+    const trackerResult = await client.query(
+      `SELECT id, vehicle_id, last_latitude, last_longitude
+       FROM gt_trackers
+       WHERE imei = $1
+       LIMIT 1`,
+      [imei]
+    );
+
+    if (trackerResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { success: false, reason: 'Tracker not found' };
+    }
+
+    const tracker = trackerResult.rows[0];
+    const trackerId = tracker.id;
+    const vehicleId = tracker.vehicle_id;
+    const now = new Date();
+
+    // 2. Atualiza o tracker (status online, última posição conhecida)
+    await client.query(
+      `UPDATE gt_trackers SET
+        status = 'online',
+        last_latitude = $1,
+        last_longitude = $2,
+        last_speed = $3,
+        last_ignition = $4,
+        last_seen_at = $5,
+        battery_level = COALESCE($6, battery_level),
+        signal_strength = COALESCE($7, signal_strength),
+        updated_at = $5
+       WHERE id = $8`,
+      [latitude, longitude, speed, ignition, now, batteryLevel, signalStrength, trackerId]
+    );
+
+    // 3. Insere no histórico com PostGIS (apenas se o tracker tem veículo vinculado)
+    if (vehicleId) {
+      // Usa a função SQL criada na migração PostGIS para inserir com GEOMETRY
+      await client.query(
+        `SELECT insert_tracker_position($1, $2, $3, $4, $5, $6, NULL)`,
+        [vehicleId, trackerId, latitude, longitude, speed, ignition]
+      );
+
+      // 4. Lógica de Viagens/Rotas (migrada do Convex)
+      await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, now);
+    }
+
+    await client.query('COMMIT');
+    return { success: true, trackerId, vehicleId };
+
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[DB] reportPositionPg error:', err.message);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Marca um tracker como offline quando o socket fecha.
+ */
+export async function setTrackerOfflinePg(imei) {
+  try {
+    await pool.query(
+      `UPDATE gt_trackers SET status = 'offline', updated_at = NOW() WHERE imei = $1`,
+      [imei]
+    );
+  } catch (err) {
+    console.error('[DB] setTrackerOfflinePg error:', err.message);
+    throw err;
+  }
+}
+
+/**
+ * Busca comandos pendentes para um IMEI.
+ * Substitui o onUpdate() do Convex — chamado via polling a cada 5s.
+ * 
+ * @returns {Array<{ id, commandType, payload }>}
+ */
+export async function getPendingCommandsPg(imei) {
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.command_type AS "commandType", c.payload
+       FROM gt_commands c
+       JOIN gt_trackers t ON t.id = c.tracker_id
+       WHERE t.imei = $1 AND c.status = 'pending'
+       ORDER BY c.created_at ASC`,
+      [imei]
+    );
+    return result.rows;
+  } catch (err) {
+    console.error('[DB] getPendingCommandsPg error:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Marca um comando como confirmado ou falhou.
+ */
+export async function updateCommandStatusPg(commandId, status) {
+  try {
+    let queryStr = `UPDATE gt_commands SET status = $1 WHERE id = $2`;
+    if (status === 'confirmed') {
+      queryStr = `UPDATE gt_commands SET status = $1, confirmed_at = NOW() WHERE id = $2`;
+    }
+    await pool.query(queryStr, [status, commandId]);
+  } catch (err) {
+    console.error('[DB] updateCommandStatusPg error:', err.message);
+    throw err;
+  }
+}
+
+// ── Lógica de Viagens (Migrada do Convex gt_trackers:reportPosition) ──────────
+async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, now) {
+  const STOP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutos
+  const MIN_TRIP_DISTANCE_M = 50;         // 50 metros mínimos
+  const MAX_REALISTIC_JUMP_M = 500;       // Salto máximo realista entre pings
+
+  // Busca viagem ativa do veículo
+  const tripResult = await client.query(
+    `SELECT id, start_time, distance, max_speed, start_latitude, start_longitude
+     FROM gt_trips
+     WHERE vehicle_id = $1 AND status = 'active'
+     LIMIT 1`,
+    [vehicleId]
+  );
+
+  const activeTrip = tripResult.rows[0] || null;
+
+  if (activeTrip) {
+    // Verifica tempo sem movimento real (> 5 km/h)
+    const lastMvResult = await client.query(
+      `SELECT timestamp FROM gt_history
+       WHERE vehicle_id = $1 AND speed > 5
+       ORDER BY timestamp DESC LIMIT 1`,
+      [vehicleId]
+    );
+    const lastMvTime = lastMvResult.rows[0]?.timestamp?.getTime() || activeTrip.start_time.getTime();
+    const stoppedMs = now.getTime() - lastMvTime;
+
+    if (speed <= 5 && stoppedMs > STOP_TIMEOUT_MS) {
+      // Encerra a viagem
+      if (parseFloat(activeTrip.distance) >= MIN_TRIP_DISTANCE_M) {
+        await client.query(
+          `UPDATE gt_trips SET
+            status = 'completed', end_time = $1,
+            end_latitude = $2, end_longitude = $3
+           WHERE id = $4`,
+          [now, latitude, longitude, activeTrip.id]
+        );
+      } else {
+        // Viagem fantasma — deleta
+        await client.query(`DELETE FROM gt_trips WHERE id = $1`, [activeTrip.id]);
+      }
+    } else if (speed > 5) {
+      // Em movimento: acumula distância
+      const lastLat = tracker.last_latitude ?? latitude;
+      const lastLng = tracker.last_longitude ?? longitude;
+      const dist = haversineMeters(lastLat, lastLng, latitude, longitude);
+      const isRealistic = dist < MAX_REALISTIC_JUMP_M;
+
+      await client.query(
+        `UPDATE gt_trips SET
+          distance = distance + $1,
+          max_speed = GREATEST(max_speed, $2),
+          end_latitude = $3, end_longitude = $4
+         WHERE id = $5`,
+        [
+          isRealistic && dist > 5 ? dist : 0,
+          speed,
+          latitude, longitude,
+          activeTrip.id
+        ]
+      );
+    }
+  } else if (speed > 5) {
+    // Inicia nova viagem (apenas com velocidade real)
+    await client.query(
+      `INSERT INTO gt_trips (
+        id, vehicle_id, tracker_id, start_time,
+        start_latitude, start_longitude,
+        end_latitude, end_longitude,
+        distance, max_speed, status
+       ) VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $4, $5, 0, $6, 'active')`,
+      [vehicleId, trackerId, now, latitude, longitude, speed]
+    );
+  }
+}
+
+/**
+ * Atualiza bateria, sinal e status online do tracker durante o heartbeat.
+ */
+export async function updateTrackerHeartbeatPg(imei, batteryLevel, signalStrength, ignition) {
+  try {
+    await pool.query(
+      `UPDATE gt_trackers SET 
+        status = 'online',
+        battery_level = $1,
+        signal_strength = $2,
+        last_ignition = $3,
+        last_seen_at = NOW(),
+        updated_at = NOW()
+       WHERE imei = $4`,
+      [batteryLevel, signalStrength, ignition, imei]
+    );
+  } catch (err) {
+    console.error('[DB] updateTrackerHeartbeatPg error:', err.message);
+  }
+}
+
+// ── Haversine em metros ────────────────────────────────────────────────────────
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export { pool };
