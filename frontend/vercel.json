@@ -9,6 +9,10 @@
       "destination": "http://167.172.136.42:4000/auth/:path*"
     },
     {
+      "source": "/uploads/:path*",
+      "destination": "http://167.172.136.42:4000/uploads/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/"
     }

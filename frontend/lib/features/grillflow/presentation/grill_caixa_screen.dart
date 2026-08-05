@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/components/flow_header.dart';
+import '../../../../core/widgets/flow_header.dart';
 import 'providers/grill_caixa_provider.dart';
 
 const _kBrasa = Color(0xFFFF4500);
@@ -138,7 +138,10 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
       appBar: FlowHeader(
         title: 'Controle de Caixa',
         icon: Icons.point_of_sale,
-        onLeadingPressed: () => context.go('/grillflow/gerenciar'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => context.go('/grillflow/gerenciar'),
+        ),
       ),
       body: SafeArea(
         child: Padding(

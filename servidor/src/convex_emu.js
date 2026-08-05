@@ -1005,6 +1005,17 @@ router.post('/mutation', async (req, res) => {
       );
       value = result.rows[0].id;
     }
+    else if (path === 'grill:editEmployee') {
+      const grillUser = await getGrillUserFromRequest(req);
+      if (!grillUser?.orgSlug) return res.json({ status: 'error', errorMessage: 'Não autenticado' });
+      const { id, nome, cargo, avatarUrl, corCargo } = args;
+      await grillPool.query(
+        `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4, updated_at = NOW()
+         WHERE id = $5 AND organization_slug = $6`,
+        [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug]
+      );
+      value = id;
+    }
     else if (path === 'grill:removeEmployee') {
       const grillUser = await getGrillUserFromRequest(req);
       if (!grillUser?.orgSlug) return res.json({ status: 'error', errorMessage: 'Não autenticado' });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/funcionario_model.dart';
 import '../../../../core/network/convex_client.dart';
+import '../../../../core/utils/url_helper.dart';
 import 'grill_pdv_provider.dart';
 
 class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
@@ -34,7 +35,7 @@ class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
           nome: map['nome'] as String? ?? '',
           cargo: map['cargo'] as String? ?? '',
           ativo: map['ativo'] as bool? ?? true,
-          avatarUrl: map['avatarUrl'] as String? ?? 'https://i.pravatar.cc/150',
+          avatarUrl: normalizeUrl(map['avatarUrl'] as String? ?? 'https://i.pravatar.cc/150'),
           corCargo: corCargo,
         );
       }).toList();

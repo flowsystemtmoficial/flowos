@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/providers/settings_provider.dart';
+import '../../../../core/utils/url_helper.dart';
 import '../../data/models/mesa_model.dart';
 
 // ─── Provider do orgSlug dinâmico ─────────────────────────────────────────────
@@ -121,7 +122,7 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
           descricao: item['nome'],
           quantidade: (item['qtd'] as num).toInt(),
           valorUnitario: (item['preco'] as num).toDouble(),
-          imageUrl: item['imageUrl'] as String?,
+          imageUrl: normalizeUrl(item['imageUrl'] as String?),
         ));
       }
 

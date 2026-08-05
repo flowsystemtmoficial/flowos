@@ -110,23 +110,25 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                   color: Colors.white.withOpacity(0.03),
                   border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06), width: 1)),
                 ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Adicionar à Mesa ${widget.mesaNumero}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Adicionar à Mesa ${widget.mesaNumero}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-          ),
+              ),
+
           
           // Campo de busca
           Padding(

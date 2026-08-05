@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/convex_client.dart';
+import '../../../../core/utils/url_helper.dart';
 import 'grill_pdv_provider.dart';
 
 class Produto {
@@ -26,7 +27,7 @@ class Produto {
       descricao: map['descricao'] as String? ?? '',
       preco: (map['preco'] as num?)?.toDouble() ?? 0.0,
       categoria: map['categoria'] as String? ?? '',
-      imageUrl: map['imageUrl'] as String?,
+      imageUrl: normalizeUrl(map['imageUrl'] as String?),
     );
   }
 }

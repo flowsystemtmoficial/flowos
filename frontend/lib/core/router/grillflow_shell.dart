@@ -87,15 +87,6 @@ class GrillflowShell extends ConsumerWidget {
             context.push('/grillflow/equipe/novo');
           },
         ),
-        AdminMenuOption(
-          icon: Icons.analytics,
-          title: 'Relatórios',
-          color: primaryColor,
-          onTap: () {
-            Navigator.pop(context);
-            context.push('/grillflow/relatorios');
-          },
-        ),
       ],
     ),
   );

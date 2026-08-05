@@ -35,8 +35,9 @@ import '../../features/grillflow/presentation/grill_product_details_screen.dart'
 import '../../features/grillflow/presentation/grill_employees_screen.dart';
 import '../../features/grillflow/presentation/grill_category_employees_screen.dart';
 import '../../features/grillflow/presentation/grill_add_employee_screen.dart';
+import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
+import '../../features/grillflow/data/models/funcionario_model.dart';
 import '../../features/grillflow/presentation/grill_comandas_screen.dart';
-import '../../features/grillflow/presentation/grill_all_reports_screen.dart';
 import '../../features/grillflow/presentation/grill_caixa_screen.dart';
 import '../../core/config/app_config.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -319,15 +320,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ),
               GoRoute(
-                path: '/grillflow/relatorios',
-                name: 'grill_relatorios',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillAllReportsScreen(),
-                ),
-              ),
-              GoRoute(
                 path: '/grillflow/caixa',
                 name: 'grillflow_caixa',
                 pageBuilder: (context, state) => buildTransparentPage(
@@ -402,6 +394,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'novo',
                     name: 'grill_novo_funcionario',
                     builder: (context, state) => const GrillAddEmployeeScreen(),
+                  ),
+                  GoRoute(
+                    path: 'editar',
+                    name: 'grill_editar_funcionario',
+                    builder: (context, state) {
+                      final Funcionario func = state.extra as Funcionario;
+                      return GrillEditEmployeeScreen(funcionario: func);
+                    },
                   ),
                 ],
               ),

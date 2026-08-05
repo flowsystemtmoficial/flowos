@@ -9,6 +9,7 @@ import '../../../../core/theme/flow_theme.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
 import '../../../core/auth/auth_provider.dart';
+import 'package:flutter/foundation.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -18,7 +19,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  File? _profileImage;
+  String? _profileImagePath;
   bool _isUploadingPhoto = false;
   bool _isSavingProfile = false;
   bool _initialized = false;
@@ -64,11 +65,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (savedEmail != null) _emailController.text = savedEmail;
     if (savedPhone != null) _phoneController.text = savedPhone;
     if (savedImagePath != null) {
-      final file = File(savedImagePath);
-      if (file.existsSync()) {
+      if (kIsWeb) {
         setState(() {
-          _profileImage = file;
+          _profileImagePath = savedImagePath;
         });
+      } else {
+        final file = File(savedImagePath);
+        if (file.existsSync()) {
+          setState(() {
+            _profileImagePath = savedImagePath;
+          });
+        }
       }
     }
   }
@@ -89,8 +96,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await prefs.setString('${prefix}profile_name', _nameController.text);
     await prefs.setString('${prefix}profile_email', _emailController.text);
     await prefs.setString('${prefix}profile_phone', _phoneController.text);
-    if (_profileImage != null) {
-      await prefs.setString('${prefix}profile_image_path', _profileImage!.path);
+    if (_profileImagePath != null) {
+      await prefs.setString('${prefix}profile_image_path', _profileImagePath!);
     }
     
     ref.read(profileUpdateProvider.notifier).state++;
@@ -161,7 +168,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() => _isUploadingPhoto = true);
     await Future.delayed(const Duration(seconds: 2));
     setState(() {
-      _profileImage = File(image.path);
+      _profileImagePath = image.path;
       _isUploadingPhoto = false;
     });
     await _saveProfileData(config);
@@ -459,7 +466,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: CircleAvatar(
                             radius: 36,
                             backgroundColor: const Color(0xFF1A1A1A),
-                            backgroundImage: _profileImage != null ? FileImage(_profileImage!) : null,
+                            backgroundImage: _profileImagePath != null 
+                                ? (kIsWeb ? NetworkImage(_profileImagePath!) : FileImage(File(_profileImagePath!))) as ImageProvider 
+                                : null,
                             child: _isUploadingPhoto
                                 ? SizedBox(
                                     width: 20,
@@ -469,7 +478,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
                                     ),
                                   )
-                                : (_profileImage == null
+                                : (_profileImagePath == null
                                     ? Icon(
                                         Icons.person,
                                         size: 40,

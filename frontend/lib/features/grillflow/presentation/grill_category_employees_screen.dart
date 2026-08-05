@@ -70,6 +70,9 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
                   onToggleStatus: () {
                     ref.read(grillEmployeeProvider.notifier).alternarStatus(func.id);
                   },
+                  onEdit: () {
+                    context.pushNamed('grill_editar_funcionario', extra: func);
+                  },
                   onDelete: () {
                     ref.read(grillEmployeeProvider.notifier).removerFuncionario(func.id);
                   },
@@ -89,6 +92,7 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
     required String avatarUrl,
     required Color color,
     required VoidCallback onToggleStatus,
+    required VoidCallback onEdit,
     required VoidCallback onDelete,
   }) {
     return Container(
@@ -170,9 +174,17 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.white38),
-                  onPressed: onDelete,
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+                      onPressed: onEdit,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, color: Colors.white38),
+                      onPressed: onDelete,
+                    ),
+                  ],
                 ),
               ],
             ),
