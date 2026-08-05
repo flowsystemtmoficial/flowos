@@ -66,6 +66,23 @@ class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
     }
   }
 
+  Future<void> editarFuncionario(Funcionario funcionario) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      final corHex = '#${funcionario.corCargo.value.toRadixString(16).substring(2).toUpperCase()}';
+      await convex.mutation('grill:editEmployee', {
+        'id': funcionario.id,
+        'nome': funcionario.nome,
+        'cargo': funcionario.cargo,
+        'avatarUrl': funcionario.avatarUrl,
+        'corCargo': corHex,
+      });
+      await recarregar();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> removerFuncionario(String id) async {
     try {
       final convex = ref.read(convexClientProvider);
