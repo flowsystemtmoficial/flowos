@@ -161,9 +161,10 @@ while true; do
     echo -e "  ${YELLOW}[4]${NC} FGA Group"
     echo -e "  ${YELLOW}[5]${NC} Iniciar Página (Next.js)"
     echo -e "  ${YELLOW}[6]${NC} Gerar APK (Flutter)"
+    echo -e "  ${YELLOW}[7]${NC} Enviar alterações para VPS (Deploy Servidor)"
     echo -e "  ${YELLOW}[0]${NC} Sair"
     echo -e ""
-    read -p "Digite a opção desejada [0-6]: " APP_OPTION
+    read -p "Digite a opção desejada [0-7]: " APP_OPTION
 
     case $APP_OPTION in
         1)
@@ -429,6 +430,16 @@ while true; do
                     sleep 1
                     ;;
             esac
+            ;;
+            
+        7)
+            clear
+            echo -e "\n${CYAN}=== Deploy Servidor VPS ===${NC}"
+            echo -e "${GREEN}Iniciando deploy do servidor para a VPS...${NC}"
+            cd servidor && bash deploy_vps.sh
+            cd ..
+            echo -e ""
+            read -p "Pressione [Enter] para voltar ao menu..."
             ;;
             
         0)
