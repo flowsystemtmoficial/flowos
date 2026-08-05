@@ -1,5 +1,5 @@
 /// Modelo de dados de uma Mesa do salão GrillFlow
-enum StatusMesa { livre, ocupada, fechando }
+enum StatusMesa { livre, ocupada, fechando, agrupada }
 
 class ItemComanda {
   final String descricao;

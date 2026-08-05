@@ -107,7 +107,8 @@ class ConvexClient {
         }
       } catch (e) {
         if (controller != null && !controller.isClosed) {
-          print('Convex watchQuery error (ignored to preserve map UI): $e');
+          print('Convex watchQuery error: $e');
+          controller.addError(e); // Agora emite o erro para a UI tratar
         }
       }
     }
@@ -144,7 +145,15 @@ final convexClientProvider = Provider<ConvexClient>((ref) {
 
 /// Provider para controlar qual banco de dados o Admin está olhando
 final convexUrlProvider = StateProvider<String>((ref) {
-  return kDebugMode 
-      ? (kIsWeb ? "http://localhost:4000" : "http://10.0.2.2:4000")
-      : "http://167.172.136.42";
+  if (kIsWeb) {
+    // Se estiver rodando em produção/Vercel (não localhost), usamos URL relativa
+    // para passar pelo proxy de rewrite da Vercel e evitar Mixed Content.
+    final host = Uri.base.host;
+    if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+      return "";
+    }
+    // Aponta para a VPS para que funcione sem precisar rodar o backend local
+    return "http://167.172.136.42:4000";
+  }
+  return kDebugMode ? "http://10.0.2.2:4000" : "http://167.172.136.42:4000";
 });

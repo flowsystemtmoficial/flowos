@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'dart:ui'; 
+import 'dart:ui';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/widgets/flow_logo.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -34,33 +35,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     Future.microtask(() {
       final config = ref.read(appConfigProvider);
-      String? videoPath;
-      if (config.flavor == Flavor.barber) {
-        videoPath = 'assets/videos/barberflow_login.mp4';
-      } else if (config.flavor == Flavor.grillflow) {
-        videoPath = 'assets/videos/grillflow_login.mp4';
-      } else if (config.flavor == Flavor.tracker) {
-        videoPath = 'assets/videos/guardiantracker_login.mp4';
-      } else if (config.flavor == Flavor.flowos) {
-        videoPath = 'assets/videos/flowos_login.mp4';
-      }
+      final customVideoUrl = ref.read(appVideoUrlProvider);
 
-      if (videoPath != null) {
+      if (customVideoUrl != null && customVideoUrl.isNotEmpty) {
         try {
-          _videoController = VideoPlayerController.asset(videoPath);
+          _videoController = VideoPlayerController.networkUrl(Uri.parse(customVideoUrl));
           _videoController!.initialize().then((_) {
             _videoController!.setLooping(true);
             _videoController!.setVolume(0.0);
             _videoController!.play();
             if (mounted) setState(() {});
           }).catchError((e) {
-            print('Vídeo não suportado nesta plataforma (Ex: Linux nativo) ou erro ao carregar: $e');
+            print('Erro ao inicializar vídeo remoto ($customVideoUrl): $e. Usando padrão local.');
+            _loadLocalVideoFallback(config);
           });
         } catch (e) {
-          print('Erro no plugin de vídeo: $e');
+          print('Erro no plugin de vídeo remoto: $e. Usando padrão local.');
+          _loadLocalVideoFallback(config);
         }
+      } else {
+        _loadLocalVideoFallback(config);
       }
     });
+  }
+
+  void _loadLocalVideoFallback(AppConfig config) {
+    String? videoPath;
+    if (config.flavor == Flavor.barber) {
+      videoPath = 'assets/videos/barberflow_login.mp4';
+    } else if (config.flavor == Flavor.grillflow) {
+      videoPath = 'assets/videos/grillflow_login.mp4';
+    } else if (config.flavor == Flavor.tracker) {
+      videoPath = 'assets/videos/guardiantracker_login.mp4';
+    } else if (config.flavor == Flavor.flowos) {
+      videoPath = 'assets/videos/flowos_login.mp4';
+    }
+
+    if (videoPath != null) {
+      try {
+        _videoController = VideoPlayerController.asset(videoPath);
+        _videoController!.initialize().then((_) {
+          _videoController!.setLooping(true);
+          _videoController!.setVolume(0.0);
+          _videoController!.play();
+          if (mounted) setState(() {});
+        }).catchError((e) {
+          print('Vídeo local não suportado ou erro ao carregar: $e');
+        });
+      } catch (e) {
+        print('Erro no plugin de vídeo local: $e');
+      }
+    }
   }
 
   @override
@@ -73,12 +98,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    final rawEmail = _emailController.text.trim();
+    FocusScope.of(context).unfocus();
+    final rawLogin = _emailController.text.trim();
     final password = _passwordController.text.trim();
-    
-    if (rawEmail.isEmpty || password.isEmpty) return;
-    
-    final email = rawEmail.contains('@') ? rawEmail : '$rawEmail@flowos.com';
+
+    if (rawLogin.isEmpty || password.isEmpty) return;
 
     setState(() {
       _isLoading = true;
@@ -86,15 +110,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      // AuthService listener will handle sync and navigate
-    } on FirebaseAuthException catch (e) {
+      // Passa o input bruto (username ou email) diretamente
+      await ref.read(authStateProvider.notifier).login(rawLogin, password);
+      // AuthNotifier.state = true → o roteador navega automaticamente
+    } on AuthException catch (e) {
       if (mounted) {
         setState(() {
-          _errorMsg = e.message ?? 'Falha no login. Verifique as credenciais.';
+          _errorMsg = e.message;
           _isLoading = false;
         });
       }
@@ -109,11 +131,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleRegister() async {
+    FocusScope.of(context).unfocus();
     final rawEmail = _emailController.text.trim();
     final password = _passwordController.text.trim();
-    
+
     if (rawEmail.isEmpty || password.isEmpty) return;
-    
+
+    // Para registro (cadastro), precisamos de um e-mail válido. Se digitou apenas username, cria fallback.
     final email = rawEmail.contains('@') ? rawEmail : '$rawEmail@flowos.com';
 
     setState(() {
@@ -122,15 +146,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      // AuthService listener will handle sync and navigate
-    } on FirebaseAuthException catch (e) {
+      // Registro é restrito a admins — esta rota não é exibida para usuários normais,
+      // mas mantemos a lógica aqui para o fluxo de onboarding futuro.
+      await ref.read(authStateProvider.notifier).login(email, password);
+    } on AuthException catch (e) {
       if (mounted) {
         setState(() {
-          _errorMsg = e.message ?? 'Falha no cadastro.';
+          _errorMsg = e.message;
           _isLoading = false;
         });
       }
@@ -145,43 +167,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleVerifyOTP() async {
-    // Firebase Auth requires custom implementation for Email OTP via passwordless,
-    // or we can use email link authentication.
-    // For standard Email/Password, no OTP step is natively provided here unless configured via custom claims/functions.
     setState(() {
-      _errorMsg = 'Verificação OTP não suportada neste método.';
+      _errorMsg = 'Código de verificação (OTP) não suportado neste sistema.';
     });
   }
 
-  Future<void> _handleGoogleSignIn() async {
-    setState(() {
-      _isLoading = true;
-      _errorMsg = null;
-    });
-
-    try {
-      await ref.read(authServiceProvider).signInWithGoogle();
-      // AuthService listener will handle sync and navigate
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMsg = 'Falha ao logar com o Google.';
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Widget _buildLogo(AppConfig config, {double size = 48}) {
-    if (config.flavor == Flavor.grillflow) {
-      return Icon(Icons.local_fire_department, color: config.primaryColor, size: size);
-    } else if (config.flavor == Flavor.tracker) {
-      return Image.asset('assets/logos/barbeflow/guardiantracker.png', height: size);
-    } else if (config.flavor == Flavor.flowos) {
-      return Icon(Icons.admin_panel_settings, color: config.primaryColor, size: size);
-    } else {
-      return Image.asset('assets/logos/barbeflow/barberflow.png', height: size);
-    }
+  Widget _buildLogo(AppConfig config, {double size = 80}) {
+    return FlowLogo(size: size);
   }
 
   Widget _buildForm(AppConfig config) {
@@ -244,7 +236,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               child: _isLoading 
                   ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                  : const Text('Verificar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black)),
+                  : const Text('Verificar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black, inherit: true)),
             ),
           ),
           const SizedBox(height: 16),
@@ -375,51 +367,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           child: ElevatedButton(
             onPressed: _isLoading ? null : (_isLoginMode ? _handleLogin : _handleRegister),
             style: ElevatedButton.styleFrom(
-              backgroundColor: config.primaryColor, 
-              foregroundColor: Colors.black, // Apenas para legibilidade
+              backgroundColor: config.primaryColor,
+              foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 18),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               elevation: 0,
             ),
-            child: _isLoading 
+            child: _isLoading
                 ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(_isLoginMode ? 'Entrar' : 'Criar Conta', style: TextStyle(
-                        fontSize: 16, 
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                        inherit: true,
                       )),
                       const SizedBox(width: 8),
                       Icon(Icons.arrow_forward_rounded, size: 20, color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black),
                     ],
                   ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white24, width: 1.0),
-          ),
-          child: ElevatedButton(
-            onPressed: _isLoading ? null : _handleGoogleSignIn,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent, 
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Image.asset('assets/icons/google.png', height: 20, width: 20, errorBuilder: (c, e, s) => const Icon(Icons.g_mobiledata, size: 24, color: Colors.white)),
-                const SizedBox(width: 12),
-                const Text('Entrar com Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
-              ],
-            ),
           ),
         ),
       ],
@@ -514,8 +482,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Logo Dinâmica
-                      _buildLogo(config, size: 48),
-                      const SizedBox(height: 48),
+                      _buildLogo(config, size: config.flavor == Flavor.flowos ? 120 : 48),
+                      const SizedBox(height: 24),
                       
                       Text(
                         _isLoginMode ? 'ACESSE SUA CONTA' : 'CRIE SUA CONTA',
@@ -537,15 +505,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           fontSize: 14,
                         ),
                       ),
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 32),
 
                       // Formulário de Login
                       _buildForm(config),
 
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 24),
                       
-                      // Cadastre-se no site (Oculto para Guardian Tracker no fluxo A)
-                      if (config.flavor != Flavor.tracker)
+                      // Cadastre-se no site (Oculto para Guardian Tracker no fluxo A e FGA OS)
+                      if (config.flavor != Flavor.tracker && config.flavor != Flavor.flowos)
                         GestureDetector(
                           onTap: () {
                             setState(() {
@@ -634,13 +602,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
-    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'GUARDIAN TRACKER' : (config.flavor == Flavor.flowos ? 'FLOW OS ADMIN' : 'BARBER FLOW'));
-    final subtitle = config.flavor == Flavor.grillflow ? 'PDV DO SEU\n RESTAURANTE' : (config.flavor == Flavor.tracker ? 'SISTEMA DE\nMONITORAMENTO' : (config.flavor == Flavor.flowos ? 'BACKOFFICE\nADMINISTRATIVO' : 'ÁREA DO\nMEMBRO'));
+    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'GUARDIAN TRACKER' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'BARBER FLOW'));
+    final subtitle = config.flavor == Flavor.grillflow ? 'PDV DO SEU\n RESTAURANTE' : (config.flavor == Flavor.tracker ? 'SISTEMA DE\nMONITORAMENTO' : (config.flavor == Flavor.flowos ? 'FGA OS\n' : 'ÁREA DO\nMEMBRO'));
     final desc = config.flavor == Flavor.grillflow 
       ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'
       : (config.flavor == Flavor.tracker 
           ? 'Monitore frotas e\nclientes em tempo real.'
-          : (config.flavor == Flavor.flowos ? 'Gestão completa do ecossistema\nda sua software house.' : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.'));
+          : (config.flavor == Flavor.flowos ? 'Gestão completa do ecossistema.' : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.'));
 
     return GestureDetector(
       onTap: () => setState(() => _showForm = true),
@@ -654,17 +622,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               // Logo Top-Left
               Row(
                 children: [
-                  _buildLogo(config, size: 28),
-                  const SizedBox(width: 12),
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 2,
-                      fontSize: 16,
+                  _buildLogo(config, size: config.flavor == Flavor.flowos ? 150 : 28),
+                  if (config.flavor != Flavor.flowos) ...[
+                    const SizedBox(width: 12),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 2,
+                        fontSize: 16,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
               const Spacer(),
@@ -696,7 +666,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 48),
               Text(
-                'DESENVOLVIDO POR FLOW SYSTEM',
+                'DESENVOLVIDO POR FGA GROUP',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.4),
                   fontSize: 10,

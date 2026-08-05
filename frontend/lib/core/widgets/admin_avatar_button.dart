@@ -32,7 +32,7 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
       break;
     case Flavor.flowos:
       prefix = 'admin_';
-      defaultName = "FlowOS Admin";
+      defaultName = "FGA OS";
       defaultEmail = "suporte@flowos.com";
       break;
     case Flavor.barber:

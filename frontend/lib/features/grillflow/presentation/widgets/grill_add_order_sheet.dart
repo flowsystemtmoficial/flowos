@@ -21,6 +21,7 @@ class GrillAddOrderSheet extends ConsumerStatefulWidget {
 
 class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
   final Map<String, int> _quantidades = {};
+  String _searchQuery = '';
 
   void _increment(String id) {
     setState(() {
@@ -86,7 +87,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final produtos = ref.watch(grillMenuProvider);
+    final produtosAsync = ref.watch(grillMenuProvider);
+    final produtos = produtosAsync.valueOrNull ?? [];
     final total = _calcularTotal(produtos);
 
     return ClipRRect(
@@ -124,16 +126,41 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
-            ),
           ),
           
+          // Campo de busca
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: TextField(
+              onChanged: (value) {
+                setState(() {
+                  _searchQuery = value.toLowerCase();
+                });
+              },
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Buscar produto...',
+                hintStyle: TextStyle(color: _kTextSec.withOpacity(0.5)),
+                prefixIcon: Icon(Icons.search, color: _kTextSec.withOpacity(0.5)),
+                filled: true,
+                fillColor: Colors.white.withOpacity(0.05),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              ),
+            ),
+          ),
+
           // Lista de Produtos
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: produtos.length,
+              itemCount: produtos.where((p) => p.nome.toLowerCase().contains(_searchQuery)).length,
               itemBuilder: (context, index) {
-                final p = produtos[index];
+                final filteredProdutos = produtos.where((p) => p.nome.toLowerCase().contains(_searchQuery)).toList();
+                final p = filteredProdutos[index];
                 final qtd = _quantidades[p.id] ?? 0;
                 
                 return Container(

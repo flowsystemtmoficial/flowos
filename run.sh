@@ -70,6 +70,12 @@ run_convex_backend() {
 # Função para rodar app flutter perguntando qual plataforma usar
 run_flutter_app() {
     local target_file=$1
+    local flavor_arg=""
+    if [[ "$target_file" == *"grillflow"* ]]; then flavor_arg="--flavor grillflow"; fi
+    if [[ "$target_file" == *"barber"* ]]; then flavor_arg="--flavor barberflow"; fi
+    if [[ "$target_file" == *"tracker"* ]]; then flavor_arg="--flavor tracker"; fi
+    if [[ "$target_file" == *"admin"* ]]; then flavor_arg="--flavor admin"; fi
+
     cd frontend || return
     
     echo -e "\n${CYAN}Onde deseja rodar o Frontend?${NC}"
@@ -85,7 +91,7 @@ run_flutter_app() {
             echo -e "${GREEN}Iniciando no Mobile...${NC}"
             ANDROID_DEV=$(flutter devices | grep -m 1 "android-arm" | awk -F'•' '{print $2}' | xargs)
             if [ -n "$ANDROID_DEV" ]; then
-                flutter run -d "$ANDROID_DEV" -t "$target_file"
+                flutter run $flavor_arg -d "$ANDROID_DEV" -t "$target_file"
             else
                 echo -e "${RED}Nenhum dispositivo Android encontrado.${NC}"
                 echo -e "${YELLOW}Iniciando no Chrome como fallback...${NC}"
@@ -149,10 +155,10 @@ while true; do
     echo -e "${CYAN}==========================================${NC}"
     echo -e "Selecione o Aplicativo que deseja rodar:"
     echo -e ""
-    echo -e "  ${YELLOW}[1]${NC} BarberFlow (Barbearias)"
-    echo -e "  ${YELLOW}[2]${NC} GuardianTracker (Rastreamento)"
-    echo -e "  ${YELLOW}[3]${NC} GrillFlow (Churrascarias)"
-    echo -e "  ${YELLOW}[4]${NC} FlowOS Admin (Backoffice)"
+    echo -e "  ${YELLOW}[1]${NC} BarberFlow"
+    echo -e "  ${YELLOW}[2]${NC} GuardianTracker"
+    echo -e "  ${YELLOW}[3]${NC} GrillFlow"
+    echo -e "  ${YELLOW}[4]${NC} FGA Group"
     echo -e "  ${YELLOW}[5]${NC} Iniciar Página (Next.js)"
     echo -e "  ${YELLOW}[6]${NC} Gerar APK (Flutter)"
     echo -e "  ${YELLOW}[0]${NC} Sair"
@@ -195,7 +201,7 @@ while true; do
                     ANDROID_DEV=$(flutter devices | grep -m 1 "android-arm" | awk -F'•' '{print $2}' | xargs)
                     if [ -n "$ANDROID_DEV" ]; then
                         flutter run -d chrome -t lib/main_barber.dart &
-                        flutter run -d "$ANDROID_DEV" -t lib/main_barber.dart
+                        flutter run --flavor barberflow -d "$ANDROID_DEV" -t lib/main_barber.dart
                     else
                         echo -e "${RED}Celular não encontrado. Iniciando apenas no Chrome...${NC}"
                         flutter run -d chrome -t lib/main_barber.dart
@@ -268,9 +274,11 @@ while true; do
             echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
             echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
             echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos (Backend + Frontend)"
+            echo -e "  ${YELLOW}[4]${NC} Fazer Build Web (Vercel)"
+            echo -e "  ${YELLOW}[5]${NC} Fazer Build Web e Enviar para Vercel"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
-            read -p "Digite a opção [0-3]: " CMD_OPTION
+            read -p "Digite a opção [0-5]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
@@ -289,6 +297,20 @@ while true; do
                     run_flutter_app "lib/main_grillflow.dart"
                     break
                     ;;
+                4)
+                    echo -e "${GREEN}Iniciando Build Web do GrillFlow para Vercel...${NC}"
+                    cd frontend && flutter build web -t lib/main_grillflow.dart --release
+                    echo -e "${CYAN}Build concluído na pasta: frontend/build/web${NC}"
+                    break
+                    ;;
+                5)
+                    echo -e "${GREEN}Iniciando Build Web e Deploy do GrillFlow para Vercel...${NC}"
+                    cd frontend && flutter build web -t lib/main_grillflow.dart --release
+                    echo -e "${CYAN}Build concluído na pasta: frontend/build/web. Iniciando deploy...${NC}"
+                    cp vercel.json build/web/
+                    cd build/web && vercel --prod
+                    break
+                    ;;
                 0)
                     echo -e "Voltando..."
                     ;;
@@ -301,14 +323,15 @@ while true; do
             
         4)
             clear
-            echo -e "\n${CYAN}=== FlowOS Admin ===${NC}"
+            echo -e "\n${CYAN}=== FGA GROUP ===${NC}"
             echo -e "  ${YELLOW}[1]${NC} Iniciar Apenas Backend Local (PostgreSQL)"
             echo -e "  ${YELLOW}[2]${NC} Iniciar Apenas Frontend"
             echo -e "  ${YELLOW}[3]${NC} Iniciar Ambos"
             echo -e "  ${YELLOW}[4]${NC} Fazer Build Web (Vercel)"
+            echo -e "  ${YELLOW}[5]${NC} Fazer Build Web e Enviar para Vercel"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
-            read -p "Digite a opção [0-4]: " CMD_OPTION
+            read -p "Digite a opção [0-5]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
@@ -331,6 +354,14 @@ while true; do
                     echo -e "${GREEN}Iniciando Build Web do FlowOS Admin para Vercel...${NC}"
                     cd frontend && flutter build web -t lib/main_admin.dart --release
                     echo -e "${CYAN}Build concluído na pasta: frontend/build/web${NC}"
+                    break
+                    ;;
+                5)
+                    echo -e "${GREEN}Iniciando Build Web e Deploy do FlowOS Admin para Vercel...${NC}"
+                    cd frontend && flutter build web -t lib/main_admin.dart --release
+                    echo -e "${CYAN}Build concluído na pasta: frontend/build/web. Iniciando deploy...${NC}"
+                    cp vercel.json build/web/
+                    cd build/web && vercel --prod
                     break
                     ;;
                 0)
@@ -356,39 +387,40 @@ while true; do
             echo -e "  ${YELLOW}[1]${NC} BarberFlow"
             echo -e "  ${YELLOW}[2]${NC} GuardianTracker"
             echo -e "  ${YELLOW}[3]${NC} GrillFlow"
-            echo -e "  ${YELLOW}[4]${NC} FlowOS Admin"
+            echo -e "  ${YELLOW}[4]${NC} FGA Group"
             echo -e "  ${YELLOW}[0]${NC} Voltar"
             echo -e ""
             read -p "Qual app deseja gerar o APK? [0-4]: " APK_OPTION
             case $APK_OPTION in
                 1)
                     echo -e "${GREEN}Gerando APK do BarberFlow...${NC}"
-                    (cd frontend && flutter build apk -t lib/main_barber.dart)
+                    (cd frontend && flutter build apk --flavor barberflow -t lib/main_barber.dart)
                     move_apk_to_desktop "BarberFlow"
                     echo -e ""
                     read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 2)
                     echo -e "${GREEN}Gerando APK do GuardianTracker...${NC}"
-                    (cd frontend && flutter build apk -t lib/main_tracker.dart)
+                    (cd frontend && flutter build apk --flavor tracker -t lib/main_tracker.dart)
                     move_apk_to_desktop "GuardianTracker"
                     echo -e ""
                     read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 3)
                     echo -e "${GREEN}Gerando APK do GrillFlow...${NC}"
-                    (cd frontend && flutter build apk -t lib/main_grillflow.dart)
+                    (cd frontend && flutter build apk --flavor grillflow -t lib/main_grillflow.dart)
                     move_apk_to_desktop "GrillFlow"
                     echo -e ""
                     read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
                 4)
-                    echo -e "${GREEN}Gerando APK do FlowOS Admin...${NC}"
-                    (cd frontend && flutter build apk -t lib/main_admin.dart)
-                    move_apk_to_desktop "FlowOS_Admin"
+                    echo -e "${GREEN}Gerando APK do FGA Group...${NC}"
+                    (cd frontend && flutter build apk --flavor admin -t lib/main_admin.dart)
+                    move_apk_to_desktop "FGA_Group"
                     echo -e ""
                     read -p "Pressione [Enter] para voltar ao menu..."
                     ;;
+
                 0)
                     echo -e "Voltando..."
                     ;;

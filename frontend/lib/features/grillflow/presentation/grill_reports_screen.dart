@@ -1,25 +1,24 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/widgets/flow_header.dart';
+import 'providers/grill_reports_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
 const _kBrasa = Color(0xFFFF4500);
 const _kAmbar = Color(0xFFFFB300);
 
-class GrillReportsScreen extends StatefulWidget {
+class GrillReportsScreen extends ConsumerWidget {
   const GrillReportsScreen({super.key});
 
   @override
-  State<GrillReportsScreen> createState() => _GrillReportsScreenState();
-}
-
-class _GrillReportsScreenState extends State<GrillReportsScreen> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reportsAsync = ref.watch(grillReportsProvider);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const FlowHeader(
@@ -27,24 +26,34 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
         icon: Icons.bar_chart_rounded,
         automaticallyImplyLeading: false,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildKpiRow(),
-            const SizedBox(height: 24),
-            _buildSalesChart(),
-            const SizedBox(height: 24),
-            _buildCategoryChart(),
-            const SizedBox(height: 120),
-          ],
+      body: reportsAsync.when(
+        data: (data) => SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildKpiRow(data),
+              const SizedBox(height: 24),
+              _buildSalesChart(data),
+              const SizedBox(height: 24),
+              _buildCategoryChart(data),
+              const SizedBox(height: 120),
+            ],
+          ),
+        ),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: _kBrasa),
+        ),
+        error: (err, stack) => Center(
+          child: Text('Erro ao carregar dados: $err', style: const TextStyle(color: Colors.white)),
         ),
       ),
     );
   }
 
-  Widget _buildKpiRow() {
+  Widget _buildKpiRow(StrategicData data) {
+    final NumberFormat currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
@@ -53,17 +62,17 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
             children: [
               Row(
                 children: [
-                  Expanded(child: _buildKpiCard('Faturamento', 'R\$ 3.450', '+12%', true)),
+                  Expanded(child: _buildKpiCard('Faturamento', currencyFormat.format(data.totalRevenue), '', true)),
                   const SizedBox(width: 16),
-                  Expanded(child: _buildKpiCard('Ticket Médio', 'R\$ 125', '+5%', true)),
+                  Expanded(child: _buildKpiCard('Ticket Médio', currencyFormat.format(data.ticketMedio), '', true)),
                 ],
               ),
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Expanded(child: _buildKpiCard('Clientes', '142', '-2%', false)),
+                  Expanded(child: _buildKpiCard('Clientes', '${data.customersServed}', '', true)),
                   const SizedBox(width: 16),
-                  Expanded(child: _buildKpiCard('Tempo Médio', '45 min', '-5%', true)),
+                  Expanded(child: _buildKpiCard('Tempo Médio', '45 min', '', true)),
                 ],
               ),
             ],
@@ -71,13 +80,13 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
         } else {
           return Row(
             children: [
-              Expanded(child: _buildKpiCard('Faturamento (Hoje)', 'R\$ 3.450,00', '+12%', true)),
+              Expanded(child: _buildKpiCard('Faturamento (Hoje)', currencyFormat.format(data.totalRevenue), '', true)),
               const SizedBox(width: 16),
-              Expanded(child: _buildKpiCard('Ticket Médio', 'R\$ 125,50', '+5%', true)),
+              Expanded(child: _buildKpiCard('Ticket Médio', currencyFormat.format(data.ticketMedio), '', true)),
               const SizedBox(width: 16),
-              Expanded(child: _buildKpiCard('Clientes Atendidos', '142', '-2%', false)),
+              Expanded(child: _buildKpiCard('Clientes Atendidos', '${data.customersServed}', '', true)),
               const SizedBox(width: 16),
-              Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', '-5%', true)),
+              Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', '', true)),
             ],
           );
         }
@@ -112,28 +121,29 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    isPositive ? Icons.trending_up : Icons.trending_down,
-                    color: isPositive ? Colors.greenAccent : Colors.redAccent,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    variation,
-                    style: TextStyle(
+              if (variation.isNotEmpty)
+                Row(
+                  children: [
+                    Icon(
+                      isPositive ? Icons.trending_up : Icons.trending_down,
                       color: isPositive ? Colors.greenAccent : Colors.redAccent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                      size: 16,
                     ),
-                  ),
-                  const Text(
-                    ' vs ontem',
-                    style: TextStyle(color: Colors.white38, fontSize: 12),
-                  ),
-                ],
-              )
+                    const SizedBox(width: 4),
+                    Text(
+                      variation,
+                      style: TextStyle(
+                        color: isPositive ? Colors.greenAccent : Colors.redAccent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const Text(
+                      ' vs ontem',
+                      style: TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                  ],
+                )
             ],
           ),
         ),
@@ -141,7 +151,7 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
     );
   }
 
-  Widget _buildSalesChart() {
+  Widget _buildSalesChart(StrategicData data) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -219,22 +229,14 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
                     minX: 11,
                     maxX: 23,
                     minY: 0,
-                    maxY: 4000,
+                    maxY: data.salesByHour.reduce((a, b) => a > b ? a : b) > 1000 
+                        ? (data.salesByHour.reduce((a, b) => a > b ? a : b) + 500) 
+                        : 2000,
                     lineBarsData: [
                       LineChartBarData(
-                        spots: const [
-                          FlSpot(11, 200),
-                          FlSpot(12, 1200),
-                          FlSpot(13, 2500),
-                          FlSpot(14, 1800),
-                          FlSpot(15, 800),
-                          FlSpot(16, 500),
-                          FlSpot(18, 1100),
-                          FlSpot(19, 2100),
-                          FlSpot(20, 3200),
-                          FlSpot(21, 3800),
-                          FlSpot(22, 2800),
-                          FlSpot(23, 1000),
+                        spots: [
+                          for (int i = 11; i <= 23; i++)
+                            FlSpot(i.toDouble(), data.salesByHour[i]),
                         ],
                         isCurved: true,
                         gradient: const LinearGradient(colors: [_kAmbar, _kBrasa]),
@@ -261,7 +263,7 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
     );
   }
 
-  Widget _buildCategoryChart() {
+  Widget _buildCategoryChart(StrategicData data) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -287,35 +289,45 @@ class _GrillReportsScreenState extends State<GrillReportsScreen> {
                   children: [
                     Expanded(
                       flex: 2,
-                      child: PieChart(
-                        PieChartData(
-                          sectionsSpace: 2,
-                          centerSpaceRadius: 40,
-                          sections: [
-                            PieChartSectionData(
-                              color: _kBrasa,
-                              value: 55,
-                              title: '55%',
-                              radius: 50,
-                              titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                      child: (data.categoryCarnes == 0 && data.categoryBebidas == 0 && data.categoryExtras == 0)
+                          ? const Center(
+                              child: Text(
+                                'Nenhuma venda hoje',
+                                style: TextStyle(color: Colors.white54),
+                              ),
+                            )
+                          : PieChart(
+                              PieChartData(
+                                sectionsSpace: 2,
+                                centerSpaceRadius: 40,
+                                sections: [
+                                  if (data.categoryCarnes > 0)
+                                    PieChartSectionData(
+                                      color: _kBrasa,
+                                      value: data.categoryCarnes,
+                                      title: '${(data.categoryCarnes / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 50,
+                                      titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                  if (data.categoryBebidas > 0)
+                                    PieChartSectionData(
+                                      color: _kAmbar,
+                                      value: data.categoryBebidas,
+                                      title: '${(data.categoryBebidas / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 45,
+                                      titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                  if (data.categoryExtras > 0)
+                                    PieChartSectionData(
+                                      color: Colors.blueAccent,
+                                      value: data.categoryExtras,
+                                      title: '${(data.categoryExtras / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 40,
+                                      titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                ],
+                              ),
                             ),
-                            PieChartSectionData(
-                              color: _kAmbar,
-                              value: 25,
-                              title: '25%',
-                              radius: 45,
-                              titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                            PieChartSectionData(
-                              color: Colors.blueAccent,
-                              value: 20,
-                              title: '20%',
-                              radius: 40,
-                              titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                     const Expanded(
                       flex: 1,

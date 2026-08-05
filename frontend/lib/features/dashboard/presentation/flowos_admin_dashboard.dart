@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 // --- CONSTANTS & COLORS ---
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
-const Color accentColor = Color(0xFF00FF66); // Verde Neon/Cyber para FlowOS Admin
+const Color accentColor = Color(0xFF007788); // Verde Neon/Cyber para FlowOS Admin
 const Color textPrimary = Colors.white;
 const Color textSecondary = Color(0xFFC5C6C7);
 
@@ -54,7 +54,24 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
       _error = null;
     });
 
-    // A query 'organizations:list' não existe no backend atual. Removido temporariamente.
+    _orgSubscription = convex.watchQuery('grill:listOrganizations', {}).listen(
+      (result) {
+        if (mounted) {
+          setState(() {
+            _organizations = result as List<dynamic>? ?? [];
+            _checkLoadingComplete();
+          });
+        }
+      },
+      onError: (e) {
+        if (mounted) {
+          setState(() {
+            _error = e.toString();
+            _checkLoadingComplete();
+          });
+        }
+      },
+    );
 
     _gtSubscription = convex.watchQuery('gt_clients:list', {}).listen(
       (result) {
@@ -105,15 +122,13 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
     // colocaremos ambos em Barber/Grill para demonstração, 
     // ou deixamos todos juntos e usamos um ícone padrão.
     for (var org in _organizations) {
-      // Como não temos um campo 'ecosystem' na org, podemos simular pelo nome ou deixar genérico.
-      // Futuramente, se adicionar 'ecosystem', pode-se filtrar corretamente.
       combined.add({
         'id': org['_id'],
         'name': org['name'],
-        'email': 'Contato da Org',
-        'appType': 'Organização (Barber/Grill)',
-        'icon': Icons.business,
-        'color': Colors.purpleAccent,
+        'email': org['email'] ?? 'Sem email',
+        'appType': 'GrillFlow',
+        'icon': Icons.local_fire_department,
+        'color': Colors.orangeAccent,
         'raw': org,
       });
     }
@@ -136,10 +151,9 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
 
     // Filtra
     if (_currentFilter == AppFilter.barber) {
-      return combined.where((u) => (u['appType'] as String).contains('Organização')).toList();
+      return combined.where((u) => (u['appType'] as String) == 'BarberFlow').toList();
     } else if (_currentFilter == AppFilter.grill) {
-      // Por enquanto as orgs são misturadas, mas o filtro existe
-      return combined.where((u) => (u['appType'] as String).contains('Organização')).toList();
+      return combined.where((u) => (u['appType'] as String) == 'GrillFlow').toList();
     } else if (_currentFilter == AppFilter.guardian) {
       return combined.where((u) => (u['appType'] as String) == 'Guardian Tracker').toList();
     }

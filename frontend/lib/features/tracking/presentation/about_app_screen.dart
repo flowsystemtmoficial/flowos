@@ -62,7 +62,7 @@ class _AboutAppScreenState extends ConsumerState<AboutAppScreen> {
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00FF66), // accentColor do FlowTheme
+                    backgroundColor: const Color(0xFF007788), // accentColor do FlowTheme
                   ),
                   onPressed: () {
                     if (pinController.text == '1234') {
@@ -96,7 +96,7 @@ class _AboutAppScreenState extends ConsumerState<AboutAppScreen> {
           backgroundColor: const Color(0xFF1F2833),
           title: Row(
             children: [
-              const Icon(Icons.security, color: Color(0xFF00FF66)),
+              const Icon(Icons.security, color: Color(0xFF007788)),
               const SizedBox(width: 8),
               const Text('Info. do Sistema', style: TextStyle(color: Colors.white)),
             ],
@@ -118,7 +118,7 @@ class _AboutAppScreenState extends ConsumerState<AboutAppScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Fechar', style: TextStyle(color: Color(0xFF00FF66))),
+              child: const Text('Fechar', style: TextStyle(color: Color(0xFF007788))),
             ),
           ],
         );

@@ -76,7 +76,7 @@ class _AdminSystemConfigScreenState extends ConsumerState<AdminSystemConfigScree
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF00FF66)))
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF007788)))
           : _configs.isEmpty
               ? _buildEmptySeedState()
               : ListView.builder(
@@ -103,7 +103,7 @@ class _AdminSystemConfigScreenState extends ConsumerState<AdminSystemConfigScree
             onPressed: _runManualSeed,
             icon: const Icon(Icons.auto_fix_high),
             label: const Text('Inicializar Configurações'),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00FF66), foregroundColor: Colors.black),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF007788), foregroundColor: Colors.black),
           ),
         ],
       ),

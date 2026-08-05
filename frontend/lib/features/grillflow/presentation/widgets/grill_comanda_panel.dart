@@ -5,7 +5,8 @@ import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
 import 'grill_add_order_sheet.dart';
-import '../../../members/data/member_service.dart';
+import '../providers/grill_employee_provider.dart';
+import 'juntar_mesas_dialog.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -286,18 +287,28 @@ class _ComandaItens extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final item = itens[index];
-        return _ComandaItemRow(item: item);
+        return _ComandaItemRow(item: item, mesaNumero: mesa.numero);
       },
     );
   }
 }
 
-class _ComandaItemRow extends StatelessWidget {
+class _ComandaItemRow extends ConsumerStatefulWidget {
   final ItemComanda item;
-  const _ComandaItemRow({required this.item});
+  final int mesaNumero;
+  const _ComandaItemRow({required this.item, required this.mesaNumero});
+
+  @override
+  ConsumerState<_ComandaItemRow> createState() => _ComandaItemRowState();
+}
+
+class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
+  bool _isRemoving = false;
 
   @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -332,16 +343,17 @@ class _ComandaItemRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.05),
               borderRadius: BorderRadius.circular(8),
-              image: item.imageUrl != null && item.imageUrl!.isNotEmpty
-                  ? DecorationImage(
-                      image: NetworkImage(item.imageUrl!),
-                      fit: BoxFit.cover,
-                    )
-                  : null,
             ),
-            child: item.imageUrl == null || item.imageUrl!.isEmpty
-                ? const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec)
-                : null,
+            child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      item.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec),
+                    ),
+                  )
+                : const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec),
           ),
           const SizedBox(width: 12),
           
@@ -368,14 +380,58 @@ class _ComandaItemRow extends StatelessWidget {
               ],
             ),
           ),
-          // Subtotal
-          Text(
-            _currencyFormat.format(item.subtotal),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
+          // Subtotal e botão remover
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                _currencyFormat.format(item.subtotal),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (_isRemoving)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: _kBrasa),
+                )
+              else
+                InkWell(
+                  onTap: () async {
+                    setState(() {
+                      _isRemoving = true;
+                    });
+                    try {
+                      await ref.read(grillPdvProvider.notifier).removerItemMesa(
+                        widget.mesaNumero,
+                        item.descricao,
+                        item.valorUnitario,
+                      );
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Erro ao remover: $e')),
+                        );
+                      }
+                    } finally {
+                      if (mounted) {
+                        setState(() {
+                          _isRemoving = false;
+                        });
+                      }
+                    }
+                  },
+                  child: const Icon(
+                    Icons.remove_circle_outline,
+                    color: Colors.redAccent,
+                    size: 20,
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -383,14 +439,14 @@ class _ComandaItemRow extends StatelessWidget {
   }
 }
 
-class _ComandaFooter extends StatelessWidget {
+class _ComandaFooter extends ConsumerWidget {
   final MesaModel mesa;
   final VoidCallback? onFinalizar;
 
   const _ComandaFooter({required this.mesa, this.onFinalizar});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final total = mesa.valorAtual;
     final isFechando = mesa.status == StatusMesa.fechando;
 
@@ -459,7 +515,7 @@ class _ComandaFooter extends StatelessWidget {
                         Icon(Icons.add_shopping_cart, size: 20, color: _kBrasa),
                         SizedBox(height: 2),
                         Text(
-                          'Adicionar',
+                          'Add',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -470,7 +526,50 @@ class _ComandaFooter extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 1,
+                child: SizedBox(
+                  height: 56,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white.withOpacity(0.1),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () {
+                      final pdvState = ref.read(grillPdvProvider).value;
+                      if (pdvState == null) return;
+                      showDialog(
+                        context: context,
+                        barrierColor: Colors.black.withOpacity(0.7),
+                        builder: (ctx) => JuntarMesasDialog(
+                          mesaOrigem: mesa,
+                          todasMesas: pdvState.mesas,
+                        ),
+                      );
+                    },
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.merge_type, size: 20, color: _kTextSec),
+                        SizedBox(height: 2),
+                        Text(
+                          'Juntar',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 2,
                 child: SizedBox(
@@ -658,7 +757,7 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final membersAsync = ref.watch(membersProvider);
+    final employeeAsync = ref.watch(grillEmployeeProvider);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -681,40 +780,74 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                 const Text('Abrir Mesa', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 16),
                 
-                membersAsync.when(
-                  data: (members) {
-                    final waiters = members.where((m) => m.role.toLowerCase() != 'client' && m.role.toLowerCase() != 'admin').toList();
-                    return Theme(
-                      data: Theme.of(context).copyWith(
-                        canvasColor: const Color(0xFF1F2833),
-                      ),
-                      child: DropdownButtonFormField<String>(
-                        value: _selectedWaiter,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: 'Selecione o Garçom',
-                          labelStyle: TextStyle(color: _kTextSec.withOpacity(0.8)),
-                          enabledBorder: const UnderlineInputBorder(
-                            borderSide: BorderSide(color: _kTextSec),
-                          ),
-                          focusedBorder: const UnderlineInputBorder(
-                            borderSide: BorderSide(color: _kBrasa),
-                          ),
+                employeeAsync.when(
+                  data: (employees) {
+                    // Pega todos os funcionários ativos
+                    final waiters = employees.where((f) => f.ativo).toList();
+                    return SizedBox(
+                      width: 400,
+                      height: 300,
+                      child: GridView.builder(
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.8,
                         ),
-                        items: [
-                          const DropdownMenuItem<String>(
-                            value: null,
-                            child: Text('Nenhum', style: TextStyle(color: Colors.white)),
-                          ),
-                          ...waiters.map((w) => DropdownMenuItem<String>(
-                            value: w.name,
-                            child: Text(w.name, style: const TextStyle(color: Colors.white)),
-                          )),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _selectedWaiter = val;
-                          });
+                        itemCount: waiters.length,
+                        itemBuilder: (context, index) {
+                          final w = waiters[index];
+                          final isSelected = _selectedWaiter == w.nome;
+                          
+                          return GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _selectedWaiter = w.nome;
+                              });
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              decoration: BoxDecoration(
+                                color: isSelected ? _kBrasa.withOpacity(0.2) : Colors.white.withOpacity(0.05),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSelected ? _kBrasa : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  ClipOval(
+                                    child: Image.network(
+                                      w.avatarUrl,
+                                      width: 60,
+                                      height: 60,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) => Container(
+                                        width: 60,
+                                        height: 60,
+                                        color: Colors.white12,
+                                        child: const Icon(Icons.person, color: Colors.white54),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    w.nome,
+                                    style: TextStyle(
+                                      color: isSelected ? Colors.white : _kTextSec,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                      fontSize: 13,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
                         },
                       ),
                     );
@@ -723,7 +856,7 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                     padding: EdgeInsets.all(16.0),
                     child: Center(child: CircularProgressIndicator(color: _kBrasa)),
                   ),
-                  error: (err, stack) => Text('Erro ao carregar garçons', style: const TextStyle(color: Colors.red)),
+                  error: (err, stack) => const Text('Erro ao carregar garçons', style: TextStyle(color: Colors.red)),
                 ),
                 
                 const SizedBox(height: 24),

@@ -61,6 +61,55 @@ model GrillOrder {
   @@map("grill_orders")
 }
 
+// ── Usuários GrillFlow (Firebase UID → Organização) ───────────────────────────
+model GrillUser {
+  id               String   @id @default(uuid()) @db.Uuid
+  email            String   @unique @db.VarChar(255)
+  firebaseUid      String?  @unique @map("firebase_uid") @db.VarChar(128)
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  role             UserRole @default(employee)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@index([email])
+  @@map("grill_users")
+}
+
+// ── Cardápio (Itens de Menu) ──────────────────────────────────────────────────
+model GrillMenuItem {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  nome             String   @db.VarChar(200)
+  descricao        String?  @db.Text
+  preco            Float
+  categoria        String   @db.VarChar(100)
+  imageUrl         String?  @map("image_url") @db.Text
+  ativo            Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@index([organizationSlug, categoria])
+  @@map("grill_menu_items")
+}
+
+// ── Equipe (Funcionários) ─────────────────────────────────────────────────────
+model GrillEmployee {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  nome             String   @db.VarChar(200)
+  cargo            String   @db.VarChar(100)
+  ativo            Boolean  @default(true)
+  avatarUrl        String?  @map("avatar_url") @db.Text
+  corCargo         String?  @map("cor_cargo") @db.VarChar(20) // hex color, ex: '#FF4500'
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_employees")
+}
+
 // ── ENUMs ─────────────────────────────────────────────────────────────────────
 enum TableStatus {
   livre
@@ -72,4 +121,25 @@ enum OrderStatus {
   preparando
   entregue
   pago
+}
+
+enum UserRole {
+  owner
+  manager
+  employee
+}
+
+// ── Transações Financeiras ────────────────────────────────────────────────────
+model GrillTransaction {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  type             String   @db.VarChar(20) // 'income' ou 'expense'
+  amount           Float
+  description      String   @db.VarChar(255)
+  category         String?  @db.VarChar(100)
+  date             DateTime @default(now()) @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@index([organizationSlug, type])
+  @@map("grill_transactions")
 }

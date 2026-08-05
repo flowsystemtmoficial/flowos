@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/convex_client.dart';
+import 'grill_pdv_provider.dart';
 
 class Produto {
   final String id;
@@ -6,7 +8,7 @@ class Produto {
   final String descricao;
   final double preco;
   final String categoria;
-  final String? imageUrl; // Optional image URL for later
+  final String? imageUrl;
 
   Produto({
     required this.id,
@@ -16,43 +18,104 @@ class Produto {
     required this.categoria,
     this.imageUrl,
   });
+
+  factory Produto.fromMap(Map<String, dynamic> map) {
+    return Produto(
+      id: map['_id'] as String? ?? '',
+      nome: map['nome'] as String? ?? '',
+      descricao: map['descricao'] as String? ?? '',
+      preco: (map['preco'] as num?)?.toDouble() ?? 0.0,
+      categoria: map['categoria'] as String? ?? '',
+      imageUrl: map['imageUrl'] as String?,
+    );
+  }
 }
 
-class GrillMenuNotifier extends Notifier<List<Produto>> {
+// ─── Notifier ────────────────────────────────────────────────────────────────
+
+class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
   @override
-  List<Produto> build() {
-    // Return some mock items so the menu isn't completely empty initially
-    return [
-      Produto(
-        id: '1',
-        nome: 'Picanha Premium',
-        descricao: 'Picanha grelhada servida com arroz, farofa e vinagrete.',
-        preco: 120.0,
-        categoria: 'Carnes',
-      ),
-      Produto(
-        id: '2',
-        nome: 'Cerveja Artesanal',
-        descricao: 'IPA 500ml',
-        preco: 25.0,
-        categoria: 'Bebidas',
-      ),
-    ];
+  Future<List<Produto>> build() async {
+    return await _fetchFromVps();
   }
 
-  void adicionarProduto(Produto produto) {
-    state = [...state, produto];
+  Future<List<Produto>> _fetchFromVps() async {
+    try {
+      final orgSlug = await ref.read(grillOrgSlugProvider.future);
+      if (orgSlug == null) return [];
+
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
+      final List<dynamic> raw = result as List<dynamic>? ?? [];
+      return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
+    } catch (e) {
+      return [];
+    }
   }
 
-  void removerProduto(String id) {
-    state = state.where((p) => p.id != id).toList();
+  Future<void> recarregar() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() => _fetchFromVps());
   }
 
-  void editarProduto(Produto produtoEditado) {
-    state = state.map((p) => p.id == produtoEditado.id ? produtoEditado : p).toList();
+  Future<void> adicionarProduto(Produto produto) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:createMenuItem', {
+        'nome': produto.nome,
+        'descricao': produto.descricao,
+        'preco': produto.preco,
+        'categoria': produto.categoria,
+        'imageUrl': produto.imageUrl,
+      });
+      await recarregar();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> removerProduto(String id) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:removeMenuItem', {'id': id});
+      await recarregar();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> editarProduto(Produto produtoEditado) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:updateMenuItem', {
+        'id': produtoEditado.id,
+        'nome': produtoEditado.nome,
+        'descricao': produtoEditado.descricao,
+        'preco': produtoEditado.preco,
+        'categoria': produtoEditado.categoria,
+        'imageUrl': produtoEditado.imageUrl,
+      });
+      await recarregar();
+    } catch (e) {
+      rethrow;
+    }
   }
 }
 
-final grillMenuProvider = NotifierProvider<GrillMenuNotifier, List<Produto>>(() {
+// ─── Provider de categorias ────────────────────────────────────────────────────
+final grillMenuCategoriesProvider = FutureProvider<List<String>>((ref) async {
+  try {
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return [];
+    final convex = ref.read(convexClientProvider);
+    final result = await convex.query('grill:getMenuCategories', <String, dynamic>{});
+    final List<dynamic> raw = result as List<dynamic>? ?? [];
+    return raw.cast<String>();
+  } catch (e) {
+    return [];
+  }
+});
+
+final grillMenuProvider = AsyncNotifierProvider<GrillMenuNotifier, List<Produto>>(() {
   return GrillMenuNotifier();
 });

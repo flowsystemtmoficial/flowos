@@ -106,10 +106,19 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundImage: NetworkImage(avatarUrl),
-                  backgroundColor: Colors.white10,
+                ClipOval(
+                  child: Image.network(
+                    avatarUrl,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 56,
+                      height: 56,
+                      color: Colors.white10,
+                      child: const Icon(Icons.person, color: Colors.white54),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(

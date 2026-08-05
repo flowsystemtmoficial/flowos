@@ -10,6 +10,7 @@ class FlowNavigationShell extends StatelessWidget {
   final List<AdminMenuOption>? adminOptions;
   final Color primaryColor;
   final Widget? webLogo;
+  final Color? railBackgroundColor;
 
   const FlowNavigationShell({
     super.key,
@@ -18,6 +19,7 @@ class FlowNavigationShell extends StatelessWidget {
     this.adminOptions,
     required this.primaryColor,
     this.webLogo,
+    this.railBackgroundColor,
   });
 
   void _onTap(int index) {
@@ -32,7 +34,7 @@ class FlowNavigationShell extends StatelessWidget {
     
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF09090B),
+      backgroundColor: railBackgroundColor ?? const Color(0xFF1F2833),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         side: BorderSide(color: Color(0xFF1F2937), width: 1.0),
@@ -42,6 +44,7 @@ class FlowNavigationShell extends StatelessWidget {
         return _AdminMenuBottomSheet(
           options: adminOptions!,
           primaryColor: primaryColor,
+          backgroundColor: railBackgroundColor,
         );
       },
     );
@@ -57,9 +60,22 @@ class FlowNavigationShell extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: Row(
           children: [
-            _buildWebRail(context, currentIndex),
+            RepaintBoundary(
+              child: _WebRail(
+                currentIndex: currentIndex,
+                onTap: _onTap,
+                webLogo: webLogo,
+                adminOptions: adminOptions,
+                primaryColor: primaryColor,
+                railBackgroundColor: railBackgroundColor,
+                tabs: tabs,
+                onAddMenuTap: () => _showAddMenu(context),
+              ),
+            ),
             Expanded(
-              child: navigationShell,
+              child: RepaintBoundary(
+                child: navigationShell,
+              ),
             ),
           ],
         ),
@@ -77,7 +93,7 @@ class FlowNavigationShell extends StatelessWidget {
             height: 72,
             margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF09090B).withOpacity(0.85),
+              color: const Color(0xFF1F2833).withOpacity(0.85),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: const Color(0xFF1F2937),
@@ -189,28 +205,72 @@ class FlowNavigationShell extends StatelessWidget {
     );
   }
 
-  Widget _buildWebRail(BuildContext context, int currentIndex) {
-    final hasAdmin = adminOptions != null && adminOptions!.isNotEmpty;
+
+}
+
+class _WebRail extends StatefulWidget {
+  final int currentIndex;
+  final Function(int) onTap;
+  final Widget? webLogo;
+  final List<AdminMenuOption>? adminOptions;
+  final Color primaryColor;
+  final Color? railBackgroundColor;
+  final List<NavigationTab> tabs;
+  final VoidCallback onAddMenuTap;
+
+  const _WebRail({
+    required this.currentIndex,
+    required this.onTap,
+    this.webLogo,
+    this.adminOptions,
+    required this.primaryColor,
+    this.railBackgroundColor,
+    required this.tabs,
+    required this.onAddMenuTap,
+  });
+
+  @override
+  State<_WebRail> createState() => _WebRailState();
+}
+
+class _WebRailState extends State<_WebRail> {
+  bool _isCollapsed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAdmin = widget.adminOptions != null && widget.adminOptions!.isNotEmpty;
     
-    return Container(
-      width: 220,
-      decoration: const BoxDecoration(
-        color: Color(0xFF09090B),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeInOut,
+      width: _isCollapsed ? 80 : 220,
+      decoration: BoxDecoration(
+        color: widget.railBackgroundColor ?? const Color(0xFF1F2833),
         border: Border(
           right: BorderSide(
-            color: Color(0xFF1F2937),
+            color: widget.railBackgroundColor != null ? Colors.transparent : const Color(0xFF1F2937),
             width: 1,
           ),
         ),
       ),
       child: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // Logo / marca
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-              child: webLogo ?? const SizedBox(),
+              padding: EdgeInsets.fromLTRB(
+                _isCollapsed ? 0 : 20, 
+                24, 
+                _isCollapsed ? 0 : 20, 
+                32
+              ),
+              child: widget.webLogo != null 
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: widget.webLogo!,
+                    )
+                  : const SizedBox(),
             ),
             
             // Botão "Criar Novo"
@@ -218,40 +278,50 @@ class FlowNavigationShell extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: InkWell(
-                  onTap: () => _showAddMenu(context),
+                  onTap: widget.onAddMenuTap,
                   borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    padding: EdgeInsets.symmetric(
+                      vertical: _isCollapsed ? 12 : 14, 
+                      horizontal: _isCollapsed ? 12 : 16
+                    ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [primaryColor, primaryColor.withOpacity(0.8)],
+                        colors: [widget.primaryColor, widget.primaryColor.withOpacity(0.8)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: primaryColor.withOpacity(0.3),
+                          color: widget.primaryColor.withOpacity(0.3),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
                       ],
                     ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_circle_outline, color: Colors.white, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Novo Cadastro',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
+                    child: _isCollapsed 
+                      ? const Icon(Icons.add_circle_outline, color: Colors.white, size: 24)
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.add_circle_outline, color: Colors.white, size: 20),
+                            SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Novo',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
                   ),
                 ),
               ),
@@ -261,10 +331,36 @@ class FlowNavigationShell extends StatelessWidget {
             // Itens de Navegação
             Expanded(
               child: ListView.builder(
-                itemCount: tabs.length,
+                itemCount: widget.tabs.length,
                 itemBuilder: (context, index) {
-                  return _buildWebNavItem(index, currentIndex);
+                  return _buildWebNavItem(index, widget.currentIndex);
                 },
+              ),
+            ),
+            
+            // Toggle Button
+            InkWell(
+              onTap: () {
+                setState(() {
+                  _isCollapsed = !_isCollapsed;
+                });
+              },
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: Color(0xFF1F2937),
+                      width: 1,
+                    ),
+                  ),
+                ),
+                child: Icon(
+                  _isCollapsed ? Icons.chevron_right : Icons.chevron_left,
+                  color: const Color(0xFFC5C6C7),
+                  size: 28,
+                ),
               ),
             ),
           ],
@@ -274,36 +370,47 @@ class FlowNavigationShell extends StatelessWidget {
   }
 
   Widget _buildWebNavItem(int index, int currentIndex) {
-    final tab = tabs[index];
+    final tab = widget.tabs[index];
     final isSelected = currentIndex == index;
     
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: InkWell(
-        onTap: () => _onTap(index),
+        onTap: () => widget.onTap(index),
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          padding: EdgeInsets.symmetric(
+            horizontal: _isCollapsed ? 0 : 16, 
+            vertical: 12
+          ),
           decoration: BoxDecoration(
-            color: isSelected ? primaryColor.withOpacity(0.15) : Colors.transparent,
+            color: isSelected ? widget.primaryColor.withOpacity(0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
+            mainAxisAlignment: _isCollapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
             children: [
               Icon(
                 isSelected ? tab.activeIcon : tab.icon,
-                color: isSelected ? primaryColor : const Color(0xFFC5C6C7),
+                color: isSelected ? widget.primaryColor : const Color(0xFFC5C6C7),
                 size: 24,
               ),
-              const SizedBox(width: 16),
-              Text(
-                tab.label,
-                style: TextStyle(
-                  color: isSelected ? primaryColor : const Color(0xFFC5C6C7),
-                  fontSize: 14,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              if (!_isCollapsed) ...[
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    tab.label,
+                    style: TextStyle(
+                      color: isSelected ? widget.primaryColor : const Color(0xFFC5C6C7),
+                      fontSize: 14,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -315,10 +422,12 @@ class FlowNavigationShell extends StatelessWidget {
 class _AdminMenuBottomSheet extends StatefulWidget {
   final List<AdminMenuOption> options;
   final Color primaryColor;
+  final Color? backgroundColor;
 
   const _AdminMenuBottomSheet({
     required this.options,
     required this.primaryColor,
+    this.backgroundColor,
   });
 
   @override
@@ -388,7 +497,7 @@ class _AdminMenuBottomSheetState extends State<_AdminMenuBottomSheet> {
             const SizedBox(height: 16),
             Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF09090B),
+                color: widget.backgroundColor ?? const Color(0xFF1F2833),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFF1F2937)),
               ),

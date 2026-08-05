@@ -108,7 +108,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
 
   @override
   Widget build(BuildContext context) {
-    const accentColor = Color(0xFF00FF66); // Verde Cyber FlowOS
+    const accentColor = Color(0xFF007788); // Verde Cyber FlowOS
     const cardBgColor = Color(0xFF1F2833);
 
     return Scaffold(

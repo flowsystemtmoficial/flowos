@@ -1,5 +1,3 @@
-import 'firebase_options.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,10 +18,6 @@ import 'app.dart';
 void main() async {
   // Necessário para chamadas assíncronas (como o dotenv.load) antes do runApp
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  
   // Ocultar a barra de status e barra de navegação no celular (Tela Cheia)
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   

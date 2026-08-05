@@ -1,105 +1,87 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/models/funcionario_model.dart';
+import '../../../../core/network/convex_client.dart';
+import 'grill_pdv_provider.dart';
 
 class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
-  static const _prefsKey = 'grill_employees';
-
   @override
   Future<List<Funcionario>> build() async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? data = prefs.getString(_prefsKey);
-    
-    if (data != null && data.isNotEmpty) {
-      try {
-        final List<dynamic> decoded = jsonDecode(data);
-        return decoded.map((e) => Funcionario.fromJson(e as Map<String, dynamic>)).toList();
-      } catch (e) {
-        debugPrint('Erro ao ler funcionários: $e');
-      }
-    }
-
-    // Retorna os dados mockados como default se não houver salvos
-    return [
-      Funcionario(
-        id: '1',
-        nome: 'João Silva',
-        cargo: 'Gerente',
-        ativo: true,
-        avatarUrl: 'https://i.pravatar.cc/150?img=11',
-        corCargo: Colors.purpleAccent,
-      ),
-      Funcionario(
-        id: '2',
-        nome: 'Maria Fernanda',
-        cargo: 'Caixa',
-        ativo: true,
-        avatarUrl: 'https://i.pravatar.cc/150?img=5',
-        corCargo: Colors.blueAccent,
-      ),
-      Funcionario(
-        id: '3',
-        nome: 'Carlos Mendes',
-        cargo: 'Churrasqueiro',
-        ativo: true,
-        avatarUrl: 'https://i.pravatar.cc/150?img=13',
-        corCargo: const Color(0xFFFF4500), // _kBrasa
-      ),
-      Funcionario(
-        id: '4',
-        nome: 'Ana Paula',
-        cargo: 'Garçom',
-        ativo: false,
-        avatarUrl: 'https://i.pravatar.cc/150?img=9',
-        corCargo: Colors.grey,
-      ),
-    ];
+    return await _fetchFromVps();
   }
 
-  Future<void> _saveToPrefs(List<Funcionario> lista) async {
-    final prefs = await SharedPreferences.getInstance();
-    final String encoded = jsonEncode(lista.map((f) => f.toJson()).toList());
-    await prefs.setString(_prefsKey, encoded);
+  Future<List<Funcionario>> _fetchFromVps() async {
+    try {
+      final orgSlug = await ref.read(grillOrgSlugProvider.future);
+      if (orgSlug == null) return [];
+
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('grill:getEmployees', <String, dynamic>{});
+      final List<dynamic> raw = result as List<dynamic>? ?? [];
+
+      return raw.map((e) {
+        final map = e as Map<String, dynamic>;
+        // Converte hex string '#FF4500' para Color
+        Color corCargo = Colors.grey;
+        final hexStr = map['corCargo'] as String?;
+        if (hexStr != null && hexStr.startsWith('#')) {
+          try {
+            corCargo = Color(int.parse('FF${hexStr.substring(1)}', radix: 16));
+          } catch (_) {}
+        }
+        return Funcionario(
+          id: map['_id'] as String? ?? '',
+          nome: map['nome'] as String? ?? '',
+          cargo: map['cargo'] as String? ?? '',
+          ativo: map['ativo'] as bool? ?? true,
+          avatarUrl: map['avatarUrl'] as String? ?? 'https://i.pravatar.cc/150',
+          corCargo: corCargo,
+        );
+      }).toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<void> recarregar() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() => _fetchFromVps());
   }
 
   Future<void> adicionarFuncionario(Funcionario funcionario) async {
-    if (state is AsyncData) {
-      final currentState = state.value!;
-      final newState = [...currentState, funcionario];
-      state = AsyncValue.data(newState);
-      await _saveToPrefs(newState);
+    try {
+      final convex = ref.read(convexClientProvider);
+      // Converte Color para hex string '#RRGGBB'
+      final corHex = '#${funcionario.corCargo.value.toRadixString(16).substring(2).toUpperCase()}';
+      await convex.mutation('grill:createEmployee', {
+        'nome': funcionario.nome,
+        'cargo': funcionario.cargo,
+        'avatarUrl': funcionario.avatarUrl,
+        'corCargo': corHex,
+      });
+      await recarregar();
+    } catch (e) {
+      rethrow;
     }
   }
 
   Future<void> removerFuncionario(String id) async {
-    if (state is AsyncData) {
-      final currentState = state.value!;
-      final newState = currentState.where((f) => f.id != id).toList();
-      state = AsyncValue.data(newState);
-      await _saveToPrefs(newState);
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:removeEmployee', {'id': id});
+      await recarregar();
+    } catch (e) {
+      rethrow;
     }
   }
 
   Future<void> alternarStatus(String id) async {
-    if (state is AsyncData) {
-      final currentState = state.value!;
-      final newState = currentState.map((f) {
-        if (f.id == id) {
-          return Funcionario(
-            id: f.id,
-            nome: f.nome,
-            cargo: f.cargo,
-            ativo: !f.ativo,
-            avatarUrl: f.avatarUrl,
-            corCargo: f.corCargo,
-          );
-        }
-        return f;
-      }).toList();
-      state = AsyncValue.data(newState);
-      await _saveToPrefs(newState);
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:toggleEmployeeStatus', {'id': id});
+      await recarregar();
+    } catch (e) {
+      rethrow;
     }
   }
 }

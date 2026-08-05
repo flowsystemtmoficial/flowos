@@ -395,7 +395,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     switch (config.flavor) {
       case Flavor.grillflow: flavorName = "GrillFlow"; break;
       case Flavor.tracker:   flavorName = "Guardian Tracker"; break;
-      case Flavor.flowos:    flavorName = "FlowOS Admin"; break;
+      case Flavor.flowos:    flavorName = "FGA OS"; break;
       case Flavor.barber:
       default:               flavorName = "BarberFlow"; break;
     }

@@ -42,7 +42,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         home: Scaffold(
           backgroundColor: Color(0xFF0B0C10),
           body: Center(
-            child: CircularProgressIndicator(color: Color(0xFF00FF66)),
+            child: CircularProgressIndicator(color: Color(0xFF007788)),
           ),
         ),
       );
@@ -58,13 +58,16 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       title: config.appName, // Nome dinâmico (BarberFlow ou GuardianTracker)
       debugShowCheckedModeBanner: false,
       
-      // Constrói o Dark Premium Theme injetando a cor destaque do SaaS atual
-      theme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+      themeMode: config.flavor == Flavor.flowos ? ThemeMode.system : ThemeMode.dark,
+      theme: FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
+      darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
       
       routerConfig: router,
       builder: (context, child) {
+        final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark || config.flavor != Flavor.flowos;
+        final bgColor = isDark ? FlowTheme.backgroundDark : FlowTheme.backgroundLight;
         return Scaffold(
-          backgroundColor: FlowTheme.background, // Fundo base
+          backgroundColor: bgColor, // Fundo base
           body: Stack(
             children: [
               if (config.flavor != Flavor.flowos)
@@ -79,7 +82,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
               if (config.flavor != Flavor.flowos)
                 Positioned.fill(
                   child: ColoredBox(
-                    color: const Color(0xFF000000).withOpacity(0.85), // overlay escuro 85% para manter legibilidade
+                    color: const Color(0xFF000000).withOpacity(0.4), // overlay escuro 40% para manter legibilidade
                   ),
                 ),
               if (child != null) child,

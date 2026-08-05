@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/flow_header.dart';
@@ -11,7 +10,7 @@ import 'package:go_router/go_router.dart';
 // --- CONSTANTS & COLORS ---
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
-const Color accentColor = Color(0xFF00FF66); // Verde Neon/Cyber
+const Color accentColor = Color(0xFF007788); // Verde Neon/Cyber
 const Color textPrimary = Colors.white;
 const Color textSecondary = Color(0xFFC5C6C7);
 
@@ -589,14 +588,17 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
             onPressed: () async {
               Navigator.pop(context);
               try {
-                // 1. Enviar e-mail de reset via Firebase Auth
-                await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-
+                // Reset de senha: admin deve definir uma nova senha manualmente
+                // ou o usuário pode solicitar ao suporte.
+                // Funcionalidade de e-mail de reset será implementada no servidor.
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('E-mail de recuperação enviado para $email'),
-                      backgroundColor: Colors.green,
+                      content: Text(
+                        'Para resetar a senha de $email, use o painel Admin > Usuários ou contate o suporte.',
+                      ),
+                      backgroundColor: Colors.orange,
+                      duration: const Duration(seconds: 5),
                     ),
                   );
                 }
@@ -777,40 +779,17 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                         
                         setModalState(() => isSaving = true);
                         try {
-                          // 0. Garante que o token do admin esteja atualizado antes da operação
-                          final currentUser = FirebaseAuth.instance.currentUser;
-                          if (currentUser != null) {
-                            final freshToken = await currentUser.getIdToken(true);
-                            if (freshToken != null) {
-                              ref.read(convexClientProvider).setAuth(freshToken);
-                            }
-                          }
+                          // 1. Cria usuário no sistema de auth próprio
+                          final prefs = await SharedPreferences.getInstance();
+                          final adminToken = prefs.getString('auth_jwt_token') ?? '';
+                          await ref.read(authServiceProvider).createUser(
+                            token: adminToken,
+                            email: emailController.text.trim(),
+                            password: passwordController.text,
+                            role: 'tracker_user',
+                          );
 
-                          // 1. Criar usuário no Firebase Auth sem deslogar o admin usando FirebaseApp secundário
-                          FirebaseApp secondaryApp;
-                          try {
-                            secondaryApp = Firebase.app('SecondaryApp');
-                          } catch (e) {
-                            secondaryApp = await Firebase.initializeApp(
-                              name: 'SecondaryApp',
-                              options: Firebase.app().options,
-                            );
-                          }
-                          
-                          final userCredential = await FirebaseAuth.instanceFor(app: secondaryApp)
-                              .createUserWithEmailAndPassword(
-                                email: emailController.text.trim(),
-                                password: passwordController.text,
-                              );
-                          
-                          final uid = userCredential.user?.uid;
-                          if (uid == null) throw Exception("Falha ao criar o usuário no Firebase Auth.");
-                          
-                          // Formato padrão do Convex para tokenIdentifier do Firebase
-                          final projectId = Firebase.app().options.projectId;
-                          final tokenIdentifier = "https://securetoken.google.com/$projectId|$uid";
-
-                          // 2. Criar cliente no Convex
+                          // 2. Criar cliente no banco Guardian
                           final convex = ref.read(convexClientProvider);
                           await convex.mutation('gt_clients:create', {
                             'name': nameController.text,
@@ -818,11 +797,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                             'email': emailController.text.trim(),
                             'phone': phoneController.text.trim(),
                             'notes': '',
-                            'tokenIdentifier': tokenIdentifier,
                           });
-                          
-                          // 3. Limpar a instância secundária para não vazar memória/sessão
-                          await secondaryApp.delete();
 
                           if (context.mounted) {
                             Navigator.pop(context);

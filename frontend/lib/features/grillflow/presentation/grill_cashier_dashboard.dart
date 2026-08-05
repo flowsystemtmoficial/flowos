@@ -349,20 +349,24 @@ class _SalaoGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        int columns = 4;
-        if (constraints.maxWidth < 400) {
+        int columns = 6;
+        if (constraints.maxWidth < 450) {
           columns = 2;
         } else if (constraints.maxWidth < 700) {
           columns = 3;
+        } else if (constraints.maxWidth < 900) {
+          columns = 4;
+        } else if (constraints.maxWidth < 1200) {
+          columns = 5;
         }
 
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 14,
-            childAspectRatio: 0.95,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.35,
           ),
           itemCount: mesas.length,
           itemBuilder: (context, index) {
@@ -603,6 +607,24 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                 // Botões
                 Row(
                   children: [
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(color: Colors.white.withOpacity(0.15), width: 1),
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Enviando comando para a impressora...'),
+                            backgroundColor: Color(0xFF1F2833),
+                          ),
+                        );
+                      },
+                      child: const Icon(Icons.print_outlined, size: 20),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(

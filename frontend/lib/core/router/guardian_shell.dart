@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../config/app_config.dart';
 import '../theme/flow_background.dart';
 import '../auth/auth_service.dart';
+import '../widgets/flow_logo.dart';
 import 'flow_navigation_shell.dart';
 import 'models/navigation_models.dart';
 
@@ -22,25 +23,7 @@ class GuardianShell extends ConsumerWidget {
       child: FlowNavigationShell(
         navigationShell: navigationShell,
         primaryColor: primaryColor,
-        webLogo: Row(
-          children: [
-            Icon(Icons.shield, color: primaryColor, size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                appConfig.appName.toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+        webLogo: const FlowLogo(size: 64),
         tabs: const [
           NavigationTab(
             icon: Icons.map_outlined,

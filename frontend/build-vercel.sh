@@ -24,6 +24,33 @@ flutter --version
 echo "Buscando dependências..."
 flutter pub get
 
+# Atualiza as tags HTML baseado no app alvo
+APP_TITLE="FlowOS"
+APP_ICON=""
+
+if [[ "$ENTRYPOINT" == *"main_grillflow"* ]]; then
+  APP_TITLE="GrillFlow"
+  APP_ICON="assets/logos/grillflow/grillflow.png"
+elif [[ "$ENTRYPOINT" == *"main_barber"* ]]; then
+  APP_TITLE="BarberFlow"
+  APP_ICON="assets/logos/barbeflow/barberflow.png"
+elif [[ "$ENTRYPOINT" == *"main_tracker"* ]]; then
+  APP_TITLE="GuardianTracker"
+  APP_ICON="assets/logos/barbeflow/guardiantracker.png"
+elif [[ "$ENTRYPOINT" == *"main_admin"* ]]; then
+  APP_TITLE="FGA OS Admin"
+  APP_ICON="assets/logos/FGA OS/Logo_slogan.png"
+fi
+
+echo "Definindo titulo do site para: $APP_TITLE"
+sed -i "s/<title>flow_os<\/title>/<title>$APP_TITLE<\/title>/g" web/index.html
+sed -i "s/content=\"flow_os\"/content=\"$APP_TITLE\"/g" web/index.html
+
+if [ -n "$APP_ICON" ] && [ -f "$APP_ICON" ]; then
+  echo "Definindo favicon dinâmico de $APP_ICON"
+  cp "$APP_ICON" "web/favicon.png"
+fi
+
 # Roda a compilação web
 echo "Compilando para Web..."
 flutter build web -t "$ENTRYPOINT" --web-renderer html --release

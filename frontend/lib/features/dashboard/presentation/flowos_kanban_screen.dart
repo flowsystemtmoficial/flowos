@@ -178,7 +178,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                 _createTask(title, descController.text.trim(), initialStatus, priority);
                 Navigator.pop(context);
               },
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00FF66)),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF007788)),
               child: const Text('CRIAR', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
             ),
           ],
@@ -189,7 +189,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const accentColor = Color(0xFF00FF66);
+    const accentColor = Color(0xFF007788);
 
     return Scaffold(
       backgroundColor: const Color(0xFF0B0C10),

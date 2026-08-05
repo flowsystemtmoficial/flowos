@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +24,16 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
   }) : super(key: key);
 
   void _showContextSelector(BuildContext context, WidgetRef ref) {
+    final defaultUrl = () {
+      if (kIsWeb) {
+        final host = Uri.base.host;
+        if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+          return "";
+        }
+      }
+      return "http://167.172.136.42:4000";
+    }();
+
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF09090B),
@@ -35,9 +46,9 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
               const SizedBox(height: 12),
               const Text("SELECIONAR ECOSSISTEMA (POSTGRESQL)", style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
               const SizedBox(height: 12),
-              _buildContextTile(ref, ctx, "Guardian Tracker", Icons.shield, "http://167.172.136.42:4000", const Color(0xFF00E5FF)),
-              _buildContextTile(ref, ctx, "BarberFlow", Icons.content_cut, "http://167.172.136.42:4000", Colors.purpleAccent),
-              _buildContextTile(ref, ctx, "GrillFlow", Icons.local_fire_department, "http://167.172.136.42:4000", Colors.orangeAccent),
+              _buildContextTile(ref, ctx, "Guardian Tracker", Icons.shield, defaultUrl, const Color(0xFF00E5FF)),
+              _buildContextTile(ref, ctx, "BarberFlow", Icons.content_cut, defaultUrl, Colors.purpleAccent),
+              _buildContextTile(ref, ctx, "GrillFlow", Icons.local_fire_department, defaultUrl, Colors.orangeAccent),
               const SizedBox(height: 20),
             ],
           ),
@@ -86,7 +97,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
                       : appConfig.flavor == Flavor.tracker
                           ? const [Color(0xFF00E5FF), Color(0xFF00B0FF)] // Azul Tecnológico para Guardian
                           : appConfig.flavor == Flavor.flowos
-                              ? const [Color(0xFF00FF66), Color(0xFF00C853)] // Verde FlowOS Admin
+                              ? const [Color(0xFF007788), Color(0xFF00C853)] // Verde FlowOS Admin
                               : const [Colors.purpleAccent, Colors.deepPurple],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,

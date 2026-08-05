@@ -128,11 +128,21 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                 children: [
                   _buildLinkCard(
                     title: 'Mesas',
-                    subtitle: 'Gerencie salão, comandas e pagamentos',
+                    subtitle: 'Gerencie as mesas do salão',
                     icon: Icons.table_restaurant_outlined,
                     color: _kBrasa,
                     onTap: _navigateToMesas,
                     imagePath: 'assets/capas/grillflow/mesas.png',
+                  ),
+                  _buildLinkCard(
+                    title: 'Comandas',
+                    subtitle: 'Gerencie comandas e pedidos',
+                    icon: Icons.receipt_long_outlined,
+                    color: Colors.blueAccent,
+                    onTap: () {
+                      context.go('/grillflow/comandas');
+                    },
+                    imagePath: 'assets/capas/grillflow/comandas.jpg',
                   ),
                   _buildLinkCard(
                     title: 'Cardápio',
@@ -151,6 +161,16 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                       context.push('/grillflow/equipe');
                     },
                     imagePath: 'assets/capas/grillflow/equipe.png',
+                  ),
+                  _buildLinkCard(
+                    title: 'Caixa',
+                    subtitle: 'Abertura, fechamento e histórico',
+                    icon: Icons.point_of_sale,
+                    color: Colors.green,
+                    onTap: () {
+                      context.push('/grillflow/caixa');
+                    },
+                    imagePath: 'assets/capas/grillflow/comandas.jpg',
                   ),
                 ],
               ),

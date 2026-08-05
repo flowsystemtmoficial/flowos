@@ -74,6 +74,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
       StatusMesa.livre => Colors.white12,
       StatusMesa.ocupada => _kAmbar,
       StatusMesa.fechando => _kBrasa,
+      StatusMesa.agrupada => Colors.grey.shade700,
     };
   }
 
@@ -82,6 +83,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
       StatusMesa.livre => Colors.green.shade400,
       StatusMesa.ocupada => _kAmbar,
       StatusMesa.fechando => _kBrasa,
+      StatusMesa.agrupada => Colors.grey.shade600,
     };
   }
 
@@ -90,6 +92,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
       StatusMesa.livre => 'Livre',
       StatusMesa.ocupada => 'Ocupada',
       StatusMesa.fechando => 'Pediu Conta',
+      StatusMesa.agrupada => 'Agrupada',
     };
   }
 
@@ -98,6 +101,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
       StatusMesa.livre => Icons.check_circle_outline,
       StatusMesa.ocupada => Icons.people_alt_outlined,
       StatusMesa.fechando => Icons.receipt_long_outlined,
+      StatusMesa.agrupada => Icons.link,
     };
   }
 
@@ -125,7 +129,13 @@ class _GrillMesaCardState extends State<GrillMesaCard>
             : 1.0;
 
         return GestureDetector(
-          onTap: widget.onTap,
+          onTap: widget.mesa.status == StatusMesa.agrupada
+              ? () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Esta mesa está agrupada a outra mesa.')),
+                  );
+                }
+              : widget.onTap,
           child: RepaintBoundary(
             child: Stack(
               children: [
@@ -155,7 +165,13 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                         splashColor: _statusBadgeColor.withOpacity(0.1),
                         highlightColor: _statusBadgeColor.withOpacity(0.05),
                         borderRadius: BorderRadius.circular(16),
-                        onTap: widget.onTap,
+                        onTap: widget.mesa.status == StatusMesa.agrupada
+                            ? () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Esta mesa está agrupada a outra mesa.')),
+                                );
+                              }
+                            : widget.onTap,
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           width: double.infinity,
@@ -199,7 +215,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
 
                   // Conteúdo do card
                   Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -216,16 +232,16 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                     'MESA',
                                     style: TextStyle(
                                       color: _kTextSec,
-                                      fontSize: 10,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.5,
+                                      letterSpacing: 1.2,
                                     ),
                                   ),
                                   Text(
                                     widget.mesa.numero.toString().padLeft(2, '0'),
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 28,
+                                      fontSize: 20,
                                       fontWeight: FontWeight.w800,
                                       height: 1.1,
                                     ),
@@ -236,7 +252,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color: _statusBadgeColor.withOpacity(0.15),
                                 borderRadius: BorderRadius.circular(20),
@@ -249,13 +265,13 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(_statusIcon,
-                                      size: 11, color: _statusBadgeColor),
-                                  const SizedBox(width: 4),
+                                      size: 10, color: _statusBadgeColor),
+                                  const SizedBox(width: 3),
                                   Text(
                                     _statusLabel,
                                     style: TextStyle(
                                       color: _statusBadgeColor,
-                                      fontSize: 10,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -265,17 +281,17 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                           ],
                         ),
 
-                        const Spacer(),
-
-                        // Divisor sutil
-                        Container(
-                          height: 1,
-                          color: Colors.white.withOpacity(0.06),
-                          margin: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-
-                        // Footer: valor e tempo
                         if (widget.mesa.status != StatusMesa.livre) ...[
+                          const Spacer(),
+                          
+                          // Divisor sutil
+                          Container(
+                            height: 1,
+                            color: Colors.white.withOpacity(0.06),
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                          ),
+                          
+                          // Footer: valor e tempo
                           if (widget.mesa.nomeCliente != null)
                             Text(
                               widget.mesa.nomeCliente!,
@@ -287,7 +303,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -298,7 +314,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                     color: widget.mesa.status == StatusMesa.fechando
                                         ? _kBrasa
                                         : Colors.white,
-                                    fontSize: 14,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
                                   overflow: TextOverflow.ellipsis,
@@ -310,28 +326,20 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(Icons.access_time,
-                                      size: 11, color: _kTextSec),
-                                  const SizedBox(width: 3),
+                                      size: 10, color: _kTextSec),
+                                  const SizedBox(width: 2),
                                   Text(
                                     _tempoAberto,
                                     style: const TextStyle(
                                       color: _kTextSec,
-                                      fontSize: 11,
+                                      fontSize: 10,
                                     ),
                                   ),
                                 ],
                               ),
                             ],
                           ),
-                        ] else
-                          Text(
-                            'Disponível',
-                            style: TextStyle(
-                              color: Colors.green.shade400.withOpacity(0.8),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                        ]
                       ],
                     ),
                   ),

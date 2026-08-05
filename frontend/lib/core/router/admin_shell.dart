@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../config/app_config.dart';
 import '../theme/flow_background.dart';
 import '../auth/auth_service.dart';
+import '../widgets/flow_logo.dart';
 import 'flow_navigation_shell.dart';
 import 'models/navigation_models.dart';
 
@@ -22,30 +23,17 @@ class AdminShell extends ConsumerWidget {
       child: FlowNavigationShell(
         navigationShell: navigationShell,
         primaryColor: primaryColor,
-        webLogo: Row(
-          children: [
-            Icon(Icons.admin_panel_settings, color: primaryColor, size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                appConfig.appName.toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+        webLogo: const FlowLogo(size: 64),
         tabs: const [
           NavigationTab(
             icon: Icons.dashboard_outlined,
             activeIcon: Icons.dashboard,
             label: 'Dashboard',
+          ),
+          NavigationTab(
+            icon: Icons.apps_outlined,
+            activeIcon: Icons.apps,
+            label: 'Produtos',
           ),
           NavigationTab(
             icon: Icons.gps_not_fixed,
@@ -56,6 +44,11 @@ class AdminShell extends ConsumerWidget {
             icon: Icons.assignment_outlined,
             activeIcon: Icons.assignment_rounded,
             label: 'Tarefas',
+          ),
+          NavigationTab(
+            icon: Icons.account_balance_wallet_outlined,
+            activeIcon: Icons.account_balance_wallet,
+            label: 'Custos',
           ),
           NavigationTab(
             icon: Icons.dns_outlined,

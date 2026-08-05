@@ -62,3 +62,4 @@ app.*.map.json
 *.mobileprovision
 *.key
 key.properties
+.vercel

@@ -164,6 +164,23 @@ class SettingsScreen extends ConsumerWidget {
                     }
                   },
                 ),
+                _buildDivider(),
+                _buildSettingsTile(
+                  icon: Icons.receipt_long,
+                  title: "Taxa de Serviço (10%)",
+                  trailing: settingsAsync.when(
+                    data: (settings) => Switch(
+                      value: settings.enableServiceFee,
+                      onChanged: (val) {
+                        ref.read(settingsProvider.notifier).setServiceFeeEnabled(val);
+                      },
+                      activeColor: primaryColor,
+                    ),
+                    loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    error: (_, __) => const Icon(Icons.error, color: Colors.red),
+                  ),
+                  onTap: () {},
+                ),
               ],
             ]),
 

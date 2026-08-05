@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/auth/auth_service.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -103,37 +105,20 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
           });
           
           try {
-            final convex = ref.read(convexClientProvider);
-            
-            // 1. Generate upload URL
-            final uploadUrl = await convex.mutation('api:generateUploadUrl', <String, dynamic>{});
-            
-            if (uploadUrl != null && uploadUrl is String) {
-              // 2. Post file to URL
-              final bytes = await image.readAsBytes();
-              final uri = Uri.parse(uploadUrl);
-              
-              final request = http.Request('POST', uri);
-              request.headers['Content-Type'] = 'image/jpeg';
-              request.bodyBytes = bytes;
-              
-              final response = await request.send();
-              final responseBody = await response.stream.bytesToString();
-              
-              if (response.statusCode == 200) {
-                final json = jsonDecode(responseBody);
-                final storageId = json['storageId'];
-                
-                // 3. Get image URL
-                final imageUrl = await convex.query('api:getImageUrl', <String, dynamic>{'storageId': storageId});
-                
-                if (imageUrl != null && imageUrl is String) {
-                  setState(() {
-                    _imageUrl = imageUrl;
-                  });
-                }
-              }
-            }
+            final bytes = await image.readAsBytes();
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString('auth_jwt_token') ?? '';
+
+            final authService = ref.read(authServiceProvider);
+            final uploadedUrl = await authService.uploadFile(
+              token: token,
+              fileBytes: bytes,
+              filename: image.name,
+            );
+
+            setState(() {
+              _imageUrl = uploadedUrl;
+            });
           } catch (e) {
             debugPrint("Error uploading image: $e");
           } finally {

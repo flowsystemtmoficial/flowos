@@ -1,8 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/widgets/flow_header.dart';
+import 'providers/grill_finance_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -10,16 +12,20 @@ const _kBrasa = Color(0xFFFF4500);
 const _kAmbar = Color(0xFFFFB300);
 const _kGreen = Color(0xFF00E676);
 
-class GrillFinanceScreen extends StatefulWidget {
+class GrillFinanceScreen extends ConsumerStatefulWidget {
   const GrillFinanceScreen({super.key});
 
   @override
-  State<GrillFinanceScreen> createState() => _GrillFinanceScreenState();
+  ConsumerState<GrillFinanceScreen> createState() => _GrillFinanceScreenState();
 }
 
-class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
+class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
+  final NumberFormat _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+
   @override
   Widget build(BuildContext context) {
+    final financeState = ref.watch(grillFinanceProvider);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const FlowHeader(
@@ -27,26 +33,38 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
         icon: Icons.account_balance_wallet_rounded,
         automaticallyImplyLeading: false,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeroCard(),
-            const SizedBox(height: 24),
-            _buildQuickActions(),
-            const SizedBox(height: 32),
-            _buildBarChart(),
-            const SizedBox(height: 32),
-            _buildRecentTransactions(),
-            const SizedBox(height: 120),
-          ],
+      body: financeState.when(
+        data: (financeData) => RefreshIndicator(
+          onRefresh: () => ref.read(grillFinanceProvider.notifier).reload(),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeroCard(financeData),
+                const SizedBox(height: 24),
+                _buildQuickActions(),
+                const SizedBox(height: 32),
+                _buildBarChart(financeData),
+                const SizedBox(height: 32),
+                _buildRecentTransactions(financeData),
+                const SizedBox(height: 120),
+              ],
+            ),
+          ),
         ),
+        loading: () => const Center(child: CircularProgressIndicator(color: _kGreen)),
+        error: (err, stack) => Center(child: Text('Erro ao carregar finanças: $err', style: const TextStyle(color: Colors.white))),
       ),
     );
   }
 
-  Widget _buildHeroCard() {
+  Widget _buildHeroCard(FinanceData data) {
+    final double margemLiquida = data.totalRevenue > 0
+        ? ((data.totalRevenue - data.totalExpenses) / data.totalRevenue) * 100
+        : 0;
+
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -67,30 +85,35 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              const Text(
                 'Saldo em Caixa',
                 style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w500),
               ),
-              Icon(Icons.visibility_outlined, color: Colors.white70, size: 20),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
+                onPressed: () => ref.read(grillFinanceProvider.notifier).reload(),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'R\$ 45.280,50',
-            style: TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold, letterSpacing: -1),
+          Text(
+            _currencyFormat.format(data.balance),
+            style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold, letterSpacing: -1),
           ),
           const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildMiniKpi('Receitas (Mês)', 'R\$ 62.400,00', true),
+              _buildMiniKpi('Receitas (Mês)', _currencyFormat.format(data.totalRevenue), true),
               Container(width: 1, height: 40, color: Colors.white24),
-              _buildMiniKpi('Despesas (Mês)', 'R\$ 17.119,50', false),
+              _buildMiniKpi('Despesas (Mês)', _currencyFormat.format(data.totalExpenses), false),
               Container(width: 1, height: 40, color: Colors.white24),
-              _buildMiniKpi('Margem Líquida', '72,5%', true),
+              _buildMiniKpi('Margem Líquida', '${margemLiquida.toStringAsFixed(1)}%', margemLiquida >= 0),
             ],
           ),
         ],
@@ -123,18 +146,80 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        _buildActionBtn(Icons.add_circle_outline, 'Nova Despesa', Colors.redAccent),
-        _buildActionBtn(Icons.point_of_sale, 'Sangria', _kBrasa),
-        _buildActionBtn(Icons.description_outlined, 'Extrato', Colors.blueAccent),
+        _buildActionBtn(Icons.add_circle_outline, 'Nova Receita', _kGreen, () => _showAddTransactionModal(true)),
+        _buildActionBtn(Icons.remove_circle_outline, 'Nova Despesa', Colors.redAccent, () => _showAddTransactionModal(false)),
+        _buildActionBtn(Icons.description_outlined, 'Extrato', Colors.blueAccent, () {}),
       ],
     );
   }
 
-  Widget _buildActionBtn(IconData icon, String label, Color color) {
+  void _showAddTransactionModal(bool isIncome) {
+    final amountController = TextEditingController();
+    final descriptionController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: _kSurface,
+          title: Text(isIncome ? 'Nova Receita' : 'Nova Despesa', style: const TextStyle(color: Colors.white)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amountController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'Valor (R\$)',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descriptionController,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'Descrição',
+                  labelStyle: TextStyle(color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar', style: TextStyle(color: Colors.white70)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: isIncome ? _kGreen : Colors.redAccent),
+              onPressed: () async {
+                final amount = double.tryParse(amountController.text.replaceAll(',', '.')) ?? 0;
+                final desc = descriptionController.text;
+                if (amount > 0 && desc.isNotEmpty) {
+                  Navigator.pop(context);
+                  await ref.read(grillFinanceProvider.notifier).addTransaction(
+                    type: isIncome ? 'income' : 'expense',
+                    amount: amount,
+                    description: desc,
+                  );
+                }
+              },
+              child: const Text('Salvar', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildActionBtn(IconData icon, String label, Color color, VoidCallback onTap) {
     return Column(
       children: [
         InkWell(
-          onTap: () {},
+          onTap: onTap,
           borderRadius: BorderRadius.circular(16),
           child: Container(
             width: 64,
@@ -156,96 +241,93 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildBarChart() {
+  Widget _buildBarChart(FinanceData data) {
+    double maxY = 100;
+    for (var i = 0; i < 7; i++) {
+      if (data.incomeChart[i] > maxY) maxY = data.incomeChart[i];
+      if (data.expenseChart[i] > maxY) maxY = data.expenseChart[i];
+    }
+    // Add 20% padding
+    maxY = maxY * 1.2;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          height: 320,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF161B22).withOpacity(0.6),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.05)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Receitas vs Despesas (Semana)',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  Icon(Icons.more_horiz, color: Colors.white54),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: BarChart(
-                  BarChartData(
-                    alignment: BarChartAlignment.spaceAround,
-                    maxY: 20,
-                    barTouchData: BarTouchData(enabled: false),
-                    titlesData: FlTitlesData(
-                      show: true,
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          getTitlesWidget: (double value, TitleMeta meta) {
-                            const style = TextStyle(color: Colors.white54, fontWeight: FontWeight.bold, fontSize: 12);
-                            String text = switch (value.toInt()) {
-                              0 => 'Seg',
-                              1 => 'Ter',
-                              2 => 'Qua',
-                              3 => 'Qui',
-                              4 => 'Sex',
-                              5 => 'Sáb',
-                              6 => 'Dom',
-                              _ => '',
-                            };
-                            return SideTitleWidget(axisSide: meta.axisSide, child: Text(text, style: style));
-                          },
-                        ),
+      child: Container(
+        height: 320,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: const Color(0xFF161B22).withOpacity(0.6),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withOpacity(0.05)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Receitas vs Despesas (Semana)',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Icon(Icons.more_horiz, color: Colors.white54),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Expanded(
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: maxY,
+                  barTouchData: BarTouchData(enabled: false),
+                  titlesData: FlTitlesData(
+                    show: true,
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (double value, TitleMeta meta) {
+                          const style = TextStyle(color: Colors.white54, fontWeight: FontWeight.bold, fontSize: 12);
+                          String text = switch (value.toInt()) {
+                            0 => 'Seg',
+                            1 => 'Ter',
+                            2 => 'Qua',
+                            3 => 'Qui',
+                            4 => 'Sex',
+                            5 => 'Sáb',
+                            6 => 'Dom',
+                            _ => '',
+                          };
+                          return SideTitleWidget(axisSide: meta.axisSide, child: Text(text, style: style));
+                        },
                       ),
-                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     ),
-                    gridData: FlGridData(
-                      show: true,
-                      drawVerticalLine: false,
-                      horizontalInterval: 5,
-                      getDrawingHorizontalLine: (value) {
-                        return FlLine(color: Colors.white10, strokeWidth: 1);
-                      },
-                    ),
-                    borderData: FlBorderData(show: false),
-                    barGroups: [
-                      _makeGroupData(0, 5, 2),
-                      _makeGroupData(1, 7, 3),
-                      _makeGroupData(2, 6, 2.5),
-                      _makeGroupData(3, 8, 4),
-                      _makeGroupData(4, 15, 6),
-                      _makeGroupData(5, 19, 7),
-                      _makeGroupData(6, 16, 5),
-                    ],
+                    leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                   ),
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: (maxY / 4) == 0 ? 1 : maxY / 4,
+                    getDrawingHorizontalLine: (value) {
+                      return FlLine(color: Colors.white10, strokeWidth: 1);
+                    },
+                  ),
+                  borderData: FlBorderData(show: false),
+                  barGroups: List.generate(7, (i) => _makeGroupData(i, data.incomeChart[i], data.expenseChart[i])),
                 ),
               ),
-              const SizedBox(height: 16),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _Indicator(color: _kGreen, text: 'Receitas'),
-                  SizedBox(width: 16),
-                  _Indicator(color: Colors.redAccent, text: 'Despesas'),
-                ],
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 16),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _Indicator(color: _kGreen, text: 'Receitas'),
+                SizedBox(width: 16),
+                _Indicator(color: Colors.redAccent, text: 'Despesas'),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -271,7 +353,16 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildRecentTransactions() {
+  Widget _buildRecentTransactions(FinanceData data) {
+    if (data.recentTransactions.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+          child: Text('Nenhuma transação recente.', style: TextStyle(color: Colors.white54)),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -280,34 +371,16 @@ class _GrillFinanceScreenState extends State<GrillFinanceScreen> {
           style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        _buildTransactionTile(
-          icon: Icons.point_of_sale,
-          title: 'Caixa Dia - Turno Noite',
-          date: 'Hoje, 23:45',
-          amount: 'R\$ 3.450,00',
-          isIncome: true,
-        ),
-        _buildTransactionTile(
-          icon: Icons.local_shipping_outlined,
-          title: 'Pagamento Friboi (Carnes)',
-          date: 'Hoje, 14:20',
-          amount: 'R\$ 850,00',
-          isIncome: false,
-        ),
-        _buildTransactionTile(
-          icon: Icons.water_drop_outlined,
-          title: 'Conta de Água',
-          date: 'Ontem, 09:10',
-          amount: 'R\$ 320,50',
-          isIncome: false,
-        ),
-        _buildTransactionTile(
-          icon: Icons.point_of_sale,
-          title: 'Caixa Dia - Turno Noite',
-          date: 'Ontem, 23:30',
-          amount: 'R\$ 2.900,00',
-          isIncome: true,
-        ),
+        ...data.recentTransactions.map((tx) {
+          final isIncome = tx.type == 'income';
+          return _buildTransactionTile(
+            icon: isIncome ? Icons.add_circle_outline : Icons.remove_circle_outline,
+            title: tx.description.isNotEmpty ? tx.description : 'Transação',
+            date: DateFormat('dd/MM HH:mm').format(tx.date),
+            amount: _currencyFormat.format(tx.amount),
+            isIncome: isIncome,
+          );
+        }),
       ],
     );
   }

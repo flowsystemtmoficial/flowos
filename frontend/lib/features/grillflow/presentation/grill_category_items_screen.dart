@@ -19,7 +19,8 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final todosProdutos = ref.watch(grillMenuProvider);
+    final todosProdutosAsync = ref.watch(grillMenuProvider);
+    final todosProdutos = todosProdutosAsync.valueOrNull ?? [];
     final produtos = category == 'Todos' 
         ? todosProdutos 
         : todosProdutos.where((p) => p.categoria == category).toList();
@@ -115,7 +116,14 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   child: p.imageUrl != null && p.imageUrl!.isNotEmpty
-                                      ? Image.network(p.imageUrl!, fit: BoxFit.cover)
+                                      ? ClipRRect(
+                                          borderRadius: BorderRadius.circular(11),
+                                          child: Image.network(
+                                            p.imageUrl!, 
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context, error, stackTrace) => const Icon(Icons.fastfood, color: Colors.white54),
+                                          ),
+                                        )
                                       : const Icon(Icons.fastfood, color: Colors.white54),
                                 ),
                               ),

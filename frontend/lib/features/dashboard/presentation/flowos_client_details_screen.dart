@@ -14,7 +14,7 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final Color accentColor = clientData['color'] as Color? ?? const Color(0xFF00FF66);
+    final Color accentColor = clientData['color'] as Color? ?? const Color(0xFF007788);
     final String appType = clientData['appType'] ?? 'Desconhecido';
     final Map<String, dynamic>? rawData = clientData['raw'] as Map<String, dynamic>?;
 
@@ -140,7 +140,7 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
                       child: ElevatedButton.icon(
                         onPressed: () {
                           final String cid = rawData['_id'] ?? rawData['id'];
-                          _confirmDelete(context, ref, cid);
+                          _confirmDelete(context, ref, cid, appType);
                         },
                         icon: const Icon(Icons.delete_forever, color: Colors.white),
                         label: const Text('EXCLUIR', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
@@ -161,7 +161,7 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
     );
   }
 
-  void _confirmDelete(BuildContext context, WidgetRef ref, String clientId) {
+  void _confirmDelete(BuildContext context, WidgetRef ref, String clientId, String appType) {
     showDialog(
       context: context,
       builder: (BuildContext ctx) {
@@ -182,7 +182,12 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
                 Navigator.of(ctx).pop(); // fecha modal de confirmacao
                 try {
                   final convex = ref.read(convexClientProvider);
-                  await convex.mutation('gt_clients:remove', {'id': clientId});
+                  
+                  if (appType == 'GrillFlow') {
+                    await convex.mutation('grill:removeOrganization', {'id': clientId});
+                  } else {
+                    await convex.mutation('gt_clients:remove', {'id': clientId});
+                  }
                   
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(

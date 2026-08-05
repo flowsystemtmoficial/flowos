@@ -24,6 +24,7 @@ import {
   updateTrackerHeartbeatPg
 } from './db.js';
 import convexEmu from './convex_emu.js';
+import authRouter from './auth.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -461,6 +462,12 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+// Servir arquivos estáticos (upload de logotipo e vídeos)
+app.use('/uploads', express.static('public/uploads'));
+
+// ── Autenticação própria (substitui Firebase Auth) ───────────────────────────
+app.use('/auth', authRouter);
 
 // Emulador da API Convex no PostgreSQL local
 app.use('/api', convexEmu);

@@ -29,6 +29,27 @@ android {
         multiDexEnabled = true
     }
 
+    flavorDimensions += "product"
+
+    productFlavors {
+        create("grillflow") {
+            dimension = "product"
+            applicationIdSuffix = ".grillflow"
+        }
+        create("barberflow") {
+            dimension = "product"
+            // Sem applicationIdSuffix, assume o ID base (com.example.flow_os)
+        }
+        create("tracker") {
+            dimension = "product"
+            applicationIdSuffix = ".tracker"
+        }
+        create("admin") {
+            dimension = "product"
+            // Sem applicationIdSuffix, assume o ID base (com.example.flow_os)
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

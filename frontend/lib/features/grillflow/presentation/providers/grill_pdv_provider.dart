@@ -4,6 +4,20 @@ import '../../../../core/network/convex_client.dart';
 import '../../../../core/providers/settings_provider.dart';
 import '../../data/models/mesa_model.dart';
 
+// ─── Provider do orgSlug dinâmico ─────────────────────────────────────────────
+// Busca a organização do usuário autenticado via grill:getUserContext
+final grillOrgSlugProvider = FutureProvider<String?>((ref) async {
+  try {
+    final convex = ref.read(convexClientProvider);
+    final ctx = await convex.query('grill:getUserContext', <String, dynamic>{});
+    if (ctx == null) return null;
+    final org = ctx['organization'] as Map<String, dynamic>?;
+    return org?['slug'] as String?;
+  } catch (e) {
+    return null;
+  }
+});
+
 // ─── State ───────────────────────────────────────────────────────────────────
 
 class GrillPdvState {
@@ -47,13 +61,15 @@ class GrillPdvState {
 class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
   Timer? _pollingTimer;
   int? _mesaSelecionadaId;
+  String? _orgSlug;
 
   @override
   Future<GrillPdvState> build() async {
-    // Limpa o timer anterior se existir
     _pollingTimer?.cancel();
 
-    // Começa o polling
+    // Busca o orgSlug do usuário autenticado no banco
+    _orgSlug = await ref.read(grillOrgSlugProvider.future);
+
     _pollingTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _fetchData();
     });
@@ -62,33 +78,32 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
       _pollingTimer?.cancel();
     });
 
-    return await _fetchDataFromConvex();
+    return await _fetchDataFromVps();
   }
 
   Future<void> _fetchData() async {
     try {
-      final newState = await _fetchDataFromConvex();
-      // Apenas atualiza se ainda estiver montado
+      final newState = await _fetchDataFromVps();
       state = AsyncValue.data(newState);
-    } catch (e, st) {
-      print('Erro ao fazer polling do Convex: $e');
-      // Opcional: state = AsyncValue.error(e, st); 
-      // Mas para PDV, talvez seja melhor não quebrar a tela inteira por uma falha de rede
+    } catch (_) {
+      // Silencia erros de polling para não quebrar a UI
     }
   }
 
-  Future<GrillPdvState> _fetchDataFromConvex() async {
+  Future<GrillPdvState> _fetchDataFromVps() async {
     final convex = ref.read(convexClientProvider);
-    // TODO: Num app multi-tenant de verdade, o slug viria da organização logada
-    const orgSlug = 'brasa-viva';
 
-    final tablesResult = await convex.query('grill:getTables', {'organizationSlug': orgSlug});
-    final ordersResult = await convex.query('grill:getActiveOrders', {'organizationSlug': orgSlug});
+    if (_orgSlug == null) {
+      return GrillPdvState(mesas: const [], mesaSelecionadaId: _mesaSelecionadaId);
+    }
+
+    // orgSlug é resolvido no backend via JWT — não precisa ser passado explicitamente
+    final tablesResult = await convex.query('grill:getTables', <String, dynamic>{});
+    final ordersResult = await convex.query('grill:getActiveOrders', <String, dynamic>{});
 
     final List<dynamic> tablesRaw = tablesResult as List<dynamic>? ?? [];
     final List<dynamic> ordersRaw = ordersResult as List<dynamic>? ?? [];
 
-    // Agrupa os itens ativos por mesa (usando tableNumber)
     final Map<int, List<ItemComanda>> itensPorMesa = {};
     final Map<int, DateTime> horaAberturaPorMesa = {};
 
@@ -100,7 +115,6 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
         itensPorMesa[tableNum] = [];
       }
 
-      // Converte itens
       final itemsArray = order['items'] as List<dynamic>? ?? [];
       for (var item in itemsArray) {
         itensPorMesa[tableNum]!.add(ItemComanda(
@@ -111,20 +125,24 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
         ));
       }
 
-      // Pega o createdAt do pedido mais antigo para ser a hora de abertura da mesa
-      final createdAt = DateTime.fromMillisecondsSinceEpoch((order['createdAt'] as num).toInt());
-      if (!horaAberturaPorMesa.containsKey(tableNum) || createdAt.isBefore(horaAberturaPorMesa[tableNum]!)) {
-        horaAberturaPorMesa[tableNum] = createdAt;
+      final createdAtMs = order['createdAt'];
+      if (createdAtMs != null) {
+        final createdAt = DateTime.fromMillisecondsSinceEpoch((createdAtMs as num).toInt());
+        if (!horaAberturaPorMesa.containsKey(tableNum) ||
+            createdAt.isBefore(horaAberturaPorMesa[tableNum]!)) {
+          horaAberturaPorMesa[tableNum] = createdAt;
+        }
       }
     }
 
     final List<MesaModel> mesasParsed = tablesRaw.map((t) {
       final tNum = (t['tableNumber'] as num).toInt();
       final statusStr = t['status'] as String;
-      
+
       StatusMesa parsedStatus = StatusMesa.livre;
       if (statusStr == 'ocupada') parsedStatus = StatusMesa.ocupada;
       if (statusStr == 'fechando') parsedStatus = StatusMesa.fechando;
+      if (statusStr.startsWith('agrupada')) parsedStatus = StatusMesa.agrupada;
 
       return MesaModel(
         id: tNum,
@@ -133,7 +151,7 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
         valorAtual: (t['currentTotal'] as num).toDouble(),
         itens: itensPorMesa[tNum] ?? [],
         horaAbertura: horaAberturaPorMesa[tNum],
-        nomeCliente: 'Mesa $tNum', // Default simplificado
+        nomeCliente: 'Mesa $tNum',
         garcom: t['waiterName'] as String?,
       );
     }).toList();
@@ -147,93 +165,91 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
 
     final List<MesaModel> mesasFinais = List.generate(tableCount, (i) {
       final numero = i + 1;
-      if (mesasMap.containsKey(numero)) {
-        return mesasMap[numero]!;
-      }
-      return MesaModel(
-        id: numero,
-        numero: numero,
-        status: StatusMesa.livre,
-        valorAtual: 0,
-      );
+      if (mesasMap.containsKey(numero)) return mesasMap[numero]!;
+      return MesaModel(id: numero, numero: numero, status: StatusMesa.livre, valorAtual: 0);
     });
 
-    return GrillPdvState(
-      mesas: mesasFinais,
-      mesaSelecionadaId: _mesaSelecionadaId,
-    );
+    return GrillPdvState(mesas: mesasFinais, mesaSelecionadaId: _mesaSelecionadaId);
   }
 
   void selecionarMesa(int id) {
+    _mesaSelecionadaId = id;
     if (state is AsyncData) {
-      final currentState = state.value!;
-      state = AsyncValue.data(currentState.copyWith(mesaSelecionadaId: id));
+      state = AsyncValue.data(state.value!.copyWith(mesaSelecionadaId: id));
     }
   }
 
   void deselecionarMesa() {
+    _mesaSelecionadaId = null;
     if (state is AsyncData) {
-      final currentState = state.value!;
-      state = AsyncValue.data(currentState.copyWith(clearSelection: true));
+      state = AsyncValue.data(state.value!.copyWith(clearSelection: true));
     }
   }
 
   Future<void> abrirMesa(int tableNumber, {String? nomeGarcom}) async {
+    if (_orgSlug == null) return;
     try {
       final convex = ref.read(convexClientProvider);
-      // TODO: Usar organizationSlug real
-      const orgSlug = 'brasa-viva';
-      
-      final args = <String, dynamic>{
-        'organizationSlug': orgSlug,
-        'tableNumber': tableNumber,
-      };
-      if (nomeGarcom != null && nomeGarcom.isNotEmpty) {
-        args['waiterName'] = nomeGarcom;
-      }
-
+      final args = <String, dynamic>{'tableNumber': tableNumber};
+      if (nomeGarcom != null && nomeGarcom.isNotEmpty) args['waiterName'] = nomeGarcom;
       await convex.mutation('grill:openTable', args);
-
-      // Atualiza os dados imediatamente após abrir
       await _fetchData();
     } catch (e) {
-      print('Erro ao abrir mesa: $e');
       rethrow;
     }
   }
 
   Future<void> adicionarItensMesa(int tableNumber, List<Map<String, dynamic>> items) async {
+    if (_orgSlug == null) return;
     try {
       final convex = ref.read(convexClientProvider);
-      const orgSlug = 'brasa-viva';
-      
-      await convex.mutation('grill:placeOrder', {
-        'organizationSlug': orgSlug,
-        'tableId': tableNumber,
-        'items': items,
-      });
-
+      await convex.mutation('grill:placeOrder', {'tableNumber': tableNumber, 'items': items});
       await _fetchData();
     } catch (e) {
-      print('Erro ao adicionar itens à mesa: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> removerItemMesa(int tableNumber, String itemName, double itemPrice) async {
+    if (_orgSlug == null) return;
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:removeOrderItem', {
+        'tableNumber': tableNumber,
+        'itemName': itemName,
+        'itemPrice': itemPrice,
+      });
+      await _fetchData();
+    } catch (e) {
       rethrow;
     }
   }
 
   Future<void> fecharMesa(int tableNumber) async {
+    if (_orgSlug == null) return;
     try {
       final convex = ref.read(convexClientProvider);
-      const orgSlug = 'brasa-viva';
-      
-      await convex.mutation('grill:closeTable', {
-        'organizationSlug': orgSlug,
-        'tableNumber': tableNumber,
-      });
-
+      await convex.mutation('grill:closeTable', {'tableNumber': tableNumber});
       deselecionarMesa();
       await _fetchData();
     } catch (e) {
-      print('Erro ao fechar mesa: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> juntarMesas(int sourceMesaNum, int targetMesaNum) async {
+    if (_orgSlug == null) return;
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:mergeTables', {
+        'sourceTableNumber': sourceMesaNum,
+        'targetTableNumber': targetMesaNum,
+      });
+      if (_mesaSelecionadaId == sourceMesaNum) {
+        selecionarMesa(targetMesaNum);
+      }
+      await _fetchData();
+    } catch (e) {
       rethrow;
     }
   }

@@ -1,5 +1,3 @@
-import 'firebase_options.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +5,7 @@ import 'core/config/app_config.dart';
 import 'app.dart';
 
 /// =========================================
-/// 🛡️ FLOW OS - TARGET: ADMIN BACKOFFICE 🛡️
+/// 🛡️ FGA GROUP - TARGET: ADMIN 🛡️
 /// =========================================
 ///
 /// Como executar no terminal:
@@ -16,18 +14,14 @@ import 'app.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  
   // O carregamento de env não é mais necessário
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
   final adminConfig = const AppConfig(
     flavor: Flavor.flowos,
-    appName: 'FlowOS Admin',
+    appName: 'FGA OS',
     initialRoute: '/admin/dashboard',
-    primaryColor: Color(0xFF00FF66), 
+    primaryColor: Color(0xFF007788), 
   );
 
   runApp(

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'flow_navigation_shell.dart';
 import 'models/navigation_models.dart';
 import '../config/app_config.dart';
+import '../widgets/flow_logo.dart';
 
 import '../../../core/theme/flow_background.dart';
 
@@ -24,31 +25,9 @@ class GrillflowShell extends ConsumerWidget {
     return FlowBackground(
       child: FlowNavigationShell(
         navigationShell: navigationShell,
-      primaryColor: primaryColor,
-      webLogo: Row(
-        children: [
-          Icon(
-            Icons.local_fire_department, 
-            color: primaryColor, 
-            size: 28
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              appConfig.appName.toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: 
-                FontWeight.w900,
-                letterSpacing: 1.5,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
+        primaryColor: primaryColor,
+        railBackgroundColor: const Color(0xFF121212), // Fundo levemente mais claro que o preto absoluto para destacar
+        webLogo: const FlowLogo(size: 64),
       tabs: const [
         NavigationTab(
           icon: Icons.bar_chart_outlined,
@@ -106,6 +85,15 @@ class GrillflowShell extends ConsumerWidget {
           onTap: () {
             Navigator.pop(context);
             context.push('/grillflow/equipe/novo');
+          },
+        ),
+        AdminMenuOption(
+          icon: Icons.analytics,
+          title: 'Relatórios',
+          color: primaryColor,
+          onTap: () {
+            Navigator.pop(context);
+            context.push('/grillflow/relatorios');
           },
         ),
       ],

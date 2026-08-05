@@ -32,6 +32,7 @@ class GrillSalaoHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
       decoration: BoxDecoration(
         color: Colors.black.withOpacity(0.2),
@@ -39,12 +40,14 @@ class GrillSalaoHeader extends StatelessWidget {
           bottom: BorderSide(color: Colors.white10, width: 1),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 16,
         children: [
           // Logo + Nome
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white70),
@@ -99,8 +102,6 @@ class GrillSalaoHeader extends StatelessWidget {
               ),
             ],
           ),
-
-          const SizedBox(height: 16),
 
           // KPIs rápidos
           SingleChildScrollView(

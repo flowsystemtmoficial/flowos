@@ -8,10 +8,12 @@ import 'package:uuid/uuid.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'providers/grill_employee_provider.dart';
 import '../data/models/funcionario_model.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/auth/auth_service.dart';
 
 import '../../../core/theme/flow_background.dart';
 
@@ -99,13 +101,18 @@ class _GrillAddEmployeeScreenState extends ConsumerState<GrillAddEmployeeScreen>
           
           success = true;
           
+          // Tratamento seguro para uid caso o backend não retorne
+          final uid = (result is Map && result.containsKey('uid') && result['uid'] != null)
+              ? result['uid'].toString()
+              : const Uuid().v4();
+          
           // Adiciona localmente também para a tela de equipe atualizar rápido
           final novoFuncionario = Funcionario(
-            id: result['uid'] as String,
+            id: uid,
             nome: nome,
             cargo: _selectedRole,
             ativo: true,
-            avatarUrl: _imageUrl ?? 'https://i.pravatar.cc/150?u=${result['uid']}',
+            avatarUrl: _imageUrl ?? 'https://i.pravatar.cc/150?u=$uid',
             corCargo: _getRoleColor(_selectedRole),
           );
           ref.read(grillEmployeeProvider.notifier).adicionarFuncionario(novoFuncionario);
@@ -181,34 +188,20 @@ class _GrillAddEmployeeScreenState extends ConsumerState<GrillAddEmployeeScreen>
           });
           
           try {
-            final convex = ref.read(convexClientProvider);
-            
-            final uploadUrl = await convex.mutation('api:generateUploadUrl', <String, dynamic>{});
-            
-            if (uploadUrl != null && uploadUrl is String) {
-              final bytes = await image.readAsBytes();
-              final uri = Uri.parse(uploadUrl);
-              
-              final request = http.Request('POST', uri);
-              request.headers['Content-Type'] = 'image/jpeg';
-              request.bodyBytes = bytes;
-              
-              final response = await request.send();
-              final responseBody = await response.stream.bytesToString();
-              
-              if (response.statusCode == 200) {
-                final json = jsonDecode(responseBody);
-                final storageId = json['storageId'];
-                
-                final imageUrl = await convex.query('api:getImageUrl', <String, dynamic>{'storageId': storageId});
-                
-                if (imageUrl != null && imageUrl is String) {
-                  setState(() {
-                    _imageUrl = imageUrl;
-                  });
-                }
-              }
-            }
+            final bytes = await image.readAsBytes();
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString('auth_jwt_token') ?? '';
+
+            final authService = ref.read(authServiceProvider);
+            final uploadedUrl = await authService.uploadFile(
+              token: token,
+              fileBytes: bytes,
+              filename: image.name,
+            );
+
+            setState(() {
+              _imageUrl = uploadedUrl;
+            });
           } catch (e) {
             debugPrint("Error uploading image: $e");
           } finally {

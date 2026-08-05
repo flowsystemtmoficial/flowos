@@ -16,7 +16,8 @@ class GrillProductDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final produtos = ref.watch(grillMenuProvider);
+    final produtosAsync = ref.watch(grillMenuProvider);
+    final produtos = produtosAsync.valueOrNull ?? [];
     // Tenta encontrar o produto pelo ID. Se não achar (ex: foi apagado), volta.
     final produto = produtos.where((p) => p.id == productId).firstOrNull;
 

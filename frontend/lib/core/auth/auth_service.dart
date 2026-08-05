@@ -1,140 +1,457 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
 import '../network/convex_client.dart';
 
-/// Serviço para integração entre o Firebase Auth e o Convex
+// ─────────────────────────────────────────────────────────────────────────────
+// Chaves do SharedPreferences
+// ─────────────────────────────────────────────────────────────────────────────
+const _kJwtToken      = 'auth_jwt_token';
+const _kRefreshToken  = 'auth_refresh_token';
+const _kUserEmail     = 'auth_user_email';
+const _kUserRole      = 'auth_user_role';
+const _kUserApp       = 'auth_user_app';
+const _kNeedsPwChange = 'auth_needs_pw_change';
+
+// Mapa local de roles permitidos por flavor (espelha o backend)
+// Usado para verificar acesso ANTES de chamar o servidor (UX)
+const Map<String, List<String>> kAppRoles = {
+  'flowos':     ['flowos_admin'],
+  'barberflow': ['flowos_admin', 'barber_admin', 'barber', 'barber_receptionist'],
+  'grillflow':  ['flowos_admin', 'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
+  'tracker':    ['flowos_admin', 'tracker_admin', 'tracker_user'],
+};
+
+
+class AuthUser {
+  final String email;
+  final String role;
+  final String app;
+  final bool needsPasswordChange;
+
+  const AuthUser({
+    required this.email,
+    required this.role,
+    required this.app,
+    this.needsPasswordChange = false,
+  });
+
+  bool get isFlowOsAdmin => role == 'flowos_admin';
+  bool get isBarberAdmin  => role == 'barber_admin';
+  bool get isGrillAdmin   => role == 'grill_admin';
+  bool get isTrackerAdmin => role == 'tracker_admin';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuthService — responsável pelas chamadas HTTP ao backend
+// ─────────────────────────────────────────────────────────────────────────────
 class AuthService {
-  final ConvexClient _convex;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  AuthService(this._convex);
+  final String _baseUrl;
+
+  AuthService(this._baseUrl);
 
   void dispose() {}
-  
-  /// Realiza o login com o Google
-  Future<void> signInWithGoogle() async {
-    // Para Web/Desktop, o signInWithProvider funciona muito bem de forma nativa e sem necessidade de ID client extra:
-    // Para mobile nativo pode usar signInWithProvider ou signInWithCredential via google_sign_in.
-    // Vamos usar a forma universal recomendada pelo firebase_auth atualizado:
-    
-    try {
-      GoogleAuthProvider googleProvider = GoogleAuthProvider();
-      googleProvider.addScope('email');
-      
-      await _auth.signInWithProvider(googleProvider);
-    } catch (e) {
-      print("Erro ao logar com Google: $e");
-      rethrow;
+
+  /// Login com email e senha
+  /// [flavor] é enviado no header X-App-Flavor para o backend validar o acesso.
+  Future<Map<String, dynamic>> login(String email, String password, {String? flavor}) async {
+    final uri = Uri.parse('$_baseUrl/auth/login');
+    final response = await http.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        if (flavor != null) 'X-App-Flavor': flavor,
+      },
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+
+    if (response.statusCode == 200) {
+      return data;
+    } else if (response.statusCode == 403) {
+      throw AuthException(data['error'] ?? 'Sua conta não tem acesso a este app.');
+    } else {
+      throw AuthException(data['error'] ?? 'Erro desconhecido.');
     }
   }
 
-  /// Realiza o logout no Firebase Auth (Convex reflete o estado automaticamente)
-  Future<void> logout() async {
-    await _auth.signOut();
+  /// Tenta renovar o access token usando o refresh token
+  Future<Map<String, dynamic>?> refresh(String refreshToken) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/auth/refresh');
+      final response = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'refreshToken': refreshToken}),
+      );
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('[AuthService] Erro no refresh: $e');
+    }
+    return null;
+  }
+
+  /// Logout — invalida o refresh token no servidor
+  Future<void> logout(String token) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/auth/logout');
+      await http.post(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+    } catch (e) {
+      debugPrint('[AuthService] Erro no logout: $e');
+    }
+  }
+
+  /// Cria um novo usuário (admin only)
+  Future<void> createUser({
+    required String token,
+    required String email,
+    required String password,
+    required String role,
+    String? username,
+    String? organizationSlug,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/register');
+    final response = await http.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'email': email,
+        'password': password,
+        'role': role,
+        if (username != null) 'username': username,
+        if (organizationSlug != null) 'organizationSlug': organizationSlug,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 201) {
+      throw AuthException(data['error'] ?? 'Erro ao criar usuário.');
+    }
+  }
+
+  /// Verifica se um nome de usuário está disponível e retorna sugestões caso não esteja
+  Future<Map<String, dynamic>> checkUsername(String username) async {
+    final uri = Uri.parse('$_baseUrl/auth/check-username?username=${Uri.encodeComponent(username)}');
+    final response = await http.get(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data;
+    } else {
+      throw AuthException(data['error'] ?? 'Erro ao verificar disponibilidade do usuário.');
+    }
+  }
+
+  /// Altera a senha do usuário autenticado
+  Future<void> changePassword({
+    required String token,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/change-password');
+    final response = await http.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao alterar senha.');
+    }
+  }
+
+  /// Upload de arquivo de mídia para a VPS
+  Future<String> uploadFile({
+    required String token,
+    required List<int> fileBytes,
+    required String filename,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/upload');
+    final request = http.MultipartRequest('POST', uri);
+
+    request.headers['Authorization'] = 'Bearer $token';
+
+    final file = http.MultipartFile.fromBytes(
+      'file',
+      fileBytes,
+      filename: filename,
+    );
+    request.files.add(file);
+
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data['url'] as String;
+    } else {
+      throw AuthException(data['error'] ?? 'Erro ao enviar arquivo.');
+    }
   }
 }
 
-/// Injeta o serviço do Auth->Convex Sync
+class AuthException implements Exception {
+  final String message;
+  const AuthException(this.message);
+  @override
+  String toString() => message;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Providers
+// ─────────────────────────────────────────────────────────────────────────────
+
 final authServiceProvider = Provider<AuthService>((ref) {
-  final convex = ref.read(convexClientProvider);
-  final service = AuthService(convex);
-  ref.onDispose(() => service.dispose());
-  return service;
+  final url = ref.watch(convexUrlProvider);
+  return AuthService(url);
 });
 
-/// Provider que controla a máquina de estados de Autenticação da UI
+/// Estado de autenticação global: `true` = logado, `false` = deslogado
 final authStateProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
   final notifier = AuthNotifier(ref);
-  
-  // Registra o callback de unauthorized no cliente Convex
+
+  // Registra o callback de unauthorized no ConvexClient
   final convex = ref.read(convexClientProvider);
   convex.onUnauthorized = () {
     notifier.logout();
   };
-  
+
   return notifier;
 });
 
-// Providers de negócio
-final hasWorkspaceProvider = StateProvider<bool>((ref) => false);
+// Providers de dados do usuário atual
+final currentUserProvider       = StateProvider<AuthUser?>((ref) => null);
+final hasWorkspaceProvider      = StateProvider<bool>((ref) => false);
 final needsPasswordChangeProvider = StateProvider<bool>((ref) => false);
 
+/// Verifica se o role do usuário atual é compatível com o flavor do app.
+/// Retorna true se pode acessar, false se deve ser bloqueado pelo router.
+final isRoleAllowedProvider = Provider<bool>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return true; // Ainda não logado — router decide
+
+  final config = ref.watch(appConfigProvider);
+  final flavorKey = config.flavor.name; // 'flowos', 'grillflow', etc.
+  final allowed = kAppRoles[flavorKey] ?? [];
+  return allowed.isEmpty || allowed.contains(user.role);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuthNotifier — máquina de estados de autenticação
+// ─────────────────────────────────────────────────────────────────────────────
 class AuthNotifier extends StateNotifier<bool> {
   final Ref ref;
-  
-  AuthNotifier(this.ref) : super(false) {
-    // Inicializa o Listener de authState do Firebase para gerenciar a interface global
-    FirebaseAuth.instance.authStateChanges().listen((User? user) async {
-      _syncToken(user);
-    });
 
-    // NOVIDADE: Escuta mudanças na URL do banco e força nova sincronia do token
+  AuthNotifier(this.ref) : super(false) {
+    // Tenta restaurar sessão ao inicializar
+    _restoreSession();
+
+    // Escuta mudanças na URL do banco e re-sincroniza o token
     ref.listen(convexUrlProvider, (prev, next) {
       if (prev != next) {
-        print('[AuthNotifier] URL do Banco mudou. Re-sincronizando token...');
-        _syncToken(FirebaseAuth.instance.currentUser);
+        debugPrint('[AuthNotifier] URL do banco mudou. Re-sincronizando token...');
+        _syncTokenWithConvex();
       }
     });
   }
 
-  Future<void> _syncToken(User? user) async {
-    final currentConvexUrl = ref.read(convexUrlProvider);
-    print('[AuthNotifier] Sincronizando token para o banco: $currentConvexUrl');
-    
-    if (user != null) {
-      // Força a renovação do token para garantir que seja válido para o banco atual
-      final token = await user.getIdToken(true);
-      if (token != null) {
-        print('[AuthNotifier] Token obtido do Firebase. Enviando para o Convex...');
-        // IMPORTANTE: Pegamos a instância ATUAL do cliente após a mudança da URL
-        final convex = ref.read(convexClientProvider);
-        convex.setAuth(token);
-        
-        // Pequeno delay para garantir que o setAuth seja processado internamente
-        await Future.delayed(const Duration(milliseconds: 300));
-      }
-      
-      final convex = ref.read(convexClientProvider);
-      await _checkAndSetWorkspace(convex);
-      state = true;
-    } else {
-      print('[AuthNotifier] Nenhum usuário logado no Firebase.');
-      final convex = ref.read(convexClientProvider);
-      convex.setAuth('');
-      ref.read(hasWorkspaceProvider.notifier).state = false;
-      state = false;
-    }
-  }
-
-  Future<void> _checkAndSetWorkspace(dynamic convex) async {
+  /// Tenta restaurar o token salvo localmente
+  Future<void> _restoreSession() async {
     try {
-      final contextData = await convex.query("api:getUserContext", <String, dynamic>{});
-      if (contextData != null) {
-        if (contextData['organization'] != null) {
-          ref.read(hasWorkspaceProvider.notifier).state = true;
-        } else {
-          ref.read(hasWorkspaceProvider.notifier).state = false;
-        }
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_kJwtToken);
+      final refreshToken = prefs.getString(_kRefreshToken);
 
-        if (contextData['user']?['needsPasswordChange'] == true) {
-          ref.read(needsPasswordChangeProvider.notifier).state = true;
-        } else {
-          ref.read(needsPasswordChangeProvider.notifier).state = false;
-        }
-      } else {
-        ref.read(hasWorkspaceProvider.notifier).state = false;
-        ref.read(needsPasswordChangeProvider.notifier).state = false;
+      if (token == null || token.isEmpty) {
+        debugPrint('[AuthNotifier] Nenhum token salvo. Usuário não logado.');
+        return;
       }
+
+      // Verifica expiração do token (decodifica payload sem verificar assinatura)
+      if (!_isTokenValid(token)) {
+        debugPrint('[AuthNotifier] Token expirado. Tentando refresh...');
+        if (refreshToken != null) {
+          await _attemptRefresh(refreshToken, prefs);
+        }
+        return;
+      }
+
+      // Token ainda válido: sincroniza com Convex e restaura estado
+      await _syncTokenWithConvex();
+      await _loadUserFromPrefs(prefs);
+      state = true;
+      debugPrint('[AuthNotifier] Sessão restaurada com sucesso.');
     } catch (e) {
-      print("Erro ao checar workspace no Convex: $e");
-      ref.read(hasWorkspaceProvider.notifier).state = false;
-      ref.read(needsPasswordChangeProvider.notifier).state = false;
+      debugPrint('[AuthNotifier] Erro ao restaurar sessão: $e');
     }
   }
 
+  /// Verifica se o JWT ainda não expirou (leitura local do payload)
+  bool _isTokenValid(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      ) as Map<String, dynamic>;
+      final exp = payload['exp'] as int?;
+      if (exp == null) return false;
+      final expiryDate = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
+      return expiryDate.isAfter(DateTime.now().add(const Duration(minutes: 5)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Tenta renovar o access token
+  Future<void> _attemptRefresh(String refreshToken, SharedPreferences prefs) async {
+    final service = ref.read(authServiceProvider);
+    final result = await service.refresh(refreshToken);
+    if (result != null) {
+      await prefs.setString(_kJwtToken, result['token']);
+      await prefs.setString(_kRefreshToken, result['refreshToken']);
+      await _syncTokenWithConvex();
+      state = true;
+      debugPrint('[AuthNotifier] Token renovado com sucesso.');
+    } else {
+      debugPrint('[AuthNotifier] Refresh falhou. Forçando logout.');
+      await _clearLocalSession(prefs);
+    }
+  }
+
+  /// Lê os dados do usuário do SharedPreferences e popula os providers
+  Future<void> _loadUserFromPrefs(SharedPreferences prefs) async {
+    final email = prefs.getString(_kUserEmail) ?? '';
+    final role  = prefs.getString(_kUserRole)  ?? '';
+    final app   = prefs.getString(_kUserApp)   ?? '';
+    final needsPw = prefs.getBool(_kNeedsPwChange) ?? false;
+
+    final user = AuthUser(
+      email: email,
+      role: role,
+      app: app,
+      needsPasswordChange: needsPw,
+    );
+    ref.read(currentUserProvider.notifier).state = user;
+    ref.read(needsPasswordChangeProvider.notifier).state = needsPw;
+    ref.read(hasWorkspaceProvider.notifier).state = true;
+  }
+
+  /// Envia o token atual ao ConvexClient
+  Future<void> _syncTokenWithConvex() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_kJwtToken) ?? '';
+      final convex = ref.read(convexClientProvider);
+      convex.setAuth(token);
+    } catch (e) {
+      debugPrint('[AuthNotifier] Erro ao sincronizar token com Convex: $e');
+    }
+  }
+
+  // ── Ações públicas ─────────────────────────────────────────────────────────
+
+  /// Realiza o login, enviando o flavor do app para validação no backend
+  Future<void> login(String email, String password) async {
+    final service = ref.read(authServiceProvider);
+    final config  = ref.read(appConfigProvider);
+    final result  = await service.login(
+      email,
+      password,
+      flavor: config.flavor.name, // ex: 'grillflow', 'tracker', 'flowos'
+    );
+
+    final token        = result['token'] as String;
+    final refreshToken = result['refreshToken'] as String;
+    final userData     = result['user'] as Map<String, dynamic>;
+
+    // Salva localmente
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kJwtToken, token);
+    await prefs.setString(_kRefreshToken, refreshToken);
+    await prefs.setString(_kUserEmail, userData['email'] ?? '');
+    await prefs.setString(_kUserRole,  userData['role']  ?? '');
+    await prefs.setString(_kUserApp,   userData['app']   ?? '');
+    await prefs.setBool(_kNeedsPwChange, userData['needsPasswordChange'] == true);
+
+    // Configura o cliente Convex
+    final convex = ref.read(convexClientProvider);
+    convex.setAuth(token);
+
+    // Atualiza providers
+    final user = AuthUser(
+      email: userData['email'] ?? '',
+      role:  userData['role']  ?? '',
+      app:   userData['app']   ?? '',
+      needsPasswordChange: userData['needsPasswordChange'] == true,
+    );
+    ref.read(currentUserProvider.notifier).state = user;
+    ref.read(needsPasswordChangeProvider.notifier).state = user.needsPasswordChange;
+    ref.read(hasWorkspaceProvider.notifier).state = true;
+
+    state = true;
+    debugPrint('[AuthNotifier] ✅ Login: ${user.email} (${user.role}) → flavor: ${config.flavor.name}');
+  }
+
+  /// Realiza o logout
   Future<void> logout() async {
-    await ref.read(authServiceProvider).logout();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(_kJwtToken) ?? '';
+
+      // Notifica o servidor (best-effort, não bloqueia se falhar)
+      if (token.isNotEmpty) {
+        await ref.read(authServiceProvider).logout(token);
+      }
+
+      await _clearLocalSession(prefs);
+    } catch (e) {
+      debugPrint('[AuthNotifier] Erro no logout: $e');
+    }
+  }
+
+  Future<void> _clearLocalSession(SharedPreferences prefs) async {
+    await prefs.remove(_kJwtToken);
+    await prefs.remove(_kRefreshToken);
+    await prefs.remove(_kUserEmail);
+    await prefs.remove(_kUserRole);
+    await prefs.remove(_kUserApp);
+    await prefs.remove(_kNeedsPwChange);
+
+    final convex = ref.read(convexClientProvider);
+    convex.setAuth('');
+
+    ref.read(currentUserProvider.notifier).state = null;
     ref.read(hasWorkspaceProvider.notifier).state = false;
+    ref.read(needsPasswordChangeProvider.notifier).state = false;
+
     state = false;
+    debugPrint('[AuthNotifier] Sessão encerrada.');
   }
 }

@@ -112,7 +112,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
             itemBuilder: (context, index) => _buildVehiclePanel(trackers[index]),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF00FF66))),
+        loading: () => const Center(child: CircularProgressIndicator(color: Color(0xFF007788))),
         error: (e, _) => Center(child: Text('Erro ao carrerar veículos', style: const TextStyle(color: Colors.white))),
       ),
     );
@@ -284,7 +284,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                     borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
                     child: LinearProgressIndicator(
                       backgroundColor: Colors.transparent,
-                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00FF66)),
+                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF007788)),
                       minHeight: 4,
                     ),
                   ),

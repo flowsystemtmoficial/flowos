@@ -5,7 +5,15 @@ import 'package:http/http.dart' as http;
 
 
 class ConvexService {
-  static String baseUrl = "http://167.172.136.42:4000";
+  static String baseUrl = () {
+    if (kIsWeb) {
+      final host = Uri.base.host;
+      if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+        return "";
+      }
+    }
+    return "http://167.172.136.42:4000";
+  }();
   
   static final ConvexService instance = ConvexService._internal();
   ConvexService._internal();
