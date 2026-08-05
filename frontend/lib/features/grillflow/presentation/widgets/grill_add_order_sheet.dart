@@ -157,78 +157,111 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
 
           // Lista de Produtos
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: produtos.where((p) => p.nome.toLowerCase().contains(_searchQuery)).length,
-              itemBuilder: (context, index) {
+            child: Builder(
+              builder: (context) {
                 final filteredProdutos = produtos.where((p) => p.nome.toLowerCase().contains(_searchQuery)).toList();
-                final p = filteredProdutos[index];
-                final qtd = _quantidades[p.id] ?? 0;
                 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.03),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(0.06)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p.nome,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'R\$ ${p.preco.toStringAsFixed(2).replaceAll('.', ',')}',
-                                style: const TextStyle(
-                                  color: Colors.greenAccent,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
+                // Group by category
+                final Map<String, List<Produto>> grouped = {};
+                for (var p in filteredProdutos) {
+                  final cat = p.categoria.isNotEmpty ? p.categoria : 'Sem Categoria';
+                  grouped.putIfAbsent(cat, () => []).add(p);
+                }
+                
+                final categorias = grouped.keys.toList()..sort();
+                
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: categorias.length,
+                  itemBuilder: (context, index) {
+                    final categoria = categorias[index];
+                    final itens = grouped[categoria]!;
+                    
+                    return Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        initiallyExpanded: _searchQuery.isNotEmpty,
+                        iconColor: _kBrasa,
+                        collapsedIconColor: _kTextSec,
+                        title: Text(
+                          categoria,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        // Controles de quantidade
-                        Row(
-                          children: [
-                            IconButton(
-                              onPressed: () => _decrement(p.id),
-                              icon: const Icon(Icons.remove_circle_outline, color: _kBrasa),
+                        children: itens.map((p) {
+                          final qtd = _quantidades[p.id] ?? 0;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.03),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withOpacity(0.06)),
                             ),
-                            SizedBox(
-                              width: 32,
-                              child: Text(
-                                '$qtd',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.nome,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'R\$ ${p.preco.toStringAsFixed(2).replaceAll('.', ',')}',
+                                          style: const TextStyle(
+                                            color: Colors.greenAccent,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  // Controles de quantidade
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: () => _decrement(p.id),
+                                        icon: const Icon(Icons.remove_circle_outline, color: _kBrasa),
+                                      ),
+                                      SizedBox(
+                                        width: 32,
+                                        child: Text(
+                                          '$qtd',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () => _increment(p.id),
+                                        icon: const Icon(Icons.add_circle_outline, color: _kBrasa),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: () => _increment(p.id),
-                              icon: const Icon(Icons.add_circle_outline, color: _kBrasa),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  },
                 );
-              },
+              }
             ),
           ),
           

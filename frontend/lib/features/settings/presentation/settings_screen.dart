@@ -9,6 +9,7 @@ import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/widgets/admin_avatar_button.dart';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -50,14 +51,16 @@ class SettingsScreen extends ConsumerWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: primaryColor.withOpacity(0.2),
-                        image: profileData['imagePath'] != null && File(profileData['imagePath']!).existsSync()
+                        image: profileData['imagePath'] != null && (kIsWeb || File(profileData['imagePath']!).existsSync())
                             ? DecorationImage(
-                                image: FileImage(File(profileData['imagePath']!)),
+                                image: kIsWeb
+                                    ? NetworkImage(profileData['imagePath']!) as ImageProvider
+                                    : FileImage(File(profileData['imagePath']!)),
                                 fit: BoxFit.cover,
                               )
                             : null,
                       ),
-                      child: profileData['imagePath'] == null || !File(profileData['imagePath']!).existsSync()
+                      child: profileData['imagePath'] == null || (!kIsWeb && !File(profileData['imagePath']!).existsSync())
                           ? Icon(Icons.person, size: 40, color: primaryColor)
                           : null,
                     ),

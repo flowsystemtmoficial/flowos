@@ -103,19 +103,60 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
   }
 }
 
+class GrillCategoria {
+  final String id;
+  final String nome;
+
+  GrillCategoria({required this.id, required this.nome});
+
+  factory GrillCategoria.fromMap(Map<String, dynamic> map) {
+    return GrillCategoria(
+      id: map['_id'] as String? ?? '',
+      nome: map['nome'] as String? ?? '',
+    );
+  }
+}
+
 // ─── Provider de categorias ────────────────────────────────────────────────────
-final grillMenuCategoriesProvider = FutureProvider<List<String>>((ref) async {
+final grillMenuCategoriesProvider = FutureProvider<List<GrillCategoria>>((ref) async {
   try {
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return [];
     final convex = ref.read(convexClientProvider);
     final result = await convex.query('grill:getMenuCategories', <String, dynamic>{});
     final List<dynamic> raw = result as List<dynamic>? ?? [];
-    return raw.cast<String>();
+    return raw.map((m) => GrillCategoria.fromMap(m as Map<String, dynamic>)).toList();
   } catch (e) {
     return [];
   }
 });
+
+class GrillCategoryNotifier {
+  final Ref ref;
+  GrillCategoryNotifier(this.ref);
+
+  Future<void> createCategory(String nome) async {
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:createMenuCategory', {'nome': nome});
+    ref.invalidate(grillMenuCategoriesProvider);
+  }
+
+  Future<void> updateCategory(String id, String nome) async {
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:updateMenuCategory', {'id': id, 'nome': nome});
+    ref.invalidate(grillMenuCategoriesProvider);
+    // As items' category name might have changed, also invalidate menu provider
+    ref.invalidate(grillMenuProvider);
+  }
+
+  Future<void> removeCategory(String id) async {
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:removeMenuCategory', {'id': id});
+    ref.invalidate(grillMenuCategoriesProvider);
+  }
+}
+
+final grillCategoryNotifierProvider = Provider((ref) => GrillCategoryNotifier(ref));
 
 final grillMenuProvider = AsyncNotifierProvider<GrillMenuNotifier, List<Produto>>(() {
   return GrillMenuNotifier();

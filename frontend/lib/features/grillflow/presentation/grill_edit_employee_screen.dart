@@ -12,7 +12,7 @@ import '../data/models/funcionario_model.dart';
 import '../../../core/auth/auth_service.dart';
 
 import '../../../core/theme/flow_background.dart';
-import 'package:flutter/foundation.dart'; // For kIsWeb
+import '../../../core/utils/url_helper.dart';
 
 const _kBrasa = Color(0xFFFF4500);
 
@@ -161,7 +161,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
                   child: _isUploading 
                       ? const Center(child: CircularProgressIndicator(color: _kBrasa))
                       : _imageUrl != null && _imageUrl!.isNotEmpty
-                          ? Image.network(_imageUrl!, fit: BoxFit.cover)
+                          ? Image.network(normalizeUrl(_imageUrl), fit: BoxFit.cover)
                           : const Icon(Icons.person_outline, size: 40, color: Colors.white38),
                 ),
               ),

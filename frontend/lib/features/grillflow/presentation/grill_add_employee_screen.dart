@@ -14,7 +14,7 @@ import 'providers/grill_employee_provider.dart';
 import '../data/models/funcionario_model.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
-
+import '../../../core/utils/url_helper.dart';
 import '../../../core/theme/flow_background.dart';
 
 const _kBrasa = Color(0xFFFF4500);
@@ -232,7 +232,7 @@ class _GrillAddEmployeeScreenState extends ConsumerState<GrillAddEmployeeScreen>
                   child: _isUploading 
                       ? const Center(child: CircularProgressIndicator(color: _kBrasa))
                       : _imageUrl != null && _imageUrl!.isNotEmpty
-                          ? Image.network(_imageUrl!, fit: BoxFit.cover)
+                          ? Image.network(normalizeUrl(_imageUrl), fit: BoxFit.cover)
                           : const Icon(Icons.person_add_alt_1_outlined, size: 40, color: Colors.white38),
                 ),
               ),

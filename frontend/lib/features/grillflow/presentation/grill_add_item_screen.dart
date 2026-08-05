@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/utils/url_helper.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -149,7 +150,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                 child: _isUploading 
                     ? const Center(child: CircularProgressIndicator(color: _kBrasa))
                     : _imageUrl != null && _imageUrl!.isNotEmpty
-                        ? Image.network(_imageUrl!, fit: BoxFit.cover)
+                        ? Image.network(normalizeUrl(_imageUrl), fit: BoxFit.cover)
                         : const Icon(Icons.add_a_photo_outlined, size: 40, color: Colors.white38),
               ),
             ),
@@ -219,6 +220,8 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
   }
 
   Widget _buildDropdown() {
+    final categoriesAsync = ref.watch(grillMenuCategoriesProvider);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -238,27 +241,30 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFF1F2937)),
               ),
-              child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _selectedCategory,
-              dropdownColor: const Color(0xFF1F2833),
-              icon: const Icon(Icons.arrow_drop_down, color: Colors.white38),
-              isExpanded: true,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-              onChanged: (String? newValue) {
-                if (newValue != null) {
-                  setState(() => _selectedCategory = newValue);
-                }
-              },
-              items: <String>['Carnes', 'Adicionais', 'Saladas', 'Sobremesas', 'Outros']
-                  .map<DropdownMenuItem<String>>((String value) {
-                return DropdownMenuItem<String>(
-                  value: value,
-                  child: Text(value),
-                );
-              }).toList(),
-            ),
-          ),
+              child: categoriesAsync.when(
+                data: (categories) {
+                  return DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedCategory,
+                      dropdownColor: const Color(0xFF1F2833),
+                      icon: const Icon(Icons.arrow_drop_down, color: Colors.white38),
+                      isExpanded: true,
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
+                      onChanged: (String? newValue) {
+                        if (newValue != null) {
+                          setState(() => _selectedCategory = newValue);
+                        }
+                      },
+                      items: [
+                        const DropdownMenuItem(value: 'Carnes', child: Text('Carnes')), // Default fallback
+                        ...categories.map((c) => DropdownMenuItem(value: c.nome, child: Text(c.nome)))
+                      ],
+                    ),
+                  );
+                },
+                loading: () => const Center(child: CircularProgressIndicator(color: _kBrasa)),
+                error: (e, st) => const Text('Erro ao carregar categorias', style: TextStyle(color: Colors.red)),
+              ),
             ),
           ),
         ),

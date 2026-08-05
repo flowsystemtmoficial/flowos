@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -217,13 +218,15 @@ class AdminAvatarButton extends ConsumerWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        image: imagePath != null && File(imagePath).existsSync()
+        image: imagePath != null && (kIsWeb || File(imagePath).existsSync())
             ? DecorationImage(
-                image: FileImage(File(imagePath)),
+                image: kIsWeb
+                    ? NetworkImage(imagePath) as ImageProvider
+                    : FileImage(File(imagePath)),
                 fit: BoxFit.cover,
               )
             : null,
-        gradient: imagePath == null || !File(imagePath).existsSync()
+        gradient: imagePath == null || (!kIsWeb && !File(imagePath).existsSync())
             ? LinearGradient(
           colors: [
             primaryColor.withOpacity(0.8),
@@ -244,7 +247,7 @@ class AdminAvatarButton extends ConsumerWidget {
           width: 1.5,
         ),
       ),
-      child: imagePath == null || !File(imagePath).existsSync()
+      child: imagePath == null || (!kIsWeb && !File(imagePath).existsSync())
           ? Center(
               child: Icon(
                 Icons.person,

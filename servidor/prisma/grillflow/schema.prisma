@@ -76,6 +76,19 @@ model GrillUser {
   @@map("grill_users")
 }
 
+// ── Categorias de Cardápio ────────────────────────────────────────────────────
+model GrillMenuCategory {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  nome             String   @db.VarChar(100)
+  ativo            Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_menu_categories")
+}
+
 // ── Cardápio (Itens de Menu) ──────────────────────────────────────────────────
 model GrillMenuItem {
   id               String   @id @default(uuid()) @db.Uuid

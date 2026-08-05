@@ -9,7 +9,7 @@ const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
 const _kBrasa = Color(0xFFFF4500);
 
-class GrillCategoryItemsScreen extends ConsumerWidget {
+class GrillCategoryItemsScreen extends ConsumerStatefulWidget {
   final String category;
   
   const GrillCategoryItemsScreen({
@@ -18,12 +18,27 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GrillCategoryItemsScreen> createState() => _GrillCategoryItemsScreenState();
+}
+
+class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScreen> {
+  late String _selectedCategory;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.category;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final todosProdutosAsync = ref.watch(grillMenuProvider);
+    final categoriasAsync = ref.watch(grillMenuCategoriesProvider);
+    
     final todosProdutos = todosProdutosAsync.valueOrNull ?? [];
-    final produtos = category == 'Todos' 
+    final produtos = _selectedCategory == 'Todos' 
         ? todosProdutos 
-        : todosProdutos.where((p) => p.categoria == category).toList();
+        : todosProdutos.where((p) => p.categoria == _selectedCategory).toList();
 
     return FlowBackground(
       child: Scaffold(
@@ -31,16 +46,42 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(
-          category == 'Todos' ? 'Todos os Itens' : category,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        title: const Text(
+          'Gerenciar Itens',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add, color: _kBrasa),
+            onPressed: () => context.push('/grillflow/novo-item'),
+          ),
+        ],
       ),
-      body: produtos.isEmpty
+      body: Column(
+        children: [
+          categoriasAsync.when(
+            data: (categorias) {
+              return SizedBox(
+                height: 60,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  children: [
+                    _buildCategoryChip('Todos'),
+                    ...categorias.map((c) => _buildCategoryChip(c.nome)),
+                  ],
+                ),
+              );
+            },
+            loading: () => const SizedBox(height: 60, child: Center(child: CircularProgressIndicator(color: _kBrasa))),
+            error: (e, st) => const SizedBox(height: 60),
+          ),
+          Expanded(
+            child: produtos.isEmpty
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -48,13 +89,13 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
                   const Icon(Icons.restaurant_menu, size: 64, color: Colors.white24),
                   const SizedBox(height: 16),
                   Text(
-                    category == 'Todos' 
+                    _selectedCategory == 'Todos' 
                         ? 'Nenhum item no cardápio.'
-                        : 'Nenhum item na categoria $category.',
+                        : 'Nenhum item na categoria $_selectedCategory.',
                     style: const TextStyle(color: Colors.white70, fontSize: 18),
                   ),
                   const SizedBox(height: 24),
-                  if (category == 'Todos' || todosProdutos.isEmpty)
+                  if (_selectedCategory == 'Todos' || todosProdutos.isEmpty)
                     ElevatedButton.icon(
                       onPressed: () => context.push('/grillflow/novo-item'),
                       icon: const Icon(Icons.add, color: Colors.white),
@@ -168,6 +209,35 @@ class GrillCategoryItemsScreen extends ConsumerWidget {
                 );
               },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryChip(String label) {
+    final isSelected = _selectedCategory == label;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8.0),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: isSelected,
+        onSelected: (selected) {
+          if (selected) {
+            setState(() {
+              _selectedCategory = label;
+            });
+          }
+        },
+        selectedColor: _kBrasa,
+        backgroundColor: const Color(0xFF09090B).withOpacity(0.8),
+        labelStyle: TextStyle(
+          color: isSelected ? Colors.white : Colors.white70,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+        ),
+        side: BorderSide(
+          color: isSelected ? _kBrasa : const Color(0xFF1F2937),
+        ),
       ),
     );
   }

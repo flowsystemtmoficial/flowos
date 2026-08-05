@@ -26,6 +26,7 @@ import '../../core/notifications/notifications_screen.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/grillflow/presentation/restaurant_dashboard_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
+import '../../features/grillflow/presentation/grill_manage_categories_screen.dart';
 import '../../features/grillflow/presentation/grill_category_items_screen.dart';
 import '../../features/grillflow/presentation/grill_reports_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
@@ -338,14 +339,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ),
               GoRoute(
-                path: '/grillflow/cardapio/:categoria',
-                name: 'grill_category_items',
+                path: '/grillflow/cardapio/itens',
+                name: 'grill_manage_items',
                 pageBuilder: (context, state) => buildTransparentPage(
                   context: context,
                   state: state,
-                  child: GrillCategoryItemsScreen(
-                    category: state.pathParameters['categoria'] ?? 'Todos',
+                  child: const GrillCategoryItemsScreen(
+                    category: 'Todos',
                   ),
+                ),
+              ),
+              GoRoute(
+                path: '/grillflow/cardapio/categorias',
+                name: 'grill_manage_categories',
+                pageBuilder: (context, state) => buildTransparentPage(
+                  context: context,
+                  state: state,
+                  child: const GrillManageCategoriesScreen(),
                 ),
               ),
               GoRoute(

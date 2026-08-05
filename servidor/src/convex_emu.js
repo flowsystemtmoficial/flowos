@@ -455,11 +455,79 @@ router.post('/query', async (req, res) => {
     else if (path === 'grill:getMenuCategories') {
       const grillUser = await getGrillUserFromRequest(req);
       if (!grillUser?.orgSlug) return res.json({ status: 'success', value: [] });
-      const result = await grillPool.query(
-        'SELECT DISTINCT categoria FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria ASC',
+      
+      // Garante a tabela
+      await grillPool.query(`
+        CREATE TABLE IF NOT EXISTS grill_menu_categories (
+          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+          organization_slug VARCHAR(255) NOT NULL,
+          nome VARCHAR(255) NOT NULL,
+          ativo BOOLEAN DEFAULT true,
+          created_at TIMESTAMP DEFAULT NOW(),
+          updated_at TIMESTAMP DEFAULT NOW()
+        )
+      `);
+
+      const { rows } = await grillPool.query(
+        'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY nome ASC',
         [grillUser.orgSlug]
       );
-      value = result.rows.map(r => r.categoria);
+
+      if (rows.length === 0) {
+        // Se estiver vazia, migra as categorias existentes nos produtos para a nova tabela
+        const distinctRes = await grillPool.query(
+          'SELECT DISTINCT categoria FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria ASC',
+          [grillUser.orgSlug]
+        );
+        for (const r of distinctRes.rows) {
+          if (r.categoria) {
+            await grillPool.query(
+              'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+              [grillUser.orgSlug, r.categoria]
+            );
+          }
+        }
+        
+        const retry = await grillPool.query(
+          'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY nome ASC',
+          [grillUser.orgSlug]
+        );
+        value = retry.rows.map(r => ({ _id: r.id, nome: r.nome }));
+      } else {
+        value = rows.map(r => ({ _id: r.id, nome: r.nome }));
+      }
+    }
+    else if (path === 'grill:createMenuCategory') {
+      const grillUser = await getGrillUserFromRequest(req);
+      if (!grillUser?.orgSlug) return res.status(401).json({ status: 'error', errorMessage: 'Unauthorized' });
+      const { nome } = args;
+      await grillPool.query(
+        'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+        [grillUser.orgSlug, nome]
+      );
+      value = null;
+    }
+    else if (path === 'grill:updateMenuCategory') {
+      const grillUser = await getGrillUserFromRequest(req);
+      if (!grillUser?.orgSlug) return res.status(401).json({ status: 'error', errorMessage: 'Unauthorized' });
+      const { id, nome } = args;
+      
+      // Buscar nome antigo para atualizar os produtos
+      const catRes = await grillPool.query('SELECT nome FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
+      if (catRes.rows.length > 0) {
+         const oldName = catRes.rows[0].nome;
+         await grillPool.query('UPDATE grill_menu_categories SET nome = $1, updated_at = NOW() WHERE id = $2', [nome, id]);
+         // Update items that had the old category name
+         await grillPool.query('UPDATE grill_menu_items SET categoria = $1, updated_at = NOW() WHERE categoria = $2 AND organization_slug = $3', [nome, oldName, grillUser.orgSlug]);
+      }
+      value = null;
+    }
+    else if (path === 'grill:removeMenuCategory') {
+      const grillUser = await getGrillUserFromRequest(req);
+      if (!grillUser?.orgSlug) return res.status(401).json({ status: 'error', errorMessage: 'Unauthorized' });
+      const { id } = args;
+      await grillPool.query('DELETE FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
+      value = null;
     }
     else if (path === 'grill:listOrganizations') {
       const { rows } = await grillPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
