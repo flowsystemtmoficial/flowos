@@ -531,15 +531,12 @@ router.post('/query', async (req, res) => {
     }
     else if (path === 'grill:listOrganizations') {
       const { rows } = await grillPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
-      res.json({
-        status: 'success',
-        value: rows.map(r => ({
-          _id: r.id,
-          name: r.name,
-          slug: r.slug,
-          created_at: r.created_at
-        }))
-      });
+      value = rows.map(r => ({
+        _id: r.id,
+        name: r.name,
+        slug: r.slug,
+        created_at: r.created_at
+      }));
     }
     else if (path === 'grill:getStrategicData') {
       const grillUser = await getGrillUserFromRequest(req);
