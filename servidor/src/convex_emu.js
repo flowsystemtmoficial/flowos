@@ -907,7 +907,7 @@ router.post('/mutation', async (req, res) => {
       // Libera também as mesas que foram agrupadas a esta
       await grillPool.query(
         `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
-         WHERE organization_slug = $1 AND status = $2`,
+         WHERE organization_slug = $1 AND status::text = $2`,
         [grillUser.orgSlug, 'agrupada_' + tableNumber]
       );
       value = true;
