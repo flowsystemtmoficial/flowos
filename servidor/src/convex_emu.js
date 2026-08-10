@@ -1,7 +1,43 @@
 import express from 'express';
 import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
+import { barberPool } from './db_barber.js';
 import { exec } from 'child_process';
+
+// Garante que a coluna photo_url existe na tabela members do db_barberflow com tipo TEXT (suporte a base64)
+(async () => {
+  try {
+    await barberPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS photo_url TEXT');
+    await barberPool.query('ALTER TABLE members ALTER COLUMN photo_url TYPE TEXT');
+    console.log('[BarberDB] Coluna photo_url verificada/alterada para TEXT na tabela members.');
+  } catch (err) {
+    console.error('[BarberDB] Erro ao alterar coluna photo_url para TEXT na tabela members:', err.message);
+  }
+
+  try {
+    await barberPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS commission_percentage INTEGER DEFAULT 50');
+    console.log('[BarberDB] Coluna commission_percentage verificada na tabela members.');
+  } catch (err) {
+    console.error('[BarberDB] Erro ao adicionar coluna commission_percentage na tabela members:', err.message);
+  }
+
+  try {
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS primary_color VARCHAR(50)');
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS monthly_price NUMERIC DEFAULT 0.0');
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS setup_fee NUMERIC DEFAULT 0.0');
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS margin_percent NUMERIC DEFAULT 0.0');
+    console.log('[MasterDB] Colunas de cor e finanças verificadas na tabela ecosystem_configs.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar colunas de personalização na tabela ecosystem_configs:', err.message);
+  }
+
+  try {
+    await pool.query('ALTER TABLE gt_expenses ADD COLUMN IF NOT EXISTS metric VARCHAR(50) DEFAULT \'cac\'');
+    console.log('[MasterDB] Coluna metric verificada na tabela gt_expenses.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna metric na tabela gt_expenses:', err.message);
+  }
+})();
 import util from 'util';
 import jwt from 'jsonwebtoken';
 
@@ -32,10 +68,69 @@ function toConvex(row, prefix = '') {
   return result;
 }
 
+// Helper: detect stops dynamically from points history
+function detectStops(points) {
+  const stops = [];
+  let stopStartPoint = null;
+  let stopEndPoint = null;
+  const MIN_STOP_DURATION_MS = 3 * 60 * 1000; // 3 minutos
+
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const isStationary = p.speed <= 2 || !p.ignition;
+    
+    if (isStationary) {
+      if (!stopStartPoint) {
+        stopStartPoint = p;
+      }
+      stopEndPoint = p;
+    } else {
+      if (stopStartPoint && stopEndPoint) {
+        const duration = stopEndPoint.timestamp.getTime() - stopStartPoint.timestamp.getTime();
+        if (duration >= MIN_STOP_DURATION_MS) {
+          stops.push({
+            lat: stopStartPoint.latitude,
+            lng: stopStartPoint.longitude,
+            startTime: stopStartPoint.timestamp.getTime(),
+            endTime: stopEndPoint.timestamp.getTime(),
+            durationString: formatDuration(duration)
+          });
+        }
+      }
+      stopStartPoint = null;
+      stopEndPoint = null;
+    }
+  }
+
+  // Se terminou o dia/periodo estacionado
+  if (stopStartPoint && stopEndPoint) {
+    const duration = stopEndPoint.timestamp.getTime() - stopStartPoint.timestamp.getTime();
+    if (duration >= MIN_STOP_DURATION_MS) {
+      stops.push({
+        lat: stopStartPoint.latitude,
+        lng: stopStartPoint.longitude,
+        startTime: stopStartPoint.timestamp.getTime(),
+        endTime: stopEndPoint.timestamp.getTime(),
+        durationString: formatDuration(duration)
+      });
+    }
+  }
+
+  return stops;
+}
+
+function formatDuration(ms) {
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const remainingMins = mins % 60;
+  return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
+}
+
 const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
 
 // Helper: decodifica e verifica o JWT próprio (assinado com JWT_SECRET)
-function getUserEmailFromRequest(req) {
+async function getUserEmailFromRequest(req) {
   // Se a requisição vem do painel administrativo (FlowOS Admin), ignora qualquer restrição de cliente
   const flavor = req.headers['x-app-flavor'];
   if (flavor === 'flowos') {
@@ -49,6 +144,13 @@ function getUserEmailFromRequest(req) {
   const token = authHeader.substring(7);
   try {
     const payload = jwt.verify(token, JWT_SECRET);
+    if (payload.sub) {
+      // Busca o e-mail atual do banco de dados usando o ID do usuário
+      const res = await pool.query('SELECT email FROM auth_users WHERE id = $1 LIMIT 1', [payload.sub]);
+      if (res.rows.length > 0) {
+        return res.rows[0].email;
+      }
+    }
     return payload.email || null;
   } catch (e) {
     console.error('[Convex Emu] Falha ao verificar JWT:', e.message);
@@ -100,6 +202,94 @@ async function getGrillUserFromRequest(req) {
     return { email, orgSlug: result.rows[0].organization_slug, role: result.rows[0].role };
   } catch (err) {
     console.error('[Grill Emu] Erro ao buscar grill_user:', err.message);
+    return null;
+  }
+}
+
+// Extrai o flavor do app a partir do JWT (campo 'app')
+function getAppFlavorFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+  if (flavor) return flavor;
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.substring(7);
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    return payload.app || null;
+  } catch { return null; }
+}
+
+// Resolve o organization_id do usuário BarberFlow a partir do JWT
+// Retorna { email, orgId, orgSlug, role } ou null se não autenticado
+async function getBarberUserFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+
+  // Admin FlowOS tem acesso a tudo sem org
+  if (flavor === 'flowos') {
+    return { email: 'admin@flowos.com', orgId: null, orgSlug: null, role: 'admin' };
+  }
+
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+
+  const token = authHeader.substring(7);
+  let email = null;
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    email = payload.email;
+  } catch (e) {
+    console.error('[Barber Emu] Falha ao verificar JWT:', e.message);
+    return null;
+  }
+
+  if (!email) return null;
+
+  // flowos_admin: busca a primeira organização do BarberFlow
+  if (email === 'admin@flowos.com') {
+    try {
+      const orgRes = await barberPool.query('SELECT id, slug FROM organizations LIMIT 1');
+      const fallbackOrg = orgRes.rows[0] || null;
+      return { email, orgId: fallbackOrg?.id || null, orgSlug: fallbackOrg?.slug || null, role: 'admin' };
+    } catch (e) {
+      return { email, orgId: null, orgSlug: null, role: 'admin' };
+    }
+  }
+
+  // Verifica o role do token para tratar admins de barbearia
+  const token2 = authHeader.substring(7);
+  let tokenRole = null;
+  try {
+    const payload2 = jwt.verify(token2, JWT_SECRET);
+    tokenRole = payload2.role;
+  } catch (_) {}
+
+  // barber_admin: busca a organização direto, sem depender da tabela users do db_barberflow
+  if (tokenRole === 'barber_admin' || tokenRole === 'flowos_admin') {
+    try {
+      // Tenta encontrar organização pelo email do usuário em auth_users (via organization_slug)
+      // Primeiro verifica se tem organizacao no barberflow
+      const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations LIMIT 1');
+      const org = orgRes.rows[0] || null;
+      return { email, orgId: org?.id || null, orgSlug: org?.slug || null, orgName: org?.name || null, role: tokenRole };
+    } catch (e) {
+      return { email, orgId: null, orgSlug: null, role: tokenRole };
+    }
+  }
+
+  try {
+    const result = await barberPool.query(
+      'SELECT id, organization_id, role FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    if (result.rows.length === 0) return { email, orgId: null, orgSlug: null, role: null };
+    const row = result.rows[0];
+    const orgId = row.organization_id;
+    if (!orgId) return { email, orgId: null, orgSlug: null, role: row.role };
+    const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations WHERE id = $1 LIMIT 1', [orgId]);
+    const org = orgRes.rows[0] || null;
+    return { email, orgId: orgId, orgSlug: org?.slug || null, orgName: org?.name || null, role: row.role };
+  } catch (err) {
+    console.error('[Barber Emu] Erro ao buscar barber_user:', err.message);
     return null;
   }
 }
@@ -215,6 +405,10 @@ router.post('/query', async (req, res) => {
             googleMapsKey: row.google_maps_key || "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
             logoUrl: row.logo_url,
             videoUrl: row.video_url,
+            primaryColor: row.primary_color || null,
+            monthlyPrice: row.monthly_price != null ? parseFloat(row.monthly_price) : null,
+            setupFee: row.setup_fee != null ? parseFloat(row.setup_fee) : null,
+            marginPercent: row.margin_percent != null ? parseFloat(row.margin_percent) : null,
             updatedAt: row.updated_at.getTime()
           };
         } else {
@@ -225,6 +419,7 @@ router.post('/query', async (req, res) => {
             googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
             logoUrl: null,
             videoUrl: null,
+            primaryColor: null,
             updatedAt: Date.now()
           };
         }
@@ -237,16 +432,27 @@ router.post('/query', async (req, res) => {
           googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
           logoUrl: null,
           videoUrl: null,
+          primaryColor: null,
           updatedAt: Date.now()
         };
       }
     } 
     else if (path === 'gt_tasks:list') {
-      const result = await pool.query('SELECT * FROM gt_tasks ORDER BY created_at ASC');
+      let result;
+      if (args.productId) {
+        result = await pool.query('SELECT * FROM gt_tasks WHERE product_id = $1 ORDER BY created_at ASC', [args.productId]);
+      } else {
+        result = await pool.query('SELECT * FROM gt_tasks ORDER BY created_at ASC');
+      }
       value = result.rows.map(row => toConvex(row));
     }
     else if (path === 'gt_expenses:list') {
-      const result = await pool.query('SELECT * FROM gt_expenses ORDER BY date DESC, created_at DESC');
+      let result;
+      if (args.productId) {
+        result = await pool.query('SELECT * FROM gt_expenses WHERE product_id = $1 ORDER BY date DESC, created_at DESC', [args.productId]);
+      } else {
+        result = await pool.query('SELECT * FROM gt_expenses ORDER BY date DESC, created_at DESC');
+      }
       value = result.rows.map(row => toConvex(row));
     }
     else if (path === 'gt_clients:list') {
@@ -258,7 +464,7 @@ router.post('/query', async (req, res) => {
       value = toConvex(result.rows[0]);
     } 
     else if (path === 'gt_vehicles:list') {
-      const email = getUserEmailFromRequest(req) || 'admin@flowos.com';
+      const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
       let result;
       
       if (email === 'admin@flowos.com' || email.includes('admin')) {
@@ -288,7 +494,7 @@ router.post('/query', async (req, res) => {
       value = enriched;
     } 
     else if (path === 'gt_trackers:list') {
-      const email = getUserEmailFromRequest(req) || 'admin@flowos.com';
+      const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
       let result;
 
       if (email === 'admin@flowos.com' || email.includes('admin')) {
@@ -328,11 +534,110 @@ router.post('/query', async (req, res) => {
       }
       value = enriched;
     }
+    else if (path === 'gt_trips:listByVehicle') {
+      const result = await pool.query(
+        'SELECT * FROM gt_trips WHERE vehicle_id = $1 ORDER BY start_time DESC',
+        [args.vehicleId]
+      );
+      value = result.rows.map(row => toConvex(row));
+    }
+    else if (path === 'gt_trips:getTripRoute') {
+      const tripRes = await pool.query(
+        'SELECT vehicle_id, start_time, end_time FROM gt_trips WHERE id = $1 LIMIT 1',
+        [args.tripId]
+      );
+      if (tripRes.rows.length === 0) {
+        value = { route: [] };
+      } else {
+        const trip = tripRes.rows[0];
+        const endTime = trip.end_time || new Date();
+        const historyRes = await pool.query(
+          `SELECT latitude, longitude, speed, timestamp 
+           FROM gt_history_readable 
+           WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+           ORDER BY timestamp ASC`,
+          [trip.vehicle_id, trip.start_time, endTime]
+        );
+        value = {
+          route: historyRes.rows.map(row => toConvex(row))
+        };
+      }
+    }
+    else if (path === 'gt_history:getVehicleHistory') {
+      const { vehicleId, timestampRange } = args;
+      if (!vehicleId || !timestampRange) {
+        value = [];
+      } else {
+        const start = new Date(timestampRange.start);
+        const end = new Date(timestampRange.end);
+        const historyRes = await pool.query(
+          `SELECT latitude, longitude, speed, timestamp 
+           FROM gt_history_readable 
+           WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+           ORDER BY timestamp ASC`,
+          [vehicleId, start, end]
+        );
+        value = historyRes.rows.map(row => toConvex(row));
+      }
+    }
+    else if (path === 'gt_history:getVehicleStops') {
+      const { vehicleId, timestampRange } = args;
+      if (!vehicleId || !timestampRange) {
+        value = [];
+      } else {
+        const start = new Date(timestampRange.start);
+        const end = new Date(timestampRange.end);
+        const historyRes = await pool.query(
+          `SELECT latitude, longitude, speed, ignition, timestamp 
+           FROM gt_history_readable 
+           WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+           ORDER BY timestamp ASC`,
+          [vehicleId, start, end]
+        );
+        
+        const points = historyRes.rows.map(row => ({
+          latitude: parseFloat(row.latitude),
+          longitude: parseFloat(row.longitude),
+          speed: parseFloat(row.speed),
+          ignition: row.ignition,
+          timestamp: row.timestamp
+        }));
+        
+        value = detectStops(points);
+      }
+    }
     else if (path === 'api:getUserContext') {
-      const email = getUserEmailFromRequest(req) || 'admin@flowos.com';
-      console.log(`[Convex Emu] Context requested for: ${email}`);
+      const appFlavor = getAppFlavorFromRequest(req);
+      const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+      console.log(`[Convex Emu] Context requested for: ${email} (flavor: ${appFlavor})`);
 
-      if (email === 'admin@flowos.com' || email.includes('admin')) {
+      // BarberFlow: busca contexto no db_barberflow
+      if (appFlavor === 'barberflow') {
+        const barberUser = await getBarberUserFromRequest(req);
+        if (!barberUser) {
+          value = { user: null, organization: null };
+        } else if (barberUser.orgId) {
+          const orgRes = await barberPool.query('SELECT * FROM organizations WHERE id = $1 LIMIT 1', [barberUser.orgId]);
+          const org = orgRes.rows[0] || null;
+          const userRes = await barberPool.query('SELECT * FROM users WHERE email = $1 LIMIT 1', [barberUser.email]);
+          const u = userRes.rows[0] || null;
+          value = {
+            user: u ? {
+              _id: u.id,
+              name: u.name,
+              email: u.email,
+              role: u.role,
+              needsPasswordChange: u.needs_password_change || false
+            } : { _id: null, name: barberUser.email, email: barberUser.email, role: barberUser.role, needsPasswordChange: false },
+            organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null
+          };
+        } else {
+          value = {
+            user: { _id: null, name: barberUser.email, email: barberUser.email, role: barberUser.role, needsPasswordChange: false },
+            organization: null
+          };
+        }
+      } else if (email === 'admin@flowos.com' || email.includes('admin')) {
         value = {
           user: {
             _id: "00000000-0000-0000-0000-000000000000",
@@ -351,11 +656,15 @@ router.post('/query', async (req, res) => {
         const clientRes = await pool.query('SELECT * FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
         if (clientRes.rows.length > 0) {
           const client = clientRes.rows[0];
+          const authUserRes = await pool.query('SELECT username FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+          const username = authUserRes.rows.length > 0 ? authUserRes.rows[0].username : '';
           value = {
             user: {
               _id: client.id,
               name: client.name,
               email: client.email,
+              phone: client.phone || '',
+              username: username || '',
               role: "Client",
               needsPasswordChange: false
             },
@@ -377,6 +686,117 @@ router.post('/query', async (req, res) => {
             organization: null
           };
         }
+      }
+    }
+
+    // ── BARBER FLOW QUERIES ───────────────────────────────────────────────────
+    else if (path === 'api:getMembers') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) {
+        value = [];
+      } else {
+        const result = await barberPool.query(
+          'SELECT * FROM members WHERE organization_id = $1 ORDER BY created_at DESC',
+          [barberUser.orgId]
+        );
+        value = result.rows.map(r => ({
+          _id: r.id,
+          name: r.name,
+          email: r.email,
+          phone: r.phone,
+          role: r.role,
+          username: r.username,
+          needsPasswordChange: r.needs_password_change,
+          organizationId: r.organization_id,
+          commissionPercentage: r.commission_percentage,
+          createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+        }));
+      }
+    }
+    else if (path === 'api:getServices') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) {
+        value = [];
+      } else {
+        const result = await barberPool.query(
+          'SELECT * FROM services WHERE organization_id = $1 ORDER BY created_at DESC',
+          [barberUser.orgId]
+        );
+        value = result.rows.map(r => ({
+          _id: r.id,
+          name: r.name,
+          description: r.description,
+          priceCents: r.price_cents,
+          durationMinutes: r.duration_minutes,
+          active: r.active,
+          categoryId: r.category_id,
+          assignedBarbers: r.assigned_barbers || [],
+          photoUrl: r.photo_url,
+          organizationId: r.organization_id,
+          createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+        }));
+      }
+    }
+    else if (path === 'api:getCategories') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) {
+        value = [];
+      } else {
+        const result = await barberPool.query(
+          'SELECT * FROM categories WHERE organization_id = $1 ORDER BY name ASC',
+          [barberUser.orgId]
+        );
+        value = result.rows.map(r => ({
+          _id: r.id,
+          name: r.name,
+          organizationId: r.organization_id
+        }));
+      }
+    }
+    else if (path === 'api:getAppointments') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) {
+        value = [];
+      } else {
+        const result = await barberPool.query(
+          'SELECT * FROM appointments WHERE organization_id = $1 ORDER BY created_at DESC',
+          [barberUser.orgId]
+        );
+        value = result.rows.map(r => ({
+          _id: r.id,
+          customerName: r.customer_name,
+          service: r.service,
+          time: r.time,
+          barber: r.barber,
+          date: r.date,
+          organizationId: r.organization_id,
+          _creationTime: r.created_at ? new Date(r.created_at).getTime() : 0
+        }));
+      }
+    }
+    else if (path === 'api:getTransactions') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) {
+        value = [];
+      } else {
+        const result = await barberPool.query(
+          'SELECT * FROM transactions WHERE organization_id = $1 ORDER BY date DESC, created_at DESC',
+          [barberUser.orgId]
+        );
+        value = result.rows.map(r => ({
+          _id: r.id,
+          title: r.title,
+          type: r.type,
+          amountCents: r.amount_cents,
+          date: r.date ? new Date(r.date).getTime() : 0,
+          memberId: r.member_id,
+          category: r.category,
+          referenceMonth: r.reference_month,
+          paymentDate: r.payment_date ? new Date(r.payment_date).getTime() : null,
+          observations: r.observations,
+          organizationId: r.organization_id,
+          createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+        }));
       }
     }
 
@@ -718,13 +1138,21 @@ router.post('/mutation', async (req, res) => {
     let value = null;
 
     if (path === 'system:updateEcosystemVisuals') {
-      const { ecosystem, logoUrl, videoUrl } = args;
+      const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent } = args;
       await pool.query(
-        `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, updated_at)
-         VALUES ($1, $2, $3, NOW())
+        `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
          ON CONFLICT (ecosystem) 
-         DO UPDATE SET logo_url = $2, video_url = $3, updated_at = NOW()`,
-        [ecosystem, logoUrl || null, videoUrl || null]
+         DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, updated_at = NOW()`,
+        [
+          ecosystem,
+          logoUrl || null,
+          videoUrl || null,
+          primaryColor || null,
+          monthlyPrice != null ? parseFloat(monthlyPrice) : 0.0,
+          setupFee != null ? parseFloat(setupFee) : 0.0,
+          marginPercent != null ? parseFloat(marginPercent) : 0.0
+        ]
       );
       value = true;
     }
@@ -738,49 +1166,78 @@ router.post('/mutation', async (req, res) => {
       value = result.rows[0].id;
     } 
     else if (path === 'api:createOrganization') {
-      const email = getUserEmailFromRequest(req) || args.email;
+      const appFlavor = getAppFlavorFromRequest(req);
+      const email = await getUserEmailFromRequest(req) || args.email;
       if (!email) {
         throw new Error("User email is required to create workspace");
       }
-      // Verifica se já existe para evitar erro de unique constraint
-      const check = await pool.query('SELECT id FROM gt_clients WHERE email = $1', [email]);
-      if (check.rows.length > 0) {
-        value = check.rows[0].id;
+
+      // BarberFlow: cria organização no db_barberflow
+      if (appFlavor === 'barberflow') {
+        const { name, slug } = args;
+        const orgSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+        // Verifica se organização já existe para este usuário
+        const existingUser = await barberPool.query('SELECT organization_id FROM users WHERE email = $1 LIMIT 1', [email]);
+        if (existingUser.rows[0]?.organization_id) {
+          value = existingUser.rows[0].organization_id;
+        } else {
+          // Cria organização
+          const orgResult = await barberPool.query(
+            `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
+             VALUES (uuid_generate_v4(), $1, $2, 'barber_flow', NOW())
+             ON CONFLICT (slug) DO UPDATE SET name = $1
+             RETURNING id`,
+            [name, orgSlug]
+          );
+          const orgId = orgResult.rows[0].id;
+          // Vincula o usuário à organização
+          await barberPool.query(
+            'UPDATE users SET organization_id = $1 WHERE email = $2',
+            [orgId, email]
+          );
+          value = orgId;
+        }
       } else {
-        const result = await pool.query(
-          `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
-           VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', '', NOW(), NOW())
-           RETURNING id`,
-          [args.name, email]
-        );
-        value = result.rows[0].id;
+        // Sentinela GPS (fallback padrão)
+        const check = await pool.query('SELECT id FROM gt_clients WHERE email = $1', [email]);
+        if (check.rows.length > 0) {
+          value = check.rows[0].id;
+        } else {
+          const result = await pool.query(
+            `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
+             VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', '', NOW(), NOW())
+             RETURNING id`,
+            [args.name, email]
+          );
+          value = result.rows[0].id;
+        }
       }
     }
 
     else if (path === 'gt_tasks:create') {
       const result = await pool.query(
-        `INSERT INTO gt_tasks (id, title, description, status, priority, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, $4, NOW(), NOW())
+        `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), NOW())
          RETURNING id`,
-        [args.title, args.description || '', args.status || 'todo', args.priority || 'medium']
+        [args.title, args.description || '', args.status || 'todo', args.priority || 'medium', args.parentId || null, args.productId || null]
       );
       value = result.rows[0].id;
     }
     else if (path === 'gt_expenses:create') {
       const result = await pool.query(
-        `INSERT INTO gt_expenses (id, description, amount, is_recurring, category, date, notes, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), NOW())
+        `INSERT INTO gt_expenses (id, description, amount, is_recurring, category, date, notes, product_id, quantity, metric, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
          RETURNING id`,
-        [args.description, args.amount, args.is_recurring || false, args.category, args.date || new Date().toISOString(), args.notes || '']
+        [args.description, args.amount, args.is_recurring || false, args.category, args.date || new Date().toISOString(), args.notes || '', args.productId || null, args.quantity || 1, args.metric || 'cac']
       );
       value = result.rows[0].id;
     }
     else if (path === 'gt_expenses:update') {
       await pool.query(
         `UPDATE gt_expenses 
-         SET description = $1, amount = $2, is_recurring = $3, category = $4, updated_at = NOW()
-         WHERE id = $5`,
-        [args.description, args.amount, args.is_recurring || false, args.category, args.id]
+         SET description = $1, amount = $2, is_recurring = $3, category = $4, quantity = $5, metric = $6, updated_at = NOW()
+         WHERE id = $7`,
+        [args.description, args.amount, args.is_recurring || false, args.category, args.quantity || 1, args.metric || 'cac', args.id]
       );
       value = args.id;
     }
@@ -851,13 +1308,44 @@ router.post('/mutation', async (req, res) => {
       value = true;
     }
     else if (path === 'gt_commands:send') {
+      // ── Anti-duplicata: cancela comandos pendentes do mesmo tipo para este tracker
+      // Evita enviar block_engine duas vezes seguidas por cliques acidentais duplos
+      if (args.commandType === 'block_engine' || args.commandType === 'unblock_engine') {
+        await pool.query(
+          `UPDATE gt_commands
+           SET status = 'cancelled', error_message = 'Substituído por novo comando'
+           WHERE tracker_id = $1
+             AND command_type = $2
+             AND status = 'pending'`,
+          [args.trackerId, args.commandType]
+        );
+      }
+
+      // Insere o novo comando como pendente
       const result = await pool.query(
-        `INSERT INTO gt_commands (id, tracker_id, command_type, payload, status, sent_at, created_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, 'pending', NOW(), NOW())
+        `INSERT INTO gt_commands (id, tracker_id, command_type, payload, notes, status, sent_at, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'pending', NOW(), NOW())
          RETURNING id`,
-        [args.trackerId, args.commandType, args.payload || '']
+        [args.trackerId, args.commandType, args.payload || '', args.notes || '']
       );
       value = result.rows[0].id;
+
+      // ── Envio imediato via Traccar: despacha o comando agora sem polling ──────
+      // Substitui o antigo /internal/send-pending/:imei (polling de 5s do server.js)
+      // Agora o comando vai direto para a API REST do Traccar → rastreador.
+      try {
+        const trackerRes = await pool.query('SELECT imei FROM gt_trackers WHERE id = $1', [args.trackerId]);
+        if (trackerRes.rows.length > 0) {
+          const imei = trackerRes.rows[0].imei;
+          const HTTP_PORT = process.env.HTTP_PORT || '4000';
+          // Fire-and-forget: não bloqueia a resposta da mutation
+          fetch(`http://127.0.0.1:${HTTP_PORT}/internal/traccar-send-command/${imei}`, { method: 'POST' })
+            .catch(err => console.warn(`[Convex Emu] Aviso: falha no envio via Traccar para ${imei}:`, err.message));
+        }
+      } catch (err) {
+        // Não propaga o erro — o comando permanece 'pending' e será reenviado
+        console.warn('[Convex Emu] Aviso: não foi possível acionar envio via Traccar:', err.message);
+      }
     }
     else if (path === 'system:restartVpsService') {
       try {
@@ -866,6 +1354,203 @@ router.post('/mutation', async (req, res) => {
       } catch (err) {
         value = { success: false, error: err.message };
       }
+    }
+
+    // ── BARBER FLOW MUTATIONS ─────────────────────────────────────────────────
+    else if (path === 'api:createMember') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { name, email, phone, role, username, photoUrl, commissionPercentage } = args;
+      const commission = commissionPercentage !== undefined ? commissionPercentage : 50;
+      // Cria o membro na tabela members do db_barberflow
+      const result = await barberPool.query(
+        `INSERT INTO members (id, organization_id, name, email, phone, role, username, photo_url, commission_percentage, needs_password_change, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW())
+         RETURNING id`,
+        [barberUser.orgId, name, email || null, phone || null, role || 'barbeiro', username || null, photoUrl || null, commission]
+      );
+      const memberId = result.rows[0].id;
+      // Se tem email, cria também na tabela users (para login)
+      if (email) {
+        await barberPool.query(
+          `INSERT INTO users (id, name, email, role, organization_id, needs_password_change, created_at)
+           VALUES (uuid_generate_v4(), $1, $2, $3, $4, true, NOW())
+           ON CONFLICT (email) DO UPDATE SET name = $1, organization_id = $4`,
+          [name, email, role === 'barbeiro' ? 'Employee' : 'Manager', barberUser.orgId]
+        );
+        
+        // Também cria acesso na tabela central de auth (para o login unificado)
+        const orgRes = await pool.query('SELECT slug FROM organizations WHERE id = $1 LIMIT 1', [barberUser.orgId]);
+        if (orgRes.rows.length > 0) {
+          const orgSlug = orgRes.rows[0].slug;
+          const userSlug = email.split('@')[0];
+          const bcrypt = (await import('bcrypt')).default;
+          const passwordHash = await bcrypt.hash('123456', 12);
+          const roleInAuth = role === 'barbeiro' ? 'barber' : 'barber_admin';
+          
+          await pool.query(
+            `INSERT INTO auth_users (username, email, password_hash, role, app, organization_slug, created_by, needs_password_change, active)
+             VALUES ($1, $2, $3, $4, 'barberflow', $5, $6, true, true)
+             ON CONFLICT (email) DO NOTHING`,
+            [userSlug, email, passwordHash, roleInAuth, orgSlug, barberUser.email || 'system']
+          );
+        }
+      }
+      value = memberId;
+    }
+    else if (path === 'api:deleteMember') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { id } = args;
+      await barberPool.query(
+        'DELETE FROM members WHERE id = $1 AND organization_id = $2',
+        [id, barberUser.orgId]
+      );
+      value = { success: true };
+    }
+    else if (path === 'api:updateMember') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { id, name, email, phone, role, photoUrl, commissionPercentage } = args;
+      
+      if (commissionPercentage !== undefined) {
+        await barberPool.query(
+          `UPDATE members 
+           SET name = $1, email = $2, phone = $3, role = $4, photo_url = $5, commission_percentage = $6
+           WHERE id = $7 AND organization_id = $8`,
+          [name, email || null, phone || null, role, photoUrl || null, commissionPercentage, id, barberUser.orgId]
+        );
+      } else {
+        await barberPool.query(
+          `UPDATE members 
+           SET name = $1, email = $2, phone = $3, role = $4, photo_url = $5
+           WHERE id = $6 AND organization_id = $7`,
+          [name, email || null, phone || null, role, photoUrl || null, id, barberUser.orgId]
+        );
+      }
+      value = { success: true };
+    }
+    else if (path === 'api:updateProfile') {
+      const email = await getUserEmailFromRequest(req);
+      if (!email) return res.json({ status: 'error', errorMessage: 'Não autenticado.' });
+      const { name, email: newEmail, phone, username } = args;
+      const appFlavor = getAppFlavorFromRequest(req);
+
+      try {
+        // 1. Atualizar auth_users (todos usam auth_users)
+        await pool.query(
+          'UPDATE auth_users SET email = $1, username = $2, updated_at = NOW() WHERE email = $3',
+          [newEmail || email, username || null, email]
+        );
+
+        // 2. Atualizar tabela específica do flavor
+        if (appFlavor === 'tracker') {
+          await pool.query(
+            'UPDATE gt_clients SET name = $1, email = $2, phone = $3, updated_at = NOW() WHERE email = $4',
+            [name, newEmail || email, phone || null, email]
+          );
+        } else if (appFlavor === 'barberflow') {
+          await barberPool.query(
+            'UPDATE users SET name = $1, email = $2, updated_at = NOW() WHERE email = $3',
+            [name, newEmail || email, email]
+          );
+          await barberPool.query(
+            'UPDATE members SET name = $1, email = $2, phone = $3 WHERE email = $4',
+            [name, newEmail || email, phone || null, email]
+          );
+        }
+        value = { success: true };
+      } catch (err) {
+        let msg = err.message;
+        if (msg.includes('auth_users_email_key') || msg.includes('gt_clients_email_key') || msg.includes('users_email_key')) {
+          msg = 'Este e-mail já está sendo utilizado por outro usuário.';
+        } else if (msg.includes('auth_users_username_key')) {
+          msg = 'Este nome de usuário já está em uso. Por favor, escolha outro.';
+        } else if (msg.includes('gt_clients_document_key')) {
+          msg = 'Este CPF/CNPJ já está cadastrado.';
+        }
+        return res.json({ status: 'error', errorMessage: msg });
+      }
+    }
+    else if (path === 'api:createService') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { name, description, priceCents, durationMinutes, categoryId, assignedBarbers, photoUrl } = args;
+      const result = await barberPool.query(
+        `INSERT INTO services (id, organization_id, name, description, price_cents, duration_minutes, active, category_id, assigned_barbers, photo_url, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, true, $6, $7, $8, NOW())
+         RETURNING id`,
+        [barberUser.orgId, name, description || null, priceCents || 0, durationMinutes || null, categoryId || null, assignedBarbers || [], photoUrl || null]
+      );
+      value = result.rows[0].id;
+    }
+    else if (path === 'api:updateService') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { id, name, description, priceCents, durationMinutes, categoryId, assignedBarbers, photoUrl } = args;
+      await barberPool.query(
+        `UPDATE services 
+         SET name = $1, description = $2, price_cents = $3, duration_minutes = $4, category_id = $5, assigned_barbers = $6, photo_url = $7
+         WHERE id = $8 AND organization_id = $9`,
+        [name, description || null, priceCents || 0, durationMinutes || null, categoryId || null, assignedBarbers || [], photoUrl || null, id, barberUser.orgId]
+      );
+      value = { success: true };
+    }
+    else if (path === 'api:deleteService') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { id } = args;
+      await barberPool.query(
+        `DELETE FROM services WHERE id = $1 AND organization_id = $2`,
+        [id, barberUser.orgId]
+      );
+      value = { success: true };
+    }
+    else if (path === 'api:createCategory') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { name } = args;
+      const result = await barberPool.query(
+        `INSERT INTO categories (id, organization_id, name)
+         VALUES (uuid_generate_v4(), $1, $2)
+         RETURNING id`,
+        [barberUser.orgId, name]
+      );
+      value = result.rows[0].id;
+    }
+    else if (path === 'api:createAppointment') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { customerName, service, time, barber, date } = args;
+      const result = await barberPool.query(
+        `INSERT INTO appointments (id, organization_id, customer_name, service, time, barber, date, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW())
+         RETURNING id`,
+        [barberUser.orgId, customerName, service, time, barber || null, date || null]
+      );
+      value = result.rows[0].id;
+    }
+    else if (path === 'api:cancelAppointment') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { id } = args;
+      await barberPool.query(
+        `DELETE FROM appointments WHERE id = $1 AND organization_id = $2`,
+        [id, barberUser.orgId]
+      );
+      value = true;
+    }
+    else if (path === 'api:createExpense') {
+      const barberUser = await getBarberUserFromRequest(req);
+      if (!barberUser?.orgId) return res.json({ status: 'error', errorMessage: 'Não autenticado ou sem organização.' });
+      const { title, amountCents, category, memberId, referenceMonth, observations, paymentDate } = args;
+      const result = await barberPool.query(
+        `INSERT INTO transactions (id, organization_id, title, type, amount_cents, date, member_id, category, reference_month, payment_date, observations, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, 'expense', $3, NOW(), $4, $5, $6, $7, $8, NOW())
+         RETURNING id`,
+        [barberUser.orgId, title, amountCents || 0, memberId || null, category || null, referenceMonth || null, paymentDate || null, observations || null]
+      );
+      value = result.rows[0].id;
     }
 
     // ── GRILL FLOW MUTATIONS ──────────────────────────────────────────────────
@@ -1263,6 +1948,42 @@ router.post('/action', async (req, res) => {
 
     } catch (e) {
       console.error('[Convex Emu Error] createEmployeeAccount:', e.message);
+      return res.json({ status: 'error', errorMessage: e.message });
+    }
+  }
+  if (path === 'adminAuth:changeEmployeePassword') {
+    try {
+      const authHeader = req.headers['authorization'];
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.json({ status: 'error', errorMessage: 'Não autenticado.' });
+      }
+      const token = authHeader.substring(7);
+      let userId;
+      try {
+        const payload = jwt.verify(token, JWT_SECRET);
+        userId = payload.sub;
+      } catch (e) {
+        return res.json({ status: 'error', errorMessage: 'Token inválido ou expirado.' });
+      }
+
+      const { newPassword } = args;
+      if (!newPassword) {
+        return res.json({ status: 'error', errorMessage: 'Nova senha é obrigatória.' });
+      }
+
+      const bcrypt = (await import('bcrypt')).default;
+      const BCRYPT_ROUNDS = 12;
+      const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+
+      await pool.query(
+        'UPDATE auth_users SET password_hash = $1, needs_password_change = false WHERE id = $2',
+        [passwordHash, userId]
+      );
+
+      console.log(`[Convex Emu] Password changed successfully for user ID: ${userId}`);
+      return res.json({ status: 'success', value: {} });
+    } catch (e) {
+      console.error('[Convex Emu Error] changeEmployeePassword:', e.message);
       return res.json({ status: 'error', errorMessage: e.message });
     }
   }

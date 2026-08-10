@@ -15,7 +15,7 @@ const Color textSecondary = Color(0xFFC5C6C7);
 enum AppFilter { all, barber, grill, guardian }
 
 class FlowOSAdminDashboard extends ConsumerStatefulWidget {
-  const FlowOSAdminDashboard({Key? key}) : super(key: key);
+  const FlowOSAdminDashboard({super.key});
 
   @override
   ConsumerState<FlowOSAdminDashboard> createState() => _FlowOSAdminDashboardState();
@@ -26,7 +26,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
 
   // Data
   List<dynamic> _organizations = []; // Usado para Barber e Grill (ou todos)
-  List<dynamic> _gtClients = []; // Usado para Guardian Tracker
+  List<dynamic> _gtClients = []; // Usado para Sentinela GPS
   
   bool _isLoading = true;
   String? _error;
@@ -133,13 +133,13 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
       });
     }
 
-    // Adiciona Guardian Tracker Clients
+    // Adiciona Sentinela GPS Clients
     for (var client in _gtClients) {
       combined.add({
         'id': client['_id'],
         'name': client['name'] ?? 'Sem nome',
         'email': client['email'] ?? 'Sem email',
-        'appType': 'Guardian Tracker',
+        'appType': 'Sentinela GPS',
         'icon': Icons.shield,
         'color': const Color(0xFF00E5FF),
         'raw': client,
@@ -155,7 +155,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
     } else if (_currentFilter == AppFilter.grill) {
       return combined.where((u) => (u['appType'] as String) == 'GrillFlow').toList();
     } else if (_currentFilter == AppFilter.guardian) {
-      return combined.where((u) => (u['appType'] as String) == 'Guardian Tracker').toList();
+      return combined.where((u) => (u['appType'] as String) == 'Sentinela GPS').toList();
     }
 
     return combined;
@@ -196,7 +196,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
           const SizedBox(width: 8),
           _buildFilterChip('GrillFlow', AppFilter.grill, Icons.local_fire_department, Colors.orangeAccent),
           const SizedBox(width: 8),
-          _buildFilterChip('Guardian', AppFilter.guardian, Icons.shield, const Color(0xFF00E5FF)),
+          _buildFilterChip('Sentinela GPS', AppFilter.guardian, Icons.shield, const Color(0xFF00E5FF)),
         ],
       ),
     );
@@ -211,7 +211,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? baseColor.withOpacity(0.2) : surfaceColor,
+          color: isSelected ? baseColor.withValues(alpha: 0.2) : surfaceColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected ? baseColor : Colors.transparent,
@@ -263,7 +263,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           child: ListTile(
             leading: CircleAvatar(
-              backgroundColor: (user['color'] as Color).withOpacity(0.2),
+              backgroundColor: (user['color'] as Color).withValues(alpha: 0.2),
               child: Icon(user['icon'] as IconData, color: user['color'] as Color),
             ),
             title: Text(

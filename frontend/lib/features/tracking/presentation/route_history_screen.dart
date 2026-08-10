@@ -55,7 +55,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
 
     // Glow externo
     final glowPaint = Paint()
-      ..color = const Color(0xFFFF5722).withOpacity(0.4)
+      ..color = const Color(0xFFFF5722).withValues(alpha: 0.4)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
     canvas.drawCircle(center, 28, glowPaint);
 
@@ -306,7 +306,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                 height: 260,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF00F0FF).withOpacity(0.06),
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
                 ),
               ),
             ),
@@ -327,7 +327,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                     children: [
                       historyAsync.when(
                         loading: () => _buildMapPlaceholder(isLoading: true),
-                        error: (_, __) => _buildMapPlaceholder(isLoading: false, isError: true),
+                        error: (_, _) => _buildMapPlaceholder(isLoading: false, isError: true),
                         data: (points) {
                           final center = points.isNotEmpty
                               ? LatLng(
@@ -467,7 +467,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                             child: Container(
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0B0C10).withOpacity(0.6),
+                                color: const Color(0xFF0B0C10).withValues(alpha: 0.6),
                                 border: Border.all(color: Colors.white10),
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -526,9 +526,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
             bottom: 14,
           ),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withOpacity(0.85),
+            color: const Color(0xFF0B0C10).withValues(alpha: 0.85),
             border: Border(
-              bottom: BorderSide(color: Colors.white.withOpacity(0.07), width: 1),
+              bottom: BorderSide(color: Colors.white.withValues(alpha: 0.07), width: 1),
             ),
           ),
           child: Row(
@@ -539,9 +539,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.06),
+                    color: Colors.white.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withOpacity(0.1)),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
                   ),
                   child: const Icon(
                     Icons.arrow_back_ios_new_rounded,
@@ -593,10 +593,10 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF).withOpacity(0.12),
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: const Color(0xFF00F0FF).withOpacity(0.35),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
                     width: 1,
                   ),
                 ),
@@ -683,8 +683,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                             onPrimary: Colors.black,
                             surface: Color(0xFF131B2E),
                             onSurface: Colors.white,
-                          ),
-                          dialogBackgroundColor: const Color(0xFF0B0C10),
+                          ), dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF0B0C10)),
                         ),
                         child: child!,
                       );
@@ -720,19 +719,19 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF00F0FF).withOpacity(0.15)
+              ? const Color(0xFF00F0FF).withValues(alpha: 0.15)
               : const Color(0xFF131B2E),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFF00F0FF).withOpacity(0.6)
-                : Colors.white.withOpacity(0.07),
+                ? const Color(0xFF00F0FF).withValues(alpha: 0.6)
+                : Colors.white.withValues(alpha: 0.07),
             width: 1.2,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: const Color(0xFF00F0FF).withOpacity(0.15),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
                     blurRadius: 12,
                     spreadRadius: 0,
                   ),
@@ -775,14 +774,14 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
               isError ? Icons.error_outline_rounded : Icons.route_rounded,
               size: 48,
               color: isError
-                  ? const Color(0xFFFF5D73).withOpacity(0.6)
-                  : const Color(0xFF00F0FF).withOpacity(0.3),
+                  ? const Color(0xFFFF5D73).withValues(alpha: 0.6)
+                  : const Color(0xFF00F0FF).withValues(alpha: 0.3),
             ),
             const SizedBox(height: 14),
             Text(
               isError ? 'Erro ao carregar rota' : 'Nenhuma rota no período',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
@@ -800,9 +799,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withOpacity(0.92),
+            color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
             border: Border(
-              top: BorderSide(color: Colors.white.withOpacity(0.08), width: 1),
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
             ),
           ),
           padding: EdgeInsets.only(
@@ -827,13 +826,13 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
 
     return tripsAsync.when(
       loading: () => const SizedBox(height: 80, child: Center(child: CircularProgressIndicator(color: Color(0xFF00F0FF)))),
-      error: (_, __) => const SizedBox(),
+      error: (_, _) => const SizedBox(),
       data: (trips) {
         if (trips.isEmpty) return const SizedBox();
 
         return Container(
           height: 90,
-          color: const Color(0xFF0B0C10).withOpacity(0.92),
+          color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -863,10 +862,10 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                   margin: const EdgeInsets.only(right: 12),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFF00F0FF).withOpacity(0.15) : const Color(0xFF131B2E),
+                    color: isSelected ? const Color(0xFF00F0FF).withValues(alpha: 0.15) : const Color(0xFF131B2E),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFF00F0FF) : Colors.white.withOpacity(0.05),
+                      color: isSelected ? const Color(0xFF00F0FF) : Colors.white.withValues(alpha: 0.05),
                       width: 1,
                     ),
                   ),
@@ -892,7 +891,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                       Text(
                         '${(trip.distance / 1000).toStringAsFixed(1)} km • ${duration}m',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 11,
                         ),
                       ),
@@ -936,7 +935,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
         const SizedBox(width: 8),
         Text(
           'Sem dados para exibir',
-          style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 13),
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
         ),
       ],
     );
@@ -947,11 +946,11 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
       return Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.route_rounded, size: 16, color: Colors.white.withOpacity(0.25)),
+          Icon(Icons.route_rounded, size: 16, color: Colors.white.withValues(alpha: 0.25)),
           const SizedBox(width: 8),
           Text(
             'Sem registros de rota neste dia',
-            style: TextStyle(color: Colors.white.withOpacity(0.45), fontSize: 13),
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
           ),
         ],
       );
@@ -979,7 +978,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                 borderRadius: BorderRadius.circular(2),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF00F0FF).withOpacity(0.5),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.5),
                     blurRadius: 6,
                   ),
                 ],
@@ -1052,9 +1051,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
+        color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.18), width: 1),
+        border: Border.all(color: color.withValues(alpha: 0.18), width: 1),
       ),
       child: Column(
         children: [
@@ -1074,7 +1073,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.4),
+              color: Colors.white.withValues(alpha: 0.4),
               fontSize: 9,
               fontWeight: FontWeight.w500,
               letterSpacing: 0.5,
@@ -1107,10 +1106,10 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                 bottom: MediaQuery.of(ctx).padding.bottom + 28,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF0B0C10).withOpacity(0.92),
+                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                 border: Border(
-                  top: BorderSide(color: Colors.white.withOpacity(0.10), width: 1),
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
                 ),
               ),
               child: Column(
@@ -1122,7 +1121,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 24),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1135,8 +1134,8 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                         height: 48,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFFD32F2F).withOpacity(0.15),
-                          border: Border.all(color: const Color(0xFFFF5722).withOpacity(0.5), width: 1.5),
+                          color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
+                          border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
                         ),
                         child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
                       ),
@@ -1156,7 +1155,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                           Text(
                             'Parada detectada automaticamente',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.4),
+                              color: Colors.white.withValues(alpha: 0.4),
                               fontSize: 11,
                             ),
                           ),
@@ -1172,9 +1171,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withOpacity(0.06),
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.2), width: 1),
+                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
                     ),
                     child: Column(
                       children: [
@@ -1208,16 +1207,16 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.04),
+                      color: Colors.white.withValues(alpha: 0.04),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
                     ),
                     child: Column(
                       children: [
                         Text(
                           'PERÍODO',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.4),
+                            color: Colors.white.withValues(alpha: 0.4),
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 1.5,
@@ -1268,12 +1267,12 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.4),
+                    color: Colors.black.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF00F0FF).withOpacity(0.05),
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.05),
                         blurRadius: 10,
                         spreadRadius: 2,
                       ),
@@ -1289,11 +1288,11 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                           height: 44,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: const Color(0xFF00F0FF).withOpacity(0.15),
-                            border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.5), width: 1.5),
+                            color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                            border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.5), width: 1.5),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF00F0FF).withOpacity(state.isPlaying ? 0.4 : 0.0),
+                                color: const Color(0xFF00F0FF).withValues(alpha: state.isPlaying ? 0.4 : 0.0),
                                 blurRadius: 12,
                                 spreadRadius: 2,
                               ),
@@ -1332,7 +1331,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.1),
+                                      color: Colors.white.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -1352,9 +1351,9 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                               data: SliderThemeData(
                                 trackHeight: 4,
                                 activeTrackColor: const Color(0xFF00F0FF),
-                                inactiveTrackColor: Colors.white.withOpacity(0.15),
+                                inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
                                 thumbColor: const Color(0xFFFFC107),
-                                overlayColor: const Color(0xFFFFC107).withOpacity(0.2),
+                                overlayColor: const Color(0xFFFFC107).withValues(alpha: 0.2),
                                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
                                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
                               ),

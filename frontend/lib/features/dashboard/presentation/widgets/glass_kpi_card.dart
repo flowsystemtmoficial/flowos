@@ -9,13 +9,13 @@ class GlassKpiCard extends StatelessWidget {
   final String? subtitle;
 
   const GlassKpiCard({
-    Key? key,
+    super.key,
     required this.title,
     required this.value,
     required this.icon,
     required this.color,
     this.subtitle,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +31,7 @@ class GlassKpiCard extends StatelessWidget {
                   center: Alignment.topLeft,
                   radius: 1.5,
                   colors: [
-                    color.withOpacity(0.15),
+                    color.withValues(alpha: 0.15),
                     Colors.transparent,
                   ],
                 ),
@@ -45,8 +45,8 @@ class GlassKpiCard extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  splashColor: color.withOpacity(0.1),
-                  highlightColor: color.withOpacity(0.05),
+                  splashColor: color.withValues(alpha: 0.1),
+                  highlightColor: color.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(24),
                   onTap: () {},
                   child: Container(
@@ -70,7 +70,7 @@ class GlassKpiCard extends StatelessWidget {
                           child: Icon(
                             icon,
                             size: 72,
-                            color: color.withOpacity(0.08),
+                            color: color.withValues(alpha: 0.08),
                           ),
                         ),
                         // Conteúdo Principal
@@ -81,10 +81,10 @@ class GlassKpiCard extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: color.withOpacity(0.1),
+                                color: color.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: color.withOpacity(0.2),
+                                  color: color.withValues(alpha: 0.2),
                                 ),
                               ),
                               child: Icon(icon, color: color, size: 20),
@@ -112,7 +112,7 @@ class GlassKpiCard extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: Colors.white.withOpacity(0.6),
+                                          color: Colors.white.withValues(alpha: 0.6),
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           letterSpacing: 0.2,

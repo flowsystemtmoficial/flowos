@@ -14,7 +14,7 @@ extension ClientAppExt on ClientApp {
   String get label {
     switch (this) {
       case ClientApp.guardian:
-        return 'Guardian Tracker';
+        return 'Sentinela GPS';
       case ClientApp.grillflow:
         return 'GrillFlow';
     }
@@ -40,7 +40,7 @@ extension ClientAppExt on ClientApp {
 }
 
 class FlowOSNewClientScreen extends ConsumerStatefulWidget {
-  const FlowOSNewClientScreen({Key? key}) : super(key: key);
+  const FlowOSNewClientScreen({super.key});
 
   @override
   ConsumerState<FlowOSNewClientScreen> createState() => _FlowOSNewClientScreenState();
@@ -312,10 +312,10 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                             duration: const Duration(milliseconds: 250),
                             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
                             decoration: BoxDecoration(
-                              color: selected ? app.color.withOpacity(0.12) : const Color(0xFF1F2833),
+                              color: selected ? app.color.withValues(alpha: 0.12) : const Color(0xFF1F2833),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: selected ? app.color : Colors.white.withOpacity(0.07),
+                                color: selected ? app.color : Colors.white.withValues(alpha: 0.07),
                                 width: selected ? 2 : 1,
                               ),
                             ),
@@ -368,7 +368,7 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                       color: const Color(0xFF1F2833),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: accent.withOpacity(0.15),
+                        color: accent.withValues(alpha: 0.15),
                         width: 1,
                       ),
                     ),
@@ -436,9 +436,9 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                                       suggestion,
                                       style: TextStyle(color: accent, fontWeight: FontWeight.bold),
                                     ),
-                                    backgroundColor: accent.withOpacity(0.08),
+                                    backgroundColor: accent.withValues(alpha: 0.08),
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    side: BorderSide(color: accent.withOpacity(0.3)),
+                                    side: BorderSide(color: accent.withValues(alpha: 0.3)),
                                     onPressed: () {
                                       setState(() {
                                         _usernameController.text = suggestion;
@@ -447,7 +447,7 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                                       });
                                     },
                                   );
-                                }).toList(),
+                                }),
                               ],
                             ),
                           ),
@@ -540,7 +540,7 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                     onPressed: _isSaving ? null : _saveClient,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: accent,
-                      disabledBackgroundColor: accent.withOpacity(0.3),
+                      disabledBackgroundColor: accent.withValues(alpha: 0.3),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 4,
                     ),
@@ -612,18 +612,18 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
       labelText: label,
       helperText: helperText,
       helperStyle: const TextStyle(color: Colors.white38, fontSize: 11),
-      labelStyle: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 14),
-      prefixIcon: Icon(icon, color: Colors.white.withOpacity(0.4), size: 20),
+      labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
+      prefixIcon: Icon(icon, color: Colors.white.withValues(alpha: 0.4), size: 20),
       suffixIcon: suffix,
       filled: true,
       fillColor: const Color(0xFF0B0C10),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.05)),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

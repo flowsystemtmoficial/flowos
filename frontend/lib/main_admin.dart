@@ -27,7 +27,7 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(adminConfig),
+        appConfigProvider.overrideWith((ref) => adminConfig),
       ],
       child: const FlowOSApp(),
     ),

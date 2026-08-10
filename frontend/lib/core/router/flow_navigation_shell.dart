@@ -11,6 +11,7 @@ class FlowNavigationShell extends StatelessWidget {
   final Color primaryColor;
   final Widget? webLogo;
   final Color? railBackgroundColor;
+  final List<int>? branchMapping; // Mapeia o índice lógico (tab) para o branch do StatefulNavigationShell
 
   const FlowNavigationShell({
     super.key,
@@ -20,12 +21,14 @@ class FlowNavigationShell extends StatelessWidget {
     required this.primaryColor,
     this.webLogo,
     this.railBackgroundColor,
+    this.branchMapping,
   });
 
   void _onTap(int index) {
+    final targetBranch = branchMapping != null ? branchMapping![index] : index;
     navigationShell.goBranch(
-      index,
-      initialLocation: index == navigationShell.currentIndex,
+      targetBranch,
+      initialLocation: targetBranch == navigationShell.currentIndex,
     );
   }
 
@@ -52,7 +55,11 @@ class FlowNavigationShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentIndex = navigationShell.currentIndex;
+    final shellIndex = navigationShell.currentIndex;
+    final currentIndex = branchMapping != null 
+        ? (branchMapping!.contains(shellIndex) ? branchMapping!.indexOf(shellIndex) : 0)
+        : shellIndex;
+
     final isWebLayout = MediaQuery.of(context).size.width >= 800;
 
     if (isWebLayout) {
@@ -93,7 +100,7 @@ class FlowNavigationShell extends StatelessWidget {
             height: 72,
             margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF1F2833).withOpacity(0.85),
+              color: const Color(0xFF1F2833).withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: const Color(0xFF1F2937),
@@ -101,7 +108,7 @@ class FlowNavigationShell extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.35),
+                  color: Colors.black.withValues(alpha: 0.35),
                   blurRadius: 20,
                   offset: const Offset(0, 10),
                 ),
@@ -161,7 +168,7 @@ class FlowNavigationShell extends StatelessWidget {
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: isSelected ? primaryColor.withOpacity(0.15) : Colors.transparent,
+              color: isSelected ? primaryColor.withValues(alpha: 0.15) : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
@@ -183,14 +190,14 @@ class FlowNavigationShell extends StatelessWidget {
         width: 48,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [primaryColor, primaryColor.withOpacity(0.7)],
+            colors: [primaryColor, primaryColor.withValues(alpha: 0.7)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: primaryColor.withOpacity(0.4),
+              color: primaryColor.withValues(alpha: 0.4),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -288,14 +295,14 @@ class _WebRailState extends State<_WebRail> {
                     ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [widget.primaryColor, widget.primaryColor.withOpacity(0.8)],
+                        colors: [widget.primaryColor, widget.primaryColor.withValues(alpha: 0.8)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: widget.primaryColor.withOpacity(0.3),
+                          color: widget.primaryColor.withValues(alpha: 0.3),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -385,7 +392,7 @@ class _WebRailState extends State<_WebRail> {
             vertical: 12
           ),
           decoration: BoxDecoration(
-            color: isSelected ? widget.primaryColor.withOpacity(0.15) : Colors.transparent,
+            color: isSelected ? widget.primaryColor.withValues(alpha: 0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -482,7 +489,7 @@ class _AdminMenuBottomSheetState extends State<_AdminMenuBottomSheet> {
               height: 4,
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -507,8 +514,8 @@ class _AdminMenuBottomSheetState extends State<_AdminMenuBottomSheet> {
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: "Pesquisar...",
-                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
-                  prefixIcon: Icon(Icons.search, color: Colors.white.withOpacity(0.5)),
+                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                  prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.5)),
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 ),
@@ -542,15 +549,15 @@ class _AdminMenuBottomSheetState extends State<_AdminMenuBottomSheet> {
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white.withOpacity(0.05)),
-                                color: Colors.white.withOpacity(0.02),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                                color: Colors.white.withValues(alpha: 0.02),
                               ),
                               child: Row(
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
-                                      color: option.color.withOpacity(0.15),
+                                      color: option.color.withValues(alpha: 0.15),
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(option.icon, color: option.color, size: 22),
@@ -568,7 +575,7 @@ class _AdminMenuBottomSheetState extends State<_AdminMenuBottomSheet> {
                                   ),
                                   Icon(
                                     Icons.chevron_right,
-                                    color: Colors.white.withOpacity(0.3),
+                                    color: Colors.white.withValues(alpha: 0.3),
                                     size: 20,
                                   ),
                                 ],

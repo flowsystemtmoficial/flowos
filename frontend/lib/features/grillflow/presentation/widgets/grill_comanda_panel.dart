@@ -37,7 +37,7 @@ class GrillComandaPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: const Color(0xCC09090B),
             border: Border(
-              left: BorderSide(color: Colors.white.withOpacity(0.1), width: 1),
+              left: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1),
             ),
           ),
           child: Column(
@@ -79,7 +79,7 @@ class _PanelHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.2),
+        color: Colors.black.withValues(alpha: 0.2),
         border: const Border(
           bottom: BorderSide(color: Colors.white10, width: 1),
         ),
@@ -165,14 +165,14 @@ class _EmptyComandaState extends StatelessWidget {
           Icon(
             Icons.touch_app_outlined,
             size: 56,
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
           ),
           const SizedBox(height: 16),
           Text(
             'Selecione uma mesa\npara ver a comanda',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: _kTextSec.withOpacity(0.6),
+              color: _kTextSec.withValues(alpha: 0.6),
               fontSize: 14,
               height: 1.6,
             ),
@@ -197,10 +197,10 @@ class _MesaLivreState extends ConsumerWidget {
             width: 72,
             height: 72,
             decoration: BoxDecoration(
-              color: Colors.green.withOpacity(0.1),
+              color: Colors.green.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(36),
               border: Border.all(
-                color: Colors.green.withOpacity(0.3),
+                color: Colors.green.withValues(alpha: 0.3),
                 width: 2,
               ),
             ),
@@ -223,7 +223,7 @@ class _MesaLivreState extends ConsumerWidget {
           Text(
             'Disponível para novos clientes',
             style: TextStyle(
-              color: _kTextSec.withOpacity(0.6),
+              color: _kTextSec.withValues(alpha: 0.6),
               fontSize: 13,
             ),
           ),
@@ -281,8 +281,8 @@ class _ComandaItens extends StatelessWidget {
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       itemCount: itens.length,
-      separatorBuilder: (_, __) => Divider(
-        color: Colors.white.withOpacity(0.06),
+      separatorBuilder: (_, _) => Divider(
+        color: Colors.white.withValues(alpha: 0.06),
         height: 1,
       ),
       itemBuilder: (context, index) {
@@ -319,9 +319,9 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: _kBrasa.withOpacity(0.15),
+              color: _kBrasa.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _kBrasa.withOpacity(0.3), width: 1),
+              border: Border.all(color: _kBrasa.withValues(alpha: 0.3), width: 1),
             ),
             child: Center(
               child: Text(
@@ -341,7 +341,7 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(8),
             ),
             child: item.imageUrl != null && item.imageUrl!.isNotEmpty
@@ -453,7 +453,7 @@ class _ComandaFooter extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.25),
+        color: Colors.black.withValues(alpha: 0.25),
         border: const Border(
           top: BorderSide(color: Colors.white10, width: 1),
         ),
@@ -476,7 +476,7 @@ class _ComandaFooter extends ConsumerWidget {
           Container(
             margin: const EdgeInsets.symmetric(vertical: 10),
             height: 1,
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
           ),
           _TotalRow(
             label: 'TOTAL',
@@ -494,7 +494,7 @@ class _ComandaFooter extends ConsumerWidget {
                   height: 56,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white.withOpacity(0.1),
+                      backgroundColor: Colors.white.withValues(alpha: 0.1),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -533,7 +533,7 @@ class _ComandaFooter extends ConsumerWidget {
                   height: 56,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white.withOpacity(0.1),
+                      backgroundColor: Colors.white.withValues(alpha: 0.1),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -545,7 +545,7 @@ class _ComandaFooter extends ConsumerWidget {
                       if (pdvState == null) return;
                       showDialog(
                         context: context,
-                        barrierColor: Colors.black.withOpacity(0.7),
+                        barrierColor: Colors.black.withValues(alpha: 0.7),
                         builder: (ctx) => JuntarMesasDialog(
                           mesaOrigem: mesa,
                           todasMesas: pdvState.mesas,
@@ -577,10 +577,10 @@ class _ComandaFooter extends ConsumerWidget {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor:
-                          isFechando ? _kBrasa : _kBrasa.withOpacity(0.7),
+                          isFechando ? _kBrasa : _kBrasa.withValues(alpha: 0.7),
                       foregroundColor: Colors.white,
                       elevation: isFechando ? 8 : 2,
-                      shadowColor: _kBrasa.withOpacity(0.5),
+                      shadowColor: _kBrasa.withValues(alpha: 0.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -615,7 +615,7 @@ class _ComandaFooter extends ConsumerWidget {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: Colors.white.withOpacity(0.85),
+                                color: Colors.white.withValues(alpha: 0.85),
                               ),
                             ),
                           ],
@@ -712,11 +712,11 @@ class _PaymentChipState extends State<_PaymentChip> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: _selected
-                ? _kBrasa.withOpacity(0.2)
-                : (_hover ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.05)),
+                ? _kBrasa.withValues(alpha: 0.2)
+                : (_hover ? Colors.white.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.05)),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _selected ? _kBrasa.withOpacity(0.6) : Colors.white.withOpacity(0.1),
+              color: _selected ? _kBrasa.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -770,7 +770,7 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: const Color(0xCC09090B),
-              border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
               borderRadius: BorderRadius.circular(24),
             ),
             child: Column(
@@ -808,7 +808,7 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 200),
                               decoration: BoxDecoration(
-                                color: isSelected ? _kBrasa.withOpacity(0.2) : Colors.white.withOpacity(0.05),
+                                color: isSelected ? _kBrasa.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.05),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isSelected ? _kBrasa : Colors.transparent,

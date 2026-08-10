@@ -1,6 +1,6 @@
 # FlowOS - Enterprise B2B Platform 🌊
 
-Bem-vindo ao **FlowOS**, o nosso Monorepo construído com **Flutter** e arquitetura de **Flavors** que dá vida aos nossos SaaS B2B: **BarberFlow** e **GuardianTracker**.
+Bem-vindo ao **FlowOS**, o nosso Monorepo construído com **Flutter** e arquitetura de **Flavors** que dá vida aos nossos SaaS B2B: **BarberFlow** e **SentinelaGPS**.
 
 Esta arquitetura permite manter uma única base de código nativa, enquanto compila aplicativos para segmentos de mercado isolados com Bancos de Dados e Autenticadores independentes (Convex e Clerk).
 
@@ -29,7 +29,7 @@ cp .env.barber.example .env.barber
 ```
 Abra o `.env.barber` e preencha a `CONVEX_URL` e `CLERK_PUBLISHABLE_KEY` com as chaves de Desenvolvimento/Produção da barbearia.
 
-Para o **GuardianTracker**:
+Para o **SentinelaGPS**:
 ```bash
 cp .env.tracker.example .env.tracker
 ```
@@ -51,7 +51,7 @@ flutter run -t lib/main_barber.dart
 flutter build apk -t lib/main_barber.dart --flavor barber
 ```
 
-### 🛡️ Target: GuardianTracker
+### 🛡️ Target: SentinelaGPS
 
 **Para rodar no emulador / modo dev:**
 ```bash

@@ -28,8 +28,8 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
       break;
     case Flavor.tracker:
       prefix = 'tracker_';
-      defaultName = "Usuário Guardian";
-      defaultEmail = "cliente@guardiantracker.com";
+      defaultName = "Usuário Sentinela";
+      defaultEmail = "cliente@sentinelagps.com";
       break;
     case Flavor.flowos:
       prefix = 'admin_';
@@ -37,7 +37,6 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
       defaultEmail = "suporte@flowos.com";
       break;
     case Flavor.barber:
-    default:
       prefix = 'barber_';
       defaultName = "Admin Barber";
       defaultEmail = "admin@barberflow.com";
@@ -62,12 +61,12 @@ class AdminAvatarButton extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         decoration: BoxDecoration(
-          color: const Color(0xFF09090B).withOpacity(0.85),
+          color: const Color(0xFF09090B).withValues(alpha: 0.85),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           border: Border.all(color: const Color(0xFF1F2937), width: 1.5),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.5),
+              color: Colors.black.withValues(alpha: 0.5),
               blurRadius: 32,
               spreadRadius: 10,
             ),
@@ -111,7 +110,7 @@ class AdminAvatarButton extends ConsumerWidget {
                       Text(
                         profileData['email'] ?? '',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 14,
                         ),
                       ),
@@ -205,7 +204,7 @@ class AdminAvatarButton extends ConsumerWidget {
                 ),
               ),
             ),
-            Icon(Icons.chevron_right, color: Colors.white.withOpacity(0.3), size: 20),
+            Icon(Icons.chevron_right, color: Colors.white.withValues(alpha: 0.3), size: 20),
           ],
         ),
       ),
@@ -213,41 +212,45 @@ class AdminAvatarButton extends ConsumerWidget {
   }
 
   Widget _buildAvatarIcon(Color primaryColor, {double size = 40, double iconSize = 20, String? imagePath}) {
+    final bool isUrl = imagePath != null && (imagePath.startsWith('http://') || imagePath.startsWith('https://'));
+    final bool hasLocalFile = imagePath != null && !isUrl && !kIsWeb && File(imagePath).existsSync();
+    final bool hasImage = imagePath != null && (isUrl || hasLocalFile || (kIsWeb && !isUrl));
+
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        image: imagePath != null && (kIsWeb || File(imagePath).existsSync())
+        image: hasImage
             ? DecorationImage(
-                image: kIsWeb
+                image: isUrl || kIsWeb
                     ? NetworkImage(imagePath) as ImageProvider
                     : FileImage(File(imagePath)),
                 fit: BoxFit.cover,
               )
             : null,
-        gradient: imagePath == null || (!kIsWeb && !File(imagePath).existsSync())
+        gradient: !hasImage
             ? LinearGradient(
           colors: [
-            primaryColor.withOpacity(0.8),
-            primaryColor.withOpacity(0.3),
+            primaryColor.withValues(alpha: 0.8),
+            primaryColor.withValues(alpha: 0.3),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ) : null,
         boxShadow: [
           BoxShadow(
-            color: primaryColor.withOpacity(0.3),
+            color: primaryColor.withValues(alpha: 0.3),
             blurRadius: 8,
             spreadRadius: 2,
           ),
         ],
         border: Border.all(
-          color: primaryColor.withOpacity(0.5),
+          color: primaryColor.withValues(alpha: 0.5),
           width: 1.5,
         ),
       ),
-      child: imagePath == null || (!kIsWeb && !File(imagePath).existsSync())
+      child: !hasImage
           ? Center(
               child: Icon(
                 Icons.person,
@@ -267,9 +270,9 @@ class AdminAvatarButton extends ConsumerWidget {
 
     final profileData = profileDataAsync.value ?? {
       'name': appConfig.flavor == Flavor.grillflow ? "Admin Grill" : 
-              (appConfig.flavor == Flavor.tracker ? "Usuário Guardian" : "Admin Barber"),
+              (appConfig.flavor == Flavor.tracker ? "Usuário Sentinela" : "Admin Barber"),
       'email': appConfig.flavor == Flavor.grillflow ? "admin@grillflow.com" : 
-               (appConfig.flavor == Flavor.tracker ? "cliente@guardiantracker.com" : "admin@barberflow.com"),
+               (appConfig.flavor == Flavor.tracker ? "cliente@sentinelagps.com" : "admin@barberflow.com"),
       'imagePath': null,
     };
 

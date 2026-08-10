@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/theme/flow_theme.dart';
 import '../../../../core/network/convex_client.dart';
+import '../../../../core/theme/flow_background.dart';
 import '../data/finance_service.dart';
 
 class NewExpenseScreen extends ConsumerStatefulWidget {
-  const NewExpenseScreen({Key? key}) : super(key: key);
+  const NewExpenseScreen({super.key});
 
   @override
   ConsumerState<NewExpenseScreen> createState() => _NewExpenseScreenState();
@@ -145,8 +145,9 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FlowTheme.background,
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -318,7 +319,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {
@@ -355,7 +356,7 @@ class _NewExpenseScreenState extends ConsumerState<NewExpenseScreen> {
         prefixText: prefixText,
         prefixStyle: const TextStyle(color: FlowTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
         hintText: hint,
-        hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.4)),
+        hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.4)),
         filled: true,
         fillColor: FlowTheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),

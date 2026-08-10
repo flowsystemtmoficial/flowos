@@ -2,7 +2,7 @@
 
 # ==========================================
 # Script de Deploy — FlowOS TCP Server
-# v2.0 — PostgreSQL Edition
+# v3.0 — Traccar Edition
 # ==========================================
 
 # Configurações da VPS
@@ -13,17 +13,22 @@ PM2_APP_NAME="server"
 
 # Flags
 FULL_SETUP=false
+TRACCAR_SETUP=false
 if [[ "$1" == "--full-setup" ]]; then
   FULL_SETUP=true
 fi
+if [[ "$1" == "--traccar-setup" ]]; then
+  TRACCAR_SETUP=true
+fi
 
-echo "🚀 Iniciando deploy do Servidor TCP para a VPS ($VPS_IP)..."
+echo "🚀 Iniciando deploy do FlowOS para a VPS ($VPS_IP)..."
 
 # ── Envia arquivos (rsync) ────────────────────────────────────────────────────
 rsync -avz \
   --exclude 'node_modules' \
   --exclude '.env' \
   --exclude 'pnpm-lock.yaml' \
+  --exclude 'traccar-data' \
   /home/dass/Desktop/flowOS/servidor/ $VPS_USER@$VPS_IP:$VPS_PATH/
 
 if [ $? -ne 0 ]; then
@@ -42,7 +47,7 @@ if [ "$FULL_SETUP" = true ]; then
 
   ssh $VPS_USER@$VPS_IP "chmod +x $VPS_PATH/scripts/*.sh"
 
-  # Fase 1: Credenciais (gera senha + DATABASE_URLs completas)
+  # Fase 1: Credenciais
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "  1/5 — Gerando credenciais..."
   ssh $VPS_USER@$VPS_IP "bash $VPS_PATH/scripts/03_generate_env.sh"
@@ -52,7 +57,7 @@ if [ "$FULL_SETUP" = true ]; then
   echo "  2/5 — Configurando Swap..."
   ssh $VPS_USER@$VPS_IP "bash $VPS_PATH/scripts/01_setup_swap.sh"
 
-  # Fase 3: PostgreSQL + PostGIS + 4 bancos
+  # Fase 3: PostgreSQL + PostGIS
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "  3/5 — Configurando PostgreSQL + PostGIS..."
   ssh $VPS_USER@$VPS_IP "source /root/.flowos_credentials && bash $VPS_PATH/scripts/02_setup_postgres.sh"
@@ -62,7 +67,7 @@ if [ "$FULL_SETUP" = true ]; then
   echo "  4/5 — Instalando dependências Node.js..."
   ssh $VPS_USER@$VPS_IP "cd $VPS_PATH && npm install --omit=dev"
 
-  # Fase 5: Schemas Prisma + PostGIS column (usa script dedicado)
+  # Fase 5: Schemas Prisma
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "  5/5 — Aplicando schemas Prisma..."
   ssh $VPS_USER@$VPS_IP "bash $VPS_PATH/scripts/04_run_migrations.sh"
@@ -71,12 +76,41 @@ if [ "$FULL_SETUP" = true ]; then
   echo "✅ Setup completo finalizado!"
 fi
 
-# ── Reinicia o servidor TCP no PM2 ────────────────────────────────────────────
-echo "🔄 Reiniciando o servidor TCP no PM2..."
+# ── Setup do Traccar (primeira vez ou reinstalação) ───────────────────────────
+if [ "$TRACCAR_SETUP" = true ]; then
+  echo ""
+  echo "🐳 Modo TRACCAR SETUP ativado — instalando motor GPS..."
+  echo ""
+
+  ssh $VPS_USER@$VPS_IP "chmod +x $VPS_PATH/scripts/*.sh"
+  ssh -t $VPS_USER@$VPS_IP "bash $VPS_PATH/scripts/05_setup_traccar.sh"
+
+  echo ""
+  echo "✅ Traccar instalado e configurado!"
+  exit 0
+fi
+
+# ── Deploy normal: reinicia Node.js e recarrega Traccar ──────────────────────
+echo ""
+echo "🔄 Atualizando servidor..."
+
+# Instala deps e reinicia Node.js
 ssh $VPS_USER@$VPS_IP "cd $VPS_PATH && npm install --omit=dev && pm2 restart $PM2_APP_NAME 2>/dev/null || pm2 start src/server.js --name $PM2_APP_NAME"
 ssh $VPS_USER@$VPS_IP "pm2 save"
 
+# Recarrega configuração do Traccar (sem derrubar conexões TCP ativas)
+echo "🔄 Recarregando configuração do Traccar..."
+ssh $VPS_USER@$VPS_IP "cd $VPS_PATH && docker compose restart traccar 2>/dev/null || echo 'Traccar não rodando (execute --traccar-setup)'"
+
 echo ""
 echo "🎉 Deploy concluído com sucesso!"
-echo "   Para setup completo (primeira vez): bash deploy_vps.sh --full-setup"
-echo "   Health check: ssh $VPS_USER@$VPS_IP 'curl -s http://localhost:$HTTP_PORT/health'"
+echo ""
+echo "   Comandos disponíveis:"
+echo "   bash deploy_vps.sh                → deploy normal (reinicia Node.js + Traccar)"
+echo "   bash deploy_vps.sh --traccar-setup → instala/reinstala o Traccar na VPS"
+echo "   bash deploy_vps.sh --full-setup    → setup completo da VPS (primeira vez)"
+echo ""
+echo "   Logs na VPS:"
+echo "   ssh $VPS_USER@$VPS_IP 'pm2 logs server'                   → Node.js API"
+echo "   ssh $VPS_USER@$VPS_IP 'docker compose -C $VPS_PATH logs -f traccar' → Traccar"
+echo "   ssh $VPS_USER@$VPS_IP 'curl -s http://localhost:4000/health | python3 -m json.tool'"

@@ -1,0 +1,317 @@
+// ============================================================
+// mcp_server.js — MCP HTTP Server Oficial com SDK do MCP e Zod
+// Expõe ferramentas da VPS usando SSEServerTransport nativo.
+// ============================================================
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { z } from 'zod';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+import { readFile, writeFile, readdir, stat } from 'fs/promises';
+import { existsSync } from 'fs';
+import express from 'express';
+import { pool } from './db.js';
+
+const execAsync = promisify(exec);
+
+// ── 1. Cria o Servidor MCP Oficial ───────────────────────────────────────────
+const mcp = new McpServer({
+  name: 'fgaos-vps-mcp',
+  version: '1.0.0',
+});
+
+// ── 2. Registro das Ferramentas (Tools) no SDK usando Zod ────────────────────
+
+// vps_run_command — Executa qualquer comando shell com sanitização
+mcp.tool(
+  'vps_run_command',
+  'Executa um comando shell na VPS e retorna stdout + stderr. Use para diagnósticos, logs ou reiniciar serviços.',
+  {
+    command: z.string().describe('Comando shell a executar na VPS')
+  },
+  async ({ command }) => {
+    const blocked = ['rm -rf /', 'mkfs', 'dd if=/dev/zero', 'shutdown', 'halt'];
+    if (blocked.some(b => command.includes(b))) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: `Comando bloqueado por segurança: ${command}` }) }]
+      };
+    }
+    try {
+      const { stdout, stderr } = await execAsync(command, { timeout: 15000 });
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ stdout: stdout || '(sem saída)', stderr: stderr || '' }) }]
+      };
+    } catch (err) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: err.message, stdout: err.stdout || '', stderr: err.stderr || '' }) }]
+      };
+    }
+  }
+);
+
+// vps_read_file — Leitura de arquivos locais
+mcp.tool(
+  'vps_read_file',
+  'Lê o conteúdo de um arquivo de texto na VPS.',
+  {
+    path: z.string().describe('Caminho absoluto do arquivo na VPS')
+  },
+  async ({ path }) => {
+    try {
+      const content = await readFile(path, 'utf-8');
+      return { content: [{ type: 'text', text: JSON.stringify({ content, path }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: `Não foi possível ler: ${err.message}` }) }] };
+    }
+  }
+);
+
+// vps_write_file — Escrita de arquivos locais
+mcp.tool(
+  'vps_write_file',
+  'Escreve ou modifica um arquivo de texto na VPS.',
+  {
+    path: z.string().describe('Caminho absoluto do arquivo na VPS'),
+    content: z.string().describe('Conteúdo a escrever')
+  },
+  async ({ path, content }) => {
+    try {
+      await writeFile(path, content, 'utf-8');
+      return { content: [{ type: 'text', text: JSON.stringify({ success: true, path, bytes: Buffer.byteLength(content) }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: `Não foi possível escrever: ${err.message}` }) }] };
+    }
+  }
+);
+
+// vps_list_dir — Listagem de diretórios
+mcp.tool(
+  'vps_list_dir',
+  'Lista os arquivos e subdiretórios de uma pasta na VPS.',
+  {
+    path: z.string().describe('Caminho absoluto da pasta na VPS')
+  },
+  async ({ path }) => {
+    try {
+      const entries = await readdir(path);
+      const details = await Promise.all(entries.map(async (name) => {
+        const fullPath = `${path}/${name}`;
+        try {
+          const s = await stat(fullPath);
+          return { name, type: s.isDirectory() ? 'dir' : 'file', size: s.size };
+        } catch {
+          return { name, type: 'unknown' };
+        }
+      }));
+      return { content: [{ type: 'text', text: JSON.stringify({ path, entries: details }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: `Não foi possível listar: ${err.message}` }) }] };
+    }
+  }
+);
+
+// vps_get_logs — Inspeciona logs
+mcp.tool(
+  'vps_get_logs',
+  'Retorna as últimas 50 linhas dos logs do PM2, do Traccar, do Nginx ou dos backups na VPS.',
+  {
+    source: z.enum(['pm2_out', 'pm2_err', 'traccar', 'nginx_access', 'nginx_error', 'backup']).describe('Fonte dos logs')
+  },
+  async ({ source }) => {
+    const logPaths = {
+      pm2_out:      '/root/.pm2/logs/server-out.log',
+      pm2_err:      '/root/.pm2/logs/server-error.log',
+      nginx_access: '/var/log/nginx/access.log',
+      nginx_error:  '/var/log/nginx/error.log',
+      backup:       '/var/log/backup_postgres.log',
+    };
+
+    try {
+      let output;
+      if (source === 'traccar') {
+        const { stdout } = await execAsync('docker logs traccar --tail 50 2>&1');
+        output = stdout;
+      } else {
+        const logPath = logPaths[source];
+        if (!logPath || !existsSync(logPath)) {
+          return { content: [{ type: 'text', text: JSON.stringify({ error: `Log não encontrado: ${logPath}` }) }] };
+        }
+        const { stdout } = await execAsync(`tail -n 50 "${logPath}"`);
+        output = stdout;
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ source, lines: output }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }] };
+    }
+  }
+);
+
+// vps_health — Monitoramento de integridade
+mcp.tool(
+  'vps_health',
+  'Retorna o diagnóstico de uso de RAM, disco, status do PM2, Docker e Fail2Ban.',
+  {},
+  async () => {
+    try {
+      const [mem, disk, docker, pm2, fail2ban] = await Promise.all([
+        execAsync('free -h').then(r => r.stdout),
+        execAsync('df -h /').then(r => r.stdout),
+        execAsync('docker ps --format "{{.Names}}: {{.Status}}"').then(r => r.stdout),
+        execAsync('pm2 jlist').then(r => {
+          const list = JSON.parse(r.stdout);
+          return list.map(p => ({ name: p.name, status: p.pm2_env.status }));
+        }),
+        execAsync('fail2ban-client status').then(r => r.stdout).catch(() => 'Fail2Ban não disponível'),
+      ]);
+      return { content: [{ type: 'text', text: JSON.stringify({ memory: mem, disk, docker, pm2, fail2ban }) }] };
+    } catch (err) {
+      return { content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }] };
+    }
+  }
+);
+
+// vps_restart_service — Reinicia serviços isolados com segurança
+mcp.tool(
+  'vps_restart_service',
+  'Reinicia com segurança um dos serviços do ecossistema FGAOS na VPS.',
+  {
+    service: z.enum(['api', 'traccar', 'postgres', 'nginx']).describe('Nome do serviço a reiniciar')
+  },
+  async ({ service }) => {
+    try {
+      let command;
+      switch (service) {
+        case 'api':
+          command = 'pm2 restart server';
+          break;
+        case 'traccar':
+          command = 'docker restart traccar';
+          break;
+        case 'postgres':
+          command = 'docker restart flowos-postgres';
+          break;
+        case 'nginx':
+          command = 'systemctl restart nginx';
+          break;
+      }
+      const { stdout, stderr } = await execAsync(command, { timeout: 15000 });
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ success: true, service, stdout: stdout.trim() }) }]
+      };
+    } catch (err) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }]
+      };
+    }
+  }
+);
+
+// vps_db_query — Executa SELECTs de diagnóstico direto no banco PostgreSQL local da VPS
+mcp.tool(
+  'vps_db_query',
+  'Executa consultas SQL de leitura (SELECT) no banco de dados local da VPS (SentinelaGPS, BarberFlow, GrillFlow). Apenas SELECTs são permitidos por segurança.',
+  {
+    query: z.string().describe('Consulta SQL SELECT a executar')
+  },
+  async ({ query }) => {
+    const trimmed = query.trim().toUpperCase();
+    if (!trimmed.startsWith('SELECT') && !trimmed.startsWith('WITH')) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: 'Operação não permitida. Apenas consultas SELECT ou WITH (somente leitura) são autorizadas via MCP.' }) }]
+      };
+    }
+    try {
+      const result = await pool.query(query);
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ rows: result.rows, rowCount: result.rowCount }) }]
+      };
+    } catch (err) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }]
+      };
+    }
+  }
+);
+
+// vps_disk_cleanup — Roda rotinas de limpeza preventiva do espaço em disco
+mcp.tool(
+  'vps_disk_cleanup',
+  'Roda rotinas de limpeza de cache, logs acumulados do PM2 e containers Docker inativos para liberar espaço em disco na VPS.',
+  {},
+  async () => {
+    try {
+      const pm2Flush = await execAsync('pm2 flush').then(r => r.stdout.trim()).catch(() => 'Erro pm2 flush');
+      const dockerPrune = await execAsync('docker system prune -f').then(r => r.stdout.trim()).catch(() => 'Erro docker prune');
+      const aptClean = await execAsync('apt-get autoclean && apt-get autoremove -y').then(r => r.stdout.trim()).catch(() => 'Erro apt-get');
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ success: true, pm2: pm2Flush, docker: dockerPrune, system: aptClean }) }]
+      };
+    } catch (err) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: err.message }) }]
+      };
+    }
+  }
+);
+
+// ── 3. Router de Integração com Express e SSE ──────────────────────────────────
+export function createMcpRouter() {
+  const router = express.Router();
+  const MCP_TOKEN = process.env.MCP_SECRET_TOKEN;
+
+  let sseTransport = null;
+
+  // Middleware de Autenticação Unificado
+  router.use((req, res, next) => {
+    if (!MCP_TOKEN) {
+      return res.status(503).json({ error: 'MCP_SECRET_TOKEN não configurado no servidor' });
+    }
+    const authHeader = req.headers['authorization'] || '';
+    let token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token && req.query.token) {
+      token = req.query.token;
+    }
+    if (!token || token !== MCP_TOKEN) {
+      console.warn(`[MCP] Acesso negado para o IP: ${req.ip}`);
+      return res.status(401).json({ error: 'Token inválido ou ausente' });
+    }
+    next();
+  });
+
+  // 1. GET /mcp — Abre canal SSE usando SSEServerTransport oficial do SDK
+  router.get('/', async (req, res) => {
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+    const host = req.get('host');
+    const token = req.query.token;
+
+    // A URL que o transporte usará para indicar onde o cliente deve enviar POSTs
+    const postPath = `/mcp/messages?token=${token}`;
+
+    console.log(`[MCP] 🔌 Nova conexão SSE iniciada por ${req.ip}`);
+    
+    // Fecha conexão/transporte anterior de forma limpa se houver para evitar erro "Already connected"
+    try {
+      await mcp.close();
+    } catch (err) {
+      // Ignora se não havia conexão ativa
+    }
+
+    // Cria o transporte passando o caminho relativo para a rota POST e a resposta
+    sseTransport = new SSEServerTransport(postPath, res);
+    
+    // Conecta o servidor MCP ao transporte oficial
+    await mcp.connect(sseTransport);
+  });
+
+  // 2. POST /mcp/messages — Recebe mensagens JSON-RPC da IDE e delega ao transporte
+  router.post('/messages', async (req, res) => {
+    if (!sseTransport) {
+      return res.status(400).json({ error: 'Conexão SSE ativa não encontrada' });
+    }
+    // O SDK oficial se encarrega de ler o corpo JSON-RPC do req, rodar a ferramenta e responder no SSE
+    await sseTransport.handlePostMessage(req, res);
+  });
+
+  return router;
+}

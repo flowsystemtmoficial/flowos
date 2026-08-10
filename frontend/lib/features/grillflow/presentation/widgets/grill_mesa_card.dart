@@ -1,5 +1,4 @@
 import 'dart:ui';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../data/models/mesa_model.dart';
 
@@ -148,7 +147,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                         center: Alignment.topLeft,
                         radius: 1.5,
                         colors: [
-                          _statusBadgeColor.withOpacity(0.15 + (pulseOpacity * 0.5)),
+                          _statusBadgeColor.withValues(alpha: 0.15 + (pulseOpacity * 0.5)),
                           Colors.transparent,
                         ],
                       ),
@@ -162,8 +161,8 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        splashColor: _statusBadgeColor.withOpacity(0.1),
-                        highlightColor: _statusBadgeColor.withOpacity(0.05),
+                        splashColor: _statusBadgeColor.withValues(alpha: 0.1),
+                        highlightColor: _statusBadgeColor.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(16),
                         onTap: widget.mesa.status == StatusMesa.agrupada
                             ? () {
@@ -176,18 +175,18 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                           duration: const Duration(milliseconds: 200),
                           width: double.infinity,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF09090B).withOpacity(0.8),
+                            color: const Color(0xFF09090B).withValues(alpha: 0.8),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: widget.isSelected
-                                  ? _kBrasa.withOpacity(borderOpacity)
+                                  ? _kBrasa.withValues(alpha: borderOpacity)
                                   : const Color(0xFF1F2937),
                               width: borderWidth,
                             ),
                             boxShadow: [
                               if (widget.isSelected)
                                 BoxShadow(
-                                  color: _kBrasa.withOpacity(0.4),
+                                  color: _kBrasa.withValues(alpha: 0.4),
                                   blurRadius: 16,
                                   spreadRadius: 2,
                                 ),
@@ -202,14 +201,14 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                 child: Icon(
                                   _statusIcon,
                                   size: 72,
-                                  color: _statusBadgeColor.withOpacity(0.08 + (pulseOpacity * 0.1)),
+                                  color: _statusBadgeColor.withValues(alpha: 0.08 + (pulseOpacity * 0.1)),
                                 ),
                               ),
                               // Selecionado overlay
                               if (widget.isSelected)
                                 Positioned.fill(
                                   child: Container(
-                                    color: _kBrasa.withOpacity(0.08),
+                                    color: _kBrasa.withValues(alpha: 0.08),
                                   ),
                                 ),
 
@@ -254,10 +253,10 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: _statusBadgeColor.withOpacity(0.15),
+                                color: _statusBadgeColor.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: _statusBadgeColor.withOpacity(0.4),
+                                  color: _statusBadgeColor.withValues(alpha: 0.4),
                                   width: 1,
                                 ),
                               ),
@@ -287,7 +286,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                           // Divisor sutil
                           Container(
                             height: 1,
-                            color: Colors.white.withOpacity(0.06),
+                            color: Colors.white.withValues(alpha: 0.06),
                             margin: const EdgeInsets.symmetric(vertical: 4),
                           ),
                           

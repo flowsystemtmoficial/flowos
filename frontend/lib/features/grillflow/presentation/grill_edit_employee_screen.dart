@@ -154,7 +154,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
                   width: 120,
                   height: 120,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF09090B).withOpacity(0.8),
+                    color: const Color(0xFF09090B).withValues(alpha: 0.8),
                     shape: BoxShape.circle,
                     border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
                   ),
@@ -201,9 +201,9 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
               child: Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF161B22).withOpacity(0.7),
+                  color: const Color(0xFF161B22).withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withOpacity(0.1)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,7 +264,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
         const Text('Cargo', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
-          value: _selectedRole,
+          initialValue: _selectedRole,
           dropdownColor: const Color(0xFF1F2833),
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
@@ -301,7 +301,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
         padding: const EdgeInsets.symmetric(vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         elevation: 8,
-        shadowColor: Colors.purpleAccent.withOpacity(0.5),
+        shadowColor: Colors.purpleAccent.withValues(alpha: 0.5),
       ),
       child: _isLoading 
         ? const SizedBox(

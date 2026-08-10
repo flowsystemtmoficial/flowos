@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:intl/intl.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 import '../domain/tracking_provider.dart';
@@ -139,7 +138,7 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Colors.black.withOpacity(0.8), Colors.transparent],
+          colors: [Colors.black.withValues(alpha: 0.8), Colors.transparent],
         ),
       ),
       child: Row(
@@ -153,7 +152,7 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('DETALHES DA ROTA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-              Text(widget.tracker.plate, style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12)),
+              Text(widget.tracker.plate, style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
             ],
           ),
         ],
@@ -168,9 +167,9 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withOpacity(0.8),
+            color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border.all(color: Colors.white.withOpacity(0.1)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

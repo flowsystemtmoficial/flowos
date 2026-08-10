@@ -1,380 +1,243 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/flow_background.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/widgets/flow_header.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../core/config/app_config.dart';
-
-class AppointmentsScreen extends ConsumerStatefulWidget {
-  const AppointmentsScreen({Key? key}) : super(key: key);
-
-  @override
-  ConsumerState<AppointmentsScreen> createState() => _AppointmentsScreenState();
-}
-
-class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
-  late DateTime _selectedDate;
-  final List<int> _workingHours = List.generate(13, (index) => index + 8); // 8:00 às 20:00
-
-  final List<Map<String, dynamic>> _mockAppointments = [
-    {
-      'client': 'João Silva',
-      'service': 'Corte e Barba',
-      'barber': 'Pedro',
-      'time': '14:00',
-      'dateOffset': 0, // 0 = hoje
-      'status': 'Confirmado',
-      'price': 'R\$ 65,00',
-    },
-    {
-      'client': 'Marcos Oliveira',
-      'service': 'Só Corte',
-      'barber': 'Lucas',
-      'time': '10:00',
-      'dateOffset': 0,
-      'status': 'Pendente',
-      'price': 'R\$ 40,00',
-    },
-    {
-      'client': 'Fernando Costa',
-      'service': 'Pigmentação',
-      'barber': 'Pedro',
-      'time': '11:00',
-      'dateOffset': 1, // 1 = amanhã
-      'status': 'Confirmado',
-      'price': 'R\$ 80,00',
-    },
-    {
-      'client': 'Ricardo Alves',
-      'service': 'Corte Infantil',
-      'barber': 'Lucas',
-      'time': '16:00',
-      'dateOffset': 0,
-      'status': 'Confirmado',
-      'price': 'R\$ 35,00',
-    },
-  ];
+class AppointmentsScreen extends ConsumerWidget {
+  const AppointmentsScreen({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _selectedDate = DateTime.now();
-  }
-
-  String _getWeekday(int weekday) {
-    switch (weekday) {
-      case 1: return "SEG";
-      case 2: return "TER";
-      case 3: return "QUA";
-      case 4: return "QUI";
-      case 5: return "SEX";
-      case 6: return "SAB";
-      case 7: return "DOM";
-      default: return "";
-    }
-  }
-
-  Map<String, dynamic>? _getAppointmentForTime(String time) {
-    final now = DateTime.now();
-    // Verifica se a _selectedDate tem o mesmo dia de hoje + offset
-    try {
-      return _mockAppointments.firstWhere((app) {
-        final appDate = now.add(Duration(days: app['dateOffset']));
-        return app['time'] == time && 
-               appDate.day == _selectedDate.day && 
-               appDate.month == _selectedDate.month;
-      });
-    } catch (e) {
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
+    final screenWidth = MediaQuery.of(context).size.width;
+    double padding = screenWidth >= 600 ? 30.0 : 20.0;
+    
+    final bool isWeb = screenWidth >= 900;
+    final int crossAxisCount = isWeb ? 3 : 1;
+    final double cardHeight = isWeb ? 220.0 : 160.0;
+    
+    final double gridWidth = screenWidth - (padding * 2);
+    final double totalSpacing = (crossAxisCount - 1) * 16.0;
+    final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
+    final double childAspectRatio = cellWidth / cardHeight;
+
+    final modules = [
+      _AppointModule(
+        title: 'Visão Diária',
+        subtitle: 'Gerencie os horários do dia atual',
+        eyebrow: 'AGENDA DIÁRIA',
+        route: '/appointments/calendar?view=day',
+        glowColor: primaryColor,
+        imagePath: 'assets/capas/barberflow/cover_diaria.jpg',
+      ),
+      _AppointModule(
+        title: 'Visão Semanal',
+        subtitle: 'Acompanhe a agenda de toda a semana',
+        eyebrow: 'AGENDA SEMANAL',
+        route: '/appointments/calendar?view=week',
+        glowColor: const Color(0xFFA855F7), // Roxo Neon
+        imagePath: 'assets/capas/barberflow/cover_semanal.jpg',
+      ),
+      _AppointModule(
+        title: 'Visão Mensal',
+        subtitle: 'Visualize os compromissos do mês',
+        eyebrow: 'AGENDA MENSAL',
+        route: '/appointments/calendar?view=month',
+        glowColor: const Color(0xFF10B981), // Verde Esmeralda
+        imagePath: 'assets/capas/barberflow/cover_mensal.jpg',
+      ),
+    ];
+
+    return FlowBackground(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const FlowAppBarTitle(title: 'Agenda do Dia', icon: Icons.calendar_today, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_none, color: Colors.white),
-            onPressed: () {
-              context.push('/notifications');
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            _buildDatePicker(primaryColor),
-            const SizedBox(height: 16),
-            _buildTimeline(primaryColor),
-          ],
+        appBar: FlowHeader(
+          title: "Agendamentos",
+          icon: Icons.event_note,
+          automaticallyImplyLeading: true,
         ),
-      ),
-    );
-  }
-
-  Widget _buildDatePicker(Color primaryColor) {
-    return SizedBox(
-      height: 85,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: 30, // Próximos 30 dias
-        itemBuilder: (context, index) {
-          final date = DateTime.now().add(Duration(days: index));
-          final isSelected = date.day == _selectedDate.day && date.month == _selectedDate.month;
-          final weekday = _getWeekday(date.weekday);
-          final day = date.day.toString();
-          
-          return GestureDetector(
-            onTap: () => setState(() => _selectedDate = date),
-            child: Container(
-              width: 65,
-              margin: const EdgeInsets.only(right: 12),
-              decoration: BoxDecoration(
-                color: isSelected ? primaryColor.withOpacity(0.15) : const Color(0xFF09090B),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isSelected ? primaryColor : const Color(0xFF1F2937),
-                  width: 1.5,
+        body: SafeArea(
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.all(padding),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    crossAxisSpacing: 16.0,
+                    mainAxisSpacing: 16.0,
+                    childAspectRatio: childAspectRatio,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final mod = modules[index];
+                      return _buildCard(context, mod);
+                    },
+                    childCount: modules.length,
+                  ),
                 ),
-                boxShadow: isSelected ? [
-                  BoxShadow(
-                    color: primaryColor.withOpacity(0.2),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                ] : [],
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    weekday,
-                    style: TextStyle(
-                      color: isSelected ? primaryColor : Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    day,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.white70,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildTimeline(Color primaryColor) {
-    return Expanded(
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        itemCount: _workingHours.length,
-        itemBuilder: (context, index) {
-          final hour = _workingHours[index];
-          final timeString = "${hour.toString().padLeft(2, '0')}:00";
-          final appointment = _getAppointmentForTime(timeString);
-          
-          final isToday = _selectedDate.day == DateTime.now().day && _selectedDate.month == DateTime.now().month;
-          final isPast = isToday && hour < DateTime.now().hour;
-          
-          return IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Coluna de Hora
-                SizedBox(
-                  width: 55,
-                  child: Column(
-                    children: [
-                      Text(
-                        timeString,
-                        style: TextStyle(
-                          color: isPast ? Colors.white38 : (appointment != null ? Colors.white : Colors.white70),
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: Container(
-                          width: 2,
-                          color: const Color(0xFF1F2937).withOpacity(0.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // Ponto de Conexão
-                Column(
-                  children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      margin: const EdgeInsets.only(top: 2, left: 4, right: 16),
-                      decoration: BoxDecoration(
-                        color: appointment != null 
-                            ? primaryColor 
-                            : const Color(0xFF1F2937),
-                        shape: BoxShape.circle,
-                        boxShadow: appointment != null ? [
-                          BoxShadow(
-                            color: primaryColor.withOpacity(0.5),
-                            blurRadius: 8,
-                          )
-                        ] : [],
-                      ),
-                    ),
-                  ],
-                ),
-                // Card de Agendamento ou Slot Vazio
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 24.0),
-                    child: appointment != null
-                        ? _buildAppointmentCard(appointment, primaryColor, isPast)
-                        : _buildEmptySlot(primaryColor),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildEmptySlot(Color primaryColor) {
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFF1F2937).withOpacity(0.4),
-          width: 1.5,
-        ),
-      ),
-      alignment: Alignment.centerLeft,
-      child: const Text(
-        "Disponível",
-        style: TextStyle(
-          color: Colors.white38,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAppointmentCard(Map<String, dynamic> appointment, Color primaryColor, bool isPast) {
-    final isConfirmed = appointment['status'] == 'Confirmado';
-    final statusColor = isConfirmed ? const Color(0xFF00FFB2) : const Color(0xFFFFB200);
-    final opacity = isPast ? 0.4 : 1.0;
-
-    return Opacity(
-      opacity: opacity,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF09090B).withOpacity(0.6),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFF1F2937),
-                width: 1.0,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      appointment['client']!,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: statusColor.withOpacity(0.3)),
-                      ),
-                      child: Text(
-                        appointment['status']!,
-                        style: TextStyle(
-                          color: statusColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  "${appointment['service']} • ${appointment['price']}",
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 10,
-                      backgroundColor: primaryColor.withOpacity(0.2),
-                      child: Icon(Icons.content_cut, color: primaryColor, size: 10),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      appointment['barber']!,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildCard(BuildContext context, _AppointModule mod) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF16161C).withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.06),
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 15,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              // Imagem de capa com Fade à direita
+              if (mod.imagePath != null)
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.7,
+                      child: ShaderMask(
+                        shaderCallback: (rect) {
+                          return LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.55), // Imagem nítida mas não ofuscante
+                              Colors.transparent,
+                            ],
+                          ).createShader(rect);
+                        },
+                        blendMode: BlendMode.dstIn,
+                        child: Image.asset(
+                          mod.imagePath!,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // InkWell interativo
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => context.push(mod.route),
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                      child: Row(
+                        children: [
+                          // Conteúdo de Textos
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                // Eyebrow neon superior
+                                Text(
+                                  mod.eyebrow,
+                                  style: GoogleFonts.inter(
+                                    color: mod.glowColor,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  mod.title,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  mod.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // Botão seta direcional à direita
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.1),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.arrow_forward_ios,
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppointModule {
+  final String title;
+  final String subtitle;
+  final String eyebrow;
+  final String route;
+  final Color glowColor;
+  final String? imagePath;
+
+  _AppointModule({
+    required this.title,
+    required this.subtitle,
+    required this.eyebrow,
+    required this.route,
+    required this.glowColor,
+    this.imagePath,
+  });
 }

@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
-import '../../data/models/mesa_model.dart';
 
 const _kBrasa = Color(0xFFFF4500);
 const _kAmbar = Color(0xFFFFB300);
@@ -35,7 +34,7 @@ class GrillSalaoHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.2),
+        color: Colors.black.withValues(alpha: 0.2),
         border: const Border(
           bottom: BorderSide(color: Colors.white10, width: 1),
         ),
@@ -66,7 +65,7 @@ class GrillSalaoHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: _kBrasa.withOpacity(0.4),
+                      color: _kBrasa.withValues(alpha: 0.4),
                       blurRadius: 10,
                       spreadRadius: 0,
                     ),
@@ -167,7 +166,7 @@ class _QuickKpi extends StatelessWidget {
                   center: Alignment.topLeft,
                   radius: 1.5,
                   colors: [
-                    valueColor.withOpacity(0.15),
+                    valueColor.withValues(alpha: 0.15),
                     Colors.transparent,
                   ],
                 ),
@@ -181,7 +180,7 @@ class _QuickKpi extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF09090B).withOpacity(0.8),
+                  color: const Color(0xFF09090B).withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0xFF1F2937), width: 1),
                 ),
@@ -191,7 +190,7 @@ class _QuickKpi extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 11, color: valueColor.withOpacity(0.8)),
+              Icon(icon, size: 11, color: valueColor.withValues(alpha: 0.8)),
               const SizedBox(width: 4),
               Text(
                 label,
@@ -258,7 +257,7 @@ class _LiveClockState extends State<_LiveClock> {
       decoration: BoxDecoration(
         color: _kSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.06), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,

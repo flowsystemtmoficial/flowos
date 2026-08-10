@@ -5,7 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/convex_client.dart';
 
 class AboutAppScreen extends ConsumerStatefulWidget {
-  const AboutAppScreen({Key? key}) : super(key: key);
+  const AboutAppScreen({super.key});
 
   @override
   ConsumerState<AboutAppScreen> createState() => _AboutAppScreenState();
@@ -168,7 +168,7 @@ class _AboutAppScreenState extends ConsumerState<AboutAppScreen> {
               ),
               const SizedBox(height: 24),
               const Text(
-                'Guardian Tracker',
+                'Sentinela GPS',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
@@ -188,7 +188,7 @@ class _AboutAppScreenState extends ConsumerState<AboutAppScreen> {
               ),
               const SizedBox(height: 32),
               const Text(
-                'O Guardian Tracker faz parte do ecossistema FlowOS. Ele permite o rastreamento em tempo real de frotas e veículos particulares com alta precisão e comandos remotos.',
+                'O Sentinela GPS faz parte do ecossistema FlowOS. Ele permite o rastreamento em tempo real de frotas e veículos particulares com alta precisão e comandos remotos.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white70,

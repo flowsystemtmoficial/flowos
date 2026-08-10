@@ -4,11 +4,8 @@ import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/utils/url_helper.dart';
@@ -143,7 +140,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                 width: 140,
                 height: 140,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF09090B).withOpacity(0.8),
+                  color: const Color(0xFF09090B).withValues(alpha: 0.8),
                   shape: BoxShape.circle,
                   border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
                 ),
@@ -198,7 +195,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                 hintStyle: const TextStyle(color: Colors.white24),
                 prefixIcon: maxLines == 1 ? Icon(icon, color: Colors.white38) : null,
                 filled: true,
-                fillColor: const Color(0xFF09090B).withOpacity(0.8),
+                fillColor: const Color(0xFF09090B).withValues(alpha: 0.8),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: const BorderSide(color: Color(0xFF1F2937)),
@@ -237,7 +234,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFF09090B).withOpacity(0.8),
+                color: const Color(0xFF09090B).withValues(alpha: 0.8),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFF1F2937)),
               ),
@@ -302,7 +299,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
           borderRadius: BorderRadius.circular(16),
         ),
         elevation: 8,
-        shadowColor: _kBrasa.withOpacity(0.5),
+        shadowColor: _kBrasa.withValues(alpha: 0.5),
       ),
       child: const Text(
         'Salvar Novo Item',

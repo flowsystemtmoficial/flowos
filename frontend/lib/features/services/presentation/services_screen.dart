@@ -2,13 +2,16 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../core/theme/flow_background.dart';
 import '../data/service_service.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/network/convex_client.dart';
+import '../../../core/theme/flow_theme.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {
-  const ServicesScreen({Key? key}) : super(key: key);
+  const ServicesScreen({super.key});
 
   @override
   ConsumerState<ServicesScreen> createState() => _ServicesScreenState();
@@ -24,13 +27,55 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
     super.dispose();
   }
 
+  Future<void> _deleteService(ServiceModel service) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: FlowTheme.surfaceHighlight,
+        title: const Text('Excluir Serviço', style: TextStyle(color: Colors.white)),
+        content: Text('Tem certeza que deseja excluir o serviço ${service.name}?', style: const TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Excluir', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      try {
+        final convex = ref.read(convexClientProvider);
+        await convex.mutation('api:deleteService', {'id': service.id});
+        ref.invalidate(servicesProvider);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Serviço excluído com sucesso!'), backgroundColor: Colors.green),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Erro ao excluir: $e'), backgroundColor: Colors.red),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
     final servicesAsync = ref.watch(servicesProvider);
 
-    return Scaffold(
+    return FlowBackground(
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -38,30 +83,48 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         title: const FlowAppBarTitle(title: 'Serviços', icon: Icons.content_cut, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
       ),
 
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push('/services/new'),
+        backgroundColor: primaryColor,
+        icon: const Icon(Icons.add, color: Colors.black),
+        label: const Text('Novo Serviço', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+      ),
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Barra de busca
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF09090B),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF1F2937)),
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _searchQuery = value.toLowerCase()),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: "Buscar por serviço...",
-                    hintStyle: TextStyle(color: Colors.grey[500]),
-                    prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Catálogo de Serviços',
+                    style: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.w500),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: FlowTheme.surfaceHighlight.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: FlowTheme.surfaceHighlight),
+                    ),
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (value) => setState(() => _searchQuery = value.toLowerCase()),
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: "Buscar por serviço...",
+                        hintStyle: TextStyle(color: Colors.grey[500]),
+                        prefixIcon: Icon(Icons.search, color: primaryColor),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -89,9 +152,9 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                   }
 
                   return ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.only(left: 24, right: 24, top: 8, bottom: 100),
                     itemCount: filteredServices.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: 12),
+                    separatorBuilder: (context, index) => const SizedBox(height: 16),
                     itemBuilder: (context, index) {
                       final service = filteredServices[index];
                       return _buildServiceCard(service, primaryColor);
@@ -103,34 +166,57 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildServiceCard(ServiceModel service, Color primaryColor) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF1F2937)),
+            gradient: LinearGradient(
+              colors: [
+                FlowTheme.surfaceHighlight.withValues(alpha: 0.7),
+                FlowTheme.surface.withValues(alpha: 0.7),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: primaryColor.withValues(alpha: 0.15), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: primaryColor.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
+              gradient: LinearGradient(
+                colors: [
+                  primaryColor.withValues(alpha: 0.2),
+                  primaryColor.withValues(alpha: 0.05),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
             ),
             child: Icon(
-              Icons.content_cut,
+              Icons.auto_awesome,
               color: primaryColor,
-              size: 24,
+              size: 26,
             ),
           ),
           const SizedBox(width: 16),
@@ -183,29 +269,66 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
             children: [
               Text(
                 service.formattedPrice,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
+                style: TextStyle(
+                  color: primaryColor,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                  letterSpacing: -0.5,
                 ),
               ),
               if (!service.active)
                 Container(
-                  margin: const EdgeInsets.only(top: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(4),
+                    color: Colors.red.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
                   ),
                   child: const Text(
                     "INATIVO",
                     style: TextStyle(
-                      color: Colors.red,
+                      color: Colors.redAccent,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
+                      letterSpacing: 1.0,
                     ),
                   ),
                 ),
+            ],
+          ),
+          const SizedBox(width: 4),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Colors.white70),
+            color: FlowTheme.surfaceHighlight,
+            onSelected: (value) {
+              if (value == 'edit') {
+                context.push('/services/new', extra: service);
+              } else if (value == 'delete') {
+                _deleteService(service);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit, color: FlowTheme.accentCyan, size: 20),
+                    SizedBox(width: 12),
+                    Text('Editar', style: TextStyle(color: Colors.white)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete, color: Colors.redAccent, size: 20),
+                    SizedBox(width: 12),
+                    Text('Excluir', style: TextStyle(color: Colors.redAccent)),
+                  ],
+                ),
+              ),
             ],
           ),
         ],

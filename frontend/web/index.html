@@ -27,12 +27,39 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="favicon.png"/>
+  <link id="dynamic-apple-touch-icon" rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <script>
+    // Chamada pelo Dart para atualizar o favicon dinamicamente com a logo do produto
+    function setDynamicFavicon(url) {
+      if (!url || url.trim() === '') return;
+      try {
+        var favicon = document.getElementById('dynamic-favicon');
+        if (favicon) {
+          favicon.href = url + '?v=' + Date.now();
+        } else {
+          var link = document.createElement('link');
+          link.id = 'dynamic-favicon';
+          link.rel = 'icon';
+          link.type = 'image/png';
+          link.href = url + '?v=' + Date.now();
+          document.head.appendChild(link);
+        }
+        // Atualiza também o apple-touch-icon
+        var appleIcon = document.getElementById('dynamic-apple-touch-icon');
+        if (appleIcon) appleIcon.href = url;
+      } catch (e) {
+        console.warn('[FlowOS] Falha ao atualizar favicon:', e);
+      }
+    }
+  </script>
+
 
   <title>flow_os</title>
   <link rel="manifest" href="manifest.json">
   <script src="https://github.com/corbado/flutter-passkeys/releases/download/2.4.0/bundle.js"></script>
-  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA"></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA&loading=async" async defer></script>
 </head>
 <body>
   <!--

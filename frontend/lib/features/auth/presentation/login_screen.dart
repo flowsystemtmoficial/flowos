@@ -66,7 +66,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } else if (config.flavor == Flavor.grillflow) {
       videoPath = 'assets/videos/grillflow_login.mp4';
     } else if (config.flavor == Flavor.tracker) {
-      videoPath = 'assets/videos/guardiantracker_login.mp4';
+      videoPath = 'assets/videos/sentinelaGpsLogin.mp4';
     } else if (config.flavor == Flavor.flowos) {
       videoPath = 'assets/videos/flowos_login.mp4';
     }
@@ -173,7 +173,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildLogo(AppConfig config, {double size = 80}) {
-    return FlowLogo(size: size);
+    return FlowLogo(size: size, forceEcosystem: true);
   }
 
   Widget _buildForm(AppConfig config) {
@@ -221,7 +221,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: config.primaryColor.withOpacity(0.35),
+                  color: config.primaryColor.withValues(alpha: 0.35),
                   blurRadius: 20,
                   offset: const Offset(0, 4),
                 ),
@@ -253,28 +253,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     }
 
+    final labelText = config.flavor == Flavor.flowos ? 'USUÁRIO OU EMAIL' : 'USUÁRIO';
+    final hintText = config.flavor == Flavor.flowos ? 'Digite seu usuário ou email' : 'Digite seu usuário';
+    final inputIcon = config.flavor == Flavor.flowos ? Icons.email_outlined : Icons.person_outline;
+    final keyboardType = config.flavor == Flavor.flowos ? TextInputType.emailAddress : TextInputType.text;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'USUÁRIO OU EMAIL',
-          style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+        Text(
+          labelText,
+          style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _emailController,
           style: const TextStyle(color: Colors.white),
-          keyboardType: TextInputType.emailAddress,
+          keyboardType: keyboardType,
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
-            hintText: 'Digite seu usuário ou email',
+            hintText: hintText,
             hintStyle: const TextStyle(color: Colors.white30),
             filled: true,
             fillColor: Colors.transparent,
-            prefixIcon: const Icon(Icons.email_outlined, color: Colors.white54),
+            prefixIcon: Icon(inputIcon, color: Colors.white54),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: Colors.white24, width: 1.0),
@@ -341,7 +346,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Switch(
                 value: _rememberUsername,
                 onChanged: (v) => setState(() => _rememberUsername = v),
-                activeColor: config.primaryColor,
+                activeThumbColor: config.primaryColor,
                 inactiveThumbColor: Colors.grey,
                 inactiveTrackColor: const Color(0xFF2A2A2A),
               ),
@@ -358,7 +363,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: config.primaryColor.withOpacity(0.35),
+                color: config.primaryColor.withValues(alpha: 0.35),
                 blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
@@ -368,27 +373,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             onPressed: _isLoading ? null : (_isLoginMode ? _handleLogin : _handleRegister),
             style: ElevatedButton.styleFrom(
               backgroundColor: config.primaryColor,
-              foregroundColor: Colors.black,
+              foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 18),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               elevation: 0,
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+                inherit: false,
+              ),
             ),
             child: _isLoading
                 ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(_isLoginMode ? 'Entrar' : 'Criar Conta', style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
-                        inherit: true,
-                      )),
+                      Text(_isLoginMode ? 'Entrar' : 'Criar Conta'),
                       const SizedBox(width: 8),
-                      Icon(Icons.arrow_forward_rounded, size: 20, color: config.flavor == Flavor.grillflow ? Colors.white : Colors.black),
+                      const Icon(Icons.arrow_forward_rounded, size: 20),
                     ],
                   ),
           ),
+
         ),
       ],
     );
@@ -424,7 +431,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     height: 300,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: config.primaryColor.withOpacity(0.08),
+                      color: config.primaryColor.withValues(alpha: 0.08),
                     ),
                   ),
                 ),
@@ -443,8 +450,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.black.withOpacity(0.2),
-                Colors.black.withOpacity(0.8),
+                Colors.black.withValues(alpha: 0.2),
+                Colors.black.withValues(alpha: 0.8),
               ],
             ),
           ),
@@ -512,7 +519,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                       const SizedBox(height: 24),
                       
-                      // Cadastre-se no site (Oculto para Guardian Tracker no fluxo A e FGA OS)
+                      // Cadastre-se no site (Oculto para Sentinela GPS no fluxo A e FGA OS)
                       if (config.flavor != Flavor.tracker && config.flavor != Flavor.flowos)
                         GestureDetector(
                           onTap: () {
@@ -586,7 +593,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 child: BackdropFilter(
                                   filter: ImageFilter.blur(sigmaX: 30.0, sigmaY: 30.0),
                                   child: Container(
-                                    color: Colors.black.withOpacity(0.6),
+                                    color: Colors.black.withValues(alpha: 0.6),
                                     child: formWidget,
                                   ),
                                 ),
@@ -602,12 +609,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
-    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'GUARDIAN TRACKER' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'BARBER FLOW'));
+    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'SENTINELA GPS' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'BARBER FLOW'));
     final subtitle = config.flavor == Flavor.grillflow ? 'PDV DO SEU\n RESTAURANTE' : (config.flavor == Flavor.tracker ? 'SISTEMA DE\nMONITORAMENTO' : (config.flavor == Flavor.flowos ? 'FGA OS\n' : 'ÁREA DO\nMEMBRO'));
     final desc = config.flavor == Flavor.grillflow 
       ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'
       : (config.flavor == Flavor.tracker 
-          ? 'Monitore frotas e\nclientes em tempo real.'
+          ? 'Monitore e proteja seu veículo\nem tempo real.'
           : (config.flavor == Flavor.flowos ? 'Gestão completa do ecossistema.' : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.'));
 
     return GestureDetector(
@@ -659,7 +666,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Text(
                 desc,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 16,
                   height: 1.4,
                 ),
@@ -668,7 +675,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Text(
                 'DESENVOLVIDO POR FGA GROUP',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.4),
+                  color: Colors.white.withValues(alpha: 0.4),
                   fontSize: 10,
                   letterSpacing: 2,
                   fontWeight: FontWeight.w700,

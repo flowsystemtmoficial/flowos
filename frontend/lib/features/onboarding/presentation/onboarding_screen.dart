@@ -7,7 +7,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({Key? key}) : super(key: key);
+  const OnboardingScreen({super.key});
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -151,7 +151,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   color: FlowTheme.surface,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: Colors.white.withOpacity(0.05),
+                    color: Colors.white.withValues(alpha: 0.05),
                   ),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -168,7 +168,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   decoration: InputDecoration(
                     hintText: getHintText(),
                     hintStyle: TextStyle(
-                      color: FlowTheme.textSecondary.withOpacity(0.5),
+                      color: FlowTheme.textSecondary.withValues(alpha: 0.5),
                       fontWeight: FontWeight.normal,
                     ),
                     border: InputBorder.none,

@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 # ETAPA 1: Proteção de Memória — Criação do Swap de 2GB
-# FlowOS VPS Setup | GuardianTracker360
+# FlowOS VPS Setup | SentinelaGPS
 # ============================================================
 set -e
 

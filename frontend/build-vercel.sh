@@ -35,8 +35,8 @@ elif [[ "$ENTRYPOINT" == *"main_barber"* ]]; then
   APP_TITLE="BarberFlow"
   APP_ICON="assets/logos/barbeflow/barberflow.png"
 elif [[ "$ENTRYPOINT" == *"main_tracker"* ]]; then
-  APP_TITLE="GuardianTracker"
-  APP_ICON="assets/logos/barbeflow/guardiantracker.png"
+  APP_TITLE="Sentinela GPS"
+  APP_ICON="assets/logos/barbeflow/sentinelagps.png"
 elif [[ "$ENTRYPOINT" == *"main_admin"* ]]; then
   APP_TITLE="FGA OS Admin"
   APP_ICON="assets/logos/FGA OS/Logo_slogan.png"

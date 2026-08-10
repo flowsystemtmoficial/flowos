@@ -118,9 +118,9 @@ class _AdminSystemConfigScreenState extends ConsumerState<AdminSystemConfigScree
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: FlowTheme.surface.withOpacity(0.4),
+        color: FlowTheme.surface.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withOpacity(0.2)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

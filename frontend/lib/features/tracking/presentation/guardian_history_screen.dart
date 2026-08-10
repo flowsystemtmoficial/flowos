@@ -37,7 +37,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
               height: 300,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF00F0FF).withOpacity(0.05),
+                color: const Color(0xFF00F0FF).withValues(alpha: 0.05),
               ),
             ),
           ),
@@ -114,9 +114,9 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: FlowTheme.surface.withOpacity(0.4),
+        color: FlowTheme.surface.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Material(
         color: Colors.transparent,
@@ -140,7 +140,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF00F0FF).withOpacity(0.1),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.navigation_rounded, color: Color(0xFF00F0FF), size: 24),
@@ -228,9 +228,9 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF00F0FF).withOpacity(0.15) : Colors.white.withOpacity(0.05),
+          color: selected ? const Color(0xFF00F0FF).withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? const Color(0xFF00F0FF).withOpacity(0.5) : Colors.transparent),
+          border: Border.all(color: selected ? const Color(0xFF00F0FF).withValues(alpha: 0.5) : Colors.transparent),
         ),
         child: Text(
           label, 

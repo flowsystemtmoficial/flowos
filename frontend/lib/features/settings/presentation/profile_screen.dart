@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/theme/flow_theme.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/config/dynamic_config_service.dart';
 import '../../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
 import '../../../core/auth/auth_provider.dart';
+import '../../../../core/network/convex_client.dart';
+import '../../../../core/auth/auth_service.dart';
 import 'package:flutter/foundation.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -20,10 +22,12 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _profileImagePath;
+  String? _businessLogoPath;
   bool _isUploadingPhoto = false;
   bool _isSavingProfile = false;
   bool _initialized = false;
   late final TextEditingController _nameController;
+  late final TextEditingController _usernameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
 
@@ -31,6 +35,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _nameController = TextEditingController();
+    _usernameController = TextEditingController();
     _emailController = TextEditingController();
     _phoneController = TextEditingController();
   }
@@ -38,6 +43,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
     super.dispose();
@@ -57,15 +63,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     
     final savedName = prefs.getString('${prefix}profile_name');
+    final savedUsername = prefs.getString('${prefix}profile_username');
     final savedEmail = prefs.getString('${prefix}profile_email');
     final savedPhone = prefs.getString('${prefix}profile_phone');
     final savedImagePath = prefs.getString('${prefix}profile_image_path');
+    final savedBusinessLogoPath = prefs.getString('${prefix}business_logo_path');
 
     if (savedName != null) _nameController.text = savedName;
+    if (savedUsername != null) _usernameController.text = savedUsername;
     if (savedEmail != null) _emailController.text = savedEmail;
     if (savedPhone != null) _phoneController.text = savedPhone;
     if (savedImagePath != null) {
-      if (kIsWeb) {
+      final bool isUrl = savedImagePath.startsWith('http://') || savedImagePath.startsWith('https://');
+      if (isUrl || kIsWeb) {
         setState(() {
           _profileImagePath = savedImagePath;
         });
@@ -74,6 +84,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (file.existsSync()) {
           setState(() {
             _profileImagePath = savedImagePath;
+          });
+        }
+      }
+    }
+    if (savedBusinessLogoPath != null) {
+      if (kIsWeb) {
+        setState(() {
+          _businessLogoPath = savedBusinessLogoPath;
+        });
+      } else {
+        final file = File(savedBusinessLogoPath);
+        if (file.existsSync()) {
+          setState(() {
+            _businessLogoPath = savedBusinessLogoPath;
           });
         }
       }
@@ -94,10 +118,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     
     await prefs.setString('${prefix}profile_name', _nameController.text);
+    await prefs.setString('${prefix}profile_username', _usernameController.text);
     await prefs.setString('${prefix}profile_email', _emailController.text);
     await prefs.setString('${prefix}profile_phone', _phoneController.text);
     if (_profileImagePath != null) {
       await prefs.setString('${prefix}profile_image_path', _profileImagePath!);
+    }
+    if (_businessLogoPath != null) {
+      await prefs.setString('${prefix}business_logo_path', _businessLogoPath!);
+      ref.read(appLogoUrlProvider.notifier).state = _businessLogoPath;
+    }
+
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('api:updateProfile', {
+        'name': _nameController.text,
+        'email': _emailController.text,
+        'phone': _phoneController.text,
+        'username': _usernameController.text,
+      });
+      ref.invalidate(userContextProvider);
+    } catch (e) {
+      debugPrint("Erro ao salvar perfil no servidor: $e");
+      rethrow;
     }
     
     ref.read(profileUpdateProvider.notifier).state++;
@@ -166,16 +209,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (image == null) return;
     
     setState(() => _isUploadingPhoto = true);
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      final bytes = await image.readAsBytes();
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_jwt_token') ?? '';
+      
+      final authService = ref.read(authServiceProvider);
+      final uploadedUrl = await authService.uploadFile(
+        token: token,
+        fileBytes: bytes,
+        filename: image.name,
+      );
+
+      setState(() {
+        _profileImagePath = uploadedUrl;
+      });
+      await _saveProfileData(config);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto atualizada com sucesso!'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao enviar foto: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingPhoto = false);
+      }
+    }
+  }
+
+  Future<void> _changeBusinessLogo(Color primaryColor, AppConfig config) async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+    
     setState(() {
-      _profileImagePath = image.path;
-      _isUploadingPhoto = false;
+      _businessLogoPath = image.path;
     });
+    
     await _saveProfileData(config);
     
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Foto atualizada com sucesso!'), backgroundColor: Colors.green),
+        const SnackBar(content: Text('Logo do negócio atualizada com sucesso!'), backgroundColor: Colors.green),
       );
     }
   }
@@ -343,7 +425,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
       filled: true,
-      fillColor: Colors.white.withOpacity(0.03),
+      fillColor: Colors.white.withValues(alpha: 0.03),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
@@ -389,6 +471,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
         if (profileSource != null) {
           _nameController.text = profileSource['name'] ?? _nameController.text;
+          _usernameController.text = profileSource['username'] ?? _usernameController.text;
           _emailController.text = profileSource['email'] ?? _emailController.text;
           _phoneController.text = profileSource['phone'] ?? _phoneController.text;
         }
@@ -401,7 +484,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     
     switch (config.flavor) {
       case Flavor.grillflow: flavorName = "GrillFlow"; break;
-      case Flavor.tracker:   flavorName = "Guardian Tracker"; break;
+      case Flavor.tracker:   flavorName = "Sentinela GPS"; break;
       case Flavor.flowos:    flavorName = "FGA OS"; break;
       case Flavor.barber:
       default:               flavorName = "BarberFlow"; break;
@@ -432,8 +515,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         final gtClient = userContextAsync.value!['gtClient'];
         final dynamic profileSource = member ?? gtClient ?? user;
         _phoneController.text = profileSource?['phone'] ?? "";
+        _usernameController.text = profileSource?['username'] ?? "";
       } else {
         _phoneController.text = "";
+        _usernameController.text = "";
       }
       _initialized = true;
       _loadProfileData(config);
@@ -462,12 +547,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         CircleAvatar(
                           radius: 38,
-                          backgroundColor: primaryColor.withOpacity(0.1),
+                          backgroundColor: primaryColor.withValues(alpha: 0.1),
                           child: CircleAvatar(
                             radius: 36,
                             backgroundColor: const Color(0xFF1A1A1A),
                             backgroundImage: _profileImagePath != null 
-                                ? (kIsWeb ? NetworkImage(_profileImagePath!) : FileImage(File(_profileImagePath!))) as ImageProvider 
+                                ? ((_profileImagePath!.startsWith('http://') || _profileImagePath!.startsWith('https://') || kIsWeb)
+                                    ? NetworkImage(_profileImagePath!)
+                                    : FileImage(File(_profileImagePath!))) as ImageProvider 
                                 : null,
                             child: _isUploadingPhoto
                                 ? SizedBox(
@@ -526,9 +613,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: primaryColor.withOpacity(0.15),
+                      color: primaryColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: primaryColor.withOpacity(0.3)),
+                      border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -569,6 +656,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 12),
           TextFormField(
+            controller: _usernameController,
+            style: const TextStyle(color: Colors.white),
+            decoration: _inputDecoration('Nome de Usuário', primaryColor),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
             controller: _emailController,
             style: const TextStyle(color: Colors.white),
             decoration: _inputDecoration('E-mail', primaryColor),
@@ -580,16 +673,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             decoration: _inputDecoration('Telefone', primaryColor),
           ),
           const SizedBox(height: 24),
+          
           ElevatedButton(
             onPressed: _isSavingProfile ? null : () async {
               setState(() => _isSavingProfile = true);
-              await Future.delayed(const Duration(seconds: 2));
-              await _saveProfileData(config);
-              setState(() => _isSavingProfile = false);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Perfil atualizado com sucesso!'), backgroundColor: Colors.green),
-                );
+              try {
+                await Future.delayed(const Duration(seconds: 2));
+                await _saveProfileData(config);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Perfil atualizado com sucesso!'), backgroundColor: Colors.green),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString().replaceAll('Exception:', '').trim()),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                }
+              } finally {
+                if (mounted) {
+                  setState(() => _isSavingProfile = false);
+                }
               }
             },
             style: ElevatedButton.styleFrom(
@@ -622,7 +730,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              side: BorderSide(color: Colors.white.withOpacity(0.1)),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),

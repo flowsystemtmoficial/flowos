@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,10 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 
 class NewBarberScreen extends ConsumerStatefulWidget {
-  const NewBarberScreen({Key? key}) : super(key: key);
+  const NewBarberScreen({super.key});
 
   @override
   ConsumerState<NewBarberScreen> createState() => _NewBarberScreenState();
@@ -21,6 +23,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _instagramController = TextEditingController();
+  final _photoController = TextEditingController();
   
   bool _isLoading = false;
   XFile? _selectedImage;
@@ -43,6 +46,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
     _emailController.dispose();
     _phoneController.dispose();
     _instagramController.dispose();
+    _photoController.dispose();
     super.dispose();
   }
 
@@ -69,10 +73,10 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
     try {
       final convex = ref.read(convexClientProvider);
       
-      // Mocking photo URL until storage backend is active
-      String? photoUrl;
-      if (_selectedImage != null) {
-        photoUrl = 'local://path/to/image/${_selectedImage!.name}';
+      String? photoUrl = _photoController.text.trim().isEmpty ? null : _photoController.text.trim();
+      if (photoUrl == null && _selectedImage != null) {
+        final bytes = await _selectedImage!.readAsBytes();
+        photoUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
       }
       
       await convex.mutation('api:createMember', {
@@ -112,8 +116,9 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FlowTheme.background,
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -183,6 +188,13 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
                       icon: Icons.phone_outlined,
                       keyboardType: TextInputType.phone,
                     ),
+                    const SizedBox(height: 16),
+                    _buildTextField(
+                      controller: _photoController,
+                      hint: 'URL da Foto (opcional)...',
+                      icon: Icons.image_outlined,
+                      keyboardType: TextInputType.url,
+                    ),
                     const SizedBox(height: 36),
 
                     _buildSectionTitle('Acesso ao Sistema'),
@@ -192,7 +204,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
                       decoration: BoxDecoration(
                         color: FlowTheme.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: FlowTheme.accentCyan.withOpacity(0.3)),
+                        border: Border.all(color: FlowTheme.accentCyan.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,7 +226,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
                                 Text(
                                   'O barbeiro usará o e-mail abaixo para acessar o sistema. Na primeira vez que entrar, ele será guiado para criar sua senha de acesso.',
                                   style: TextStyle(
-                                    color: FlowTheme.textSecondary.withOpacity(0.8),
+                                    color: FlowTheme.textSecondary.withValues(alpha: 0.8),
                                     fontSize: 13,
                                   ),
                                 ),
@@ -271,7 +283,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {
@@ -305,7 +317,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen> {
       decoration: InputDecoration(
         prefixIcon: Icon(icon, color: FlowTheme.textSecondary),
         hintText: hint,
-        hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.4)),
+        hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.4)),
         filled: true,
         fillColor: FlowTheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),

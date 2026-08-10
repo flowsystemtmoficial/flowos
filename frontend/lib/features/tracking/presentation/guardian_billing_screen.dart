@@ -35,7 +35,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
               height: 300,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF00E5FF).withOpacity(0.08),
+                color: const Color(0xFF00E5FF).withValues(alpha: 0.08),
               ),
             ),
           ),
@@ -88,9 +88,9 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withOpacity(0.8),
+            color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withOpacity(0.1)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,9 +128,9 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.green.withOpacity(0.1),
+                      color: Colors.green.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.green.withOpacity(0.3)),
+                      border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
                     ),
                     child: const Text(
                       'ATIVO',
@@ -186,16 +186,16 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFF0B0C10).withOpacity(0.8),
+              color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.05),
+                    color: Colors.white.withValues(alpha: 0.05),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.receipt_long_outlined, color: Colors.white70, size: 20),
@@ -211,7 +211,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                       ),
                       Text(
                         'Fatura Mensal',
-                        style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
                       ),
                     ],
                   ),
@@ -245,16 +245,16 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withOpacity(0.8),
+            color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.1)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.1),
+                  color: Colors.blue.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.credit_card, color: Colors.blue, size: 24),

@@ -157,7 +157,7 @@ class GrillManageCategoriesScreen extends ConsumerWidget {
             itemBuilder: (context, index) {
               final cat = categories[index];
               return Card(
-                color: const Color(0xFF09090B).withOpacity(0.8),
+                color: const Color(0xFF09090B).withValues(alpha: 0.8),
                 margin: const EdgeInsets.only(bottom: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),

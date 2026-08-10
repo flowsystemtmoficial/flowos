@@ -8,6 +8,7 @@ import '../config/app_config.dart';
 import '../widgets/flow_logo.dart';
 
 import '../../../core/theme/flow_background.dart';
+import '../../features/grillflow/presentation/widgets/add_transaction_modal.dart';
 
 class GrillflowShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -26,7 +27,7 @@ class GrillflowShell extends ConsumerWidget {
       child: FlowNavigationShell(
         navigationShell: navigationShell,
         primaryColor: primaryColor,
-        railBackgroundColor: const Color(0xFF121212), // Fundo levemente mais claro que o preto absoluto para destacar
+        railBackgroundColor: Colors.black.withValues(alpha: 0.35),
         webLogo: const FlowLogo(size: 64),
       tabs: const [
         NavigationTab(
@@ -85,6 +86,24 @@ class GrillflowShell extends ConsumerWidget {
           onTap: () {
             Navigator.pop(context);
             context.push('/grillflow/equipe/novo');
+          },
+        ),
+        AdminMenuOption(
+          icon: Icons.add_circle_outline,
+          title: 'Nova Receita',
+          color: const Color(0xFF00E676),
+          onTap: () {
+            Navigator.pop(context);
+            showAddTransactionModal(context, ref, true);
+          },
+        ),
+        AdminMenuOption(
+          icon: Icons.remove_circle_outline,
+          title: 'Nova Despesa',
+          color: Colors.redAccent,
+          onTap: () {
+            Navigator.pop(context);
+            showAddTransactionModal(context, ref, false);
           },
         ),
       ],

@@ -123,10 +123,10 @@ class _BusinessHoursScreenState extends ConsumerState<BusinessHoursScreen> {
                     duration: const Duration(milliseconds: 300),
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: isOpen ? FlowTheme.surface : FlowTheme.surface.withOpacity(0.3),
+                      color: isOpen ? FlowTheme.surface : FlowTheme.surface.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isOpen ? primaryColor.withOpacity(0.3) : Colors.white10,
+                        color: isOpen ? primaryColor.withValues(alpha: 0.3) : Colors.white10,
                         width: 1,
                       ),
                     ),
@@ -150,8 +150,8 @@ class _BusinessHoursScreenState extends ConsumerState<BusinessHoursScreen> {
                                   day['isOpen'] = val;
                                 });
                               },
-                              activeColor: primaryColor,
-                              activeTrackColor: primaryColor.withOpacity(0.3),
+                              activeThumbColor: primaryColor,
+                              activeTrackColor: primaryColor.withValues(alpha: 0.3),
                             ),
                           ],
                         ),
@@ -192,7 +192,7 @@ class _BusinessHoursScreenState extends ConsumerState<BusinessHoursScreen> {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: FlowTheme.background,
-                border: Border(top: BorderSide(color: Colors.white.withOpacity(0.05))),
+                border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.05))),
               ),
               child: SizedBox(
                 width: double.infinity,

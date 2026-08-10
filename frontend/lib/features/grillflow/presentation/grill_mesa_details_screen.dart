@@ -6,9 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'providers/grill_pdv_provider.dart';
 import '../data/models/mesa_model.dart';
 import 'widgets/grill_comanda_panel.dart';
-import 'widgets/grill_add_order_sheet.dart';
 import 'grill_cashier_dashboard.dart'; // import para o showPaymentDialog
-import '../../../core/theme/flow_background.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);

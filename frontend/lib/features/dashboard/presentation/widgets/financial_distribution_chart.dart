@@ -3,7 +3,8 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 class FinancialDistributionChart extends StatefulWidget {
-  const FinancialDistributionChart({Key? key}) : super(key: key);
+  final Map<String, double> distribution;
+  const FinancialDistributionChart({super.key, required this.distribution});
 
   @override
   State<FinancialDistributionChart> createState() => _FinancialDistributionChartState();
@@ -83,6 +84,10 @@ class _FinancialDistributionChartState extends State<FinancialDistributionChart>
   }
 
   List<PieChartSectionData> _showingSections() {
+    final hairVal = widget.distribution['Cabelo'] ?? 50.0;
+    final beardVal = widget.distribution['Barba'] ?? 30.0;
+    final comboVal = widget.distribution['Combos'] ?? 20.0;
+
     return List.generate(3, (i) {
       final isTouched = i == touchedIndex;
       final fontSize = isTouched ? 20.0 : 14.0;
@@ -93,8 +98,8 @@ class _FinancialDistributionChartState extends State<FinancialDistributionChart>
         case 0:
           return PieChartSectionData(
             color: const Color(0xFF00F0FF),
-            value: 50,
-            title: '50%',
+            value: hairVal,
+            title: '${hairVal.toStringAsFixed(0)}%',
             radius: radius,
             titleStyle: TextStyle(
               fontSize: fontSize,
@@ -106,8 +111,8 @@ class _FinancialDistributionChartState extends State<FinancialDistributionChart>
         case 1:
           return PieChartSectionData(
             color: const Color(0xFFFF5722),
-            value: 30,
-            title: '30%',
+            value: beardVal,
+            title: '${beardVal.toStringAsFixed(0)}%',
             radius: radius,
             titleStyle: TextStyle(
               fontSize: fontSize,
@@ -119,8 +124,8 @@ class _FinancialDistributionChartState extends State<FinancialDistributionChart>
         case 2:
           return PieChartSectionData(
             color: Colors.white54,
-            value: 20,
-            title: '20%',
+            value: comboVal,
+            title: '${comboVal.toStringAsFixed(0)}%',
             radius: radius,
             titleStyle: TextStyle(
               fontSize: fontSize,

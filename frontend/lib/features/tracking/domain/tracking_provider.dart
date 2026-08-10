@@ -24,6 +24,8 @@ class TrackerModel {
   final String? imageUrl;
   /// ID do veículo no banco Convex (gt_vehicles), necessário para buscar o histórico
   final String? vehicleId;
+  final int? year;
+  final String? color;
 
   TrackerModel({
     required this.id,
@@ -43,6 +45,8 @@ class TrackerModel {
     required this.ignition,
     this.imageUrl,
     this.vehicleId,
+    this.year,
+    this.color,
   });
 
   TrackerModel copyWith({
@@ -53,6 +57,8 @@ class TrackerModel {
     String? status,
     String? imageUrl,
     String? vehicleId,
+    int? year,
+    String? color,
   }) {
     return TrackerModel(
       id: id,
@@ -72,6 +78,8 @@ class TrackerModel {
       ignition: ignition ?? this.ignition,
       imageUrl: imageUrl ?? this.imageUrl,
       vehicleId: vehicleId ?? this.vehicleId,
+      year: year ?? this.year,
+      color: color ?? this.color,
     );
   }
 }
@@ -284,7 +292,9 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             clientEmail: clientEmail,
             ignition: ignition,
             imageUrl: vehicle?['imageUrl'] as String?,
-            vehicleId: t['vehicleId'] as String?, // ← Campo novo: expõe o ID do veículo
+            vehicleId: vehicleId ?? (t['vehicleId'] as String?),
+            year: vehicle?['year'] != null ? (vehicle?['year'] as num).toInt() : null,
+            color: vehicle?['color'] as String?,
           ));
         }
 
@@ -325,11 +335,13 @@ final vehicleTripsProvider = FutureProvider.autoDispose<List<TripModel>>((ref) a
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
-    if (selectedId == null || trackers.isEmpty) return null;
-    final tracker = trackers.firstWhere(
-      (t) => t.id == selectedId,
-      orElse: () => trackers.first,
-    );
+    if (trackers.isEmpty) return null;
+    final tracker = selectedId == null
+        ? trackers.first
+        : trackers.firstWhere(
+            (t) => t.id == selectedId,
+            orElse: () => trackers.first,
+          );
     return tracker.vehicleId;
   }));
 
@@ -383,11 +395,13 @@ final vehicleHistoryProvider = FutureProvider.autoDispose<List<HistoryPoint>>((r
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
-    if (selectedId == null || trackers.isEmpty) return null;
-    final tracker = trackers.firstWhere(
-      (t) => t.id == selectedId,
-      orElse: () => trackers.first,
-    );
+    if (trackers.isEmpty) return null;
+    final tracker = selectedId == null
+        ? trackers.first
+        : trackers.firstWhere(
+            (t) => t.id == selectedId,
+            orElse: () => trackers.first,
+          );
     return tracker.vehicleId;
   }));
 
@@ -472,11 +486,13 @@ final vehicleStopsProvider = FutureProvider.autoDispose<List<StopEvent>>((ref) a
   final selectedId = ref.watch(selectedTrackerIdProvider);
   final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
     final trackers = asyncTrackers.valueOrNull ?? [];
-    if (selectedId == null || trackers.isEmpty) return null;
-    final tracker = trackers.firstWhere(
-      (t) => t.id == selectedId,
-      orElse: () => trackers.first,
-    );
+    if (trackers.isEmpty) return null;
+    final tracker = selectedId == null
+        ? trackers.first
+        : trackers.firstWhere(
+            (t) => t.id == selectedId,
+            orElse: () => trackers.first,
+          );
     return tracker.vehicleId;
   }));
 

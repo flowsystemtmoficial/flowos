@@ -10,7 +10,6 @@ import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_salao_header.dart';
 import 'grill_mesa_details_screen.dart';
 
-import '../../../core/theme/flow_background.dart';
 
 // ─── Design Tokens GrillFlow ─────────────────────────────────────────────────
 const _kBackground = Color(0xFF0B0C10);
@@ -157,7 +156,7 @@ class GrillCashierDashboard extends ConsumerWidget {
 void showPaymentDialog(BuildContext context, MesaModel mesa) {
   showDialog(
     context: context,
-    barrierColor: Colors.black.withOpacity(0.7),
+    barrierColor: Colors.black.withValues(alpha: 0.7),
     builder: (ctx) => PaymentConfirmDialog(mesa: mesa),
   );
 }
@@ -279,13 +278,13 @@ class _FilterChipState extends State<_FilterChip> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: widget.isActive
-                ? widget.color.withOpacity(0.2)
-                : (_hover ? Colors.white.withOpacity(0.05) : Colors.transparent),
+                ? widget.color.withValues(alpha: 0.2)
+                : (_hover ? Colors.white.withValues(alpha: 0.05) : Colors.transparent),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: widget.isActive
-                  ? widget.color.withOpacity(0.6)
-                  : Colors.white.withOpacity(0.1),
+                  ? widget.color.withValues(alpha: 0.6)
+                  : Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -448,7 +447,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                 padding: const EdgeInsets.all(32),
                 decoration: BoxDecoration(
                   color: const Color(0xCC09090B),
-                  border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
                   borderRadius: BorderRadius.circular(24),
                 ),
             child: SingleChildScrollView(
@@ -463,7 +462,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: _kBrasa.withOpacity(0.15),
+                        color: _kBrasa.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Icon(Icons.payment_outlined,
@@ -503,10 +502,10 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: _kBrasa.withOpacity(0.08),
+                    color: _kBrasa.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                        color: _kBrasa.withOpacity(0.2), width: 1),
+                        color: _kBrasa.withValues(alpha: 0.2), width: 1),
                   ),
                   child: Row(
                     children: [
@@ -567,13 +566,13 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                         duration: const Duration(milliseconds: 150),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? _kBrasa.withOpacity(0.15)
-                              : Colors.white.withOpacity(0.04),
+                              ? _kBrasa.withValues(alpha: 0.15)
+                              : Colors.white.withValues(alpha: 0.04),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isSelected
-                                ? _kBrasa.withOpacity(0.6)
-                                : Colors.white.withOpacity(0.08),
+                                ? _kBrasa.withValues(alpha: 0.6)
+                                : Colors.white.withValues(alpha: 0.08),
                             width: isSelected ? 2 : 1,
                           ),
                         ),
@@ -610,7 +609,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.white,
-                        side: BorderSide(color: Colors.white.withOpacity(0.15), width: 1),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.15), width: 1),
                         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
@@ -630,7 +629,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                         style: OutlinedButton.styleFrom(
                           foregroundColor: _kTextSec,
                           side: BorderSide(
-                              color: Colors.white.withOpacity(0.15), width: 1),
+                              color: Colors.white.withValues(alpha: 0.15), width: 1),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -647,7 +646,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                           backgroundColor: _kBrasa,
                           foregroundColor: Colors.white,
                           elevation: 8,
-                          shadowColor: _kBrasa.withOpacity(0.5),
+                          shadowColor: _kBrasa.withValues(alpha: 0.5),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),

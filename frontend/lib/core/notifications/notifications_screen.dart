@@ -101,7 +101,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withOpacity(0.08),
+                    color: Colors.white.withValues(alpha: 0.08),
                     width: 1.0,
                   ),
                 ),
@@ -176,10 +176,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: isRead ? Colors.white.withOpacity(0.03) : FlowTheme.accentCyan.withOpacity(0.08),
+          color: isRead ? Colors.white.withValues(alpha: 0.03) : FlowTheme.accentCyan.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isRead ? Colors.white.withOpacity(0.06) : FlowTheme.accentCyan.withOpacity(0.2),
+            color: isRead ? Colors.white.withValues(alpha: 0.06) : FlowTheme.accentCyan.withValues(alpha: 0.2),
             width: 1,
           ),
         ),
@@ -198,7 +198,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: isRead ? Colors.white.withOpacity(0.05) : FlowTheme.accentCyan.withOpacity(0.15),
+                      color: isRead ? Colors.white.withValues(alpha: 0.05) : FlowTheme.accentCyan.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -228,7 +228,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                             Text(
                               timeStr,
                               style: TextStyle(
-                                color: isRead ? Colors.white38 : FlowTheme.accentCyan.withOpacity(0.8),
+                                color: isRead ? Colors.white38 : FlowTheme.accentCyan.withValues(alpha: 0.8),
                                 fontSize: 11,
                                 fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
                               ),
@@ -264,13 +264,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.03),
+              color: Colors.white.withValues(alpha: 0.03),
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.notifications_off_outlined,
               size: 48,
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
             ),
           ),
           const SizedBox(height: 24),
@@ -286,7 +286,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
           Text(
             'Você não tem novas atualizações.',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
               fontSize: 14,
             ),
           ),
@@ -300,7 +300,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 48, color: Colors.redAccent.withOpacity(0.8)),
+          Icon(Icons.error_outline, size: 48, color: Colors.redAccent.withValues(alpha: 0.8)),
           const SizedBox(height: 16),
           const Text('Erro ao carregar', style: TextStyle(color: Colors.white, fontSize: 16)),
           const SizedBox(height: 8),
@@ -311,7 +311,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
             icon: const Icon(Icons.refresh, size: 16),
             label: const Text('Tentar Novamente'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white.withOpacity(0.1),
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
               foregroundColor: Colors.white,
             ),
           ),

@@ -44,12 +44,12 @@ class GrillComandasScreen extends ConsumerWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.receipt_long_outlined, size: 64, color: Colors.white.withOpacity(0.5)),
+                      Icon(Icons.receipt_long_outlined, size: 64, color: Colors.white.withValues(alpha: 0.5)),
                       const SizedBox(height: 16),
                       Text(
                         'Nenhuma comanda aberta',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 16,
                         ),
                       ),

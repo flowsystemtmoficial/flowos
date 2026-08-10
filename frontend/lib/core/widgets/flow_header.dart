@@ -15,13 +15,13 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
   final Widget? leading;
 
   const FlowHeader({
-    Key? key,
+    super.key,
     required this.title,
     this.icon,
     this.actions,
     this.automaticallyImplyLeading = true,
     this.leading,
-  }) : super(key: key);
+  });
 
   void _showContextSelector(BuildContext context, WidgetRef ref) {
     final defaultUrl = () {
@@ -46,7 +46,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
               const SizedBox(height: 12),
               const Text("SELECIONAR ECOSSISTEMA (POSTGRESQL)", style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
               const SizedBox(height: 12),
-              _buildContextTile(ref, ctx, "Guardian Tracker", Icons.shield, defaultUrl, const Color(0xFF00E5FF)),
+              _buildContextTile(ref, ctx, "Sentinela GPS", Icons.shield, defaultUrl, const Color(0xFF00E5FF)),
               _buildContextTile(ref, ctx, "BarberFlow", Icons.content_cut, defaultUrl, Colors.purpleAccent),
               _buildContextTile(ref, ctx, "GrillFlow", Icons.local_fire_department, defaultUrl, Colors.orangeAccent),
               const SizedBox(height: 20),
@@ -69,7 +69,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
       onTap: () {
         ref.read(convexUrlProvider.notifier).state = url;
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Conectado ao banco do $label"), backgroundColor: color.withOpacity(0.8)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Conectado ao banco do $label"), backgroundColor: color.withValues(alpha: 0.8)));
       },
     );
   }
@@ -122,9 +122,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
         ],
       ),
       actions: [
-        if (actions != null) ...actions!,
-        const SizedBox(width: 8),
-        const AdminAvatarButton(),
+        ...?actions,
       ],
     );
   }

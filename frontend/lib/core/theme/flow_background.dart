@@ -5,7 +5,7 @@ import '../config/app_config.dart';
 class FlowBackground extends ConsumerWidget {
   final Widget child;
 
-  const FlowBackground({Key? key, required this.child}) : super(key: key);
+  const FlowBackground({super.key, required this.child});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,7 +28,7 @@ class FlowBackground extends ConsumerWidget {
         ),
         Positioned.fill(
           child: ColoredBox(
-            color: const Color(0xFF000000).withOpacity(0.85),
+            color: const Color(0xFF000000).withValues(alpha: 0.85),
           ),
         ),
         child,

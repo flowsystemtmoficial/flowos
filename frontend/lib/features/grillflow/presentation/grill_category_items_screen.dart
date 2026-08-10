@@ -122,7 +122,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                       filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF09090B).withOpacity(0.8),
+                          color: const Color(0xFF09090B).withValues(alpha: 0.8),
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
                             color: const Color(0xFF1F2937),
@@ -130,7 +130,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
+                              color: Colors.black.withValues(alpha: 0.2),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),
@@ -149,7 +149,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                                   width: 56,
                                   height: 56,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF09090B).withOpacity(0.8),
+                                    color: const Color(0xFF09090B).withValues(alpha: 0.8),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: const Color(0xFF1F2937),
@@ -187,7 +187,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: _kBrasa.withOpacity(0.2),
+                                    color: _kBrasa.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -212,7 +212,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildCategoryChip(String label) {
@@ -230,7 +230,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
           }
         },
         selectedColor: _kBrasa,
-        backgroundColor: const Color(0xFF09090B).withOpacity(0.8),
+        backgroundColor: const Color(0xFF09090B).withValues(alpha: 0.8),
         labelStyle: TextStyle(
           color: isSelected ? Colors.white : Colors.white70,
           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,

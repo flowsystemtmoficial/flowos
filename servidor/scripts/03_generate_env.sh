@@ -65,7 +65,7 @@ cat > "$ENV_FILE" << EOF
 TCP_PORT=5000
 HTTP_PORT=4000
 
-# ── Banco de Dados — Guardian Tracker ────────────────────────
+# ── Banco de Dados — Sentinela GPS ───────────────────────────
 GUARDIAN_DATABASE_URL="${GUARDIAN_DATABASE_URL}"
 
 # ── Bancos de Dados — Outros Ecossistemas ────────────────────
@@ -77,6 +77,10 @@ FITFLOW_DATABASE_URL="${FITFLOW_DATABASE_URL}"
 DB_POOL_MAX=20
 DB_POOL_IDLE_TIMEOUT=30000
 DB_POOL_CONNECTION_TIMEOUT=2000
+
+# ── GPS Drift Threshold ───────────────────────────────────────
+# Limite de velocidade mínima para filtrar drift do GPS (padrão: 22)
+GPS_DRIFT_SPEED_THRESHOLD=22
 EOF
 chmod 600 "$ENV_FILE"
 echo "✅ Arquivo .env criado em $ENV_FILE"

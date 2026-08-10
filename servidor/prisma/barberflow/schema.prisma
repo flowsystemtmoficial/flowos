@@ -113,6 +113,8 @@ model Appointment {
   customerName   String   @map("customer_name") @db.VarChar(255)
   service        String   @db.VarChar(255)
   time           String   @db.VarChar(50)   // "10:30", "14:00", etc.
+  barber         String?  @db.VarChar(255)
+  date           String?  @db.VarChar(100)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

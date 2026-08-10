@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
+import '../../../core/theme/flow_background.dart';
 
 class FlowOSKanbanScreen extends ConsumerStatefulWidget {
-  const FlowOSKanbanScreen({Key? key}) : super(key: key);
+  const FlowOSKanbanScreen({super.key});
 
   @override
   ConsumerState<FlowOSKanbanScreen> createState() => _FlowOSKanbanScreenState();
@@ -64,7 +65,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     }
   }
 
-  Future<void> _createTask(String title, String description, String status, String priority) async {
+  Future<void> _createTask(String title, String description, String status, String priority, {String? parentId}) async {
     setState(() => _isLoading = true);
     try {
       final convex = ref.read(convexClientProvider);
@@ -73,6 +74,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         'description': description,
         'status': status,
         'priority': priority,
+        if (parentId != null) 'parentId': parentId,
       });
       _fetchTasks();
     } catch (e) {
@@ -101,7 +103,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     }
   }
 
-  void _showCreateTaskDialog(String initialStatus) {
+  void _showCreateTaskDialog(String initialStatus, {String? parentId}) {
     final titleController = TextEditingController();
     final descController = TextEditingController();
     String priority = 'medium';
@@ -122,7 +124,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
                     labelText: 'Título da Tarefa',
-                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                     filled: true,
                     fillColor: const Color(0xFF0B0C10),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -135,7 +137,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
                     labelText: 'Descrição / Detalhes',
-                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                     filled: true,
                     fillColor: const Color(0xFF0B0C10),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -175,7 +177,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
               onPressed: () {
                 final title = titleController.text.trim();
                 if (title.isEmpty) return;
-                _createTask(title, descController.text.trim(), initialStatus, priority);
+                _createTask(title, descController.text.trim(), initialStatus, priority, parentId: parentId);
                 Navigator.pop(context);
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF007788)),
@@ -191,8 +193,9 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   Widget build(BuildContext context) {
     const accentColor = Color(0xFF007788);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0C10),
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: const FlowHeader(
         title: 'KANBAN DE TAREFAS',
         icon: Icons.assignment_rounded,
@@ -257,23 +260,24 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                     ),
                   ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildKanbanColumn(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) => t['status'] == status).toList();
+    final columnTasks = _tasks.where((t) => t['status'] == status && t['parent_id'] == null).toList();
 
     return DragTarget<String>(
-      onWillAccept: (data) => true,
-      onAccept: (taskId) => _updateTaskStatus(taskId, status),
+      onWillAcceptWithDetails: (data) => true,
+      onAcceptWithDetails: (details) => _updateTaskStatus(details.data, status),
       builder: (context, candidateData, rejectedData) {
         final isOver = candidateData.isNotEmpty;
         return Container(
           decoration: BoxDecoration(
-            color: isOver ? const Color(0xFF1F2833).withOpacity(0.8) : const Color(0xFF1F2833).withOpacity(0.4),
+            color: isOver ? const Color(0xFF1F2833).withValues(alpha: 0.8) : const Color(0xFF1F2833).withValues(alpha: 0.4),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isOver ? color : Colors.white.withOpacity(0.05),
+              color: isOver ? color : Colors.white.withValues(alpha: 0.05),
               width: isOver ? 1.5 : 1,
             ),
           ),
@@ -328,12 +332,12 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   }
 
   Widget _buildKanbanVerticalSection(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) => t['status'] == status).toList();
+    final columnTasks = _tasks.where((t) => t['status'] == status && t['parent_id'] == null).toList();
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF1F2833).withOpacity(0.4),
+        color: const Color(0xFF1F2833).withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: ExpansionTile(
         title: Row(
@@ -363,6 +367,10 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   Widget _buildTaskCard(dynamic task, Color color) {
     final String id = task['_id'];
     final String priority = task['priority'] ?? 'medium';
+    final String currentStatus = task['status'] ?? 'todo';
+
+    // Subtarefas associadas
+    final subtasks = _tasks.where((t) => t['parent_id'] == id).toList();
 
     Color priorityColor;
     String priorityText;
@@ -383,7 +391,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.white.withOpacity(0.05)),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
@@ -397,21 +405,53 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: priorityColor.withOpacity(0.15),
+                    color: priorityColor.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: priorityColor.withOpacity(0.3), width: 0.8),
+                    border: Border.all(color: priorityColor.withValues(alpha: 0.3), width: 0.8),
                   ),
                   child: Text(
                     priorityText,
                     style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
                   ),
                 ),
-                // Botão Deletar
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white30, size: 16),
-                  onPressed: () => _deleteTask(id),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                // Botões de Ação
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Mover Status
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.move_up, color: Colors.white54, size: 16),
+                      color: const Color(0xFF1F2833),
+                      tooltip: 'Mover Tarefa',
+                      onSelected: (newStatus) => _updateTaskStatus(id, newStatus),
+                      itemBuilder: (context) => [
+                        if (currentStatus != 'todo')
+                          const PopupMenuItem(value: 'todo', child: Text('A Fazer', style: TextStyle(color: Colors.white))),
+                        if (currentStatus != 'in_progress')
+                          const PopupMenuItem(value: 'in_progress', child: Text('Em Progresso', style: TextStyle(color: Colors.white))),
+                        if (currentStatus != 'review')
+                          const PopupMenuItem(value: 'review', child: Text('Em Revisão', style: TextStyle(color: Colors.white))),
+                        if (currentStatus != 'done')
+                          const PopupMenuItem(value: 'done', child: Text('Concluído', style: TextStyle(color: Colors.white))),
+                      ],
+                    ),
+                    // Criar Subtarefa
+                    IconButton(
+                      icon: const Icon(Icons.add_task, color: Colors.white54, size: 16),
+                      tooltip: 'Adicionar Subtarefa',
+                      onPressed: () => _showCreateTaskDialog(currentStatus, parentId: id),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    ),
+                    // Deletar Tarefa
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white30, size: 16),
+                      tooltip: 'Excluir Tarefa',
+                      onPressed: () => _deleteTask(id),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -428,6 +468,52 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
+            ],
+            // Lista de Subtarefas
+            if (subtasks.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Divider(color: Colors.white10, height: 1),
+              const SizedBox(height: 8),
+              const Text('Subtarefas', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              ...subtasks.map((subtask) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4.0),
+                  child: Row(
+                    children: [
+                      Icon(
+                        subtask['status'] == 'done' ? Icons.check_circle : Icons.circle_outlined,
+                        color: subtask['status'] == 'done' ? const Color(0xFF007788) : Colors.white30,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          subtask['title'] ?? '',
+                          style: TextStyle(
+                            color: subtask['status'] == 'done' ? Colors.white54 : Colors.white,
+                            fontSize: 12,
+                            decoration: subtask['status'] == 'done' ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.white30, size: 14),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                        onPressed: () => _deleteTask(subtask['_id']),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.check, color: Colors.white30, size: 14),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                        tooltip: 'Alternar Status',
+                        onPressed: () => _updateTaskStatus(subtask['_id'], subtask['status'] == 'done' ? 'todo' : 'done'),
+                      ),
+                    ],
+                  ),
+                );
+              }),
             ],
           ],
         ),

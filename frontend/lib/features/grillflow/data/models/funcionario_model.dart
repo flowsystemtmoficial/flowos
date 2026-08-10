@@ -24,7 +24,7 @@ class Funcionario {
       'cargo': cargo,
       'ativo': ativo,
       'avatarUrl': avatarUrl,
-      'corCargo': corCargo.value,
+      'corCargo': corCargo.toARGB32(),
     };
   }
 

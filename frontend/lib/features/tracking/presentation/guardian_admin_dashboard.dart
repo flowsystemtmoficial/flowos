@@ -16,7 +16,7 @@ const Color textSecondary = Color(0xFFC5C6C7);
 
 class GuardianAdminDashboard extends ConsumerStatefulWidget {
   final int initialTab;
-  const GuardianAdminDashboard({Key? key, this.initialTab = 0}) : super(key: key);
+  const GuardianAdminDashboard({super.key, this.initialTab = 0});
 
   @override
   ConsumerState<GuardianAdminDashboard> createState() => _GuardianAdminDashboardState();
@@ -276,7 +276,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -388,7 +388,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: statusColor.withOpacity(0.5),
+                    color: statusColor.withValues(alpha: 0.5),
                     blurRadius: 6,
                     spreadRadius: 1,
                   )
@@ -544,7 +544,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: isAtivo ? accentColor.withOpacity(0.2) : Colors.redAccent.withOpacity(0.2),
+                    color: isAtivo ? accentColor.withValues(alpha: 0.2) : Colors.redAccent.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: isAtivo ? accentColor : Colors.redAccent),
                   ),
@@ -970,7 +970,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                       decoration: BoxDecoration(
                         color: scaffoldBgColor,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: textSecondary.withOpacity(0.5)),
+                        border: Border.all(color: textSecondary.withValues(alpha: 0.5)),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(

@@ -4,10 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 
 class NewAdminScreen extends ConsumerStatefulWidget {
-  const NewAdminScreen({Key? key}) : super(key: key);
+  const NewAdminScreen({super.key});
 
   @override
   ConsumerState<NewAdminScreen> createState() => _NewAdminScreenState();
@@ -82,8 +83,9 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FlowTheme.background,
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -126,7 +128,7 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
                       decoration: BoxDecoration(
                         color: FlowTheme.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: FlowTheme.accentCyan.withOpacity(0.3)),
+                        border: Border.all(color: FlowTheme.accentCyan.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,7 +150,7 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
                                 Text(
                                   'O e-mail abaixo será usado para acessar o painel. No primeiro login, o administrador deverá cadastrar sua senha.',
                                   style: TextStyle(
-                                    color: FlowTheme.textSecondary.withOpacity(0.8),
+                                    color: FlowTheme.textSecondary.withValues(alpha: 0.8),
                                     fontSize: 13,
                                   ),
                                 ),
@@ -205,7 +207,7 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {
@@ -239,7 +241,7 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
       decoration: InputDecoration(
         prefixIcon: Icon(icon, color: FlowTheme.textSecondary),
         hintText: hint,
-        hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.4)),
+        hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.4)),
         filled: true,
         fillColor: FlowTheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),

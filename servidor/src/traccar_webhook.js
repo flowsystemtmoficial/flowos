@@ -1,0 +1,235 @@
+// ============================================================
+// traccar_webhook.js — Receptor de Posições do Traccar
+// FlowOS / SentinelaGPS
+// ============================================================
+//
+// Este módulo substitui a lógica de recepção TCP do server.js.
+// O Traccar decodifica os bytes do rastreador e envia um JSON
+// limpo para POST /internal/traccar-webhook.
+//
+// Responsabilidades:
+//   - Receber posições do Traccar via webhook HTTP
+//   - Mapear deviceId (Traccar) → IMEI → trackerId (nosso banco)
+//   - Chamar reportPositionPg() do db.js (lógica preservada intacta)
+//   - Registrar devices novos automaticamente no Traccar
+//   - Marcar tracker online/offline via eventos de conexão
+//
+// Formato do payload enviado pelo Traccar:
+// {
+//   "event": { "id": ..., "type": "deviceOnline"|"positionChanged"|... },
+//   "device": { "id": ..., "uniqueId": "IMEI", "status": "online"|"offline" },
+//   "position": {
+//     "latitude": -23.5505,
+//     "longitude": -46.6333,
+//     "speed": 0.0,          // nós marítimos (Traccar padrão)
+//     "course": 0.0,
+//     "attributes": {
+//       "ignition": true|false,
+//       "batteryLevel": 80,
+//       "rssi": 20
+//     }
+//   }
+// }
+// ============================================================
+
+import express from 'express';
+import {
+  reportPositionPg,
+  setTrackerOfflinePg,
+  updateTrackerHeartbeatPg,
+} from './db.js';
+
+const router = express.Router();
+
+// ── Cache IMEI → traccarDeviceId (evita consultas repetidas ao Traccar) ───────
+const imeiToTraccarId = new Map();
+
+// ── Constantes ────────────────────────────────────────────────────────────────
+// Velocidade mínima para considerar movimento real (filtro de drift GPS)
+const GPS_DRIFT_SPEED_THRESHOLD = parseFloat(process.env.GPS_DRIFT_SPEED_THRESHOLD || '22');
+
+// Converte velocidade de nós (Traccar default) para km/h
+function knotsToKmh(knots) {
+  return knots * 1.852;
+}
+
+// ── Mapeamento de sinal GSM (RSSI → 0-5 bars) ────────────────────────────────
+function rssiToBars(rssi) {
+  if (!rssi || rssi <= 0) return 0;
+  if (rssi >= 20) return 5;
+  if (rssi >= 15) return 4;
+  if (rssi >= 10) return 3;
+  if (rssi >= 5)  return 2;
+  return 1;
+}
+
+// ── Registro automático de device no Traccar ──────────────────────────────────
+// Quando um IMEI novo se conecta, o Traccar notifica via webhook.
+// Se o device ainda não existe no Traccar, precisamos criá-lo.
+// Mas geralmente o Traccar auto-registra ao receber a conexão TCP do J16.
+// Esta função é apenas um fallback de segurança.
+async function ensureDeviceRegistered(imei) {
+  if (imeiToTraccarId.has(imei)) return imeiToTraccarId.get(imei);
+
+  const TRACCAR_API = process.env.TRACCAR_API_URL || 'http://localhost:8082';
+  const user = process.env.TRACCAR_ADMIN_USER || 'admin';
+  const pass = process.env.TRACCAR_ADMIN_PASS || 'admin';
+  const authHeader = 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64');
+
+  try {
+    // Busca se já existe no Traccar
+    const searchRes = await fetch(`${TRACCAR_API}/api/devices?uniqueId=${imei}`, {
+      headers: { Authorization: authHeader },
+    });
+    const devices = await searchRes.json();
+
+    if (devices && devices.length > 0) {
+      imeiToTraccarId.set(imei, devices[0].id);
+      return devices[0].id;
+    }
+
+    // Não existe — cria automaticamente
+    const createRes = await fetch(`${TRACCAR_API}/api/devices`, {
+      method: 'POST',
+      headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: `Rastreador ${imei}`, uniqueId: imei }),
+    });
+    const created = await createRes.json();
+    imeiToTraccarId.set(imei, created.id);
+    console.log(`[Webhook] ✅ Device auto-registrado no Traccar: IMEI ${imei} → ID ${created.id}`);
+    return created.id;
+
+  } catch (err) {
+    console.error(`[Webhook] Erro ao registrar device ${imei} no Traccar:`, err.message);
+    return null;
+  }
+}
+
+// ── Handler Principal: POST /internal/traccar-webhook ─────────────────────────
+router.post('/', async (req, res) => {
+  // Responde imediatamente ao Traccar (não pode bloquear)
+  res.status(200).json({ ok: true });
+
+  const { event, device, position } = req.body;
+
+  if (!device || !device.uniqueId) {
+    console.warn('[Webhook] Payload sem device.uniqueId — ignorado');
+    return;
+  }
+
+  const imei = device.uniqueId;
+  const eventType = event?.type || 'unknown';
+
+  console.log(`[Webhook] Evento: ${eventType} | IMEI: ${imei}`);
+
+  // Cache do deviceId do Traccar
+  if (device.id) {
+    imeiToTraccarId.set(imei, device.id);
+  } else {
+    await ensureDeviceRegistered(imei);
+  }
+
+  // ── Eventos de Conexão/Desconexão ─────────────────────────────────────────
+  if (eventType === 'deviceOffline' || device.status === 'offline') {
+    try {
+      await setTrackerOfflinePg(imei);
+      console.log(`[Webhook] 📴 IMEI ${imei} marcado como offline`);
+    } catch (err) {
+      console.error(`[Webhook] Erro ao marcar offline IMEI ${imei}:`, err.message);
+    }
+    return;
+  }
+
+  // ── Evento de Heartbeat (sem posição) ─────────────────────────────────────
+  if (eventType === 'deviceOnline' && !position) {
+    try {
+      const attrs = position?.attributes || {};
+      const batteryLevel = attrs.batteryLevel ?? null;
+      const signalStrength = rssiToBars(attrs.rssi);
+      const ignition = attrs.ignition ?? false;
+      await updateTrackerHeartbeatPg(imei, batteryLevel, signalStrength, ignition);
+      console.log(`[Webhook] 💓 Heartbeat IMEI ${imei}`);
+    } catch (err) {
+      console.error(`[Webhook] Erro no heartbeat IMEI ${imei}:`, err.message);
+    }
+    return;
+  }
+
+  // ── Evento de Posição ─────────────────────────────────────────────────────
+  if (!position) {
+    console.log(`[Webhook] Evento ${eventType} sem posição — ignorado`);
+    return;
+  }
+
+  const attrs = position.attributes || {};
+
+  // Extrai dados do payload do Traccar
+  const latitude  = position.latitude;
+  const longitude = position.longitude;
+  const ignition  = attrs.ignition === true || attrs.ignition === 1;
+  const batteryLevel    = attrs.batteryLevel ?? null;
+  const signalStrength  = rssiToBars(attrs.rssi);
+
+  // Converte velocidade (nós → km/h) e aplica filtro anti-drift
+  let speedKmh = knotsToKmh(position.speed || 0);
+  if (!ignition) {
+    speedKmh = 0; // Ignição desligada → velocidade zero (anti-drift)
+  } else if (speedKmh < GPS_DRIFT_SPEED_THRESHOLD) {
+    speedKmh = 0; // Abaixo do limiar → drift GPS, considera parado
+  }
+
+  console.log(
+    `[Webhook] 📍 Posição IMEI ${imei}: ` +
+    `Lat ${latitude?.toFixed(6)}, Lng ${longitude?.toFixed(6)}, ` +
+    `Speed ${speedKmh.toFixed(1)} km/h, Ignition: ${ignition ? 'ON' : 'OFF'}`
+  );
+
+  try {
+    const result = await reportPositionPg(
+      imei,
+      latitude,
+      longitude,
+      speedKmh,
+      ignition,
+      batteryLevel,
+      signalStrength
+    );
+
+    if (result.success) {
+      console.log(
+        `[Webhook] ✅ PostgreSQL OK — IMEI ${imei} | ` +
+        `TrackerID: ${result.trackerId} | VehicleID: ${result.vehicleId || 'sem vínculo'}`
+      );
+    } else {
+      console.warn(`[Webhook] ⚠️  PostgreSQL falhou para IMEI ${imei}: ${result.reason}`);
+    }
+  } catch (err) {
+    console.error(`[Webhook] ❌ Erro ao salvar posição IMEI ${imei}:`, err.message);
+  }
+});
+
+// ── Handler: POST /internal/traccar-heartbeat ─────────────────────────────────
+// Rota alternativa para heartbeats explícitos enviados pelo Traccar
+router.post('/heartbeat', async (req, res) => {
+  res.status(200).json({ ok: true });
+
+  const { device, position } = req.body;
+  if (!device?.uniqueId) return;
+
+  const imei = device.uniqueId;
+  const attrs = position?.attributes || {};
+
+  try {
+    await updateTrackerHeartbeatPg(
+      imei,
+      attrs.batteryLevel ?? null,
+      rssiToBars(attrs.rssi),
+      attrs.ignition ?? false
+    );
+    console.log(`[Webhook] 💓 Heartbeat processado para IMEI ${imei}`);
+  } catch (err) {
+    console.error(`[Webhook] Erro heartbeat IMEI ${imei}:`, err.message);
+  }
+});
+
+export { router as traccarWebhookRouter, imeiToTraccarId };

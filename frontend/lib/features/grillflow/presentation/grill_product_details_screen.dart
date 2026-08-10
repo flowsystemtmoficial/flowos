@@ -53,7 +53,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
               icon: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.5),
+                  color: Colors.black.withValues(alpha: 0.5),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
@@ -65,7 +65,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                 icon: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.blueAccent.withOpacity(0.2),
+                    color: Colors.blueAccent.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.edit, color: Colors.blueAccent, size: 20),
@@ -76,7 +76,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                 icon: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.redAccent.withOpacity(0.2),
+                    color: Colors.redAccent.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
@@ -109,9 +109,9 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: _kBrasa.withOpacity(0.15),
+                                color: _kBrasa.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _kBrasa.withOpacity(0.3)),
+                                border: Border.all(color: _kBrasa.withValues(alpha: 0.3)),
                               ),
                               child: Text(
                                 produto.categoria.toUpperCase(),
@@ -189,7 +189,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
             filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF09090B).withOpacity(0.8),
+                color: const Color(0xFF09090B).withValues(alpha: 0.8),
                 border: Border(
                   bottom: BorderSide(
                     color: const Color(0xFF1F2937),

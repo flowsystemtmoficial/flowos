@@ -5,7 +5,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
 
 class FlowOSVPSMonitorScreen extends ConsumerStatefulWidget {
-  const FlowOSVPSMonitorScreen({Key? key}) : super(key: key);
+  const FlowOSVPSMonitorScreen({super.key});
 
   @override
   ConsumerState<FlowOSVPSMonitorScreen> createState() => _FlowOSVPSMonitorScreenState();
@@ -256,7 +256,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.redAccent,
-                              disabledBackgroundColor: Colors.redAccent.withOpacity(0.3),
+                              disabledBackgroundColor: Colors.redAccent.withValues(alpha: 0.3),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -282,7 +282,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
       decoration: BoxDecoration(
         color: const Color(0xFF1F2833),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,7 +309,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: value.clamp(0.0, 1.0),
-                    backgroundColor: Colors.white.withOpacity(0.05),
+                    backgroundColor: Colors.white.withValues(alpha: 0.05),
                     color: accentColor,
                     minHeight: 8,
                   ),
@@ -340,7 +340,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
       decoration: BoxDecoration(
         color: const Color(0xFF1F2833),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +380,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
       decoration: BoxDecoration(
         color: cardBgColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,7 +388,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
           const Row(
             children: [
               Icon(Icons.shield_outlined, color: Colors.blueAccent, size: 20),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Text(
                 'Memória Swap (Proteção contra Quedas OOM)',
                 style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
@@ -400,7 +400,7 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: swapVal.clamp(0.0, 1.0),
-              backgroundColor: Colors.white.withOpacity(0.05),
+              backgroundColor: Colors.white.withValues(alpha: 0.05),
               color: Colors.blueAccent,
               minHeight: 8,
             ),
@@ -441,12 +441,12 @@ class _FlowOSVPSMonitorScreenState extends ConsumerState<FlowOSVPSMonitorScreen>
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.white.withOpacity(0.05)),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         leading: CircleAvatar(
-          backgroundColor: statusColor.withOpacity(0.1),
+          backgroundColor: statusColor.withValues(alpha: 0.1),
           child: Icon(Icons.dns, color: statusColor),
         ),
         title: Text(

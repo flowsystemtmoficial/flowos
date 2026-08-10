@@ -1,196 +1,270 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/flow_app_bar_title.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
+import '../../../core/theme/flow_background.dart';
 
 class MembersDirectoryScreen extends StatelessWidget {
-  const MembersDirectoryScreen({Key? key}) : super(key: key);
+  const MembersDirectoryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const FlowAppBarTitle(title: 'Membros', icon: Icons.people_outline, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.pop(),
-        ),
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              const Text(
-                'Diretório de Pessoas',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Selecione uma categoria para visualizar',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.white54,
-                ),
-              ),
-              const SizedBox(height: 32),
-              Expanded(
-                child: GridView.count(
-                  shrinkWrap: true,
-                  crossAxisCount: MediaQuery.of(context).size.width >= 1100
-                      ? 4
-                      : (MediaQuery.of(context).size.width >= 800
-                          ? 3
-                          : (MediaQuery.of(context).size.width >= 550 ? 2 : 2)),
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: MediaQuery.of(context).size.width >= 1100 
-                      ? 2.0 
-                      : (MediaQuery.of(context).size.width >= 800 
-                          ? 1.6 
-                          : (MediaQuery.of(context).size.width < 400 ? 0.85 : 1.15)),
-                  children: [
-                    _buildLinkCard(
-                      context,
-                      title: 'Todos os Registros',
-                      subtitle: 'Visualizar todos',
-                      icon: Icons.people_outline,
-                      color: const Color(0xFF00F0FF),
-                      onTap: () => context.push('/members/directory/list/all'),
-                    ),
-                    _buildLinkCard(
-                      context,
-                      title: 'Clientes',
-                      subtitle: 'Base de clientes',
-                      icon: Icons.star_border,
-                      color: const Color(0xFF00F0FF),
-                      onTap: () => context.push('/members/directory/list/cliente'),
-                    ),
-                    _buildLinkCard(
-                      context,
-                      title: 'Barbeiros',
-                      subtitle: 'Equipe da barbearia',
-                      icon: Icons.content_cut,
-                      color: const Color(0xFF00F0FF),
-                      onTap: () => context.push('/members/directory/list/barbeiro'),
-                    ),
-                    _buildLinkCard(
-                      context,
-                      title: 'Admins',
-                      subtitle: 'Administradores do sistema',
-                      icon: Icons.admin_panel_settings_outlined,
-                      color: const Color(0xFF00F0FF),
-                      onTap: () => context.push('/members/directory/list/admin'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    final mediaQuery = MediaQuery.of(context);
+    final screenWidth = mediaQuery.size.width;
+    double padding = 16.0;
 
-  Widget _buildLinkCard(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: const Color(0xFF1F2937),
-              width: 1.0,
-            ),
+    if (screenWidth >= 900) {
+      padding = 40.0;
+    } else if (screenWidth >= 600) {
+      padding = 30.0;
+    }
+
+    final bool isWeb = screenWidth >= 900;
+    final int crossAxisCount = isWeb ? 2 : 1;
+    final double cardHeight = isWeb ? 220.0 : 160.0;
+
+    // Calcula o aspect ratio dinamicamente para fixar a altura do card
+    final double gridWidth = screenWidth - (padding * 2);
+    final double totalSpacing = (crossAxisCount - 1) * 16.0;
+    final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
+    final double childAspectRatio = cellWidth / cardHeight;
+
+    final modules = [
+      _DirectoryItem(
+        title: 'Clientes',
+        subtitle: 'Histórico, contatos e fidelização',
+        eyebrow: 'BASE DE CLIENTES',
+        route: '/members/directory/list/cliente',
+        glowColor: const Color(0xFF00F0FF), // Ciano
+        coverPath: 'assets/capas/barberflow/membros_clientes.jpg',
+        isPush: true,
+      ),
+      _DirectoryItem(
+        title: 'Barbeiros',
+        subtitle: 'Escalas, serviços e comissões',
+        eyebrow: 'EQUIPE DA BARBEARIA',
+        route: '/members/directory/list/barbeiro',
+        glowColor: const Color(0xFFA855F7), // Roxo
+        coverPath: 'assets/capas/barberflow/membros_barbeiros.jpg',
+        isPush: true,
+      ),
+      _DirectoryItem(
+        title: 'Admins',
+        subtitle: 'Parâmetros e permissões de acesso',
+        eyebrow: 'ADMINISTRAÇÃO DO SISTEMA',
+        route: '/members/directory/list/admin',
+        glowColor: const Color(0xFFE57373), // Coral/Vermelho
+        coverPath: 'assets/capas/barberflow/membros_admins.jpg',
+        isPush: true,
+      ),
+    ];
+
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          title: const FlowAppBarTitle(
+            title: 'Membros', 
+            icon: Icons.people_outline, 
+            gradientColors: [Colors.purpleAccent, Colors.deepPurple],
           ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(24),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: color.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(icon, color: color, size: 28),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => context.pop(),
+          ),
+        ),
+        body: SafeArea(
+          child: GridView.builder(
+            padding: EdgeInsets.symmetric(horizontal: padding, vertical: 16),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              crossAxisSpacing: 16.0,
+              mainAxisSpacing: 16.0,
+              childAspectRatio: childAspectRatio,
+            ),
+            itemCount: modules.length,
+            itemBuilder: (context, index) {
+              final mod = modules[index];
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF16161C).withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.06),
+                        width: 1.0,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.2),
+                          blurRadius: 15,
+                          offset: const Offset(0, 6),
                         ),
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.03),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(0.05),
-                              width: 1,
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        // Imagem de capa com Fade à direita
+                        Positioned.fill(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.7,
+                              child: ShaderMask(
+                                shaderCallback: (rect) {
+                                  return LinearGradient(
+                                    begin: Alignment.centerRight,
+                                    end: Alignment.centerLeft,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.55),
+                                      Colors.transparent,
+                                    ],
+                                  ).createShader(rect);
+                                },
+                                blendMode: BlendMode.dstIn,
+                                child: Image.asset(
+                                  mod.coverPath,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      Container(color: Colors.transparent),
+                                ),
+                              ),
                             ),
                           ),
-                          child: const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Colors.white54,
-                            size: 20,
+                        ),
+                        // InkWell interativo
+                        Positioned.fill(
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                if (mod.isPush) {
+                                  context.push(mod.route);
+                                } else {
+                                  context.go(mod.route);
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(24),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22.0,
+                                  vertical: 20.0,
+                                ),
+                                child: Row(
+                                  children: [
+                                    // Conteúdo de Textos
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          // Eyebrow neon superior
+                                          Text(
+                                            mod.eyebrow,
+                                            style: GoogleFonts.inter(
+                                              color: mod.glowColor,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 1.5,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          // Título Principal
+                                          Text(
+                                            mod.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              color: Colors.white,
+                                              fontSize: isWeb ? 22 : 20, // ligeiramente maior na web
+                                              fontWeight: FontWeight.bold,
+                                              letterSpacing: -0.2,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          // Descrição do Módulo
+                                          Text(
+                                            mod.subtitle,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.6,
+                                              ),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w400,
+                                              height: 1.3,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    // Chevron à direita iluminado na cor do glow
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: mod.glowColor.withValues(
+                                          alpha: 0.1,
+                                        ),
+                                        border: Border.all(
+                                          color: mod.glowColor.withValues(
+                                            alpha: 0.15,
+                                          ),
+                                          width: 1,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: mod.glowColor,
+                                        size: 20,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const Spacer(),
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                        height: 1.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _DirectoryItem {
+  final String title;
+  final String subtitle;
+  final String eyebrow;
+  final String route;
+  final Color glowColor;
+  final String coverPath;
+  final bool isPush;
+
+  _DirectoryItem({
+    required this.title,
+    required this.subtitle,
+    required this.eyebrow,
+    required this.route,
+    required this.glowColor,
+    required this.coverPath,
+    this.isPush = true,
+  });
 }

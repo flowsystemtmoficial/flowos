@@ -28,14 +28,14 @@ void main() async {
   final barberConfig = const AppConfig(
     flavor: Flavor.barber,
     appName: 'BarberFlow',
-    initialRoute: '/dashboard', 
+    initialRoute: '/command-center', 
     primaryColor: Color(0xFF00F0FF), 
   );
 
   runApp(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(barberConfig),
+        appConfigProvider.overrideWith((ref) => barberConfig),
       ],
       child: const FlowOSApp(),
     ),

@@ -64,7 +64,7 @@ class AuthService {
       uri,
       headers: {
         'Content-Type': 'application/json',
-        if (flavor != null) 'X-App-Flavor': flavor,
+        'X-App-Flavor': ?flavor,
       },
       body: jsonEncode({'email': email, 'password': password}),
     );
@@ -134,8 +134,8 @@ class AuthService {
         'email': email,
         'password': password,
         'role': role,
-        if (username != null) 'username': username,
-        if (organizationSlug != null) 'organizationSlug': organizationSlug,
+        'username': ?username,
+        'organizationSlug': ?organizationSlug,
       }),
     );
 

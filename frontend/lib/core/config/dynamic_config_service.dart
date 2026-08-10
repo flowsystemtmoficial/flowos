@@ -1,7 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../network/convex_client.dart';
 import '../services/convex_service.dart';
+import '../utils/web_utils.dart';
 import 'app_config.dart';
 
 class DynamicConfig {
@@ -18,11 +21,16 @@ class DynamicConfig {
 
 /// Providers para armazenamento das configurações de logotipo e vídeo dinâmicos buscados do servidor
 final appLogoUrlProvider = StateProvider<String?>((ref) => null);
+final appEcosystemLogoUrlProvider = StateProvider<String?>((ref) => null);
 final appVideoUrlProvider = StateProvider<String?>((ref) => null);
 
 class DynamicConfigService {
   final Ref ref;
   DynamicConfigService(this.ref);
+
+  Future<String> getApiUrl() async {
+    return ref.read(convexUrlProvider);
+  }
 
   /// Busca a configuração do banco mestre baseado no sabor atual do app
   Future<void> initialize() async {
@@ -58,6 +66,7 @@ class DynamicConfigService {
         final mapsKey = result['googleMapsKey'] as String?;
         final logo = result['logoUrl'] as String?;
         final video = result['videoUrl'] as String?;
+        final primaryColorHex = result['primaryColor'] as String?;
         
         // Em ambiente web de produção (Vercel), forçamos o uso de URL relativa ("")
         // para que todas as chamadas passem pelo proxy/rewrite da Vercel e evitem Mixed Content.
@@ -77,15 +86,65 @@ class DynamicConfigService {
         // Atualiza também o ConvexService estático para os locais onde ele é usado
         ConvexService.baseUrl = targetUrl;
         
+        // Busca a logo local
+        final prefs = await SharedPreferences.getInstance();
+        String prefix;
+        switch (config.flavor) {
+          case Flavor.grillflow: prefix = 'grill_'; break;
+          case Flavor.tracker:   prefix = 'tracker_'; break;
+          case Flavor.flowos:    prefix = 'admin_'; break;
+          case Flavor.barber:
+          default:               prefix = 'barber_'; break;
+        }
+        final localLogo = prefs.getString('${prefix}business_logo_path');
+        
         // Atualiza as mídias dinâmicas
-        ref.read(appLogoUrlProvider.notifier).state = logo;
+        ref.read(appEcosystemLogoUrlProvider.notifier).state = logo;
+        ref.read(appLogoUrlProvider.notifier).state = localLogo ?? logo;
         ref.read(appVideoUrlProvider.notifier).state = video;
+
+        // Atualiza o favicon da aba do navegador (somente na web)
+        if (logo != null && logo.isNotEmpty) {
+          setDynamicFavicon(logo);
+        }
+
+        // Atualiza a cor primária dinamicamente se configurada
+        if (primaryColorHex != null && primaryColorHex.isNotEmpty) {
+          final color = _parseColor(primaryColorHex);
+          if (color != null) {
+            final currentConfig = ref.read(appConfigProvider);
+            ref.read(appConfigProvider.notifier).state = AppConfig(
+              flavor: currentConfig.flavor,
+              appName: currentConfig.appName,
+              initialRoute: currentConfig.initialRoute,
+              primaryColor: color,
+            );
+          }
+        }
         
         print('[DynamicConfig] Sistema configurado para $ecosystemName em $targetUrl');
       }
     } catch (e) {
       print('[DynamicConfig] Falha ao buscar config remota: $e. Usando padrões locais.');
     }
+  }
+
+  Color? _parseColor(String hexString) {
+    try {
+      String formatted = hexString.replaceAll('#', '').trim();
+      if (formatted.length == 6) {
+        formatted = 'FF$formatted';
+      }
+      if (formatted.length == 8) {
+        final intValue = int.tryParse('0x$formatted');
+        if (intValue != null) {
+          return Color(intValue);
+        }
+      }
+    } catch (e) {
+      print('[DynamicConfig] Erro ao parsear cor hex $hexString: $e');
+    }
+    return null;
   }
 }
 

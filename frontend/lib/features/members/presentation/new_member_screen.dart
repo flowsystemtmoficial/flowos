@@ -1,14 +1,19 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import "../../../core/widgets/flow_app_bar_title.dart";
 
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 
 class NewMemberScreen extends ConsumerStatefulWidget {
   final String? initialRole;
-  const NewMemberScreen({Key? key, this.initialRole}) : super(key: key);
+  const NewMemberScreen({super.key, this.initialRole});
 
   @override
   ConsumerState<NewMemberScreen> createState() => _NewMemberScreenState();
@@ -18,9 +23,12 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _photoController = TextEditingController();
   
   late String _selectedRole;
   bool _isLoading = false;
+  XFile? _selectedImage;
+  final ImagePicker _picker = ImagePicker();
 
   bool get _canConfirm => _nameController.text.trim().isNotEmpty && !_isLoading;
 
@@ -36,7 +44,23 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _photoController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final XFile? image = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 50, maxWidth: 512, maxHeight: 512);
+      if (image != null) {
+        setState(() {
+          _selectedImage = image;
+        });
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao selecionar imagem: $e')),
+      );
+    }
   }
 
   Future<void> _createMember() async {
@@ -47,11 +71,18 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
     try {
       final convex = ref.read(convexClientProvider);
       
+      String? photoUrl = _photoController.text.trim().isEmpty ? null : _photoController.text.trim();
+      if (photoUrl == null && _selectedImage != null) {
+        final bytes = await _selectedImage!.readAsBytes();
+        photoUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      }
+
       await convex.mutation('api:createMember', {
         'name': _nameController.text.trim(),
         'email': _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
         'phone': _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
         'role': _selectedRole,
+        'photoUrl': photoUrl,
       });
       
       if (mounted) {
@@ -81,8 +112,9 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: FlowTheme.background,
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -109,6 +141,35 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Center(
+                      child: GestureDetector(
+                        onTap: _pickImage,
+                        child: Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration(
+                            color: FlowTheme.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: FlowTheme.accentCyan, width: 2),
+                          ),
+                          child: _selectedImage != null
+                              ? ClipOval(
+                                  child: kIsWeb
+                                      ? Image.network(_selectedImage!.path, fit: BoxFit.cover)
+                                      : Image.file(File(_selectedImage!.path), fit: BoxFit.cover),
+                                )
+                              : const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.add_a_photo, color: FlowTheme.accentCyan, size: 32),
+                                    SizedBox(height: 4),
+                                    Text('Foto', style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12)),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
                     _buildSectionTitle('Dados Pessoais'),
                     const SizedBox(height: 12),
                     _buildTextField(
@@ -130,6 +191,13 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
                       hint: 'Telefone (opcional)...',
                       icon: Icons.phone_outlined,
                       keyboardType: TextInputType.phone,
+                    ),
+                    const SizedBox(height: 16),
+                    _buildTextField(
+                      controller: _photoController,
+                      hint: 'URL da Foto (opcional)...',
+                      icon: Icons.image_outlined,
+                      keyboardType: TextInputType.url,
                     ),
                     const SizedBox(height: 36),
 
@@ -208,7 +276,7 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {
@@ -242,7 +310,7 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
       decoration: InputDecoration(
         prefixIcon: Icon(icon, color: FlowTheme.textSecondary),
         hintText: hint,
-        hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.4)),
+        hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.4)),
         filled: true,
         fillColor: FlowTheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -266,7 +334,7 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 20),
         decoration: BoxDecoration(
-          color: isSelected ? FlowTheme.accentCyan.withOpacity(0.15) : FlowTheme.surface,
+          color: isSelected ? FlowTheme.accentCyan.withValues(alpha: 0.15) : FlowTheme.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected ? FlowTheme.accentCyan : Colors.transparent,

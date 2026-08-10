@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +31,6 @@ class AppConfig {
 }
 
 /// Provider global arquitetural para injeção da Configuração de Ambiente.
-final appConfigProvider = Provider<AppConfig>((ref) {
+final appConfigProvider = StateProvider<AppConfig>((ref) {
   throw UnimplementedError('O appConfigProvider deve ser inicializado no main()');
 });

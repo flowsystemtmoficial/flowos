@@ -7,6 +7,8 @@ class Member {
   final String? email;
   final String? phone;
   final String role;
+  final String? photoUrl;
+  final int? commissionPercentage;
   final int createdAt;
 
   Member({
@@ -15,6 +17,8 @@ class Member {
     this.email,
     this.phone,
     required this.role,
+    this.photoUrl,
+    this.commissionPercentage,
     required this.createdAt,
   });
 
@@ -25,6 +29,8 @@ class Member {
       email: json['email'],
       phone: json['phone'],
       role: json['role'] ?? 'client',
+      photoUrl: json['photoUrl'],
+      commissionPercentage: json['commissionPercentage'] as int?,
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     );
   }

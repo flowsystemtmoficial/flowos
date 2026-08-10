@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/auth/auth_service.dart';
 
 class TransactionModel {
   final String id;
@@ -81,7 +82,10 @@ class FinanceSummary {
 final financePeriodProvider = StateProvider<String>((ref) => 'monthly');
 
 final transactionsProvider = FutureProvider.autoDispose<List<TransactionModel>>((ref) async {
+  ref.keepAlive();
   final client = ref.watch(convexClientProvider);
+  final currentUser = ref.watch(currentUserProvider);
+  
   final response = await client.query('api:getTransactions', {});
   
   if (response == null) {
@@ -89,10 +93,30 @@ final transactionsProvider = FutureProvider.autoDispose<List<TransactionModel>>(
   }
   
   final List<dynamic> rawList = response as List<dynamic>;
-  return rawList.map((e) => TransactionModel.fromJson(e as Map<String, dynamic>)).toList();
+  var list = rawList.map((e) => TransactionModel.fromJson(e as Map<String, dynamic>)).toList();
+  
+  if (currentUser?.role == 'barber') {
+    final membersResponse = await client.query('api:getMembers', {});
+    if (membersResponse != null) {
+      final rawMembers = membersResponse as List<dynamic>;
+      String? myId;
+      for (final m in rawMembers) {
+        if (m['email'] == currentUser?.email) {
+          myId = m['_id'];
+          break;
+        }
+      }
+      if (myId != null) {
+        list = list.where((t) => t.memberId == myId).toList();
+      }
+    }
+  }
+  
+  return list;
 });
 
 final financeSummaryProvider = FutureProvider.autoDispose<FinanceSummary>((ref) async {
+  ref.keepAlive();
   final transactions = await ref.watch(transactionsProvider.future);
   final period = ref.watch(financePeriodProvider);
   

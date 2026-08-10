@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -166,7 +165,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
       child: Container(
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
-          color: _kSurface.withOpacity(0.5),
+          color: _kSurface.withValues(alpha: 0.5),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: Colors.white12),
         ),
@@ -213,15 +212,15 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Colors.green.shade800.withOpacity(0.8), Colors.green.shade600.withOpacity(0.5)],
+              colors: [Colors.green.shade800.withValues(alpha: 0.8), Colors.green.shade600.withValues(alpha: 0.5)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.green.shade400.withOpacity(0.5)),
+            border: Border.all(color: Colors.green.shade400.withValues(alpha: 0.5)),
             boxShadow: [
               BoxShadow(
-                color: Colors.green.withOpacity(0.2),
+                color: Colors.green.withValues(alpha: 0.2),
                 blurRadius: 20,
                 spreadRadius: 2,
               )

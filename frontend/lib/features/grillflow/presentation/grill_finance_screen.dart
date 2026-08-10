@@ -46,8 +46,6 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildHeroCard(financeData),
-                const SizedBox(height: 24),
-                _buildQuickActions(),
                 const SizedBox(height: 32),
                 _buildBarChart(financeData),
                 const SizedBox(height: 32),
@@ -143,7 +141,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF075E4D).withOpacity(0.4),
+            color: const Color(0xFF075E4D).withValues(alpha: 0.4),
             blurRadius: 15,
             offset: const Offset(0, 8),
           ),
@@ -210,104 +208,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildQuickActions() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        _buildActionBtn(Icons.add_circle_outline, 'Nova Receita', _kGreen, () => _showAddTransactionModal(true)),
-        _buildActionBtn(Icons.remove_circle_outline, 'Nova Despesa', Colors.redAccent, () => _showAddTransactionModal(false)),
-        _buildActionBtn(Icons.description_outlined, 'Extrato', Colors.blueAccent, () {}),
-      ],
-    );
-  }
 
-  void _showAddTransactionModal(bool isIncome) {
-    final amountController = TextEditingController();
-    final descriptionController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: _kSurface,
-          title: Text(isIncome ? 'Nova Receita' : 'Nova Despesa', style: const TextStyle(color: Colors.white)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'Valor (R\$)',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descriptionController,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'Descrição',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar', style: TextStyle(color: Colors.white70)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: isIncome ? _kGreen : Colors.redAccent),
-              onPressed: () async {
-                final amount = double.tryParse(amountController.text.replaceAll(',', '.')) ?? 0;
-                final desc = descriptionController.text;
-                if (amount > 0 && desc.isNotEmpty) {
-                  Navigator.pop(context);
-                  await ref.read(grillFinanceProvider.notifier).addTransaction(
-                    type: isIncome ? 'income' : 'expense',
-                    amount: amount,
-                    description: desc,
-                  );
-                }
-              },
-              child: const Text('Salvar', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildActionBtn(IconData icon, String label, Color color, VoidCallback onTap) {
-    return Column(
-      children: [
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: const Color(0xFF161B22).withOpacity(0.8),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: color.withOpacity(0.3)),
-            ),
-            child: Icon(icon, color: color, size: 28),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500),
-        ),
-      ],
-    );
-  }
 
   Widget _buildBarChart(FinanceData data) {
     double maxY = 100;
@@ -324,9 +225,9 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         height: 320,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: const Color(0xFF161B22).withOpacity(0.6),
+          color: const Color(0xFF161B22).withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -464,16 +365,16 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF161B22).withOpacity(0.5),
+        color: const Color(0xFF161B22).withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: (isIncome ? _kGreen : Colors.redAccent).withOpacity(0.15),
+              color: (isIncome ? _kGreen : Colors.redAccent).withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: isIncome ? _kGreen : Colors.redAccent, size: 20),
@@ -550,14 +451,14 @@ class _ReportCard extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
-            splashColor: primaryColor.withOpacity(0.2),
-            highlightColor: primaryColor.withOpacity(0.1),
+            splashColor: primaryColor.withValues(alpha: 0.2),
+            highlightColor: primaryColor.withValues(alpha: 0.1),
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF161B22).withOpacity(0.6),
+                color: const Color(0xFF161B22).withValues(alpha: 0.6),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withOpacity(0.05)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -565,7 +466,7 @@ class _ReportCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: primaryColor.withOpacity(0.1),
+                      color: primaryColor.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(

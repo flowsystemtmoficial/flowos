@@ -53,7 +53,7 @@ class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
     try {
       final convex = ref.read(convexClientProvider);
       // Converte Color para hex string '#RRGGBB'
-      final corHex = '#${funcionario.corCargo.value.toRadixString(16).substring(2).toUpperCase()}';
+      final corHex = '#${funcionario.corCargo.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
       await convex.mutation('grill:createEmployee', {
         'nome': funcionario.nome,
         'cargo': funcionario.cargo,
@@ -69,7 +69,7 @@ class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
   Future<void> editarFuncionario(Funcionario funcionario) async {
     try {
       final convex = ref.read(convexClientProvider);
-      final corHex = '#${funcionario.corCargo.value.toRadixString(16).substring(2).toUpperCase()}';
+      final corHex = '#${funcionario.corCargo.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
       await convex.mutation('grill:editEmployee', {
         'id': funcionario.id,
         'nome': funcionario.nome,

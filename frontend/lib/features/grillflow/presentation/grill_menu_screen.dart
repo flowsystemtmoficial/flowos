@@ -93,13 +93,13 @@ class GrillMenuScreen extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
           child: Container(
             decoration: BoxDecoration(
-              color: imagePath == null ? const Color(0xFF09090B).withOpacity(0.8) : null,
+              color: imagePath == null ? const Color(0xFF09090B).withValues(alpha: 0.8) : null,
               image: imagePath != null
                   ? DecorationImage(
                       image: AssetImage(imagePath),
                       fit: BoxFit.cover,
                       colorFilter: ColorFilter.mode(
-                        Colors.black.withOpacity(0.6),
+                        Colors.black.withValues(alpha: 0.6),
                         BlendMode.darken,
                       ),
                     )
@@ -111,7 +111,7 @@ class GrillMenuScreen extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.2),
+                  color: Colors.black.withValues(alpha: 0.2),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),

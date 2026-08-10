@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../providers/grill_pdv_provider.dart';
 import '../../data/models/mesa_model.dart';
@@ -73,7 +72,7 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                 padding: const EdgeInsets.all(32),
                 decoration: BoxDecoration(
                   color: const Color(0xCC09090B),
-                  border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: SingleChildScrollView(
@@ -88,7 +87,7 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: _kBrasa.withOpacity(0.15),
+                              color: _kBrasa.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: const Icon(Icons.merge_type,
@@ -159,13 +158,13 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                                 duration: const Duration(milliseconds: 150),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? _kBrasa.withOpacity(0.15)
-                                      : Colors.white.withOpacity(0.04),
+                                      ? _kBrasa.withValues(alpha: 0.15)
+                                      : Colors.white.withValues(alpha: 0.04),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isSelected
-                                        ? _kBrasa.withOpacity(0.6)
-                                        : Colors.white.withOpacity(0.08),
+                                        ? _kBrasa.withValues(alpha: 0.6)
+                                        : Colors.white.withValues(alpha: 0.08),
                                     width: isSelected ? 2 : 1,
                                   ),
                                 ),
@@ -210,7 +209,7 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: _kTextSec,
                                 side: BorderSide(
-                                    color: Colors.white.withOpacity(0.15), width: 1),
+                                    color: Colors.white.withValues(alpha: 0.15), width: 1),
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),
@@ -227,7 +226,7 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                                 backgroundColor: _kBrasa,
                                 foregroundColor: Colors.white,
                                 elevation: 8,
-                                shadowColor: _kBrasa.withOpacity(0.5),
+                                shadowColor: _kBrasa.withValues(alpha: 0.5),
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),

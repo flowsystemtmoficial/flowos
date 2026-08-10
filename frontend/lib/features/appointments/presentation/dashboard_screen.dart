@@ -3,13 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/auth/auth_service.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../data/appointment_service.dart';
 import '../../finance/data/finance_service.dart';
 
 class DashboardScreen extends ConsumerWidget {
-  const DashboardScreen({Key? key}) : super(key: key);
+  const DashboardScreen({super.key});
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
@@ -35,13 +34,6 @@ class DashboardScreen extends ConsumerWidget {
       appBar: FlowHeader(
         title: appName,
         icon: Icons.cut,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, color: Colors.grey),
-            onPressed: () => context.push('/settings'),
-            tooltip: 'Configurações',
-          ),
-        ],
       ),
       body: SafeArea(
         bottom: false,
@@ -176,9 +168,9 @@ class DashboardScreen extends ConsumerWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1F2833).withOpacity(0.5),
+                        color: const Color(0xFF1F2833).withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withOpacity(0.05)),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -187,7 +179,7 @@ class DashboardScreen extends ConsumerWidget {
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Colors.white.withOpacity(0.02),
+                              color: Colors.white.withValues(alpha: 0.02),
                             ),
                             child: const Icon(
                               Icons.event_available_rounded,
@@ -232,14 +224,14 @@ class DashboardScreen extends ConsumerWidget {
                         decoration: BoxDecoration(
                           color: const Color(0xFF1F2833),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.white.withOpacity(0.05)),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
                         ),
                         child: Row(
                           children: [
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: primaryColor.withOpacity(0.1),
+                                color: primaryColor.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -275,7 +267,34 @@ class DashboardScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            Icon(Icons.more_vert, color: Colors.grey[600]),
+                            PopupMenuButton<String>(
+                              icon: Icon(Icons.more_vert, color: Colors.grey[600]),
+                              color: const Color(0xFF2C353E),
+                              onSelected: (value) async {
+                                if (value == 'cancel') {
+                                  try {
+                                    await cancelAppointment(ref, appt.id);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Agendamento cancelado com sucesso.')),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('Erro ao cancelar: $e')),
+                                      );
+                                    }
+                                  }
+                                }
+                              },
+                              itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                                const PopupMenuItem<String>(
+                                  value: 'cancel',
+                                  child: Text('Cancelar', style: TextStyle(color: Colors.redAccent)),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       );
@@ -306,7 +325,7 @@ class DashboardScreen extends ConsumerWidget {
             decoration: BoxDecoration(
               color: const Color(0xFF1F2833), // Cinza Chumbo
               shape: BoxShape.circle,
-              border: Border.all(color: color.withOpacity(0.15)),
+              border: Border.all(color: color.withValues(alpha: 0.15)),
             ),
             child: Icon(icon, color: color, size: 24),
           ),
@@ -334,7 +353,7 @@ class DashboardScreen extends ConsumerWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF1F2833), // Cinza Chumbo
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

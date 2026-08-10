@@ -1,6 +1,6 @@
 // ============================================================
 // Schema Prisma — db_guardian
-// GuardianTracker360 — Rastreadores J16
+// SentinelaGPS — Rastreadores J16
 // Banco: PostgreSQL 15 + PostGIS 3.4
 // ============================================================
 
@@ -92,6 +92,7 @@ model GtTracker {
   lastLongitude   Float?        @map("last_longitude")
   lastSpeed       Float?        @map("last_speed")
   lastIgnition    Boolean?      @map("last_ignition")
+  isBlocked       Boolean       @default(false) @map("is_blocked") // Motor bloqueado via relay
   notes           String?       @db.Text
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
@@ -345,6 +346,7 @@ enum CommandStatus {
   pending
   confirmed
   failed
+  cancelled
 }
 
 enum AlertType {

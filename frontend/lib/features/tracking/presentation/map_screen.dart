@@ -13,6 +13,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
 import '../../../core/theme/flow_theme.dart';
+import 'package:go_router/go_router.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
@@ -143,7 +144,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   BitmapDescriptor? _neonCyanMarker;
   BitmapDescriptor? _neonOrangeMarker;
   BitmapDescriptor? _stopMarkerIcon;
-  MapType _mapType = MapType.normal;
+  MapType _mapType = MapType.satellite;
   bool _isMinimized = false;
   final Map<String, BitmapDescriptor> _customImageMarkers = {};
   final Set<String> _loadingImages = {};
@@ -152,7 +153,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
   void initState() {
     super.initState();
     _loadCustomMarkers();
-    _loadMapTypePreference();
     _generateStopMarker();
   }
 
@@ -198,14 +198,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     // Glow externo
     final glowPaint = Paint()
-      ..color = color.withOpacity(0.35)
+      ..color = color.withValues(alpha: 0.35)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
     canvas.drawCircle(center, 28, glowPaint);
     canvas.drawCircle(center, 18, glowPaint);
 
     // Borda brilhante
     final ringPaint = Paint()
-      ..color = color.withOpacity(0.8)
+      ..color = color.withValues(alpha: 0.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
     canvas.drawCircle(center, 12, ringPaint);
@@ -302,7 +302,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final center = Offset(size / 2, size / 2);
 
     final glowPaint = Paint()
-      ..color = const Color(0xFFFF5722).withOpacity(0.4)
+      ..color = const Color(0xFFFF5722).withValues(alpha: 0.4)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
     canvas.drawCircle(center, 28, glowPaint);
 
@@ -365,10 +365,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 bottom: MediaQuery.of(ctx).padding.bottom + 28,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF0B0C10).withOpacity(0.92),
+                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                 border: Border(
-                  top: BorderSide(color: Colors.white.withOpacity(0.10), width: 1),
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
                 ),
               ),
               child: Column(
@@ -379,7 +379,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 24),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -390,8 +390,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         height: 48,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFFD32F2F).withOpacity(0.15),
-                          border: Border.all(color: const Color(0xFFFF5722).withOpacity(0.5), width: 1.5),
+                          color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
+                          border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
                         ),
                         child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
                       ),
@@ -411,7 +411,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           Text(
                             'Parada detectada automaticamente',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.4),
+                              color: Colors.white.withValues(alpha: 0.4),
                               fontSize: 11,
                             ),
                           ),
@@ -424,9 +424,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withOpacity(0.06),
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.2), width: 1),
+                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
                     ),
                     child: Column(
                       children: [
@@ -457,16 +457,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.04),
+                      color: Colors.white.withValues(alpha: 0.04),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
                     ),
                     child: Column(
                       children: [
                         Text(
                           'PERÍODO',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.4),
+                            color: Colors.white.withValues(alpha: 0.4),
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 1.5,
@@ -832,10 +832,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: const FlowHeader(
-        title: 'GUARDIAN',
-        icon: Icons.shield,
-      ),
+      // appBar removido conforme solicitado
       body: trackingStream.when(
         skipError: true,
         data: (trackers) {
@@ -949,53 +946,37 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        FlowTheme.background.withOpacity(0.9),
-                        FlowTheme.background.withOpacity(0.5),
+                        FlowTheme.background.withValues(alpha: 0.9),
+                        FlowTheme.background.withValues(alpha: 0.5),
                         Colors.transparent,
                       ],
                     ),
                   ),
                 ),
               ),
-
-              // Floating map layer toggle quick action
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                right: 16,
-                bottom: showCard ? (_isMinimized ? 200 : 335) : 80,
+              // Back Button (replaces missing app bar)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 16,
+                left: 16,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(12),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: FlowTheme.surface.withOpacity(0.6),
+                        color: FlowTheme.surface.withValues(alpha: 0.6),
                         border: Border.all(color: Colors.white10),
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: FloatingActionButton(
-                        heroTag: 'map_layer_button',
-                        backgroundColor: Colors.transparent,
-                        foregroundColor: _mapType == MapType.satellite ? FlowTheme.accentOrange : FlowTheme.textPrimary,
-                        elevation: 0,
-                        mini: true,
-                        hoverColor: FlowTheme.textPrimary.withOpacity(0.1),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
                         onPressed: () {
-                          setState(() {
-                            if (_mapType == MapType.normal) {
-                              _mapType = MapType.satellite;
-                            } else {
-                              _mapType = MapType.normal;
-                              if (_mapController != null) {
-                                _setDarkMapStyle(_mapController!);
-                              }
-                            }
-                            _saveMapTypePreference(_mapType);
-                          });
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/guardian-center');
+                          }
                         },
-                        child: const Icon(Icons.layers_rounded),
                       ),
                     ),
                   ),
@@ -1007,14 +988,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeInOut,
                 right: 16,
-                bottom: showCard ? (_isMinimized ? 140 : 275) : 24,
+                bottom: showCard ? 360 : 24,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: FlowTheme.surface.withOpacity(0.6),
+                        color: FlowTheme.surface.withValues(alpha: 0.6),
                         border: Border.all(color: Colors.white10),
                         borderRadius: BorderRadius.circular(18),
                       ),
@@ -1024,7 +1005,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         foregroundColor: _isFollowing ? FlowTheme.accentOrange : FlowTheme.textPrimary,
                         elevation: 0,
                         mini: true,
-                        hoverColor: FlowTheme.textPrimary.withOpacity(0.1),
+                        hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         onPressed: () {
                           setState(() {
@@ -1039,270 +1020,181 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
               ),
 
-              // Bottom Details Panel (Smart Bottom Sheet - Glassmorphism)
+              // Bottom Details Panel (Screenshot Style Card)
               if (showCard) Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
+                left: 16,
+                right: 16,
+                bottom: 32,
                 child: _LoginScreenEntrance(
                   key: ValueKey(selectedTracker.id),
-                  child: GestureDetector(
-                    onVerticalDragUpdate: (details) {
-                      if (details.delta.dy > 5) {
-                        setState(() {
-                          _isMinimized = true;
-                        });
-                      } else if (details.delta.dy < -5) {
-                        setState(() {
-                          _isMinimized = false;
-                        });
-                      }
-                    },
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOutCubic,
-                          padding: EdgeInsets.only(
-                            left: 24,
-                            right: 24,
-                            top: 20,
-                            bottom: _isMinimized ? 24 : 36,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0B0C10).withOpacity(0.8),
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                            border: Border(
-                              top: BorderSide(
-                                color: Colors.white.withOpacity(0.1),
-                                width: 1,
-                              ),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Pill / Drag Indicator
-                              Center(
-                                child: Container(
-                                  width: 40,
-                                  height: 4,
-                                  margin: const EdgeInsets.only(bottom: 20),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.2),
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                              ),
-                              
-                              // Header: Placa e Status
-                              Row(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2A2B30),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 15,
+                          offset: const Offset(0, 8),
+                        )
+                      ],
+                    ),
+                    padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 16),
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                      child: GestureDetector(
+                        onVerticalDragEnd: (details) {
+                          if (details.primaryVelocity! > 50 && !_isMinimized) {
+                            setState(() => _isMinimized = true);
+                          } else if (details.primaryVelocity! < -50 && _isMinimized) {
+                            setState(() => _isMinimized = false);
+                          }
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Header
+                            InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _isMinimized = !_isMinimized;
+                                });
+                              },
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Expanded(
-                                    child: Row(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        if (selectedTracker.imageUrl != null) ...[
-                                          Container(
-                                            width: 48,
-                                            height: 48,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: (selectedTracker.ignition 
-                                                    ? const Color(0xFF00F0FF) 
-                                                    : const Color(0xFFFF6B00)).withOpacity(0.5),
-                                                width: 1.5,
-                                              ),
-                                            ),
-                                            child: ClipOval(
-                                              child: Image.network(
-                                                selectedTracker.imageUrl!,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) => const SizedBox(),
-                                              ),
-                                            ),
+                                        Text(
+                                          selectedTracker.plate.toUpperCase(),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.5,
                                           ),
-                                          const SizedBox(width: 12),
-                                        ],
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                selectedTracker.plate,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 24,
-                                                  fontWeight: FontWeight.w900,
-                                                  letterSpacing: 2.0,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '${selectedTracker.brand} ${selectedTracker.vehicleModel}'.toUpperCase(),
-                                                style: TextStyle(
-                                                  color: Colors.white.withOpacity(0.6),
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  letterSpacing: 1.0,
-                                                ),
-                                              ),
-                                              if (!selectedTracker.ignition && lastStop != null) ...[
-                                                const SizedBox(height: 4),
-                                                Row(
-                                                  children: [
-                                                    Icon(Icons.timer_outlined, size: 12, color: const Color(0xFFFF7A00).withOpacity(0.8)),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      'PARADO HÁ: ${lastStop.durationString.toUpperCase()}',
-                                                      style: TextStyle(
-                                                        color: const Color(0xFFFF7A00).withOpacity(0.8),
-                                                        fontSize: 10,
-                                                        fontWeight: FontWeight.w900,
-                                                        letterSpacing: 0.5,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'CN ${selectedTracker.imei.isNotEmpty ? selectedTracker.imei : selectedTracker.id}'.toUpperCase(),
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.6),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
                                           ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ],
                                     ),
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: selectedTracker.ignition 
-                                          ? const Color(0xFF00F0FF).withOpacity(0.15) 
-                                          : const Color(0xFFFF7A00).withOpacity(0.15),
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: selectedTracker.ignition 
-                                            ? const Color(0xFF00F0FF).withOpacity(0.5) 
-                                            : const Color(0xFFFF7A00).withOpacity(0.5),
-                                        width: 1,
+                                  Row(
+                                    children: [
+                                      Icon(Icons.access_time, color: Colors.white.withValues(alpha: 0.6), size: 14),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        DateFormat('dd MMM yyyy').format(
+                                          DateTime.fromMillisecondsSinceEpoch(selectedTracker.lastSeenAt ?? DateTime.now().millisecondsSinceEpoch)
+                                        ),
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(alpha: 0.8),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.power_settings_new_rounded,
-                                          color: selectedTracker.ignition ? const Color(0xFF00F0FF) : const Color(0xFFFF7A00),
-                                          size: 16,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          selectedTracker.ignition ? 'LIGADO' : 'DESLIGADO',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w900,
-                                            color: selectedTracker.ignition ? const Color(0xFF00F0FF) : const Color(0xFFFF7A00),
-                                            letterSpacing: 1,
-                                          ),
-                                        ),
-                                      ],
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        _isMinimized ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                                        color: Colors.white54,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            
+                            if (!_isMinimized) ...[
+                              const SizedBox(height: 16),
+                              
+                              // Dividers (Thick left, thin right)
+                              Stack(
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    height: 1.5,
+                                    color: Colors.white.withValues(alpha: 0.1),
+                                  ),
+                                  Container(
+                                    width: 60,
+                                    height: 2.5,
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                  ),
+                                ],
+                              ),
+                              
+                              const SizedBox(height: 20),
+                              
+                              // Vehicle Image & Name
+                              Row(
+                                children: [
+                                  Image.asset(
+                                    'assets/MOTOS/broz2016.png',
+                                    width: 80,
+                                    height: 45,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
+                                  ),
+                                  const SizedBox(width: 20),
+                                  Expanded(
+                                    child: Text(
+                                      '${selectedTracker.brand}\n${selectedTracker.vehicleModel}'.trim().isEmpty 
+                                          ? 'Veículo\nDesconhecido'
+                                          : '${selectedTracker.brand}\n${selectedTracker.vehicleModel}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        height: 1.4,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                               
-                              // Collapsible Content
-                              AnimatedSize(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeInOutCubic,
-                                child: _isMinimized
-                                    ? const SizedBox.shrink()
-                                    : Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const Divider(height: 32, color: Colors.white10),
-                                          Row(
-                                            children: [
-                                              // Speed Telemetry
-                                              Expanded(
-                                                child: _buildTelemetrySection(
-                                                  context,
-                                                  Icons.speed_rounded,
-                                                  'VELOCIDADE',
-                                                  '${selectedTracker.speed.toInt()} km/h',
-                                                  accentColor: const Color(0xFF00F0FF),
-                                                  subtext: selectedTracker.speed > 5 ? 'Em movimento' : 'Parado',
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-
-                                              // Battery Telemetry
-                                              Expanded(
-                                                child: _buildBatteryWidget(selectedTracker.batteryLevel),
-                                              ),
-                                              const SizedBox(width: 8),
-
-                                              // GSM Signal Telemetry
-                                              Expanded(
-                                                child: _buildSignalWidget(selectedTracker.signalStrength),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 16),
-
-                                          // Address Section
-                                          Container(
-                                            width: double.infinity,
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white.withOpacity(0.03),
-                                              borderRadius: BorderRadius.circular(16),
-                                              border: Border.all(color: Colors.white.withOpacity(0.06)),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.location_on_rounded,
-                                                  color: Color(0xFF00F0FF),
-                                                  size: 20,
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        'ÚLTIMA ATUALIZAÇÃO',
-                                                        style: TextStyle(
-                                                          fontSize: 9,
-                                                          fontWeight: FontWeight.bold,
-                                                          color: Colors.white.withOpacity(0.4),
-                                                          letterSpacing: 0.5,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(height: 2),
-                                                      Text(
-                                                        mockLocations[selectedTracker.plate]?['address'] ?? 'Av. Paulista, 1578 - SP',
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontSize: 13,
-                                                          fontWeight: FontWeight.w500,
-                                                        ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                              const SizedBox(height: 24),
+                              
+                              // Columns
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  _buildInfoColumn('Velocidade', '${selectedTracker.speed.toInt()}', 'km/h'),
+                                  _buildInfoColumn('Bateria', '${selectedTracker.batteryLevel ?? 100}', '%'),
+                                  _buildInfoColumn('Sinal GSM', '${selectedTracker.signalStrength ?? 5}', '/ 5'),
+                                ],
+                              ),
+                              
+                              const SizedBox(height: 24),
+                              Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
+                              const SizedBox(height: 16),
+                              
+                              // Show More
+                              Center(
+                                child: Text(
+                                  'Ver mais',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
@@ -1393,9 +1285,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.02),
+        color: Colors.white.withValues(alpha: 0.02),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.04)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1428,7 +1320,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
             subtext,
             style: TextStyle(
               fontSize: 9,
-              color: FlowTheme.textSecondary.withOpacity(0.8),
+              color: FlowTheme.textSecondary.withValues(alpha: 0.8),
             ),
           ),
         ],
@@ -1463,9 +1355,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.02),
+        color: Colors.white.withValues(alpha: 0.02),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.04)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1498,7 +1390,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
             status,
             style: TextStyle(
               fontSize: 9,
-              color: color.withOpacity(0.8),
+              color: color.withValues(alpha: 0.8),
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -1534,9 +1426,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.02),
+        color: Colors.white.withValues(alpha: 0.02),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.04)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1569,12 +1461,52 @@ class _MapScreenState extends ConsumerState<MapScreen>
             status,
             style: TextStyle(
               fontSize: 9,
-              color: color.withOpacity(0.8),
+              color: color.withValues(alpha: 0.8),
               fontWeight: FontWeight.bold,
             ),
           ),
         ],
       ),
+    );
+  }
+  Widget _buildInfoColumn(String title, String value, String unit) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.6),
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              unit,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.5),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

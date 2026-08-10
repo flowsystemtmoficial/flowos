@@ -3,10 +3,18 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 class RevenueEvolutionChart extends StatelessWidget {
-  const RevenueEvolutionChart({Key? key}) : super(key: key);
+  final List<double> revenueData;
+  final List<String> labels;
+  const RevenueEvolutionChart({super.key, required this.revenueData, required this.labels});
 
   @override
   Widget build(BuildContext context) {
+    double maxRevenue = 1000.0;
+    for (var val in revenueData) {
+      if (val > maxRevenue) maxRevenue = val;
+    }
+    final calculatedMaxY = (maxRevenue * 1.2).ceilToDouble();
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
@@ -38,7 +46,7 @@ class RevenueEvolutionChart extends StatelessWidget {
             child: LineChart(
               LineChartData(
                 minY: 0,
-                maxY: 12000,
+                maxY: calculatedMaxY,
                 lineTouchData: LineTouchData(
                   enabled: true,
                   touchTooltipData: LineTouchTooltipData(
@@ -74,9 +82,9 @@ class RevenueEvolutionChart extends StatelessWidget {
                 ),
                 gridData: FlGridData(
                   show: true,
-                  checkToShowHorizontalLine: (value) => value % 4000 == 0,
+                  checkToShowHorizontalLine: (value) => value % (calculatedMaxY / 3).ceil() == 0,
                   getDrawingHorizontalLine: (value) => FlLine(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     strokeWidth: 1,
                   ),
                   drawVerticalLine: false,
@@ -84,14 +92,9 @@ class RevenueEvolutionChart extends StatelessWidget {
                 borderData: FlBorderData(show: false),
                 lineBarsData: [
                   LineChartBarData(
-                    spots: const [
-                      FlSpot(0, 5000),
-                      FlSpot(1, 6500),
-                      FlSpot(2, 6000),
-                      FlSpot(3, 8000),
-                      FlSpot(4, 7500),
-                      FlSpot(5, 10500),
-                    ],
+                    spots: List.generate(revenueData.length, (index) {
+                      return FlSpot(index.toDouble(), revenueData[index]);
+                    }),
                     isCurved: true,
                     color: const Color(0xFF00F0FF), // Neon Cyan
                     barWidth: 4,
@@ -108,7 +111,7 @@ class RevenueEvolutionChart extends StatelessWidget {
                     ),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: const Color(0xFF00F0FF).withOpacity(0.15),
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
                     ),
                   ),
                 ],
@@ -124,16 +127,8 @@ class RevenueEvolutionChart extends StatelessWidget {
 
   Widget _bottomTitles(double value, TitleMeta meta) {
     const style = TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.bold);
-    String text;
-    switch (value.toInt()) {
-      case 0: text = 'Out'; break;
-      case 1: text = 'Nov'; break;
-      case 2: text = 'Dez'; break;
-      case 3: text = 'Jan'; break;
-      case 4: text = 'Fev'; break;
-      case 5: text = 'Mar'; break;
-      default: text = ''; break;
-    }
+    final index = value.toInt();
+    final text = (index >= 0 && index < labels.length) ? labels[index] : '';
     return SideTitleWidget(
       axisSide: meta.axisSide,
       space: 10,

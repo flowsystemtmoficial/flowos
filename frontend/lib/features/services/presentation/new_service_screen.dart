@@ -8,12 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 import '../data/service_service.dart';
 import '../../members/data/member_service.dart';
 
 class NewServiceScreen extends ConsumerStatefulWidget {
-  const NewServiceScreen({Key? key}) : super(key: key);
+  final ServiceModel? serviceToEdit;
+  const NewServiceScreen({super.key, this.serviceToEdit});
 
   @override
   ConsumerState<NewServiceScreen> createState() => _NewServiceScreenState();
@@ -29,7 +31,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
   XFile? _selectedImage;
   
   String? _selectedCategoryId;
-  List<String> _selectedBarbersIds = [];
+  final List<String> _selectedBarbersIds = [];
   
   bool _isLoading = false;
 
@@ -41,6 +43,19 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.serviceToEdit != null) {
+      _nameController.text = widget.serviceToEdit!.name;
+      _descController.text = widget.serviceToEdit!.description ?? '';
+      _priceController.text = (widget.serviceToEdit!.priceCents / 100).toStringAsFixed(2);
+      if (widget.serviceToEdit!.durationMinutes != null) {
+        _durationController.text = widget.serviceToEdit!.durationMinutes.toString();
+      }
+      _selectedCategoryId = widget.serviceToEdit!.categoryId;
+      if (widget.serviceToEdit!.assignedBarbers != null) {
+        _selectedBarbersIds.addAll(widget.serviceToEdit!.assignedBarbers!);
+      }
+      // For photoUrl, we would ideally load the existing network image if present
+    }
     _nameController.addListener(() => setState(() {}));
     _priceController.addListener(() => setState(() {}));
   }
@@ -91,7 +106,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
               hintText: 'Nome da Categoria...',
-              hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.5)),
+              hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.5)),
               filled: true,
               fillColor: FlowTheme.background,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -148,21 +163,34 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
         photoUrl = 'local://path/to/image/${_selectedImage!.name}';
       }
 
-      await convex.mutation('api:createService', {
-        'name': _nameController.text.trim(),
-        'description': _descController.text.trim().isEmpty ? null : _descController.text.trim(),
-        'priceCents': priceCents,
-        'durationMinutes': duration,
-        'active': true,
-        'categoryId': _selectedCategoryId,
-        'assignedBarbers': _selectedBarbersIds.isEmpty ? null : _selectedBarbersIds,
-        'photoUrl': photoUrl,
-      });
+      if (widget.serviceToEdit == null) {
+        await convex.mutation('api:createService', {
+          'name': _nameController.text.trim(),
+          'description': _descController.text.trim().isEmpty ? null : _descController.text.trim(),
+          'priceCents': priceCents,
+          'durationMinutes': duration,
+          'active': true,
+          'categoryId': _selectedCategoryId,
+          'assignedBarbers': _selectedBarbersIds.isEmpty ? null : _selectedBarbersIds,
+          'photoUrl': photoUrl,
+        });
+      } else {
+        await convex.mutation('api:updateService', {
+          'id': widget.serviceToEdit!.id,
+          'name': _nameController.text.trim(),
+          'description': _descController.text.trim().isEmpty ? null : _descController.text.trim(),
+          'priceCents': priceCents,
+          'durationMinutes': duration,
+          'categoryId': _selectedCategoryId,
+          'assignedBarbers': _selectedBarbersIds.isEmpty ? null : _selectedBarbersIds,
+          'photoUrl': photoUrl ?? widget.serviceToEdit!.photoUrl,
+        });
+      }
       
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Serviço criado com sucesso!'),
+          SnackBar(
+            content: Text(widget.serviceToEdit == null ? 'Serviço criado com sucesso!' : 'Serviço atualizado com sucesso!'),
             backgroundColor: Colors.green,
             behavior: SnackBarBehavior.floating,
           ),
@@ -190,8 +218,9 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
     final categoriesAsync = ref.watch(categoriesProvider);
     final membersAsync = ref.watch(membersProvider);
 
-    return Scaffold(
-      backgroundColor: FlowTheme.background,
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -199,9 +228,9 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: FlowTheme.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Novo Serviço',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        title: Text(
+          widget.serviceToEdit == null ? 'Novo Serviço' : 'Editar Serviço',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
       ),
       body: SafeArea(
@@ -224,7 +253,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                           decoration: BoxDecoration(
                             color: FlowTheme.surface,
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: FlowTheme.accentCyan.withOpacity(0.3), width: 2),
+                            border: Border.all(color: FlowTheme.accentCyan.withValues(alpha: 0.3), width: 2),
                             image: _selectedImage != null && kIsWeb
                                 ? DecorationImage(image: NetworkImage(_selectedImage!.path), fit: BoxFit.cover)
                                 : null,
@@ -297,7 +326,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                                 );
                               },
                               loading: () => const Text('Carregando categorias...', style: TextStyle(color: FlowTheme.textSecondary)),
-                              error: (_, __) => const Text('Erro ao carregar categorias', style: TextStyle(color: FlowTheme.textSecondary)),
+                              error: (_, _) => const Text('Erro ao carregar categorias', style: TextStyle(color: FlowTheme.textSecondary)),
                             ),
                           ),
                         ],
@@ -364,7 +393,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                                 });
                               },
                               backgroundColor: FlowTheme.surfaceHighlight,
-                              selectedColor: FlowTheme.accentCyan.withOpacity(0.3),
+                              selectedColor: FlowTheme.accentCyan.withValues(alpha: 0.3),
                               checkmarkColor: FlowTheme.accentCyan,
                               labelStyle: TextStyle(color: isSelected ? FlowTheme.accentCyan : FlowTheme.textSecondary),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Colors.transparent)),
@@ -373,7 +402,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                         );
                       },
                       loading: () => const CircularProgressIndicator(),
-                      error: (_, __) => const Text('Erro ao carregar barbeiros.'),
+                      error: (_, _) => const Text('Erro ao carregar barbeiros.'),
                     ),
                     const SizedBox(height: 24),
                   ],
@@ -416,7 +445,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {
@@ -460,7 +489,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
         suffixText: suffixText,
         suffixStyle: const TextStyle(color: FlowTheme.textSecondary, fontSize: 16),
         hintText: hint,
-        hintStyle: TextStyle(color: FlowTheme.textSecondary.withOpacity(0.4)),
+        hintStyle: TextStyle(color: FlowTheme.textSecondary.withValues(alpha: 0.4)),
         filled: true,
         fillColor: FlowTheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),

@@ -12,7 +12,7 @@ import 'models/navigation_models.dart';
 class GuardianShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
-  const GuardianShell({Key? key, required this.navigationShell}) : super(key: key);
+  const GuardianShell({super.key, required this.navigationShell});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

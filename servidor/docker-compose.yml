@@ -1,0 +1,73 @@
+# ============================================================
+# docker-compose.yml — FlowOS / SentinelaGPS
+# Orquestra: Traccar (motor TCP) + Node.js API (negócio)
+# ============================================================
+#
+# Arquitetura:
+#   Traccar ──(webhook HTTP)──► Node.js ──(SQL)──► PostgreSQL
+#
+# Uso:
+#   docker compose up -d          → sobe Traccar em background
+#   docker compose logs -f traccar → acompanhar logs do Traccar
+#   docker compose down            → parar tudo
+#   docker compose pull            → atualizar imagem do Traccar
+# ============================================================
+
+services:
+
+  # ── Traccar: Motor de Captura GPS ──────────────────────────────────────────
+  traccar:
+    image: traccar/traccar:6-debian
+    container_name: traccar
+    restart: unless-stopped
+
+    ports:
+      # Porta TCP para rastreadores GT06/J16 (substitui server.js na 5000)
+      - "5000:5000"
+      # API HTTP interna — acessível APENAS via localhost (Node.js → Traccar)
+      # NÃO expor ao público. Firewall deve bloquear 8082 externamente.
+      - "127.0.0.1:8082:8082"
+
+    volumes:
+      # Configuração principal do Traccar
+      - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      # Banco H2 interno — persiste devices e sessões entre restarts
+      - traccar-data:/opt/traccar/data
+      # Logs do Traccar
+      - traccar-logs:/opt/traccar/logs
+
+    environment:
+      - TZ=America/Sao_Paulo
+      - JAVA_OPTS=-Xms64m -Xmx256m
+
+    # Permite que o Traccar acesse o Node.js via host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    # Limites de recursos para VPS pequena (ajuste conforme RAM disponível)
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 256M
+
+    healthcheck:
+      test: ["CMD", "bash", "-c", "cat < /dev/null > /dev/tcp/127.0.0.1/8082"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# ── Volumes Persistentes ──────────────────────────────────────────────────────
+volumes:
+  traccar-data:
+    driver: local
+  traccar-logs:
+    driver: local

@@ -42,7 +42,7 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
-        appConfigProvider.overrideWithValue(grillConfig),
+        appConfigProvider.overrideWith((ref) => grillConfig),
       ],
       child: const FlowOSApp(),
     ),

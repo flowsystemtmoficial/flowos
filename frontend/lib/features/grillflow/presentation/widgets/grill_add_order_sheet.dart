@@ -99,7 +99,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           height: MediaQuery.of(context).size.height * 0.75,
           decoration: BoxDecoration(
             color: const Color(0xCC09090B),
-            border: Border(top: BorderSide(color: Colors.white.withOpacity(0.1), width: 1)),
+            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1)),
           ),
           child: Column(
             children: [
@@ -107,8 +107,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.03),
-                  border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06), width: 1)),
+                  color: Colors.white.withValues(alpha: 0.03),
+                  border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 1)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -142,10 +142,10 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Buscar produto...',
-                hintStyle: TextStyle(color: _kTextSec.withOpacity(0.5)),
-                prefixIcon: Icon(Icons.search, color: _kTextSec.withOpacity(0.5)),
+                hintStyle: TextStyle(color: _kTextSec.withValues(alpha: 0.5)),
+                prefixIcon: Icon(Icons.search, color: _kTextSec.withValues(alpha: 0.5)),
                 filled: true,
-                fillColor: Colors.white.withOpacity(0.05),
+                fillColor: Colors.white.withValues(alpha: 0.05),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -196,9 +196,9 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                           return Container(
                             margin: const EdgeInsets.only(bottom: 12),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.03),
+                              color: Colors.white.withValues(alpha: 0.03),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white.withOpacity(0.06)),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(12),
@@ -269,8 +269,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.03),
-              border: Border(top: BorderSide(color: Colors.white.withOpacity(0.06))),
+              color: Colors.white.withValues(alpha: 0.03),
+              border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
             ),
             child: Row(
               children: [
@@ -297,7 +297,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                   onPressed: total > 0 ? () => _confirmarPedido(produtos) : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _kBrasa,
-                    disabledBackgroundColor: _kBrasa.withOpacity(0.3),
+                    disabledBackgroundColor: _kBrasa.withValues(alpha: 0.3),
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),

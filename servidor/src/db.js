@@ -1,5 +1,5 @@
 // ============================================================
-// db.js — Pool de Conexão PostgreSQL para o Guardian Tracker
+// db.js — Pool de Conexão PostgreSQL para o Sentinela GPS
 // FlowOS — Servidor TCP J16
 // ============================================================
 import pg from 'pg';
@@ -25,6 +25,45 @@ pool.on('error', (err) => {
 pool.on('connect', () => {
   console.log('[DB] New connection established to db_guardian');
 });
+
+// ── Planejamento FGA (FlowOS) ──────────────────────────────────────────────────
+
+/**
+ * Retorna os dados do planejamento da FGA.
+ */
+export async function getPlanningDataPg() {
+  try {
+    const res = await pool.query(`SELECT state_data FROM flowos_planning WHERE id = 1`);
+    if (res.rows.length > 0) {
+      return res.rows[0].state_data;
+    }
+    // Retorna o formato base se não existir
+    return { items: [], purpose: '', vision: '', pillars: '' };
+  } catch (err) {
+    console.error('[DB] getPlanningDataPg error:', err.message);
+    throw err;
+  }
+}
+
+/**
+ * Salva (ou atualiza) os dados de planejamento da FGA.
+ */
+export async function savePlanningDataPg(jsonData) {
+  try {
+    await pool.query(
+      `INSERT INTO flowos_planning (id, state_data, updated_at)
+       VALUES (1, $1, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         state_data = EXCLUDED.state_data,
+         updated_at = NOW()`,
+      [jsonData]
+    );
+    return { success: true };
+  } catch (err) {
+    console.error('[DB] savePlanningDataPg error:', err.message);
+    throw err;
+  }
+}
 
 // ── Funções de Alto Nível ─────────────────────────────────────────────────────
 
@@ -104,7 +143,7 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
 export async function setTrackerOfflinePg(imei) {
   try {
     await pool.query(
-      `UPDATE gt_trackers SET status = 'offline', updated_at = NOW() WHERE imei = $1`,
+      `UPDATE gt_trackers SET status = 'offline', last_ignition = false, last_speed = 0, updated_at = NOW() WHERE imei = $1`,
       [imei]
     );
   } catch (err) {
@@ -247,6 +286,27 @@ export async function updateTrackerHeartbeatPg(imei, batteryLevel, signalStrengt
     );
   } catch (err) {
     console.error('[DB] updateTrackerHeartbeatPg error:', err.message);
+  }
+}
+
+/**
+ * Atualiza o status de bloqueio do motor no tracker.
+ * Chamado quando o rastreador confirma o comando RELAY via reply TCP.
+ *
+ * @param {string} imei - IMEI do rastreador
+ * @param {boolean} isBlocked - true = motor bloqueado, false = motor desbloqueado
+ */
+export async function updateTrackerBlockStatusPg(imei, isBlocked) {
+  try {
+    await pool.query(
+      `UPDATE gt_trackers SET
+        is_blocked = $1,
+        updated_at = NOW()
+       WHERE imei = $2`,
+      [isBlocked, imei]
+    );
+  } catch (err) {
+    console.error('[DB] updateTrackerBlockStatusPg error:', err.message);
   }
 }
 

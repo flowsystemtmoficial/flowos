@@ -99,6 +99,9 @@ class FlowTheme {
         prefixIconColor: textSecondary,
         suffixIconColor: textSecondary,
       ),
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: { for (var k in TargetPlatform.values) k : const NoTransitionsBuilder() },
+      ),
     );
   }
 
@@ -180,6 +183,27 @@ class FlowTheme {
         prefixIconColor: textSecondaryLight,
         suffixIconColor: textSecondaryLight,
       ),
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: { for (var k in TargetPlatform.values) k : const NoTransitionsBuilder() },
+      ),
     );
   }
 }
+
+/// Construtor de transições de página personalizado que desativa animações
+/// para evitar flashes de cor cinza e deixar a navegação do painel instantânea.
+class NoTransitionsBuilder extends PageTransitionsBuilder {
+  const NoTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return child;
+  }
+}
+

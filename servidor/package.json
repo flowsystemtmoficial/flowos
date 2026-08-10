@@ -17,6 +17,7 @@
     "express": "^5.2.1",
     "express-http-proxy": "^2.1.2",
     "jsonwebtoken": "^9.0.3",
+    "mcp-bridge": "^1.0.0",
     "multer": "^2.2.0",
     "pg": "^8.12.0"
   }

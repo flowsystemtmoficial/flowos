@@ -1,20 +1,23 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/flow_app_bar_title.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/widgets/flow_header.dart';
+import '../../../../core/config/app_config.dart';
 import 'package:go_router/go_router.dart';
 
-class MembersScreen extends StatelessWidget {
-  const MembersScreen({Key? key}) : super(key: key);
+class MembersScreen extends ConsumerWidget {
+  const MembersScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appConfig = ref.watch(appConfigProvider);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const FlowAppBarTitle(title: 'Barbearia', icon: Icons.people_outline, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
+      appBar: FlowHeader(
+        title: appConfig.appName,
+        icon: appConfig.isGrill ? Icons.restaurant : Icons.cut,
+        automaticallyImplyLeading: false,
       ),
       body: SafeArea(
         child: Padding(
@@ -63,6 +66,7 @@ class MembersScreen extends StatelessWidget {
                       icon: Icons.people_outline,
                       color: const Color(0xFF00F0FF),
                       onTap: () => context.push('/members/directory'),
+                      imagePath: 'assets/capas/barberflow/membros.jpg',
                     ),
                     _buildLinkCard(
                       context,
@@ -71,6 +75,7 @@ class MembersScreen extends StatelessWidget {
                       icon: Icons.content_cut,
                       color: const Color(0xFF00F0FF),
                       onTap: () => context.push('/members/services'),
+                      imagePath: 'assets/capas/barberflow/servicos.jpg',
                     ),
                   ],
                 ),
@@ -89,6 +94,7 @@ class MembersScreen extends StatelessWidget {
     required IconData icon,
     required Color color,
     required VoidCallback onTap,
+    String? imagePath,
   }) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
@@ -96,7 +102,17 @@ class MembersScreen extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
+            color: imagePath == null ? const Color(0xFF09090B) : null,
+            image: imagePath != null
+                ? DecorationImage(
+                    image: AssetImage(imagePath),
+                    fit: BoxFit.cover,
+                    colorFilter: ColorFilter.mode(
+                      Colors.black.withValues(alpha: 0.65),
+                      BlendMode.darken,
+                    ),
+                  )
+                : null,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: const Color(0xFF1F2937),
@@ -120,7 +136,7 @@ class MembersScreen extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: color.withOpacity(0.1),
+                            color: color.withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(icon, color: color, size: 28),
@@ -129,9 +145,9 @@ class MembersScreen extends StatelessWidget {
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.03),
+                            color: Colors.white.withValues(alpha: 0.03),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.05),
+                              color: Colors.white.withValues(alpha: 0.05),
                               width: 1,
                             ),
                           ),
@@ -157,7 +173,7 @@ class MembersScreen extends StatelessWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Colors.white54,
+                        color: Colors.white70,
                         fontSize: 12,
                         height: 1.3,
                       ),

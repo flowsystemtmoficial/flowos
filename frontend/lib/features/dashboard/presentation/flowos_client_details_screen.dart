@@ -8,9 +8,9 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
   final Map<String, dynamic> clientData;
 
   const FlowOSClientDetailsScreen({
-    Key? key,
+    super.key,
     required this.clientData,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,13 +41,13 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
                 decoration: BoxDecoration(
                   color: const Color(0xFF1F2833),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: accentColor.withOpacity(0.3), width: 1),
+                  border: Border.all(color: accentColor.withValues(alpha: 0.3), width: 1),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
                       radius: 32,
-                      backgroundColor: accentColor.withOpacity(0.2),
+                      backgroundColor: accentColor.withValues(alpha: 0.2),
                       child: Icon(clientData['icon'] as IconData? ?? Icons.person, size: 32, color: accentColor),
                     ),
                     const SizedBox(width: 20),
@@ -72,7 +72,7 @@ class FlowOSClientDetailsScreen extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: accentColor.withOpacity(0.2),
+                              color: accentColor.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
