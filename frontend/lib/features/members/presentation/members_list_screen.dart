@@ -10,6 +10,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../data/member_service.dart';
+import '../../../../core/utils/url_helper.dart';
 
 class MembersListScreen extends ConsumerStatefulWidget {
   final String role; // 'all', 'cliente', 'barbeiro', 'admin'
@@ -169,7 +170,7 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
                 backgroundColor: primaryColor.withValues(alpha: 0.1),
                 radius: 24,
                 backgroundImage: (member.photoUrl != null && member.photoUrl!.isNotEmpty && !member.photoUrl!.startsWith('data:image'))
-                    ? NetworkImage(member.photoUrl!)
+                    ? NetworkImage(normalizeUrl(member.photoUrl!))
                     : null,
                 child: (member.photoUrl == null || member.photoUrl!.isEmpty)
                     ? Text(

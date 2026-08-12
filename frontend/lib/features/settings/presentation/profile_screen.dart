@@ -12,6 +12,7 @@ import '../../../core/auth/auth_provider.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/auth/auth_service.dart';
 import 'package:flutter/foundation.dart';
+import '../../../../core/utils/url_helper.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -52,22 +53,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _loadProfileData(AppConfig config) async {
     final prefs = await SharedPreferences.getInstance();
     final flavor = config.flavor;
+    final currentUser = ref.read(currentUserProvider);
+    final userEmail = currentUser?.email ?? '';
     
-    String prefix;
+    String globalPrefix;
     switch (flavor) {
-      case Flavor.grillflow: prefix = 'grill_'; break;
-      case Flavor.tracker:   prefix = 'tracker_'; break;
-      case Flavor.flowos:    prefix = 'admin_'; break;
+      case Flavor.grillflow: globalPrefix = 'grill_'; break;
+      case Flavor.tracker:   globalPrefix = 'tracker_'; break;
+      case Flavor.flowos:    globalPrefix = 'admin_'; break;
       case Flavor.barber:
-      default:               prefix = 'barber_'; break;
+      default:               globalPrefix = 'barber_'; break;
     }
+    final userPrefix = '${globalPrefix}${userEmail}_';
     
-    final savedName = prefs.getString('${prefix}profile_name');
-    final savedUsername = prefs.getString('${prefix}profile_username');
-    final savedEmail = prefs.getString('${prefix}profile_email');
-    final savedPhone = prefs.getString('${prefix}profile_phone');
-    final savedImagePath = prefs.getString('${prefix}profile_image_path');
-    final savedBusinessLogoPath = prefs.getString('${prefix}business_logo_path');
+    final savedName = prefs.getString('${userPrefix}profile_name');
+    final savedUsername = prefs.getString('${userPrefix}profile_username');
+    final savedEmail = prefs.getString('${userPrefix}profile_email');
+    final savedPhone = prefs.getString('${userPrefix}profile_phone');
+    final savedImagePath = prefs.getString('${userPrefix}profile_image_path');
+    final savedBusinessLogoPath = prefs.getString('${globalPrefix}business_logo_path');
 
     if (savedName != null) _nameController.text = savedName;
     if (savedUsername != null) _usernameController.text = savedUsername;
@@ -107,25 +111,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _saveProfileData(AppConfig config) async {
     final prefs = await SharedPreferences.getInstance();
     final flavor = config.flavor;
+    final currentUser = ref.read(currentUserProvider);
+    final userEmail = currentUser?.email ?? '';
     
-    String prefix;
+    String globalPrefix;
     switch (flavor) {
-      case Flavor.grillflow: prefix = 'grill_'; break;
-      case Flavor.tracker:   prefix = 'tracker_'; break;
-      case Flavor.flowos:    prefix = 'admin_'; break;
+      case Flavor.grillflow: globalPrefix = 'grill_'; break;
+      case Flavor.tracker:   globalPrefix = 'tracker_'; break;
+      case Flavor.flowos:    globalPrefix = 'admin_'; break;
       case Flavor.barber:
-      default:               prefix = 'barber_'; break;
+      default:               globalPrefix = 'barber_'; break;
     }
+    final userPrefix = '${globalPrefix}${userEmail}_';
     
-    await prefs.setString('${prefix}profile_name', _nameController.text);
-    await prefs.setString('${prefix}profile_username', _usernameController.text);
-    await prefs.setString('${prefix}profile_email', _emailController.text);
-    await prefs.setString('${prefix}profile_phone', _phoneController.text);
+    await prefs.setString('${userPrefix}profile_name', _nameController.text);
+    await prefs.setString('${userPrefix}profile_username', _usernameController.text);
+    await prefs.setString('${userPrefix}profile_email', _emailController.text);
+    await prefs.setString('${userPrefix}profile_phone', _phoneController.text);
     if (_profileImagePath != null) {
-      await prefs.setString('${prefix}profile_image_path', _profileImagePath!);
+      await prefs.setString('${userPrefix}profile_image_path', _profileImagePath!);
     }
     if (_businessLogoPath != null) {
-      await prefs.setString('${prefix}business_logo_path', _businessLogoPath!);
+      await prefs.setString('${globalPrefix}business_logo_path', _businessLogoPath!);
       ref.read(appLogoUrlProvider.notifier).state = _businessLogoPath;
     }
 
@@ -553,7 +560,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             backgroundColor: const Color(0xFF1A1A1A),
                             backgroundImage: _profileImagePath != null 
                                 ? ((_profileImagePath!.startsWith('http://') || _profileImagePath!.startsWith('https://') || kIsWeb)
-                                    ? NetworkImage(_profileImagePath!)
+                                    ? NetworkImage(normalizeUrl(_profileImagePath!))
                                     : FileImage(File(_profileImagePath!))) as ImageProvider 
                                 : null,
                             child: _isUploadingPhoto

@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/config/app_config.dart';
+import 'core/utils/http_overrides.dart';
 import 'app.dart';
 
 /// =========================================
@@ -16,6 +18,8 @@ import 'app.dart';
 /// =========================================
 
 void main() async {
+  HttpOverrides.global = MyHttpOverrides();
+  
   // Necessário para chamadas assíncronas (como o dotenv.load) antes do runApp
   WidgetsFlutterBinding.ensureInitialized();
   // Ocultar a barra de status e barra de navegação no celular (Tela Cheia)

@@ -69,10 +69,15 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: const FlowHeader(
+        appBar: FlowHeader(
           title: 'PRODUTOS FLOWOS',
           icon: Icons.apps_outlined,
-          automaticallyImplyLeading: false,
+          automaticallyImplyLeading: true,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => context.pop(),
+          ),
         ),
         body: SafeArea(
           child: ListView.builder(

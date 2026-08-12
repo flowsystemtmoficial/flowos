@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
@@ -93,11 +94,15 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     final trackingAsync = ref.watch(trackingStreamProvider);
 
     return Scaffold(
-      backgroundColor: FlowTheme.background,
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: const FlowHeader(
-        title: 'GUARDIAN',
-        icon: Icons.shield,
+      appBar: FlowHeader(
+        title: 'COMANDOS',
+        icon: Icons.settings_remote,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          onPressed: () => context.pop(),
+        ),
       ),
       body: trackingAsync.when(
         data: (trackers) {
@@ -162,7 +167,27 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                           ],
                         ),
                       ),
-                      _buildStatusBadge(tracker.status),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (tracker.isBlocked) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: FlowTheme.errorRed.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: FlowTheme.errorRed.withValues(alpha: 0.3)),
+                              ),
+                              child: const Text(
+                                'BLOQUEADO',
+                                style: TextStyle(color: FlowTheme.errorRed, fontSize: 9, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          _buildStatusBadge(tracker.status),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -179,7 +204,9 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                           label: 'BLOQUEAR',
                           icon: Icons.power_settings_new_rounded,
                           color: FlowTheme.errorRed,
-                          onTap: () => _sendCommand(tracker, type: 'block_engine', label: 'Bloqueio do Motor'),
+                          onTap: tracker.isBlocked
+                              ? null
+                              : () => _sendCommand(tracker, type: 'block_engine', label: 'Bloqueio do Motor'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -188,7 +215,9 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                           label: 'DESBLOQUEAR',
                           icon: Icons.lock_open_rounded,
                           color: Colors.green,
-                          onTap: () => _sendCommand(tracker, type: 'unblock_engine', label: 'Desbloqueio do Motor'),
+                          onTap: !tracker.isBlocked
+                              ? null
+                              : () => _sendCommand(tracker, type: 'unblock_engine', label: 'Desbloqueio do Motor'),
                         ),
                       ),
                     ],
@@ -312,23 +341,27 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     );
   }
 
-  Widget _buildMainButton({required String label, required IconData icon, required Color color, required VoidCallback onTap}) {
+  Widget _buildMainButton({required String label, required IconData icon, required Color color, required VoidCallback? onTap}) {
+    final bool isEnabled = onTap != null;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 32),
-            const SizedBox(height: 8),
-            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 1)),
-          ],
+      child: Opacity(
+        opacity: isEnabled ? 1.0 : 0.35,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: color, size: 32),
+              const SizedBox(height: 8),
+              Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 1)),
+            ],
+          ),
         ),
       ),
     );

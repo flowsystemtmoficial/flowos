@@ -214,6 +214,20 @@ export async function sendPendingCommandsViaTraccar(imei) {
           `UPDATE gt_commands SET status = 'confirmed', confirmed_at = NOW() WHERE id = $1`,
           [cmd.id]
         );
+        
+        // Atualiza o estado is_blocked do tracker localmente no banco
+        if (cmd.commandType === 'block_engine' || cmd.commandType === 'block_engine_force') {
+          await pool.query(
+            `UPDATE gt_trackers SET is_blocked = true, updated_at = NOW() WHERE imei = $1`,
+            [imei]
+          );
+        } else if (cmd.commandType === 'unblock_engine') {
+          await pool.query(
+            `UPDATE gt_trackers SET is_blocked = false, updated_at = NOW() WHERE imei = $1`,
+            [imei]
+          );
+        }
+        
         sent++;
       } else {
         await pool.query(

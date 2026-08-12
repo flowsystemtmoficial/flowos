@@ -13,6 +13,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final bool automaticallyImplyLeading;
   final Widget? leading;
+  final bool? centerTitle;
 
   const FlowHeader({
     super.key,
@@ -21,6 +22,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
     this.actions,
     this.automaticallyImplyLeading = true,
     this.leading,
+    this.centerTitle,
   });
 
   void _showContextSelector(BuildContext context, WidgetRef ref) {
@@ -85,7 +87,10 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
       elevation: 0,
       automaticallyImplyLeading: automaticallyImplyLeading,
       leading: leading,
+      centerTitle: centerTitle,
       title: Row(
+        mainAxisAlignment: centerTitle == true ? MainAxisAlignment.center : MainAxisAlignment.start,
+        mainAxisSize: centerTitle == true ? MainAxisSize.min : MainAxisSize.max,
         children: [
           if (icon != null) ...[
             Container(
@@ -108,17 +113,30 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
             ),
             const SizedBox(width: 12),
           ],
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+          if (centerTitle == true)
+            Flexible(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
-              overflow: TextOverflow.ellipsis,
+            )
+          else
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
         ],
       ),
       actions: [

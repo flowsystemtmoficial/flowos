@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/providers/settings_provider.dart';
@@ -22,6 +23,10 @@ class PreferencesScreen extends ConsumerWidget {
           title: "Preferências",
           icon: Icons.tune,
           automaticallyImplyLeading: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+            onPressed: () => context.pop(),
+          ),
         ),
         body: ListView(
           padding: const EdgeInsets.all(20),

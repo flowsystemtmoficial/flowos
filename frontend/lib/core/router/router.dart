@@ -72,6 +72,8 @@ import '../../features/dashboard/presentation/flowos_products_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_details_screen.dart';
 import '../../features/dashboard/presentation/flowos_create_task_screen.dart';
 import '../../features/dashboard/presentation/flowos_customize_brand_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_finance_pricing_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_tasks_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -80,7 +82,10 @@ import '../../features/tracking/presentation/guardian_history_screen.dart';
 import '../../features/tracking/presentation/guardian_billing_screen.dart';
 import '../../features/tracking/presentation/guardian_commands_screen.dart';
 import '../../features/tracking/presentation/guardian_vehicles_screen.dart';
+import '../../features/tracking/presentation/guardian_edit_vehicle_screen.dart';
 import '../../features/tracking/presentation/about_app_screen.dart';
+import '../../features/tracking/presentation/guardian_support_screen.dart';
+import '../../features/tracking/domain/tracking_provider.dart';
 import '../../features/marketing/presentation/fga_marketing_screen.dart';
 import '../../features/marketing/presentation/fga_marketing_images_screen.dart';
 
@@ -338,6 +343,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 name: 'barber_commissions',
                 builder: (context, state) => const BarberCommissionsScreen(),
               ),
+              GoRoute(
+                path: 'support',
+                name: 'tracker_support',
+                builder: (context, state) => const GuardianSupportScreen(),
+              ),
             ],
           ),
         ],
@@ -523,16 +533,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       
       // === ROTAS: SENTINELA GPS ===
+      // /guardian-center fica FORA do ShellRoute para funcionar como initialLocation
+      GoRoute(
+        path: '/guardian-center',
+        name: 'guardian_center',
+        builder: (context, state) => const FlowBackground(child: GuardianCommandCenterScreen()),
+      ),
       ShellRoute(
         builder: (context, state, child) {
           return FlowBackground(child: child);
         },
         routes: [
-          GoRoute(
-            path: '/guardian-center',
-            name: 'guardian_center',
-            builder: (context, state) => const GuardianCommandCenterScreen(),
-          ),
           GoRoute(
             path: '/map',
             name: 'tracker_map',
@@ -559,6 +570,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/vehicles',
         name: 'tracker_vehicles',
         builder: (context, state) => const GuardianVehiclesScreen(),
+      ),
+      GoRoute(
+        path: '/edit-vehicle',
+        name: 'tracker_edit_vehicle',
+        builder: (context, state) {
+          final tracker = state.extra as TrackerModel;
+          return GuardianEditVehicleScreen(tracker: tracker);
+        },
       ),
       GoRoute(
         path: '/admin/guardian',
@@ -645,6 +664,30 @@ final routerProvider = Provider<GoRouter>((ref) {
               final productData = state.extra as Map<String, dynamic>?;
               final productId = state.pathParameters['id'] ?? '';
               return FlowOSCustomizeBrandScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/finance-pricing',
+            name: 'admin_product_finance_pricing',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSProductFinancePricingScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/tasks',
+            name: 'admin_product_tasks',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSProductTasksScreen(
                 productId: productId,
                 productData: productData,
               );

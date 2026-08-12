@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
@@ -26,6 +29,7 @@ class TrackerModel {
   final String? vehicleId;
   final int? year;
   final String? color;
+  final bool isBlocked;
 
   TrackerModel({
     required this.id,
@@ -47,6 +51,7 @@ class TrackerModel {
     this.vehicleId,
     this.year,
     this.color,
+    this.isBlocked = false,
   });
 
   TrackerModel copyWith({
@@ -59,6 +64,7 @@ class TrackerModel {
     String? vehicleId,
     int? year,
     String? color,
+    bool? isBlocked,
   }) {
     return TrackerModel(
       id: id,
@@ -80,6 +86,7 @@ class TrackerModel {
       vehicleId: vehicleId ?? this.vehicleId,
       year: year ?? this.year,
       color: color ?? this.color,
+      isBlocked: isBlocked ?? this.isBlocked,
     );
   }
 }
@@ -225,7 +232,7 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
   print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}');
   
   yield* convex
-      .watchQuery('gt_trackers:list', {}, interval: const Duration(seconds: 1))
+      .watchQuery('gt_trackers:list', {}, interval: const Duration(seconds: 10))
       .asyncMap((trackersData) async {
         print('[TrackingProvider] Recebeu ${trackersData?.length} rastreadores do Convex.');
         if (trackersData == null || trackersData is! List) return <TrackerModel>[];
@@ -295,6 +302,7 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             vehicleId: vehicleId ?? (t['vehicleId'] as String?),
             year: vehicle?['year'] != null ? (vehicle?['year'] as num).toInt() : null,
             color: vehicle?['color'] as String?,
+            isBlocked: t['isBlocked'] as bool? ?? false,
           ));
         }
 
@@ -539,4 +547,191 @@ final vehicleStopsProvider = FutureProvider.autoDispose<List<StopEvent>>((ref) a
     print('[StopsProvider] Erro ao buscar paradas: $e');
     return [];
   }
+});
+
+// Cache global em memória para guardar endereços já geocodificados por coordenada arredondada
+final Map<String, String> _geocodeCache = {};
+
+// Provider para geocodificação reversa usando API do Nominatim com cache
+final geocodeProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
+  // 1. Verifica se a coordenada está muito próxima de algum mock
+  for (var entry in mockLocations.entries) {
+    final mockLat = entry.value['lat'] as double;
+    final mockLng = entry.value['lng'] as double;
+    final diffLat = (pos.latitude - mockLat).abs();
+    final diffLng = (pos.longitude - mockLng).abs();
+    if (diffLat < 0.0001 && diffLng < 0.0001) {
+      return entry.value['address'] as String;
+    }
+  }
+
+  // Coordenadas arredondadas para 4 casas decimais (~11m de precisão) para chave do cache
+  final roundedLatStr = pos.latitude.toStringAsFixed(4);
+  final roundedLngStr = pos.longitude.toStringAsFixed(4);
+  final cacheKey = '$roundedLatStr,$roundedLngStr';
+
+  // 2. Verifica se já está no cache local
+  if (_geocodeCache.containsKey(cacheKey)) {
+    return _geocodeCache[cacheKey]!;
+  }
+
+  // 3. Faz a geocodificação reversa
+  try {
+    final url = Uri.parse(
+      'https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.latitude}&lon=${pos.longitude}&zoom=18&addressdetails=1'
+    );
+    final response = await http.get(url, headers: {
+      'User-Agent': 'SentinelaGPS/1.0 (Flutter App)',
+      'Accept-Language': 'pt-BR',
+    });
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      final address = data['address'];
+      if (address != null) {
+        final road = address['road'] ?? address['pedestrian'] ?? address['suburb'] ?? address['neighbourhood'] ?? '';
+        final houseNumber = address['house_number'] ?? '';
+        final city = address['city'] ?? address['town'] ?? address['village'] ?? address['municipality'] ?? '';
+        final state = address['state'] ?? '';
+
+        if (road.isNotEmpty) {
+          final formatted = houseNumber.isNotEmpty 
+              ? '$road, $houseNumber - $city, $state'
+              : '$road - $city, $state';
+          _geocodeCache[cacheKey] = formatted;
+          return formatted;
+        }
+      }
+      
+      final displayName = data['display_name'];
+      if (displayName != null) {
+        final String displayNameStr = displayName as String;
+        _geocodeCache[cacheKey] = displayNameStr;
+        return displayNameStr;
+      }
+    }
+  } catch (e) {
+    print('[GeocodeProvider] Erro ao geocodificar: $e');
+  }
+
+  return 'Endereço não disponível';
+});
+
+// Provider para obter a URL da imagem de fundo do local (Street View ou Static Map do Google)
+final streetViewImageProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
+  const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
+  
+  if (pos.latitude == 0.0 && pos.longitude == 0.0) {
+    return 'https://images.unsplash.com/photo-1494522855154-9297ac14b55f?q=80&w=600&auto=format&fit=crop';
+  }
+
+  try {
+    // 1. Consulta metadados do Street View para ver se há imagem disponível
+    final metaUrl = Uri.parse('https://maps.googleapis.com/maps/api/streetview/metadata?location=${pos.latitude},${pos.longitude}&key=$apiKey');
+    final response = await http.get(metaUrl);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      if (data['status'] == 'OK') {
+        // Há Street View disponível! Retorna a imagem do Street View
+        return 'https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${pos.latitude},${pos.longitude}&fov=90&key=$apiKey';
+      }
+    }
+  } catch (e) {
+    print('[StreetViewImageProvider] Erro ao buscar metadados: $e');
+  }
+
+  // 2. Fallback: Se não houver Street View, usa a API de mapa estático (Static Maps)
+  return 'https://maps.googleapis.com/maps/api/staticmap?center=${pos.latitude},${pos.longitude}&zoom=17&size=600x400&maptype=roadmap&markers=color:red%7C${pos.latitude},${pos.longitude}&key=$apiKey';
+});
+
+// Modelo para o resumo diário
+class DailySummary {
+  final double distance; // em km
+  final String usageTime; // ex: "1h 15m"
+  final double maxSpeed; // em km/h
+
+  const DailySummary({
+    required this.distance,
+    required this.usageTime,
+    required this.maxSpeed,
+  });
+
+  const DailySummary.empty()
+      : distance = 0.0,
+        usageTime = '0m',
+        maxSpeed = 0.0;
+}
+
+// Provider que calcula o resumo diário a partir do histórico do veículo
+final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
+  final historyAsync = ref.watch(vehicleHistoryProvider);
+  
+  return historyAsync.when(
+    data: (points) {
+      if (points.isEmpty) {
+        return const DailySummary.empty();
+      }
+
+      // 1. Velocidade Máxima
+      double maxSpeed = 0.0;
+      for (final p in points) {
+        if (p.speed > maxSpeed) {
+          maxSpeed = p.speed;
+        }
+      }
+
+      // 2. Distância total (Haversine)
+      double totalDistance = 0.0;
+      for (int i = 0; i < points.length - 1; i++) {
+        final p1 = points[i];
+        final p2 = points[i + 1];
+        
+        // Haversine formula
+        const p = 0.017453292519943295; // math.pi / 180
+        final a = 0.5 - math.cos((p2.latitude - p1.latitude) * p)/2 + 
+              math.cos(p1.latitude * p) * math.cos(p2.latitude * p) * 
+              (1 - math.cos((p2.longitude - p1.longitude) * p))/2;
+        final d = 12742 * math.asin(math.sqrt(a)); // R = 6371 km
+        
+        // Evita saltos de GPS espúrios grandes
+        if (d < 50.0) { 
+          totalDistance += d;
+        }
+      }
+
+      // 3. Tempo total de uso (minutos em movimento)
+      double totalUsageMinutes = 0.0;
+      for (int i = 0; i < points.length - 1; i++) {
+        final p1 = points[i];
+        final p2 = points[i + 1];
+        
+        if (p1.speed > 3.0 || p2.speed > 3.0) {
+          final diffMs = p2.timestamp - p1.timestamp;
+          // Ignora saltos de tempo longos (offline)
+          if (diffMs > 0 && diffMs < 10 * 60 * 1000) { // menos de 10 min
+            totalUsageMinutes += diffMs / (1000 * 60);
+          }
+        }
+      }
+
+      String usageString = '0m';
+      if (totalUsageMinutes > 0) {
+        final hours = (totalUsageMinutes / 60).floor();
+        final minutes = (totalUsageMinutes % 60).round();
+        if (hours > 0) {
+          usageString = '${hours}h ${minutes}m';
+        } else {
+          usageString = '${minutes}m';
+        }
+      }
+
+      return DailySummary(
+        distance: double.parse(totalDistance.toStringAsFixed(1)),
+        usageTime: usageString,
+        maxSpeed: double.parse(maxSpeed.toStringAsFixed(0)),
+      );
+    },
+    loading: () => const DailySummary.empty(),
+    error: (err, stack) => const DailySummary.empty(),
+  );
 });

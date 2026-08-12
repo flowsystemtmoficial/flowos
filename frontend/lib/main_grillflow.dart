@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/config/app_config.dart';
+import 'core/utils/http_overrides.dart';
 import 'app.dart';
 
 /// =========================================
@@ -20,6 +22,8 @@ import 'app.dart';
 /// =========================================
 
 void main() async {
+  HttpOverrides.global = MyHttpOverrides();
+  
   // Necessário para chamadas assíncronas antes do runApp
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('pt_BR', null);

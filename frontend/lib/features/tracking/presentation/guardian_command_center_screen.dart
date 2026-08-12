@@ -8,6 +8,8 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/admin_avatar_button.dart' show profileDataProvider;
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import '../../../core/utils/url_helper.dart';
+import '../../../core/widgets/billing_gate.dart';
 import 'widgets/guardian_vehicle_carousel.dart';
 
 class GuardianCommandCenterScreen extends ConsumerStatefulWidget {
@@ -109,6 +111,9 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
     final profileData = profileDataAsync.value ?? {};
     final userName = profileData['name'] ?? fallbackUserName;
     final imagePath = profileData['imagePath'];
+    final bool isUrl = imagePath != null && (imagePath.startsWith('http://') || imagePath.startsWith('https://'));
+    final bool hasLocalFile = imagePath != null && !isUrl && !kIsWeb && File(imagePath).existsSync();
+    final bool hasImage = imagePath != null && (isUrl || hasLocalFile || (kIsWeb && !isUrl));
     const fallbackAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';
 
     double padding = 20.0;
@@ -175,9 +180,10 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
       ),
     ];
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
+    return BillingGate(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
         children: [
           Positioned.fill(
             child: CustomPaint(
@@ -247,15 +253,15 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1.5),
-                          image: imagePath != null && (kIsWeb || File(imagePath).existsSync())
+                          image: hasImage
                               ? DecorationImage(
-                                  image: kIsWeb
-                                      ? NetworkImage(imagePath) as ImageProvider
+                                  image: isUrl || kIsWeb
+                                      ? NetworkImage(normalizeUrl(imagePath)) as ImageProvider
                                       : FileImage(File(imagePath)),
                                   fit: BoxFit.cover,
                                 )
-                              : const DecorationImage(
-                                  image: NetworkImage(fallbackAvatar),
+                              : DecorationImage(
+                                  image: NetworkImage(normalizeUrl(fallbackAvatar)) as ImageProvider,
                                   fit: BoxFit.cover,
                                 ),
                         ),
@@ -454,7 +460,8 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
           ),
         ],
       ),
-    );
+    ),  // Scaffold
+    );  // BillingGate
   }
 }
 

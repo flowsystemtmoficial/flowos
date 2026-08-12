@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/url_helper.dart';
 
 final profileUpdateProvider = StateProvider<int>((ref) => 0);
 
@@ -15,40 +16,43 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
   ref.watch(profileUpdateProvider);
   final appConfig = ref.watch(appConfigProvider);
   final flavor = appConfig.flavor;
+  final currentUser = ref.watch(currentUserProvider);
+  final userEmail = currentUser?.email ?? '';
   
-  String prefix;
+  String globalPrefix;
   String defaultName;
   String defaultEmail;
 
   switch (flavor) {
     case Flavor.grillflow:
-      prefix = 'grill_';
+      globalPrefix = 'grill_';
       defaultName = "Admin Grill";
       defaultEmail = "admin@grillflow.com";
       break;
     case Flavor.tracker:
-      prefix = 'tracker_';
+      globalPrefix = 'tracker_';
       defaultName = "Usuário Sentinela";
       defaultEmail = "cliente@sentinelagps.com";
       break;
     case Flavor.flowos:
-      prefix = 'admin_';
+      globalPrefix = 'admin_';
       defaultName = "FGA OS";
       defaultEmail = "suporte@flowos.com";
       break;
     case Flavor.barber:
-      prefix = 'barber_';
+      globalPrefix = 'barber_';
       defaultName = "Admin Barber";
       defaultEmail = "admin@barberflow.com";
       break;
   }
   
+  final userPrefix = '${globalPrefix}${userEmail}_';
   final prefs = await SharedPreferences.getInstance();
   
   return {
-    'name': prefs.getString('${prefix}profile_name') ?? defaultName,
-    'email': prefs.getString('${prefix}profile_email') ?? defaultEmail,
-    'imagePath': prefs.getString('${prefix}profile_image_path'),
+    'name': prefs.getString('${userPrefix}profile_name') ?? defaultName,
+    'email': prefs.getString('${userPrefix}profile_email') ?? defaultEmail,
+    'imagePath': prefs.getString('${userPrefix}profile_image_path'),
   };
 });
 
@@ -224,7 +228,7 @@ class AdminAvatarButton extends ConsumerWidget {
         image: hasImage
             ? DecorationImage(
                 image: isUrl || kIsWeb
-                    ? NetworkImage(imagePath) as ImageProvider
+                    ? NetworkImage(normalizeUrl(imagePath)) as ImageProvider
                     : FileImage(File(imagePath)),
                 fit: BoxFit.cover,
               )

@@ -10,6 +10,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/utils/web_utils.dart';
+import '../../../core/utils/url_helper.dart';
 
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
@@ -242,7 +243,7 @@ class _FlowOSCustomizeBrandScreenState extends ConsumerState<FlowOSCustomizeBran
 
         // Atualiza o favicon do navegador na hora
         if (activeLogoUrl.isNotEmpty) {
-          setDynamicFavicon(activeLogoUrl);
+          setDynamicFavicon(normalizeUrl(activeLogoUrl));
         }
 
         if (activeColorHex.isNotEmpty) {

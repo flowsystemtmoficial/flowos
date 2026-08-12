@@ -3,9 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../../core/theme/flow_theme.dart';
 import '../../../core/widgets/flow_header.dart';
-import '../../../core/network/convex_client.dart';
+import '../../../core/utils/url_helper.dart';
 import '../domain/tracking_provider.dart';
 
 class GuardianVehiclesScreen extends ConsumerStatefulWidget {
@@ -19,10 +18,9 @@ class _GuardianVehiclesScreenState extends ConsumerState<GuardianVehiclesScreen>
   @override
   Widget build(BuildContext context) {
     final trackersAsync = ref.watch(trackingStreamProvider);
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
-      backgroundColor: FlowTheme.backgroundDark,
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       appBar: const FlowHeader(
         title: 'VEÍCULOS',
@@ -30,6 +28,11 @@ class _GuardianVehiclesScreenState extends ConsumerState<GuardianVehiclesScreen>
       ),
       body: Stack(
         children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _TechGridPainter(),
+            ),
+          ),
           // Background Glows
           Positioned(
             top: -150,
@@ -106,32 +109,24 @@ class _GuardianVehiclesScreenState extends ConsumerState<GuardianVehiclesScreen>
                                 ],
                               ),
                             )
-                          : isDesktop
-                              ? Center(
-                                  child: Container(
-                                    constraints: const BoxConstraints(maxWidth: 1200),
-                                    child: GridView.builder(
-                                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 80),
-                                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 2,
-                                        crossAxisSpacing: 20,
-                                        mainAxisSpacing: 20,
-                                        mainAxisExtent: 290,
-                                      ),
-                                      itemCount: trackers.length,
-                                      itemBuilder: (context, index) {
-                                        return _VehicleCard(tracker: trackers[index]);
-                                      },
-                                    ),
-                                  ),
-                                )
-                              : ListView.builder(
+                          : Center(
+                              child: Container(
+                                constraints: const BoxConstraints(maxWidth: 1200),
+                                child: GridView.builder(
                                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 80),
+                                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 420,
+                                    crossAxisSpacing: 20,
+                                    mainAxisSpacing: 20,
+                                    mainAxisExtent: 220,
+                                  ),
                                   itemCount: trackers.length,
                                   itemBuilder: (context, index) {
                                     return _VehicleCard(tracker: trackers[index]);
                                   },
                                 ),
+                              ),
+                            ),
                     ),
                   ],
                 );
@@ -157,6 +152,10 @@ class _VehicleCard extends ConsumerWidget {
     final t = tracker;
     final isOnline = t.status != 'offline' && t.status != 'no_signal';
     final imagePath = t.imageUrl ?? 'assets/MOTOS/broz2016.png';
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = screenWidth < 420 ? screenWidth - 40 : 380.0;
+    final textWidth = (cardWidth - 185.0).clamp(155.0, 220.0);
     
     // Identificação visual de moto vs carro
     final isMoto = t.vehicleModel.toLowerCase().contains('moto') ||
@@ -172,9 +171,8 @@ class _VehicleCard extends ConsumerWidget {
 
     return Center(
       child: Container(
-        width: 320,
+        width: cardWidth,
         height: 220,
-        margin: const EdgeInsets.only(bottom: 20),
         decoration: BoxDecoration(
           color: const Color(0xFF16161C), // Fundo escuro do Command Center
           borderRadius: BorderRadius.circular(24),
@@ -194,26 +192,32 @@ class _VehicleCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(24),
           child: Stack(
             children: [
-              // Clique no card para abrir o mapa
+              // ① InkWell de fundo — PRIMEIRO no Stack = menor prioridade no hit-test
+              // Só recebe toque nas áreas não cobertas por widgets interativos que vêm depois
               Positioned.fill(
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
                       ref.read(selectedTrackerIdProvider.notifier).state = t.id;
-                      context.push('/map');
+                      final router = GoRouter.of(context);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        router.push('/map');
+                      });
                     },
                     borderRadius: BorderRadius.circular(24),
+                    excludeFromSemantics: true,
                   ),
                 ),
               ),
 
-              // Conteúdo textual alinhado à esquerda
-              IgnorePointer(
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
+              // ② Conteúdo textual (IgnorePointer: não captura toques, passa para o InkWell)
+              Positioned(
+                top: 20,
+                left: 20,
+                child: IgnorePointer(
                   child: SizedBox(
-                    width: 155, // Limita a largura dos textos para evitar sobrepor a moto
+                    width: textWidth,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.start,
@@ -312,14 +316,14 @@ class _VehicleCard extends ConsumerWidget {
                 ),
               ),
 
-              // Imagem do Veículo flutuando no canto inferior direito
-              IgnorePointer(
-                child: Positioned(
-                  bottom: -15,
-                  right: -15,
-                  child: imagePath.startsWith('http')
+              // Imagem do Veículo flutuando no canto inferior direito (IgnorePointer: não captura toques)
+              Positioned(
+                bottom: 25,
+                right: 25,
+                child: IgnorePointer(
+                  child: !imagePath.startsWith('assets/')
                       ? Image.network(
-                          imagePath,
+                          normalizeUrl(imagePath),
                           height: 145,
                           width: 190,
                           fit: BoxFit.contain,
@@ -333,7 +337,8 @@ class _VehicleCard extends ConsumerWidget {
                 ),
               ),
 
-              // Botão de Configurações (Edição) no canto inferior esquerdo
+              // ③ Botão de Configurações — ÚLTIMO no Stack = maior prioridade no hit-test
+              // Garante que o toque na engrenagem nunca seja bloqueado pelo InkWell de fundo
               Positioned(
                 bottom: 12,
                 left: 12,
@@ -341,11 +346,15 @@ class _VehicleCard extends ConsumerWidget {
                   color: Colors.white.withValues(alpha: 0.05),
                   shape: const CircleBorder(),
                   child: IconButton(
-                    onPressed: () => _showEditVehicleBottomSheet(context, ref, t),
+                    onPressed: () {
+                      final router = GoRouter.of(context);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        router.push('/edit-vehicle', extra: t);
+                      });
+                    },
                     icon: const Icon(Icons.settings_rounded, color: Colors.white70, size: 16),
                     constraints: const BoxConstraints(),
                     padding: const EdgeInsets.all(8),
-                    tooltip: 'Editar Cadastro',
                   ),
                 ),
               ),
@@ -355,148 +364,25 @@ class _VehicleCard extends ConsumerWidget {
       ),
     );
   }
+}
 
-  void _showEditVehicleBottomSheet(BuildContext context, WidgetRef ref, TrackerModel t) {
-    if (t.vehicleId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Este rastreador não possui veículo vinculado no momento.'), backgroundColor: Colors.redAccent),
-      );
-      return;
+class _TechGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF007788).withValues(alpha: 0.04)
+      ..strokeWidth = 1.0;
+
+    const double step = 45.0;
+
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
-
-    final plateController = TextEditingController(text: t.plate);
-    final brandController = TextEditingController(text: t.brand);
-    final modelController = TextEditingController(text: t.vehicleModel);
-    final yearController = TextEditingController(text: t.year?.toString() ?? '');
-    final colorController = TextEditingController(text: t.color ?? '');
-    bool isSaving = false;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF1F2833),
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-                left: 24,
-                right: 24,
-                top: 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Editar Veículo',
-                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    _buildModalTextField(plateController, 'Placa', Icons.calendar_view_day),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(child: _buildModalTextField(brandController, 'Marca', Icons.branding_watermark)),
-                        const SizedBox(width: 12),
-                        Expanded(child: _buildModalTextField(modelController, 'Modelo', Icons.directions_car)),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(child: _buildModalTextField(yearController, 'Ano', Icons.calendar_today, keyboardType: TextInputType.number)),
-                        const SizedBox(width: 12),
-                        Expanded(child: _buildModalTextField(colorController, 'Cor', Icons.color_lens)),
-                      ],
-                    ),
-                    const SizedBox(height: 32),
-                    ElevatedButton(
-                      onPressed: isSaving ? null : () async {
-                        if (plateController.text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('A Placa é obrigatória.')),
-                          );
-                          return;
-                        }
-
-                        setModalState(() => isSaving = true);
-                        try {
-                          final convex = ref.read(convexClientProvider);
-                          await convex.mutation('gt_vehicles:updateByClient', {
-                            'id': t.vehicleId,
-                            'plate': plateController.text.trim().toUpperCase(),
-                            'brand': brandController.text.trim(),
-                            'model': modelController.text.trim(),
-                            'year': int.tryParse(yearController.text.trim()) ?? t.year,
-                            'color': colorController.text.trim(),
-                          });
-
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            ref.invalidate(trackingStreamProvider);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Veículo atualizado com sucesso!'), backgroundColor: Colors.green),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Erro ao atualizar: $e'), backgroundColor: Colors.redAccent),
-                            );
-                          }
-                        } finally {
-                          setModalState(() => isSaving = false);
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00E5FF),
-                        foregroundColor: Colors.black,
-                        disabledBackgroundColor: Colors.grey,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: isSaving 
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                        : const Text('Salvar Alterações', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    ),
-                    const SizedBox(height: 32),
-                  ],
-                ),
-              ),
-            );
-          }
-        );
-      },
-    );
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
   }
 
-  Widget _buildModalTextField(TextEditingController controller, String label, IconData icon, {TextInputType? keyboardType}) {
-    return TextField(
-      controller: controller,
-      style: const TextStyle(color: Colors.white),
-      keyboardType: keyboardType,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.white54),
-        prefixIcon: Icon(icon, color: Colors.white54),
-        filled: true,
-        fillColor: const Color(0xFF0B0C10),
-        enabledBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: Colors.white24),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: Color(0xFF00E5FF)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

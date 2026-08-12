@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../config/dynamic_config_service.dart';
+import '../utils/url_helper.dart';
 
 class FlowLogo extends ConsumerWidget {
   final double size;
@@ -24,7 +25,7 @@ class FlowLogo extends ConsumerWidget {
     if (customLogoUrl != null && customLogoUrl.isNotEmpty) {
       if (customLogoUrl.startsWith('http://') || customLogoUrl.startsWith('https://') || customLogoUrl.startsWith('blob:') || kIsWeb) {
         return Image.network(
-          customLogoUrl,
+          normalizeUrl(customLogoUrl),
           height: size,
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {

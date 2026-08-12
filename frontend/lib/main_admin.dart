@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'core/config/app_config.dart';
+import 'core/utils/http_overrides.dart';
 import 'app.dart';
 
 /// =========================================
@@ -13,6 +15,7 @@ import 'app.dart';
 /// =========================================
 
 void main() async {
+  HttpOverrides.global = MyHttpOverrides();
   WidgetsFlutterBinding.ensureInitialized();
   // O carregamento de env não é mais necessário
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);

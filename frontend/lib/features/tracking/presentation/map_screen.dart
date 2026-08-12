@@ -14,6 +14,7 @@ import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
 import '../../../core/theme/flow_theme.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/utils/url_helper.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
@@ -273,13 +274,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Future<void> _fetchAndGenerateCustomMarker(String url, Color color, String cacheKey) async {
+    final normalizedUrl = normalizeUrl(url);
     if (_customImageMarkers.containsKey(cacheKey) || _loadingImages.contains(cacheKey)) {
       return;
     }
     _loadingImages.add(cacheKey);
-    debugPrint('[CustomMarker] Iniciando carregamento para $cacheKey a partir do URL: $url');
+    debugPrint('[CustomMarker] Iniciando carregamento para $cacheKey a partir do URL: $normalizedUrl');
     try {
-      final ui.Image image = await _loadNetworkImage(url);
+      final ui.Image image = await _loadNetworkImage(normalizedUrl);
       debugPrint('[CustomMarker] Imagem baixada e decodificada com sucesso: ${image.width}x${image.height}');
       final markerIcon = await _generateVehicleMarker(image, color);
       debugPrint('[CustomMarker] Marcador tático gerado com sucesso.');
@@ -1142,12 +1144,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
                               // Vehicle Image & Name
                               Row(
                                 children: [
-                                  Image.asset(
-                                    'assets/MOTOS/broz2016.png',
+                                  SizedBox(
                                     width: 80,
                                     height: 45,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
+                                    child: !(selectedTracker.imageUrl ?? 'assets/MOTOS/broz2016.png').startsWith('assets/')
+                                        ? Image.network(
+                                            normalizeUrl(selectedTracker.imageUrl!),
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
+                                          )
+                                        : Image.asset(
+                                            selectedTracker.imageUrl ?? 'assets/MOTOS/broz2016.png',
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
+                                          ),
                                   ),
                                   const SizedBox(width: 20),
                                   Expanded(

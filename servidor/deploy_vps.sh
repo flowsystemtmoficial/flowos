@@ -29,7 +29,7 @@ rsync -avz \
   --exclude '.env' \
   --exclude 'pnpm-lock.yaml' \
   --exclude 'traccar-data' \
-  /home/dass/Desktop/flowOS/servidor/ $VPS_USER@$VPS_IP:$VPS_PATH/
+  /home/dass/Desktop/fgaos/servidor/ $VPS_USER@$VPS_IP:$VPS_PATH/
 
 if [ $? -ne 0 ]; then
   echo "❌ Ocorreu um erro ao enviar os arquivos. Verifique sua conexão SSH."

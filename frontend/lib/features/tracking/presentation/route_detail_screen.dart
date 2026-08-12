@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 import '../domain/tracking_provider.dart';
@@ -21,11 +22,36 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
   GoogleMapController? _mapController;
   List<HistoryPoint> _points = [];
   bool _isLoading = true;
+  MapType _mapType = MapType.satellite;
 
   @override
   void initState() {
     super.initState();
     _loadRouteData();
+    _loadMapTypePreference();
+  }
+
+  Future<void> _loadMapTypePreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final mapTypeIndex = prefs.getInt('preferred_map_type_index');
+      if (mapTypeIndex != null && mounted) {
+        setState(() {
+          _mapType = MapType.values[mapTypeIndex];
+        });
+      }
+    } catch (e) {
+      debugPrint('Erro ao carregar preferência de mapa: $e');
+    }
+  }
+
+  Future<void> _saveMapTypePreference(MapType type) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('preferred_map_type_index', type.index);
+    } catch (e) {
+      debugPrint('Erro ao salvar preferência de mapa: $e');
+    }
   }
 
   Future<void> _loadRouteData() async {
@@ -50,7 +76,9 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
 
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
-    _setDarkMapStyle(controller);
+    if (_mapType == MapType.normal) {
+      _setDarkMapStyle(controller);
+    }
     if (_points.length >= 2) {
       _fitRouteOnMap();
     }
@@ -87,6 +115,7 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
               ? const Center(child: CircularProgressIndicator(color: Color(0xFF00F0FF)))
               : GoogleMap(
                   onMapCreated: _onMapCreated,
+                  mapType: _mapType,
                   initialCameraPosition: CameraPosition(
                     target: _points.isNotEmpty ? LatLng(_points.first.latitude, _points.first.longitude) : const LatLng(0,0),
                     zoom: 15,
@@ -120,6 +149,47 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
             top: 0, left: 0, right: 0,
             child: _buildHeader(),
           ),
+
+          // Botão de Camadas de Mapa
+          if (!_isLoading)
+            Positioned(
+              right: 16,
+              top: MediaQuery.of(context).padding.top + 70,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0B0C10).withValues(alpha: 0.6),
+                      border: Border.all(color: Colors.white10),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: IconButton(
+                      icon: Icon(
+                        Icons.layers_rounded,
+                        color: _mapType == MapType.satellite
+                            ? const Color(0xFF00F0FF)
+                            : Colors.white70,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (_mapType == MapType.normal) {
+                            _mapType = MapType.satellite;
+                          } else {
+                            _mapType = MapType.normal;
+                            if (_mapController != null) {
+                              _setDarkMapStyle(_mapController!);
+                            }
+                          }
+                          _saveMapTypePreference(_mapType);
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           // Player e Stats Overlay
           if (!_isLoading)

@@ -3,6 +3,8 @@ import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
 import { exec } from 'child_process';
+import { createPixPayment } from './mercadopago.js';
+import { generateFirstInstallationInvoice, generateNextMonthlyInvoice } from './billing_helpers.js';
 
 // Garante que a coluna photo_url existe na tabela members do db_barberflow com tipo TEXT (suporte a base64)
 (async () => {
@@ -37,6 +39,18 @@ import { exec } from 'child_process';
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar coluna metric na tabela gt_expenses:', err.message);
   }
+
+  // Migração: novas colunas de faturamento automático na tabela gt_invoices
+  try {
+    await pool.query('ALTER TABLE gt_invoices ADD COLUMN IF NOT EXISTS due_date TIMESTAMP');
+    await pool.query("ALTER TABLE gt_invoices ADD COLUMN IF NOT EXISTS invoice_type VARCHAR(50) DEFAULT 'monthly'");
+    await pool.query('ALTER TABLE gt_invoices ADD COLUMN IF NOT EXISTS is_first_invoice BOOLEAN DEFAULT FALSE');
+    // Retroativamente define due_date = created_at + 30 dias para faturas existentes sem vencimento
+    await pool.query('UPDATE gt_invoices SET due_date = created_at + INTERVAL \'30 days\' WHERE due_date IS NULL');
+    console.log('[MasterDB] Colunas de faturamento automático verificadas na tabela gt_invoices.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar colunas de faturamento automático:', err.message);
+  }
 })();
 import util from 'util';
 import jwt from 'jsonwebtoken';
@@ -51,18 +65,17 @@ function toConvex(row, prefix = '') {
   for (const key of Object.keys(row)) {
     const val = row[key];
     
-    // Converte id para _id
+    let targetKey = key;
     if (key === 'id') {
-      result['_id'] = val;
-    } 
-    // Converte datas para timestamps (ms)
-    else if (val instanceof Date) {
-      result[key] = val.getTime();
+      targetKey = '_id';
+    } else {
+      targetKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
     }
-    // Converte snake_case para camelCase
-    else {
-      const camelKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
-      result[camelKey] = val;
+
+    if (val instanceof Date) {
+      result[targetKey] = val.getTime();
+    } else {
+      result[targetKey] = val;
     }
   }
   return result;
@@ -384,6 +397,166 @@ router.post('/query', async (req, res) => {
 
     if (path === 'system:getVpsMetrics') {
       value = await getVpsMetrics();
+    }
+    else if (path === 'gt_billing:getSubscription') {
+      const email = await getUserEmailFromRequest(req);
+      if (!email) {
+        return res.status(401).json({ status: 'error', errorMessage: 'Não autenticado' });
+      }
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length === 0) {
+        value = null;
+      } else {
+        const clientId = clientRes.rows[0].id;
+        const subRes = await pool.query(
+          "SELECT * FROM gt_subscriptions WHERE client_id = $1 AND status = 'active' ORDER BY expires_at DESC LIMIT 1",
+          [clientId]
+        );
+        const sub = subRes.rows.length > 0 ? toConvex(subRes.rows[0]) : null;
+
+        // Calcula status de inadimplência baseado na fatura mais antiga pendente/vencida
+        const overdueRes = await pool.query(
+          `SELECT due_date, invoice_type FROM gt_invoices
+           WHERE client_id = $1 AND status = 'pending'
+           ORDER BY due_date ASC LIMIT 1`,
+          [clientId]
+        );
+
+        let isBlocked = false;
+        let daysOverdue = 0;
+        let hasPendingInvoice = overdueRes.rows.length > 0;
+        let pendingDueDate = null;
+
+        if (hasPendingInvoice && overdueRes.rows[0].due_date) {
+          const dueDate = new Date(overdueRes.rows[0].due_date);
+          const now = new Date();
+          const diffMs = now.getTime() - dueDate.getTime();
+          daysOverdue = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+          isBlocked = daysOverdue >= 3;
+          pendingDueDate = dueDate.getTime();
+        }
+
+        // Verifica se é o primeiro acesso (nunca pagou nenhuma fatura)
+        const paidRes = await pool.query(
+          "SELECT id FROM gt_invoices WHERE client_id = $1 AND status = 'paid' LIMIT 1",
+          [clientId]
+        );
+        const isFirstAccess = paidRes.rows.length === 0;
+
+        // Verifica se tem fatura de instalação pendente
+        const firstInvRes = await pool.query(
+          "SELECT id FROM gt_invoices WHERE client_id = $1 AND is_first_invoice = TRUE LIMIT 1",
+          [clientId]
+        );
+        const hasInstallationInvoice = firstInvRes.rows.length > 0;
+
+        if (isFirstAccess) {
+          isBlocked = true;
+        }
+
+        value = sub ? {
+          ...sub,
+          isBlocked,
+          daysOverdue,
+          hasPendingInvoice,
+          pendingDueDate,
+          isFirstAccess,
+          hasInstallationInvoice
+        } : {
+          _id: null,
+          status: 'inactive',
+          isBlocked,
+          daysOverdue,
+          hasPendingInvoice,
+          pendingDueDate,
+          isFirstAccess,
+          hasInstallationInvoice
+        };
+      }
+    }
+    else if (path === 'gt_billing:checkOverdueStatus') {
+      // Query leve para checar se o app deve ser bloqueado (chamado na abertura do app)
+      const email = await getUserEmailFromRequest(req);
+      if (!email) {
+        return res.json({ status: 'success', value: { isBlocked: false, daysOverdue: 0, hasPendingInvoice: false, isFirstAccess: false, hasInstallationInvoice: false } });
+      }
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length === 0) {
+        value = { isBlocked: false, daysOverdue: 0, hasPendingInvoice: false, isFirstAccess: false, hasInstallationInvoice: false };
+      } else {
+        const clientId = clientRes.rows[0].id;
+        const overdueRes = await pool.query(
+          `SELECT due_date FROM gt_invoices
+           WHERE client_id = $1 AND status = 'pending'
+           ORDER BY due_date ASC LIMIT 1`,
+          [clientId]
+        );
+        let isBlocked = false;
+        let daysOverdue = 0;
+        const hasPendingInvoice = overdueRes.rows.length > 0;
+        let pendingDueDate = null;
+        if (hasPendingInvoice && overdueRes.rows[0].due_date) {
+          const dueDate = new Date(overdueRes.rows[0].due_date);
+          const now = new Date();
+          const diffMs = now.getTime() - dueDate.getTime();
+          daysOverdue = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+          isBlocked = daysOverdue >= 3;
+          pendingDueDate = dueDate.getTime();
+        }
+
+        // Verifica se é o primeiro acesso (nunca pagou nenhuma fatura)
+        const paidRes = await pool.query(
+          "SELECT id FROM gt_invoices WHERE client_id = $1 AND status = 'paid' LIMIT 1",
+          [clientId]
+        );
+        const isFirstAccess = paidRes.rows.length === 0;
+
+        // Verifica se tem fatura de instalação pendente
+        const firstInvRes = await pool.query(
+          "SELECT id FROM gt_invoices WHERE client_id = $1 AND is_first_invoice = TRUE LIMIT 1",
+          [clientId]
+        );
+        const hasInstallationInvoice = firstInvRes.rows.length > 0;
+
+        // Se for primeiro acesso (nunca pagou nenhuma fatura), bloqueia imediatamente
+        if (isFirstAccess) {
+          isBlocked = true;
+        }
+
+        value = { isBlocked, daysOverdue, hasPendingInvoice, pendingDueDate, isFirstAccess, hasInstallationInvoice };
+      }
+    }
+    else if (path === 'gt_billing:getInvoices') {
+      const email = await getUserEmailFromRequest(req);
+      if (!email) {
+        return res.status(401).json({ status: 'error', errorMessage: 'Não autenticado' });
+      }
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length === 0) {
+        value = [];
+      } else {
+        const clientId = clientRes.rows[0].id;
+        const invRes = await pool.query(
+          "SELECT * FROM gt_invoices WHERE client_id = $1 ORDER BY due_date DESC NULLS LAST, created_at DESC",
+          [clientId]
+        );
+        value = invRes.rows.map(row => toConvex(row));
+      }
+    }
+    else if (path === 'gt_billing:listAllInvoices') {
+      try {
+        const invRes = await pool.query(
+          `SELECT i.*, c.name as "clientName", c.email as "clientEmail", s.plan as "planName"
+           FROM gt_invoices i
+           LEFT JOIN gt_clients c ON i.client_id = c.id
+           LEFT JOIN gt_subscriptions s ON i.subscription_id = s.id
+           ORDER BY i.created_at DESC`
+        );
+        value = invRes.rows.map(row => toConvex(row));
+      } catch (e) {
+        console.error('[Convex Emu] Erro ao buscar todas as invoices:', e.message);
+        value = [];
+      }
     }
     else if (path === 'system:getConfigByEcosystem') {
       const ecosystem = args.ecosystem;
@@ -1156,6 +1329,179 @@ router.post('/mutation', async (req, res) => {
       );
       value = true;
     }
+    else if (path === 'gt_billing:createPayment') {
+      const email = await getUserEmailFromRequest(req);
+      if (!email) {
+        return res.status(401).json({ status: 'error', errorMessage: 'Não autenticado' });
+      }
+      const clientRes = await pool.query('SELECT * FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length === 0) {
+        throw new Error('Cliente não encontrado.');
+      }
+      const client = clientRes.rows[0];
+
+      // Determina se é fatura de instalação (primeiro acesso) ou mensalidade normal
+      const { invoiceType = 'monthly' } = args;
+      const isFirstInvoice = invoiceType === 'installation';
+
+      // Busca fatura pendente existente gerada nos últimos 30 minutos para evitar duplicidade de PIX
+      const existingRes = await pool.query(
+        "SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending' AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1",
+        [client.id]
+      );
+
+      if (existingRes.rows.length > 0) {
+        value = toConvex(existingRes.rows[0]);
+      } else {
+        // R$90 para instalação (taxa R$50 + mensalidade R$40), R$40 para mensalidade normal
+        const amount = isFirstInvoice ? 90.00 : 40.00;
+        const description = isFirstInvoice
+          ? 'Taxa de Instalação + 1ª Mensalidade - Sentinela GPS'
+          : 'Mensalidade Sentinela GPS';
+
+        // Vencimento: agora + 5 dias para dar prazo de pagamento
+        const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+        
+        const paymentData = await createPixPayment(amount, description, client.email, client.name);
+        
+        const insertRes = await pool.query(
+          `INSERT INTO gt_invoices (
+            id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
+            mp_account_used, invoice_type, is_first_invoice, due_date, created_at, updated_at
+          ) VALUES (
+            uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
+          ) RETURNING *`,
+          [
+            client.id, amount,
+            paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
+            isFirstInvoice ? 'installation' : 'monthly',
+            isFirstInvoice,
+            dueDate
+          ]
+        );
+        
+        value = toConvex(insertRes.rows[0]);
+      }
+    }
+    else if (path === 'gt_billing:markAsPaid') {
+      const { invoiceId } = args;
+      if (!invoiceId) {
+        return res.status(400).json({ status: 'error', errorMessage: 'ID da fatura é obrigatório' });
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        // 1. Busca a fatura
+        const invoiceRes = await client.query('SELECT * FROM gt_invoices WHERE id = $1 LIMIT 1', [invoiceId]);
+        if (invoiceRes.rows.length === 0) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ status: 'error', errorMessage: 'Fatura não encontrada' });
+        }
+        const invoice = invoiceRes.rows[0];
+
+        if (invoice.status === 'paid') {
+          await client.query('ROLLBACK');
+          value = true;
+          return;
+        }
+
+        // 2. Atualiza o status da fatura
+        await client.query(
+          `UPDATE gt_invoices 
+           SET status = 'paid', paid_at = NOW(), updated_at = NOW() 
+           WHERE id = $1`,
+          [invoiceId]
+        );
+
+        // 3. Busca/Cria a assinatura do cliente
+        const subRes = await client.query(
+          `SELECT * FROM gt_subscriptions 
+           WHERE client_id = $1 
+           ORDER BY expires_at DESC LIMIT 1`,
+          [invoice.client_id]
+        );
+
+        let subscriptionId;
+        const now = new Date();
+
+        if (subRes.rows.length > 0) {
+          const currentSub = subRes.rows[0];
+          let newExpiresAt;
+
+          if (invoice.is_first_invoice || invoice.invoice_type === 'installation') {
+            newExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+          } else if (currentSub.status === 'active' && new Date(currentSub.expires_at) > now) {
+            newExpiresAt = new Date(new Date(currentSub.expires_at).getTime() + 30 * 24 * 60 * 60 * 1000);
+          } else {
+            newExpiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+          }
+
+          await client.query(
+            `UPDATE gt_subscriptions 
+             SET status = 'active', expires_at = $1, updated_at = NOW() 
+             WHERE id = $2`,
+            [newExpiresAt, currentSub.id]
+          );
+          subscriptionId = currentSub.id;
+        } else {
+          const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+          const newSubRes = await client.query(
+            `INSERT INTO gt_subscriptions (
+              id, client_id, plan, status, price_monthly, starts_at, expires_at, created_at, updated_at
+            ) VALUES (
+              uuid_generate_v4(), $1, 'Premium', 'active', 40.00, $2, $3, NOW(), NOW()
+            ) RETURNING id`,
+            [invoice.client_id, now, expiresAt]
+          );
+          subscriptionId = newSubRes.rows[0].id;
+        }
+
+        // 4. Vincula assinatura à fatura
+        await client.query(
+          'UPDATE gt_invoices SET subscription_id = $1 WHERE id = $2',
+          [subscriptionId, invoiceId]
+        );
+
+        // 5. Ativa o cliente
+        await client.query(
+          "UPDATE gt_clients SET status = 'active', updated_at = NOW() WHERE id = $1",
+          [invoice.client_id]
+        );
+
+        await client.query('COMMIT');
+
+        // 6. Gera automaticamente a próxima fatura mensal (sem gerar PIX ainda, só registra)
+        try {
+          await generateNextMonthlyInvoice(invoice.client_id);
+        } catch (genErr) {
+          console.error('[Billing] Erro ao gerar próxima fatura mensal após markAsPaid:', genErr.message);
+        }
+
+        value = true;
+      } catch (e) {
+        await client.query('ROLLBACK');
+        console.error('[Convex Emu] Erro ao marcar fatura como paga manualmente:', e.message);
+        throw e;
+      } finally {
+        client.release();
+      }
+    }
+    else if (path === 'gt_billing:deleteInvoice') {
+      const { invoiceId } = args;
+      if (!invoiceId) {
+        return res.status(400).json({ status: 'error', errorMessage: 'ID da fatura é obrigatório' });
+      }
+
+      try {
+        await pool.query('DELETE FROM gt_invoices WHERE id = $1', [invoiceId]);
+        value = true;
+      } catch (e) {
+        console.error('[Convex Emu] Erro ao deletar fatura:', e.message);
+        throw e;
+      }
+    }
     else if (path === 'gt_clients:create') {
       const result = await pool.query(
         `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, token_identifier, created_at, updated_at)
@@ -1163,7 +1509,15 @@ router.post('/mutation', async (req, res) => {
          RETURNING id`,
         [args.name, args.document, args.email, args.phone, args.notes || '', args.tokenIdentifier || null]
       );
-      value = result.rows[0].id;
+      const newClientId = result.rows[0].id;
+      value = newClientId;
+      // Gera automaticamente a fatura de instalação (R$90) para o novo cliente
+      try {
+        await generateFirstInstallationInvoice(newClientId);
+        console.log(`[Billing] Fatura de instalação gerada para novo cliente ${newClientId}`);
+      } catch (genErr) {
+        console.error('[Billing] Erro ao gerar fatura de instalação para novo cliente:', genErr.message);
+      }
     } 
     else if (path === 'api:createOrganization') {
       const appFlavor = getAppFlavorFromRequest(req);
@@ -1209,7 +1563,15 @@ router.post('/mutation', async (req, res) => {
              RETURNING id`,
             [args.name, email]
           );
-          value = result.rows[0].id;
+          const newClientId = result.rows[0].id;
+          value = newClientId;
+          // Gera automaticamente a fatura de instalação (R$90) para o novo usuário
+          try {
+            await generateFirstInstallationInvoice(newClientId);
+            console.log(`[Billing] Fatura de instalação automática gerada para ${email}`);
+          } catch (genErr) {
+            console.error('[Billing] Erro ao gerar fatura de instalação para createOrganization:', genErr.message);
+          }
         }
       }
     }
@@ -1272,6 +1634,15 @@ router.post('/mutation', async (req, res) => {
           [value, args.trackerId]
         );
       }
+    } 
+    else if (path === 'gt_vehicles:updateByClient') {
+      await pool.query(
+        `UPDATE gt_vehicles 
+         SET plate = $1, brand = $2, model = $3, year = $4, color = $5, image_url = $6, updated_at = NOW()
+         WHERE id = $7`,
+        [args.plate, args.brand, args.model, args.year, args.color, args.imageUrl || null, args.id]
+      );
+      value = true;
     } 
     else if (path === 'gt_trackers:create') {
       const result = await pool.query(
@@ -1992,4 +2363,3 @@ router.post('/action', async (req, res) => {
 });
 
 export default router;
-

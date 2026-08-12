@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 
 // ============================================================
-// mcp-bridge.js — Ponte STDIO-para-SSE (MCP) em Node.js Puro
-// Conecta a IDE local (stdio) ao MCP remoto da VPS (HTTPS/SSE).
-//
-// Evita falhas de npx, npm global ou dependências de rede locais.
-// Funciona 100% de forma autônoma em qualquer ambiente.
+// mcp-bridge.js — Ponte Local MCP (Stdio para HTTPS POST)
+// Conecta a IDE local (stdio) ao MCP remoto da VPS usando REST HTTP convencional.
+// Evita quedas de conexão, buffers ou rate limits de SSE.
 // ============================================================
 
 import http from 'http';
@@ -16,7 +14,7 @@ import { URL } from 'url';
 const targetUrlStr = process.argv[2] || process.env.MCP_SERVER_URL;
 
 if (!targetUrlStr) {
-  console.error('❌ Erro: Forneça a URL do servidor MCP SSE.');
+  console.error('❌ Erro: Forneça a URL do servidor MCP.');
   console.error('Uso: node mcp-bridge.js <URL>');
   process.exit(1);
 }
@@ -24,147 +22,154 @@ if (!targetUrlStr) {
 const targetUrl = new URL(targetUrlStr);
 const isHttps = targetUrl.protocol === 'https:';
 const client = isHttps ? https : http;
+const origin = targetUrl.origin;
+const token = targetUrl.searchParams.get('token') || '';
 
-let postUrl = null;
-
-// ── 1. Estabelece a conexão SSE com a VPS ────────────────────────────────────
-function connectSSE() {
-  const options = {
-    method: 'GET',
-    headers: {
-      'Accept': 'text/event-stream',
-      'Cache-Control': 'no-cache',
+// Helper para fazer requisições HTTP normais (sem conexão persistente) à VPS
+function makeRequest(path, method, body = null) {
+  return new Promise((resolve, reject) => {
+    // Monta a URL completa para a rota de destino
+    const url = new URL(path, origin);
+    if (token) {
+      url.searchParams.set('token', token);
     }
-  };
-
-  const req = client.request(targetUrl, options, (res) => {
-    if (res.statusCode !== 200) {
-      console.error(`❌ Falha na conexão SSE: HTTP ${res.statusCode}`);
-      process.exit(1);
-    }
-
-    let buffer = '';
-
-    res.on('data', (chunk) => {
-      buffer += chunk.toString();
-      const lines = buffer.split('\n');
-      
-      // Guarda a última linha incompleta
-      buffer = lines.pop();
-
-      let currentEvent = null;
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('event:')) {
-          currentEvent = trimmed.replace(/^event:\s*/, '').trim();
-        } else if (trimmed.startsWith('data:')) {
-          const dataContent = trimmed.replace(/^data:\s*/, '').trim();
-          
-          if (currentEvent === 'endpoint' || !currentEvent) {
-            try {
-              const parsed = JSON.parse(dataContent);
-              if (parsed.endpoint) {
-                postUrl = new URL(parsed.endpoint);
-                // Inicia a leitura do stdin da IDE assim que o endpoint POST estiver disponível
-                startStdinListener();
-              }
-            } catch {
-              // Se não for JSON, pode ser a URL direta ou caminho relativo
-              if (dataContent.startsWith('http')) {
-                postUrl = new URL(dataContent);
-                startStdinListener();
-              } else if (dataContent.startsWith('/')) {
-                postUrl = new URL(dataContent, targetUrl.origin);
-                startStdinListener();
-              }
-            }
-          } else if (currentEvent === 'message' || currentEvent === 'message-raw') {
-            // Repassa a resposta JSON-RPC vinda da VPS para a stdout (IDE local)
-            console.log(dataContent);
-          } else {
-            // Em SSE genérico, mensagens sem nome de evento explícito
-            if (dataContent.startsWith('{') && dataContent.endsWith('}')) {
-              console.log(dataContent);
-            }
-          }
-        } else if (trimmed === '') {
-          currentEvent = null; // Reset para o próximo bloco de evento
-        }
+    
+    const options = {
+      hostname: url.hostname,
+      port: url.port || (url.protocol === 'https:' ? 443 : 80),
+      path: url.pathname + url.search,
+      method: method,
+      headers: {
+        'Authorization': `Bearer ${token}`,
       }
-    });
-
-    res.on('end', () => {
-      console.error('❌ Conexão SSE encerrada pela VPS. Reconectando...');
-      process.exit(1);
-    });
-  });
-
-  req.on('error', (err) => {
-    console.error(`❌ Erro na conexão SSE: ${err.message}`);
-    process.exit(1);
-  });
-
-  req.end();
-}
-
-// ── 2. Escuta mensagens da IDE (stdin) e envia via POST HTTP à VPS ───────────
-let stdinStarted = false;
-function startStdinListener() {
-  if (stdinStarted) return;
-  stdinStarted = true;
-
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: false
-  });
-
-  rl.on('line', (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-
-    if (!postUrl) {
-      console.error('⚠️ Post URL ainda não estabelecido pelo handshake SSE.');
-      return;
+    };
+    
+    if (body) {
+      options.headers['Content-Type'] = 'application/json';
     }
 
-    // Envia o comando JSON-RPC via POST para a VPS
-    sendPost(trimmed);
-  });
-}
-
-function sendPost(payload) {
-  const options = {
-    hostname: postUrl.hostname,
-    port: postUrl.port || (postUrl.protocol === 'https:' ? 443 : 80),
-    path: postUrl.pathname + postUrl.search,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(payload)
-    }
-  };
-
-  const req = client.request(options, (res) => {
-    if (res.statusCode >= 300) {
+    const req = client.request(options, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
-        console.error(`❌ Erro no envio do POST: HTTP ${res.statusCode} - ${data}`);
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          try {
+            resolve(JSON.parse(data));
+          } catch (e) {
+            reject(new Error(`Falha ao decodificar JSON da VPS: ${data}`));
+          }
+        } else {
+          reject(new Error(`Erro HTTP ${res.statusCode} retornado pela VPS: ${data}`));
+        }
       });
-    } else {
-      res.resume();
+    });
+
+    req.on('error', (e) => reject(e));
+    
+    if (body) {
+      req.write(JSON.stringify(body));
     }
+    req.end();
   });
-
-  req.on('error', (err) => {
-    console.error(`❌ Erro ao enviar mensagem POST: ${err.message}`);
-  });
-
-  req.write(payload);
-  req.end();
 }
 
-// 🚀 Inicia a ponte
-connectSSE();
+// Armazena a lista de ferramentas que buscaremos dinamicamente na inicialização
+let toolsList = [];
+async function initTools() {
+  try {
+    const response = await makeRequest('/mcp/tools', 'GET');
+    toolsList = response.tools || [];
+  } catch (err) {
+    console.error(`[Bridge Error] Falha ao carregar as ferramentas da VPS: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+// Configuração de interface de leitura Stdio (JSON-RPC)
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+  terminal: false
+});
+
+function sendResponse(response) {
+  process.stdout.write(JSON.stringify(response) + '\n');
+}
+
+rl.on('line', async (line) => {
+  if (!line.trim()) return;
+  try {
+    const request = JSON.parse(line);
+    const { id, method, params } = request;
+
+    if (method === 'initialize') {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: '2024-11-05',
+          capabilities: {
+            tools: {}
+          },
+          serverInfo: {
+            name: 'fgaos-vps-local-bridge',
+            version: '1.0.0'
+          }
+        }
+      });
+    } else if (method === 'notifications/initialized') {
+      // Notificações não exigem resposta
+    } else if (method === 'tools/list') {
+      sendResponse({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          tools: toolsList
+        }
+      });
+    } else if (method === 'tools/call') {
+      const toolName = params.name;
+      const args = params.arguments || {};
+      
+      try {
+        const result = await makeRequest('/mcp/exec', 'POST', {
+          tool: toolName,
+          arguments: args
+        });
+        sendResponse({
+          jsonrpc: '2.0',
+          id,
+          result
+        });
+      } catch (err) {
+        sendResponse({
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32603,
+            message: err.message
+          }
+        });
+      }
+    } else {
+      // Método não implementado
+      if (id !== undefined) {
+        sendResponse({
+          jsonrpc: '2.0',
+          id,
+          error: {
+            code: -32601,
+            message: `Método não encontrado: ${method}`
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.error(`[Bridge Error] Falha ao processar linha: ${err.message}`);
+  }
+});
+
+// Inicialização dinâmica antes de abrir o stream
+initTools().then(() => {
+  // Ferramentas prontas, ponte rodando em Stdio
+});

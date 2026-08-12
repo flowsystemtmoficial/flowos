@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/utils/url_helper.dart';
 
 class BarberClientBookingScreen extends StatelessWidget {
   const BarberClientBookingScreen({super.key});
@@ -397,7 +398,7 @@ class BarberClientBookingScreen extends StatelessWidget {
                     ],
                     border: Border.all(color: Colors.white, width: 2.0),
                     image: DecorationImage(
-                      image: NetworkImage(service.image),
+                      image: NetworkImage(normalizeUrl(service.image)),
                       fit: BoxFit.cover,
                     ),
                   ),

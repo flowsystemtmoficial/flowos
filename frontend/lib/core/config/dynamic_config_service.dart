@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../network/convex_client.dart';
 import '../services/convex_service.dart';
 import '../utils/web_utils.dart';
+import '../utils/url_helper.dart';
 import 'app_config.dart';
 
 class DynamicConfig {
@@ -105,7 +106,7 @@ class DynamicConfigService {
 
         // Atualiza o favicon da aba do navegador (somente na web)
         if (logo != null && logo.isNotEmpty) {
-          setDynamicFavicon(logo);
+          setDynamicFavicon(normalizeUrl(logo));
         }
 
         // Atualiza a cor primária dinamicamente se configurada

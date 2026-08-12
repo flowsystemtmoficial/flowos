@@ -300,8 +300,39 @@ export function createMcpRouter() {
     // Cria o transporte passando o caminho relativo para a rota POST e a resposta
     sseTransport = new SSEServerTransport(postPath, res);
     
-    // Conecta o servidor MCP ao transporte oficial
-    await mcp.connect(sseTransport);
+    try {
+      // Conecta o servidor MCP ao transporte oficial
+      await mcp.connect(sseTransport);
+    } catch (err) {
+      console.error(`[MCP] ❌ Erro ao conectar transporte para o IP ${req.ip}:`, err.message);
+      if (!res.headersSent) {
+        res.status(500).end('Erro ao iniciar SSE');
+      }
+      return;
+    }
+
+    // Envia pings periódicos para evitar queda por inatividade (heartbeat / keep-alive)
+    const keepAliveInterval = setInterval(() => {
+      if (res.writable && !res.writableEnded) {
+        res.write(": ping\n\n");
+      } else {
+        clearInterval(keepAliveInterval);
+      }
+    }, 30000);
+
+    // Monitora fechamento da conexão para limpar recursos imediatamente
+    req.on('close', async () => {
+      console.log(`[MCP] 🔌 Conexão SSE fechada pelo cliente para o IP ${req.ip}`);
+      clearInterval(keepAliveInterval);
+      try {
+        if (sseTransport) {
+          await mcp.close();
+          sseTransport = null;
+        }
+      } catch (err) {
+        // Ignora erros ao fechar conexão inativa
+      }
+    });
   });
 
   // 2. POST /mcp/messages — Recebe mensagens JSON-RPC da IDE e delega ao transporte
@@ -310,7 +341,52 @@ export function createMcpRouter() {
       return res.status(400).json({ error: 'Conexão SSE ativa não encontrada' });
     }
     // O SDK oficial se encarrega de ler o corpo JSON-RPC do req, rodar a ferramenta e responder no SSE
-    await sseTransport.handlePostMessage(req, res);
+    try {
+      await sseTransport.handlePostMessage(req, res);
+    } catch (err) {
+      console.error(`[MCP] ❌ Erro no envio do POST:`, err.message);
+      if (!res.headersSent) {
+        res.status(500).json({ error: err.message });
+      }
+    }
+  });
+
+  // 3. POST /mcp/exec — Executa uma ferramenta diretamente por HTTP POST (sem SSE)
+  router.post('/exec', express.json(), async (req, res) => {
+    const { tool: toolName, arguments: args } = req.body;
+    if (!toolName) {
+      return res.status(400).json({ error: 'Ferramenta não especificada' });
+    }
+
+    const tool = mcp._registeredTools[toolName];
+    if (!tool) {
+      return res.status(404).json({ error: `Ferramenta ${toolName} não encontrada` });
+    }
+
+    console.log(`[MCP REST] 🛠️ Executando ferramenta ${toolName} via REST`);
+
+    try {
+      // Executa o handler da ferramenta diretamente
+      const result = await tool.handler(args || {});
+      res.json(result);
+    } catch (err) {
+      console.error(`[MCP REST] ❌ Erro ao executar ${toolName}:`, err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // 4. GET /mcp/tools — Lista todas as ferramentas registradas e seus schemas
+  router.get('/tools', (req, res) => {
+    try {
+      const list = Object.entries(mcp._registeredTools).map(([name, tool]) => ({
+        name,
+        description: tool.description,
+        inputSchema: tool.inputSchema
+      }));
+      res.json({ tools: list });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   return router;

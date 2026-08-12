@@ -36,6 +36,7 @@ import {
   registerImeiInTraccar,
   listTraccarDevices,
 } from './traccar_commands.js';
+import { handleMercadoPagoWebhook } from './mercadopago.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -265,8 +266,26 @@ app.post('/internal/migrate-imeis-to-traccar', requireLocalhost, async (req, res
       results,
     });
   } catch (err) {
-    console.error('[Server] Erro na migração de IMEIs:', err.message);
     res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+// ── Webhook do Mercado Pago ──────────────────────────────────────────────────
+app.post('/webhook/mercadopago', async (req, res) => {
+  const { action, type, data } = req.body;
+
+  console.log(`[Webhook MP] Evento recebido: action=\${action}, type=\${type}`, data);
+
+  if (type === 'payment' && data && data.id) {
+    try {
+      await handleMercadoPagoWebhook(data.id);
+      res.status(200).json({ status: 'ok' });
+    } catch (err) {
+      console.error(`[Webhook MP] Erro ao processar pagamento \${data.id}:`, err.message);
+      res.status(500).json({ status: 'error', message: err.message });
+    }
+  } else {
+    res.status(200).json({ status: 'ignored' });
   }
 });
 

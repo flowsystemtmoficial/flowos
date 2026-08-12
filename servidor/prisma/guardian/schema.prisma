@@ -31,6 +31,7 @@ model GtClient {
 
   vehicles      GtVehicle[]
   subscriptions GtSubscription[]
+  invoices      GtInvoice[]
 
   @@index([status])
   @@index([tokenIdentifier])
@@ -220,6 +221,7 @@ model GtSubscription {
 
   vehicle GtVehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   client  GtClient?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  invoices GtInvoice[]
 
   @@index([vehicleId])
   @@index([status])
@@ -386,4 +388,29 @@ enum UserRole {
   Admin
   Manager
   Employee
+}
+
+// ── Faturas/Cobranças ─────────────────────────────────────────────────────────
+model GtInvoice {
+  id              String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  clientId        String?   @db.Uuid @map("client_id")
+  subscriptionId  String?   @db.Uuid @map("subscription_id")
+  amount          Float
+  status          String    @db.VarChar(50)  // 'pending', 'paid', 'expired', 'failed'
+  paymentMethod   String?   @db.VarChar(50)  @map("payment_method")
+  paymentId       String?   @unique @db.VarChar(100) @map("payment_id")
+  mpPreferenceId  String?   @db.VarChar(255) @map("mp_preference_id")
+  qrCode          String?   @db.Text @map("qr_code")
+  qrCodeBase64    String?   @db.Text @map("qr_code_base64")
+  mpAccountUsed   Int       @map("mp_account_used") // Índice da conta usada (1, 2 ou 3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz
+
+  client       GtClient?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  subscription GtSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([clientId])
+  @@index([paymentId])
+  @@map("gt_invoices")
 }

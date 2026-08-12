@@ -75,10 +75,8 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: 'Fale com nossa equipe técnica',
               eyebrow: 'AJUDA',
               coverPath: 'assets/capas/guardian/cover_support.jpg',
+              route: '/settings/support',
               glowColor: const Color(0xFFEC4899),
-              onTap: (ctx) {
-                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Abrir chat de suporte')));
-              },
             ),
           ]
         : [

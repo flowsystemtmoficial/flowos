@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/widgets/flow_header.dart';
@@ -23,9 +24,16 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
     final selectedId = ref.watch(selectedTrackerIdProvider);
 
     return Scaffold(
-      backgroundColor: FlowTheme.background,
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      appBar: const FlowHeader(title: 'GUARDIAN', icon: Icons.shield),
+      appBar: FlowHeader(
+        title: 'HISTÓRICO',
+        icon: Icons.history_rounded,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          onPressed: () => context.pop(),
+        ),
+      ),
       body: Stack(
         children: [
           // Background Gradient (Glow)

@@ -11,6 +11,7 @@ import '../../../core/network/convex_client.dart';
 import '../../services/data/service_service.dart';
 import '../../members/data/member_service.dart';
 import '../data/appointment_service.dart';
+import '../../../../core/utils/url_helper.dart';
 
 class NewAppointmentScreen extends ConsumerStatefulWidget {
   final bool isRetroactive;
@@ -486,7 +487,7 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
                           color: Colors.white.withValues(alpha: 0.1),
                           image: barber.photoUrl != null && barber.photoUrl!.isNotEmpty
                               ? DecorationImage(
-                                  image: NetworkImage(barber.photoUrl!),
+                                  image: NetworkImage(normalizeUrl(barber.photoUrl!)),
                                   fit: BoxFit.cover,
                                 )
                               : null,

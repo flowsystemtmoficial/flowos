@@ -1,0 +1,980 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/convex_client.dart';
+
+const Color scaffoldBgColor = Color(0xFF0B0C10);
+const Color surfaceColor = Color(0xFF1F2833);
+const Color textPrimary = Colors.white;
+const Color textSecondary = Color(0xFFC5C6C7);
+
+class FlowOSProductFinancePricingScreen extends ConsumerStatefulWidget {
+  final String productId;
+  final Map<String, dynamic>? productData;
+
+  const FlowOSProductFinancePricingScreen({
+    super.key,
+    required this.productId,
+    this.productData,
+  });
+
+  @override
+  ConsumerState<FlowOSProductFinancePricingScreen> createState() => _FlowOSProductFinancePricingScreenState();
+}
+
+class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProductFinancePricingScreen> {
+  final _monthlyPriceController = TextEditingController();
+  final _setupFeeController = TextEditingController();
+
+  bool _isLoading = true;
+  bool _isSavingPricing = false;
+  String? _pricingErrorMessage;
+  String? _pricingSuccessMessage;
+  List<dynamic> _payments = [];
+  bool _isLoadingPayments = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.productData != null) {
+      final double monthlyPrice = (widget.productData!['monthly_price'] as num?)?.toDouble() ?? 0.0;
+      final double setupFee = (widget.productData!['setup_fee'] as num?)?.toDouble() ?? 0.0;
+
+      _monthlyPriceController.text = monthlyPrice.toStringAsFixed(2);
+      _setupFeeController.text = setupFee.toStringAsFixed(2);
+    }
+    _fetchCurrentConfig();
+    if (widget.productId == 'guardian') {
+      _fetchPayments();
+    }
+  }
+
+  @override
+  void dispose() {
+    _monthlyPriceController.dispose();
+    _setupFeeController.dispose();
+    super.dispose();
+  }
+
+  String _getEcosystemName(String productId) {
+    switch (productId) {
+      case 'guardian':
+        return 'guardian_tracker';
+      case 'barberflow':
+        return 'barber_flow';
+      case 'grillflow':
+        return 'grill_flow';
+      default:
+        return productId;
+    }
+  }
+
+  Future<void> _fetchCurrentConfig() async {
+    final ecosystem = _getEcosystemName(widget.productId);
+
+    setState(() {
+      _isLoading = true;
+      _pricingErrorMessage = null;
+    });
+
+    try {
+      final masterUrl = () {
+        if (kIsWeb) {
+          final host = Uri.base.host;
+          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+            return "";
+          }
+        }
+        return "http://167.172.136.42:4000";
+      }();
+      final masterClient = ConvexClient(masterUrl);
+
+      final result = await masterClient.query('system:getConfigByEcosystem', {
+        'ecosystem': ecosystem,
+      });
+
+      if (result != null) {
+        setState(() {
+          final double defaultPrice = (widget.productData?['monthly_price'] as num?)?.toDouble() ?? 0.0;
+          final double defaultSetup = (widget.productData?['setup_fee'] as num?)?.toDouble() ?? 0.0;
+
+          final double dbPrice = (result['monthlyPrice'] as num?)?.toDouble() ?? 0.0;
+          final double dbSetup = (result['setupFee'] as num?)?.toDouble() ?? 0.0;
+
+          _monthlyPriceController.text = dbPrice > 0 ? dbPrice.toStringAsFixed(2) : defaultPrice.toStringAsFixed(2);
+          _setupFeeController.text = dbSetup > 0 ? dbSetup.toStringAsFixed(2) : defaultSetup.toStringAsFixed(2);
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _pricingErrorMessage = 'Falha ao buscar configurações: $e';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _fetchPayments() async {
+    if (widget.productId != 'guardian') return;
+    
+    setState(() {
+      _isLoadingPayments = true;
+    });
+
+    try {
+      final masterUrl = () {
+        if (kIsWeb) {
+          final host = Uri.base.host;
+          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+            return "";
+          }
+        }
+        return "http://167.172.136.42:4000";
+      }();
+      final masterClient = ConvexClient(masterUrl);
+
+      final result = await masterClient.query('gt_billing:listAllInvoices', {});
+
+      if (result != null) {
+        setState(() {
+          _payments = List<dynamic>.from(result);
+        });
+      }
+    } catch (e) {
+      debugPrint('Erro ao buscar pagamentos: $e');
+    } finally {
+      setState(() {
+        _isLoadingPayments = false;
+      });
+    }
+  }
+
+  Future<void> _markAsPaid(String invoiceId) async {
+    setState(() {
+      _isLoadingPayments = true;
+    });
+
+    try {
+      final masterUrl = () {
+        if (kIsWeb) {
+          final host = Uri.base.host;
+          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+            return "";
+          }
+        }
+        return "http://167.172.136.42:4000";
+      }();
+      final masterClient = ConvexClient(masterUrl);
+
+      await masterClient.mutation('gt_billing:markAsPaid', {
+        'invoiceId': invoiceId,
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Fatura marcada como paga com sucesso!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+      
+      await _fetchPayments();
+    } catch (e) {
+      debugPrint('Erro ao marcar fatura como paga: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Falha ao marcar fatura como paga: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      setState(() {
+        _isLoadingPayments = false;
+      });
+    }
+  }
+
+  void _showConfirmMarkAsPaidDialog(String invoiceId) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: surfaceColor,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.amberAccent),
+              SizedBox(width: 8),
+              Text(
+                'Confirmar Pagamento',
+                style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: const Text(
+            'Tem certeza que deseja marcar esta fatura como paga manualmente? Esta ação irá ativar ou estender a assinatura do cliente correspondente.',
+            style: TextStyle(color: textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('CANCELAR', style: TextStyle(color: textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _markAsPaid(invoiceId);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00E5FF),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('CONFIRMAR', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteInvoice(String invoiceId) async {
+    setState(() {
+      _isLoadingPayments = true;
+    });
+
+    try {
+      final masterUrl = () {
+        if (kIsWeb) {
+          final host = Uri.base.host;
+          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+            return "";
+          }
+        }
+        return "http://167.172.136.42:4000";
+      }();
+      final masterClient = ConvexClient(masterUrl);
+
+      await masterClient.mutation('gt_billing:deleteInvoice', {
+        'invoiceId': invoiceId,
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Fatura excluída com sucesso!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+      
+      await _fetchPayments();
+    } catch (e) {
+      debugPrint('Erro ao excluir fatura: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Falha ao excluir fatura: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      setState(() {
+        _isLoadingPayments = false;
+      });
+    }
+  }
+
+  void _showConfirmDeleteDialog(String invoiceId) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: surfaceColor,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+              SizedBox(width: 8),
+              Text(
+                'Confirmar Exclusão',
+                style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: const Text(
+            'Tem certeza que deseja excluir esta fatura permanentemente? Esta ação não pode ser desfeita.',
+            style: TextStyle(color: textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('CANCELAR', style: TextStyle(color: textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _deleteInvoice(invoiceId);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('EXCLUIR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _formatTimestamp(int timestampMs) {
+    final date = DateTime.fromMillisecondsSinceEpoch(timestampMs);
+    final String day = date.day.toString().padLeft(2, '0');
+    final String month = date.month.toString().padLeft(2, '0');
+    final String year = date.year.toString();
+    final String hour = date.hour.toString().padLeft(2, '0');
+    final String minute = date.minute.toString().padLeft(2, '0');
+    return '$day/$month/$year $hour:$minute';
+  }
+
+  Widget _buildStatusBadge(String status) {
+    Color badgeColor;
+    Color textColor;
+    String label;
+
+    switch (status) {
+      case 'paid':
+        badgeColor = Colors.green.withValues(alpha: 0.15);
+        textColor = Colors.greenAccent;
+        label = 'PAGO';
+        break;
+      case 'pending':
+        badgeColor = Colors.amber.withValues(alpha: 0.15);
+        textColor = Colors.amberAccent;
+        label = 'PENDENTE';
+        break;
+      case 'expired':
+        badgeColor = Colors.red.withValues(alpha: 0.15);
+        textColor = Colors.redAccent;
+        label = 'EXPIRADO';
+        break;
+      case 'failed':
+        badgeColor = Colors.red.withValues(alpha: 0.15);
+        textColor = Colors.redAccent;
+        label = 'FALHOU';
+        break;
+      default:
+        badgeColor = Colors.grey.withValues(alpha: 0.15);
+        textColor = Colors.grey;
+        label = status.toUpperCase();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: badgeColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: textColor.withValues(alpha: 0.3), width: 1),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _savePricingChanges() async {
+    final ecosystem = _getEcosystemName(widget.productId);
+
+    setState(() {
+      _isSavingPricing = true;
+      _pricingErrorMessage = null;
+      _pricingSuccessMessage = null;
+    });
+
+    try {
+      final masterUrl = () {
+        if (kIsWeb) {
+          final host = Uri.base.host;
+          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
+            return "";
+          }
+        }
+        return "http://167.172.136.42:4000";
+      }();
+      final masterClient = ConvexClient(masterUrl);
+
+      String currentLogo = '';
+      String currentVideo = '';
+      String currentColor = '';
+
+      try {
+        final currentConfig = await masterClient.query('system:getConfigByEcosystem', {
+          'ecosystem': ecosystem,
+        });
+        if (currentConfig != null) {
+          currentLogo = currentConfig['logoUrl'] as String? ?? '';
+          currentVideo = currentConfig['videoUrl'] as String? ?? '';
+          currentColor = currentConfig['primaryColor'] as String? ?? '';
+        }
+      } catch (e) {
+        debugPrint('Erro ao obter marca atual: $e');
+      }
+
+      final double monthlyPrice = double.tryParse(_monthlyPriceController.text.trim()) ?? 0.0;
+      final double setupFee = double.tryParse(_setupFeeController.text.trim()) ?? 0.0;
+
+      await masterClient.mutation('system:updateEcosystemVisuals', {
+        'ecosystem': ecosystem,
+        'logoUrl': currentLogo,
+        'videoUrl': currentVideo,
+        'primaryColor': currentColor,
+        'monthlyPrice': monthlyPrice,
+        'setupFee': setupFee,
+      });
+
+      setState(() {
+        _pricingSuccessMessage = 'Configurações de precificação salvas com sucesso!';
+      });
+    } catch (e) {
+      setState(() {
+        _pricingErrorMessage = 'Falha ao salvar precificação: $e';
+      });
+    } finally {
+      setState(() {
+        _isSavingPricing = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String productName = widget.productData?['name'] ?? 'Produto';
+    final Color color = widget.productData?['color'] ?? Colors.blueAccent;
+    final IconData icon = widget.productData?['icon'] ?? Icons.apps;
+
+    return Scaffold(
+      backgroundColor: scaffoldBgColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: IconThemeData(color: color),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 24),
+            const SizedBox(width: 8),
+            Text(
+              'Finanças e Precificação - $productName',
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+          ],
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator(color: Colors.white))
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildPricingSection(color),
+                    const SizedBox(height: 32),
+                    _buildFinanceSection(widget.productId, color),
+                    if (widget.productId == 'guardian') ...[
+                      const SizedBox(height: 32),
+                      _buildPaymentsSection(color),
+                    ],
+                    const SizedBox(height: 32),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildPricingSection(Color color) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.attach_money, color: color, size: 24),
+              const SizedBox(width: 10),
+              const Text(
+                'Configuração de Preço e Margem',
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Defina os valores financeiros do produto que serão utilizados para o cálculo do fluxo de caixa e ROI.',
+            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: _buildPricingInputField(
+                  controller: _monthlyPriceController,
+                  label: 'Mensalidade (R\$)',
+                  hint: 'Ex: 149.90',
+                  icon: Icons.monetization_on_outlined,
+                  accentColor: color,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: _buildPricingInputField(
+                  controller: _setupFeeController,
+                  label: 'Taxa de Adesão (R\$)',
+                  hint: 'Ex: 150.00',
+                  icon: Icons.vpn_key_outlined,
+                  accentColor: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Icon(Icons.info_outline, color: color.withValues(alpha: 0.7), size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'A Margem Bruta é calculada automaticamente baseada nos custos fixos recorrentes lançados para este produto.',
+                  style: TextStyle(color: textSecondary, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          if (_pricingErrorMessage != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              _pricingErrorMessage!,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 14),
+            ),
+          ],
+          if (_pricingSuccessMessage != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              _pricingSuccessMessage!,
+              style: const TextStyle(color: Colors.green, fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+          ],
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: ElevatedButton(
+              onPressed: _isSavingPricing ? null : _savePricingChanges,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: _isSavingPricing
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Text(
+                      'SALVAR PRECIFICAÇÃO',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPricingInputField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    required Color accentColor,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: const TextStyle(color: Colors.white, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Colors.white30),
+            prefixIcon: Icon(icon, color: Colors.white38, size: 20),
+            filled: true,
+            fillColor: const Color(0xFF0B0C10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: accentColor, width: 1.5),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFinanceSection(String productId, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.account_balance_wallet, color: color, size: 28),
+              const SizedBox(width: 12),
+              const Text(
+                'Painel Financeiro',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Visualize e gerencie os custos e despesas vinculados diretamente a este produto.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                context.push('/admin/products/$productId/finance', extra: widget.productData);
+              },
+              icon: const Icon(Icons.attach_money, color: Colors.black),
+              label: const Text(
+                'VER CUSTOS VINCULADOS',
+                style: TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentsSection(Color color) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: color.withValues(alpha: 0.15), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.payment_rounded, color: color, size: 26),
+              const SizedBox(width: 12),
+              const Text(
+                'Histórico de Pagamentos (Sentinela GPS)',
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              if (_isLoadingPayments)
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(color: color, strokeWidth: 2),
+                )
+              else
+                IconButton(
+                  onPressed: _fetchPayments,
+                  icon: Icon(Icons.refresh_rounded, color: color, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Todos os pagamentos e faturas geradas pelos clientes que assinam o rastreamento veicular.',
+            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          if (_isLoadingPayments && _payments.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 32.0),
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            )
+          else if (_payments.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 32.0),
+                child: Column(
+                  children: [
+                    Icon(Icons.receipt_long_outlined, color: Colors.white24, size: 48),
+                    SizedBox(height: 12),
+                    Text(
+                      'Nenhum pagamento registrado no momento.',
+                      style: TextStyle(color: textSecondary, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: constraints.maxWidth,
+                    ),
+                    child: DataTable(
+                      headingRowColor: WidgetStateProperty.all(color.withValues(alpha: 0.1)),
+                      dataRowMinHeight: 48,
+                      dataRowMaxHeight: 56,
+                      columnSpacing: 20,
+                      columns: const [
+                        DataColumn(
+                          label: Text(
+                            'Cliente',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Plano',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Valor',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Status',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Método',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Criado em',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Pago em',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'Ações',
+                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                      rows: _payments.map((payment) {
+                        final String clientName = payment['clientName'] ?? 'Cliente Desconhecido';
+                        final String clientEmail = payment['clientEmail'] ?? '';
+                        final String planName = payment['planName'] ?? 'N/A';
+                        final double amount = (payment['amount'] as num?)?.toDouble() ?? 0.0;
+                        final String status = payment['status'] ?? 'pending';
+                        final String paymentMethod = payment['paymentMethod'] ?? 'N/A';
+                        
+                        final int? createdAtTimestamp = payment['createdAt'] as int?;
+                        final int? paidAtTimestamp = payment['paidAt'] as int?;
+                        
+                        final String createdAtStr = createdAtTimestamp != null
+                            ? _formatTimestamp(createdAtTimestamp)
+                            : 'N/A';
+                        final String paidAtStr = paidAtTimestamp != null
+                            ? _formatTimestamp(paidAtTimestamp)
+                            : 'N/A';
+
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    clientName,
+                                    style: const TextStyle(color: textPrimary, fontWeight: FontWeight.w500),
+                                  ),
+                                  if (clientEmail.isNotEmpty)
+                                    Text(
+                                      clientEmail,
+                                      style: const TextStyle(color: textSecondary, fontSize: 11),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                planName,
+                                style: const TextStyle(color: textSecondary),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                'R\$ ${amount.toStringAsFixed(2)}',
+                                style: const TextStyle(color: textPrimary, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            DataCell(
+                              _buildStatusBadge(status),
+                            ),
+                            DataCell(
+                              Text(
+                                paymentMethod.toUpperCase(),
+                                style: const TextStyle(color: textSecondary),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                createdAtStr,
+                                style: const TextStyle(color: textSecondary),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                paidAtStr,
+                                style: TextStyle(
+                                  color: paidAtTimestamp != null ? Colors.greenAccent : textSecondary,
+                                  fontWeight: paidAtTimestamp != null ? FontWeight.w500 : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (status == 'pending') ...[
+                                    TextButton.icon(
+                                      onPressed: _isLoadingPayments
+                                          ? null
+                                          : () => _showConfirmMarkAsPaidDialog(payment['_id'] as String),
+                                      icon: Icon(Icons.check_circle_outline, color: color, size: 16),
+                                      label: Text(
+                                        'Marcar Pago',
+                                        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.bold),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  IconButton(
+                                    onPressed: _isLoadingPayments
+                                        ? null
+                                        : () => _showConfirmDeleteDialog(payment['_id'] as String),
+                                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    tooltip: 'Excluir Fatura',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}

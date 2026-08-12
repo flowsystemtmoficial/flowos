@@ -8,6 +8,7 @@ import '../../../../core/theme/flow_background.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../members/data/member_service.dart';
+import '../../../../core/utils/url_helper.dart';
 
 class BarberCommissionsScreen extends ConsumerStatefulWidget {
   const BarberCommissionsScreen({super.key});
@@ -169,7 +170,7 @@ class _BarberCommissionsScreenState extends ConsumerState<BarberCommissionsScree
                             image: barber.photoUrl != null
                                 ? DecorationImage(
                                     image: (barber.photoUrl!.startsWith('http') || barber.photoUrl!.startsWith('data:'))
-                                        ? NetworkImage(barber.photoUrl!) as ImageProvider
+                                        ? NetworkImage(normalizeUrl(barber.photoUrl!)) as ImageProvider
                                         : FileImage(File(barber.photoUrl!)),
                                     fit: BoxFit.cover,
                                   )

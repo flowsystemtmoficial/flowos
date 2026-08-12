@@ -260,7 +260,6 @@ while true; do
             clear
             echo -e "\n${BG_CYAN}${BOLD}          🛰️  SentinelaGPS         ${NC}\n"
             echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend"
-            echo -e "  ${CYAN}[2]${NC} 🏍️  Iniciar Simulador J16"
             echo -e "  ${CYAN}[3]${NC} 🚀 Fazer Build Web e Enviar para Vercel"
             echo -e "  ${CYAN}[4]${NC} 📦 Gerar APK (Flutter)"
             echo -e ""
