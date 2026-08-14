@@ -41,6 +41,13 @@ import { generateFirstInstallationInvoice, generateNextMonthlyInvoice } from './
   }
 
   try {
+    await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS photo_url TEXT');
+    console.log('[MasterDB] Coluna photo_url verificada na tabela auth_users.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna photo_url na tabela auth_users:', err.message);
+  }
+
+  try {
     await pool.query('ALTER TABLE gt_expenses ADD COLUMN IF NOT EXISTS metric VARCHAR(50) DEFAULT \'cac\'');
     console.log('[MasterDB] Coluna metric verificada na tabela gt_expenses.');
   } catch (err) {
@@ -240,6 +247,23 @@ function getAppFlavorFromRequest(req) {
     const payload = jwt.verify(token, JWT_SECRET);
     return payload.app || null;
   } catch { return null; }
+}
+
+// Helper: verifica se o usuário é admin do rastreador (tracker_admin ou flowos_admin)
+// Usa a coluna `role` do banco — mais seguro do que checar o email por texto
+async function isTrackerAdmin(email) {
+  if (!email) return false;
+  if (email === 'admin@flowos.com') return true; // conta de sistema sempre é admin
+  try {
+    const res = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+    if (res.rows.length > 0) {
+      const role = res.rows[0].role;
+      return role === 'tracker_admin' || role === 'flowos_admin';
+    }
+  } catch (e) {
+    console.error('[Convex Emu] Erro ao verificar role do usuário:', e.message);
+  }
+  return false;
 }
 
 // Resolve o organization_id do usuário BarberFlow a partir do JWT
@@ -684,7 +708,10 @@ router.post('/query', async (req, res) => {
       const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
       let result;
 
-      if (email === 'admin@flowos.com' || email.includes('admin')) {
+      const isAdmin = await isTrackerAdmin(email);
+      console.log(`[TrackingProvider] gt_trackers:list — email: ${email}, isAdmin: ${isAdmin}`);
+
+      if (isAdmin) {
         result = await pool.query('SELECT * FROM gt_trackers ORDER BY created_at DESC');
       } else {
         // Multi-tenant: Busca apenas rastreadores dos veículos do cliente autenticado
@@ -836,13 +863,17 @@ router.post('/query', async (req, res) => {
             organization: null
           };
         }
-      } else if (email === 'admin@flowos.com' || email.includes('admin')) {
+      } else if (await isTrackerAdmin(email)) {
+        const authUserRes = await pool.query('SELECT username, photo_url FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        const dbUsername = authUserRes.rows.length > 0 ? authUserRes.rows[0].username : '';
+        const dbPhotoUrl = authUserRes.rows.length > 0 ? authUserRes.rows[0].photo_url : null;
         value = {
           user: {
             _id: "00000000-0000-0000-0000-000000000000",
-            name: "System Admin",
+            name: dbUsername || "System Admin",
             email: email,
             role: "Admin",
+            photoUrl: dbPhotoUrl,
             needsPasswordChange: false
           },
           organization: {
@@ -1873,8 +1904,8 @@ router.post('/mutation', async (req, res) => {
       try {
         // 1. Atualizar auth_users (todos usam auth_users)
         await pool.query(
-          'UPDATE auth_users SET email = $1, username = $2, updated_at = NOW() WHERE email = $3',
-          [newEmail || email, username || null, email]
+          'UPDATE auth_users SET email = $1, username = $2, photo_url = $3, updated_at = NOW() WHERE email = $4',
+          [newEmail || email, username || null, photoUrl || null, email]
         );
 
         // 2. Atualizar tabela específica do flavor
@@ -1902,8 +1933,8 @@ router.post('/mutation', async (req, res) => {
           }
 
           await barberPool.query(
-            'UPDATE members SET name = $1, email = $2, phone = $3 WHERE email = $4',
-            [name, newEmail || email, phone || null, email]
+            'UPDATE members SET name = $1, email = $2, phone = $3, photo_url = $4 WHERE email = $5',
+            [name, newEmail || email, phone || null, photoUrl || null, email]
           );
         }
         value = { success: true };

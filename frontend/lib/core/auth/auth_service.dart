@@ -186,6 +186,40 @@ class AuthService {
     }
   }
 
+  /// Solicita código de recuperação de senha
+  Future<void> forgotPassword(String email) async {
+    final uri = Uri.parse('$_baseUrl/auth/forgot-password');
+    final response = await http.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao solicitar código de recuperação.');
+    }
+  }
+
+  /// Redefine a senha utilizando o código recebido no e-mail
+  Future<void> resetPassword(String email, String code, String newPassword) async {
+    final uri = Uri.parse('$_baseUrl/auth/reset-password');
+    final response = await http.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'email': email,
+        'code': code,
+        'newPassword': newPassword,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao redefinir senha.');
+    }
+  }
+
   /// Upload de arquivo de mídia para a VPS
   Future<String> uploadFile({
     required String token,
@@ -521,6 +555,29 @@ class AuthNotifier extends StateNotifier<bool> {
     await prefs.remove(_kUserApp);
     await prefs.remove(_kNeedsPwChange);
 
+    // ─── Limpa dados de perfil de TODOS os flavors para evitar vazamento entre contas ───
+    // Sem isso, foto/nome/telefone de um usuário ficam no dispositivo para o próximo
+    final allKeys = prefs.getKeys();
+    const profileSuffixes = [
+      'profile_name', 'profile_username', 'profile_email',
+      'profile_phone', 'profile_image_path',
+    ];
+    const flavorPrefixes = ['tracker_', 'grill_', 'barber_', 'admin_'];
+
+    for (final key in allKeys) {
+      final isPrefixed = flavorPrefixes.any((p) => key.startsWith(p));
+      final isProfileKey = profileSuffixes.any((s) => key.endsWith(s));
+      if (isPrefixed && isProfileKey) {
+        await prefs.remove(key);
+        debugPrint('[AuthNotifier] Removida chave de perfil: $key');
+      }
+    }
+
+    // Limpa logo do negócio (não é por usuário, mas deve ser resetado no logout)
+    for (final prefix in flavorPrefixes) {
+      await prefs.remove('${prefix}business_logo_path');
+    }
+
     final convex = ref.read(convexClientProvider);
     convex.setAuth('');
 
@@ -529,6 +586,6 @@ class AuthNotifier extends StateNotifier<bool> {
     ref.read(needsPasswordChangeProvider.notifier).state = false;
 
     state = false;
-    debugPrint('[AuthNotifier] Sessão encerrada.');
+    debugPrint('[AuthNotifier] Sessão encerrada e dados de perfil limpos.');
   }
 }
