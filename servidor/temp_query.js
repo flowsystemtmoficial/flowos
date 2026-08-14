@@ -104,7 +104,7 @@ async function run() {
             (1 - Math.cos((lng2 - lng1) * p))/2;
       const d = 12742 * Math.asin(Math.sqrt(a)); // R = 6371 km
       
-      if (d < 50.0) { 
+      if (d < 50.0 && (parseFloat(p1.speed) > 3.0 || parseFloat(p2.speed) > 3.0)) { 
         totalDistanceKm += d;
       }
     }
