@@ -248,7 +248,7 @@ class PlanningNotifier extends StateNotifier<PlanningState> {
         return '/api/planning';
       }
     }
-    return 'http://167.172.136.42:4000/api/planning';
+    return 'https://api.fgaos.com.br/api/planning';
   }
 
   Future<void> _loadData() async {

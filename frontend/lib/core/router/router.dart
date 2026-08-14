@@ -74,6 +74,7 @@ import '../../features/dashboard/presentation/flowos_create_task_screen.dart';
 import '../../features/dashboard/presentation/flowos_customize_brand_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_finance_pricing_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_tasks_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_users_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -107,6 +108,9 @@ CustomTransitionPage<T> buildTransparentPage<T>({
   );
 }
 
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
 /// Roteador inteligente que lê o AppConfig para decidir a rota raiz do Flavor
 final routerProvider = Provider<GoRouter>((ref) {
   // Agora escuta o status real de autenticação do Clerk!
@@ -117,6 +121,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final isRoleAllowed = ref.watch(isRoleAllowedProvider);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: config.initialRoute,
     redirect: (context, state) {
       final isGoingToLogin = state.uri.toString() == '/login';
@@ -688,6 +693,18 @@ final routerProvider = Provider<GoRouter>((ref) {
               final productData = state.extra as Map<String, dynamic>?;
               final productId = state.pathParameters['id'] ?? '';
               return FlowOSProductTasksScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/users',
+            name: 'admin_product_users',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSProductUsersScreen(
                 productId: productId,
                 productData: productData,
               );

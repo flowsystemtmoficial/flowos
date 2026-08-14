@@ -179,6 +179,41 @@ deploy_vercel() {
     read -p "Pressione [Enter] para voltar ao menu..."
 }
 
+# Abstração de Deploy da Página Next.js para Vercel
+deploy_pagina_vercel() {
+    echo -e "${GREEN}Iniciando Deploy da Página Next.js para Vercel...${NC}"
+    
+    cd "${ROOT_DIR}/pagina" || return 1
+    
+    if [ -d ".vercel" ]; then 
+        echo -e "${YELLOW}Configuração existente da Vercel encontrada na pasta pagina.${NC}"
+        read -p "👉 Deseja resetar esta configuração para vincular a uma nova conta/projeto? (Digite 'S' para Sim, ou 'N' para Não): " RESET_VERCEL
+        if [[ "$RESET_VERCEL" =~ ^[sS]$ ]]; then
+            rm -rf .vercel
+            echo -e "${GREEN}Configuração antiga removida!${NC}"
+        fi
+    fi
+
+    if [ ! -d ".vercel" ]; then
+        echo -e "${YELLOW}>> ATENÇÃO: Configurando novo projeto na Vercel!${NC}"
+        echo -e "${YELLOW}>> Siga as instruções abaixo para vincular a página ao seu projeto da Vercel.${NC}"
+        vercel link
+        
+        if [ ! -d ".vercel" ]; then
+            echo -e "${RED}Erro: Link com a Vercel cancelado ou falhou. Abortando deploy.${NC}"
+            cd "${ROOT_DIR}"
+            return 1
+        fi
+    fi
+    
+    echo -e "${CYAN}Enviando projeto para a Vercel...${NC}"
+    vercel --prod
+    
+    cd "${ROOT_DIR}"
+    echo -e "\n${GREEN}Deploy finalizado com sucesso!${NC}"
+    read -p "Pressione [Enter] para voltar ao menu..."
+}
+
 # Abstração de Build de APK e Movimentação
 build_flutter_apk() {
     local flavor=$1
@@ -195,6 +230,41 @@ build_flutter_apk() {
     
     cd "${ROOT_DIR}"
     move_apk_to_desktop "$app_name"
+    echo -e ""
+    read -p "Pressione [Enter] para voltar ao menu..."
+}
+
+# Abstração de Build de AAB e Movimentação para Área de Trabalho
+build_flutter_aab() {
+    local flavor=$1
+    local target_file=$2
+    local app_name=$3
+
+    echo -e "${GREEN}Gerando AAB (App Bundle) do ${app_name}...${NC}"
+    cd "${ROOT_DIR}/frontend" || return 1
+    if [ -n "$flavor" ]; then
+        flutter build appbundle --flavor "$flavor" -t "$target_file" || return 1
+    else
+        flutter build appbundle -t "$target_file" || return 1
+    fi
+    
+    cd "${ROOT_DIR}"
+    local output_dir="frontend/build/app/outputs/bundle/${flavor}Release"
+    local dest_dir="$HOME/Desktop"
+    mkdir -p "$dest_dir"
+    
+    if [ -f "$output_dir/app-${flavor}-release.aab" ]; then
+        cp "$output_dir/app-${flavor}-release.aab" "$dest_dir/${app_name}.aab"
+        echo -e "${GREEN}AAB copiado para a Área de Trabalho: ${dest_dir}/${app_name}.aab${NC}"
+    else
+        local found_aab=$(find "frontend/build/app/outputs/bundle" -name "*.aab" | head -n 1)
+        if [ -n "$found_aab" ]; then
+            cp "$found_aab" "$dest_dir/${app_name}.aab"
+            echo -e "${GREEN}AAB copiado para a Área de Trabalho: ${dest_dir}/${app_name}.aab${NC}"
+        else
+            echo -e "${RED}Erro: Arquivo AAB não encontrado.${NC}"
+        fi
+    fi
     echo -e ""
     read -p "Pressione [Enter] para voltar ao menu..."
 }
@@ -260,12 +330,14 @@ while true; do
             clear
             echo -e "\n${BG_CYAN}${BOLD}          🛰️  SentinelaGPS         ${NC}\n"
             echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend"
+            echo -e "  ${CYAN}[2]${NC} 🏍️  Iniciar Simulador J16 (Motos)"
             echo -e "  ${CYAN}[3]${NC} 🚀 Fazer Build Web e Enviar para Vercel"
             echo -e "  ${CYAN}[4]${NC} 📦 Gerar APK (Flutter)"
+            echo -e "  ${CYAN}[5]${NC} 📦 Gerar AAB (Google Play Store Bundle)"
             echo -e ""
             echo -e "  ${RED}[0]${NC} 🔙 Voltar"
             echo -e ""
-            read -p "👉 Opção [0-4]: " CMD_OPTION
+            read -p "👉 Opção [0-5]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
@@ -284,6 +356,9 @@ while true; do
                     ;;
                 4)
                     build_flutter_apk "tracker" "lib/main_tracker.dart" "SentinelaGPS"
+                    ;;
+                5)
+                    build_flutter_aab "tracker" "lib/main_tracker.dart" "SentinelaGPS"
                     ;;
                 0)
                     echo -e "Voltando..."
@@ -363,10 +438,32 @@ while true; do
             
         5)
             clear
-            echo -e "${GREEN}Iniciando Página Next.js...${NC}"
-            RESTART_CMD="cd \"$ROOT_DIR/pagina\" && npm run dev"
-            cd pagina && npm run dev
-            break
+            echo -e "\n${BG_CYAN}${BOLD}     🌐 Página de Apresentação (Next.js)     ${NC}\n"
+            echo -e "  ${CYAN}[1]${NC} 💻 Iniciar Servidor de Desenvolvimento (dev)"
+            echo -e "  ${CYAN}[2]${NC} 🚀 Fazer Deploy na Vercel"
+            echo -e ""
+            echo -e "  ${RED}[0]${NC} 🔙 Voltar"
+            echo -e ""
+            read -p "👉 Opção [0-2]: " CMD_OPTION
+            
+            case $CMD_OPTION in
+                1)
+                    echo -e "${GREEN}Iniciando Página Next.js...${NC}"
+                    RESTART_CMD="cd \"$ROOT_DIR/pagina\" && npm run dev"
+                    cd "${ROOT_DIR}/pagina" && npm run dev
+                    break
+                    ;;
+                2)
+                    deploy_pagina_vercel
+                    ;;
+                0)
+                    echo -e "Voltando..."
+                    ;;
+                *)
+                    echo -e "${RED}Opção inválida.${NC}"
+                    sleep 1
+                    ;;
+            esac
             ;;
 
             
@@ -403,6 +500,7 @@ while true; do
             ;;
         2)
             echo -e "Voltando ao menu..."
+            cd "${ROOT_DIR}"
             exec "$0"
             ;;
         0|*)

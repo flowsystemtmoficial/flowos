@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../auth/auth_provider.dart' show userContextProvider;
 import '../utils/url_helper.dart';
 
 final profileUpdateProvider = StateProvider<int>((ref) => 0);
@@ -48,11 +49,37 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
   
   final userPrefix = '${globalPrefix}${userEmail}_';
   final prefs = await SharedPreferences.getInstance();
+
+  String? dbName;
+  String? dbEmail;
+  String? dbImagePath;
+
+  try {
+    final userContextAsync = ref.watch(userContextProvider);
+    if (userContextAsync is AsyncData && userContextAsync.value != null) {
+      final user = userContextAsync.value!['user'];
+      final member = userContextAsync.value!['member'];
+      final gtClient = userContextAsync.value!['gtClient'];
+      final dynamic profileSource = member ?? gtClient ?? user;
+      
+      if (profileSource != null) {
+        dbName = profileSource['name'] as String?;
+        dbEmail = profileSource['email'] as String?;
+        dbImagePath = profileSource['photoUrl'] as String? ?? profileSource['photo_url'] as String?;
+      }
+    }
+  } catch (e) {
+    debugPrint('[profileDataProvider] Erro ao assistir userContextProvider: $e');
+  }
+
+  final finalName = dbName ?? prefs.getString('${userPrefix}profile_name') ?? defaultName;
+  final finalEmail = dbEmail ?? prefs.getString('${userPrefix}profile_email') ?? defaultEmail;
+  final finalImagePath = dbImagePath ?? prefs.getString('${userPrefix}profile_image_path');
   
   return {
-    'name': prefs.getString('${userPrefix}profile_name') ?? defaultName,
-    'email': prefs.getString('${userPrefix}profile_email') ?? defaultEmail,
-    'imagePath': prefs.getString('${userPrefix}profile_image_path'),
+    'name': finalName,
+    'email': finalEmail,
+    'imagePath': finalImagePath,
   };
 });
 

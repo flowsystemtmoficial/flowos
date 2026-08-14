@@ -12,7 +12,7 @@ class ConvexService {
         return "";
       }
     }
-    return "http://167.172.136.42:4000";
+    return "https://api.fgaos.com.br";
   }();
   
   static final ConvexService instance = ConvexService._internal();

@@ -13,6 +13,7 @@ import '../../../../core/network/convex_client.dart';
 import '../../../../core/auth/auth_service.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/utils/url_helper.dart';
+import '../../../../core/theme/flow_background.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -143,6 +144,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         'email': _emailController.text,
         'phone': _phoneController.text,
         'username': _usernameController.text,
+        'photoUrl': _profileImagePath,
       });
       ref.invalidate(userContextProvider);
     } catch (e) {
@@ -449,19 +451,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF000000),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF000000),
-        title: const FlowAppBarTitle(title: 'Meu Perfil', icon: Icons.person),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-          onPressed: () => context.pop(),
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: const FlowAppBarTitle(title: 'Meu Perfil', icon: Icons.person),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+            onPressed: () => context.pop(),
+          ),
+          elevation: 0,
+          centerTitle: true,
         ),
-        elevation: 0,
-        centerTitle: true,
+        body: _buildProfileContent(primaryColor, appConfig),
       ),
-      body: _buildProfileContent(primaryColor, appConfig),
     );
   }
 

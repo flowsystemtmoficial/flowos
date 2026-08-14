@@ -30,6 +30,7 @@ class TrackerModel {
   final int? year;
   final String? color;
   final bool isBlocked;
+  final String? simCard;
 
   TrackerModel({
     required this.id,
@@ -52,6 +53,7 @@ class TrackerModel {
     this.year,
     this.color,
     this.isBlocked = false,
+    this.simCard,
   });
 
   TrackerModel copyWith({
@@ -65,6 +67,7 @@ class TrackerModel {
     int? year,
     String? color,
     bool? isBlocked,
+    String? simCard,
   }) {
     return TrackerModel(
       id: id,
@@ -87,6 +90,7 @@ class TrackerModel {
       year: year ?? this.year,
       color: color ?? this.color,
       isBlocked: isBlocked ?? this.isBlocked,
+      simCard: simCard ?? this.simCard,
     );
   }
 }
@@ -164,6 +168,10 @@ class TripModel {
   final double distance;
   final double maxSpeed;
   final String status;
+  final double? startLatitude;
+  final double? startLongitude;
+  final double? endLatitude;
+  final double? endLongitude;
 
   TripModel({
     required this.id,
@@ -174,6 +182,10 @@ class TripModel {
     required this.distance,
     required this.maxSpeed,
     required this.status,
+    this.startLatitude,
+    this.startLongitude,
+    this.endLatitude,
+    this.endLongitude,
   });
 
   factory TripModel.fromMap(Map<dynamic, dynamic> map) {
@@ -186,6 +198,10 @@ class TripModel {
       distance: (map['distance'] as num?)?.toDouble() ?? 0.0,
       maxSpeed: (map['maxSpeed'] as num?)?.toDouble() ?? 0.0,
       status: map['status'] as String? ?? 'completed',
+      startLatitude: map['startLatitude'] != null ? (map['startLatitude'] as num).toDouble() : null,
+      startLongitude: map['startLongitude'] != null ? (map['startLongitude'] as num).toDouble() : null,
+      endLatitude: map['endLatitude'] != null ? (map['endLatitude'] as num).toDouble() : null,
+      endLongitude: map['endLongitude'] != null ? (map['endLongitude'] as num).toDouble() : null,
     );
   }
 }
@@ -303,6 +319,7 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             year: vehicle?['year'] != null ? (vehicle?['year'] as num).toInt() : null,
             color: vehicle?['color'] as String?,
             isBlocked: t['isBlocked'] as bool? ?? false,
+            simCard: t['simCard'] as String?,
           ));
         }
 

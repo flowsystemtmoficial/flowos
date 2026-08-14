@@ -9,26 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
 
-// ──────────────────────────────────────────────
-// Modelo de canal de atendimento
-// ──────────────────────────────────────────────
-class _SupportChannel {
-  final String label;
-  final String description;
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String scheme; // 'whatsapp' | 'email' | 'phone'
 
-  const _SupportChannel({
-    required this.label,
-    required this.description,
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.scheme,
-  });
-}
 
 // ──────────────────────────────────────────────
 // Modelo de FAQ
@@ -41,19 +22,22 @@ class _FaqItem {
 }
 
 // ──────────────────────────────────────────────
-// Modelo de status de serviço
+// Modelo de Atendente
 // ──────────────────────────────────────────────
-class _ServiceStatus {
+class _Attendant {
   final String name;
-  final bool operational;
-  final IconData icon;
+  final String photo;
+  final String whatsapp;
+  final String hours;
 
-  const _ServiceStatus({
+  const _Attendant({
     required this.name,
-    required this.operational,
-    required this.icon,
+    required this.photo,
+    required this.whatsapp,
+    required this.hours,
   });
 }
+
 
 // ──────────────────────────────────────────────
 // Tela principal
@@ -74,33 +58,7 @@ class _GuardianSupportScreenState
 
   int? _expandedFaqIndex;
 
-  // ── Dados de suporte ──────────────────────────
-  static const _channels = [
-    _SupportChannel(
-      label: 'WhatsApp',
-      description: 'Resposta em até 15 minutos',
-      icon: Icons.chat_bubble_rounded,
-      color: Color(0xFF25D366),
-      value: '+5511999999999',
-      scheme: 'whatsapp',
-    ),
-    _SupportChannel(
-      label: 'E-mail',
-      description: 'suporte@sentinelagps.com.br',
-      icon: Icons.email_rounded,
-      color: Color(0xFF00B4FF),
-      value: 'suporte@sentinelagps.com.br',
-      scheme: 'email',
-    ),
-    _SupportChannel(
-      label: 'Telefone',
-      description: 'Seg–Sex, 8h às 18h',
-      icon: Icons.phone_rounded,
-      color: Color(0xFFEC4899),
-      value: '+5511999999999',
-      scheme: 'phone',
-    ),
-  ];
+
 
   static const _faqItems = [
     _FaqItem(
@@ -135,28 +93,21 @@ class _GuardianSupportScreenState
     ),
   ];
 
-  static const _services = [
-    _ServiceStatus(
-      name: 'Rastreamento GPS',
-      operational: true,
-      icon: Icons.gps_fixed_rounded,
+  static const _attendants = [
+    _Attendant(
+      name: 'Gabriel',
+      photo: 'assets/suporte/gabriel.jpeg',
+      whatsapp: '+55 88 9662-5261',
+      hours: 'Seg–Sex, 8h às 18h',
     ),
-    _ServiceStatus(
-      name: 'API de Comandos',
-      operational: true,
-      icon: Icons.send_rounded,
-    ),
-    _ServiceStatus(
-      name: 'Notificações Push',
-      operational: true,
-      icon: Icons.notifications_active_rounded,
-    ),
-    _ServiceStatus(
-      name: 'Histórico de Rotas',
-      operational: true,
-      icon: Icons.route_rounded,
+    _Attendant(
+      name: 'Assis',
+      photo: 'assets/suporte/assis.jpeg',
+      whatsapp: '+55 85 9256-1795',
+      hours: 'Seg–Sex, 8h às 18h',
     ),
   ];
+
 
   // ──────────────────────────────────────────────
   @override
@@ -177,38 +128,7 @@ class _GuardianSupportScreenState
     super.dispose();
   }
 
-  // ── Lança URLs externas ────────────────────────
-  Future<void> _launchChannel(_SupportChannel ch) async {
-    Uri uri;
-    switch (ch.scheme) {
-      case 'whatsapp':
-        uri = Uri.parse(
-          'https://wa.me/${ch.value.replaceAll(RegExp(r'[^0-9]'), '')}',
-        );
-      case 'email':
-        uri = Uri(
-          scheme: 'mailto',
-          path: ch.value,
-          queryParameters: {'subject': 'Suporte Sentinela GPS'},
-        );
-      case 'phone':
-        uri = Uri(scheme: 'tel', path: ch.value);
-      default:
-        return;
-    }
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Não foi possível abrir: ${ch.value}'),
-            backgroundColor: Colors.red.withValues(alpha: 0.8),
-          ),
-        );
-      }
-    }
-  }
+
 
   // ──────────────────────────────────────────────
   // BUILD
@@ -240,14 +160,12 @@ class _GuardianSupportScreenState
                   child: Column(
                     children: [
                       _buildHero(primaryColor),
+
                       const SizedBox(height: 36),
-                      _buildSectionLabel('CANAIS DE ATENDIMENTO'),
+                      _buildSectionLabel('NOSSOS ATENDENTES'),
                       const SizedBox(height: 14),
-                      _buildChannels(),
-                      const SizedBox(height: 36),
-                      _buildSectionLabel('STATUS DOS SERVIÇOS'),
-                      const SizedBox(height: 14),
-                      _buildServiceStatus(),
+                      _buildAttendants(),
+
                       const SizedBox(height: 36),
                       _buildSectionLabel('PERGUNTAS FREQUENTES'),
                       const SizedBox(height: 14),
@@ -407,92 +325,111 @@ class _GuardianSupportScreenState
   // ──────────────────────────────────────────────
   // CANAIS
   // ──────────────────────────────────────────────
-  Widget _buildChannels() {
+
+
+  // ──────────────────────────────────────────────
+  // ATENDENTES
+  // ──────────────────────────────────────────────
+  Widget _buildAttendants() {
     return Column(
-      children: _channels.map((ch) => _buildChannelCard(ch)).toList(),
+      children: _attendants.map((a) => _buildAttendantCard(a)).toList(),
     );
   }
 
-  Widget _buildChannelCard(_SupportChannel ch) {
+  Widget _buildAttendantCard(_Attendant attendant) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _launchChannel(ch),
-              splashColor: ch.color.withValues(alpha: 0.1),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B0C10).withValues(alpha: 0.75),
               borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0B0C10).withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: ch.color.withValues(alpha: 0.18),
-                    width: 1,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Foto circular com borda brilhante gradiente
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF00E5FF), Color(0xFFEC4899)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    // Ícone
-                    Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: ch.color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: ch.color.withValues(alpha: 0.2),
-                          width: 1,
+                  padding: const EdgeInsets.all(2),
+                  child: ClipOval(
+                    child: Image.asset(
+                      attendant.photo,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: Colors.white10,
+                        child: const Icon(
+                          Icons.person_rounded,
+                          color: Colors.white54,
+                          size: 32,
                         ),
                       ),
-                      child: Icon(ch.icon, color: ch.color, size: 24),
                     ),
-                    const SizedBox(width: 16),
-                    // Textos
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Informações
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        attendant.name,
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
                         children: [
-                          Text(
-                            ch.label,
-                            style: GoogleFonts.inter(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          const Icon(
+                            Icons.access_time_rounded,
+                            color: Colors.white38,
+                            size: 13,
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(width: 4),
                           Text(
-                            ch.description,
+                            attendant.hours,
                             style: GoogleFonts.inter(
                               color: Colors.white.withValues(alpha: 0.45),
-                              fontSize: 12.5,
+                              fontSize: 12,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    // Seta
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: ch.color.withValues(alpha: 0.08),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          _buildContactButton(
+                            label: 'WhatsApp',
+                            icon: Icons.chat_bubble_rounded,
+                            color: const Color(0xFF25D366),
+                            onTap: () => _launchWhatsApp(attendant.whatsapp),
+                          ),
+                        ],
                       ),
-                      child: Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: ch.color,
-                        size: 14,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -500,67 +437,41 @@ class _GuardianSupportScreenState
     );
   }
 
-  // ──────────────────────────────────────────────
-  // STATUS DOS SERVIÇOS
-  // ──────────────────────────────────────────────
-  Widget _buildServiceStatus() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+  Widget _buildContactButton({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(30),
+        splashColor: color.withValues(alpha: 0.15),
         child: Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withValues(alpha: 0.75),
-            borderRadius: BorderRadius.circular(20),
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(30),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
+              color: color.withValues(alpha: 0.25),
+              width: 1,
             ),
           ),
-          child: Column(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              // Header com status geral
-              Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.green,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.green.withValues(alpha: 0.5),
-                          blurRadius: 8,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Todos os sistemas operacionais',
-                    style: GoogleFonts.inter(
-                      color: Colors.green,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    'Atualizado agora',
-                    style: GoogleFonts.inter(
-                      color: Colors.white24,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+              Icon(icon, color: color, size: 13),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: GoogleFonts.inter(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              const SizedBox(height: 16),
-              const Divider(color: Colors.white10, height: 1),
-              const SizedBox(height: 16),
-              // Lista de serviços
-              ..._services.map((s) => _buildServiceRow(s)),
             ],
           ),
         ),
@@ -568,43 +479,26 @@ class _GuardianSupportScreenState
     );
   }
 
-  Widget _buildServiceRow(_ServiceStatus s) {
-    final color = s.operational ? Colors.green : Colors.red;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Icon(s.icon, color: Colors.white38, size: 18),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              s.name,
-              style: GoogleFonts.inter(
-                color: Colors.white70,
-                fontSize: 13.5,
-              ),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(50),
-              border: Border.all(color: color.withValues(alpha: 0.3)),
-            ),
-            child: Text(
-              s.operational ? 'Operacional' : 'Instável',
-              style: GoogleFonts.inter(
-                color: color,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
+  Future<void> _launchWhatsApp(String phone) async {
+    final uri = Uri.parse(
+      'https://wa.me/${phone.replaceAll(RegExp(r'[^0-9]'), '')}',
     );
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Não foi possível abrir o WhatsApp para: $phone'),
+            backgroundColor: Colors.red.withValues(alpha: 0.8),
+          ),
+        );
+      }
+    }
   }
+
+
+
 
   // ──────────────────────────────────────────────
   // FAQ

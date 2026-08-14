@@ -102,6 +102,48 @@ class PreferencesScreen extends ConsumerWidget {
                 ),
               ),
             ],
+
+            if (appConfig.flavor == Flavor.tracker) ...[
+              const SizedBox(height: 24),
+              _buildSectionTitle("RASTREAMENTO"),
+              _buildSettingsCard(
+                context: context,
+                icon: Icons.power_settings_new_rounded,
+                title: "Notificação de Ignição",
+                description: "Receba alertas no aplicativo sempre que a moto for ligada ou desligada.",
+                primaryColor: primaryColor,
+                trailing: settingsAsync.when(
+                  data: (settings) => Switch(
+                    value: settings.enableIgnitionNotifications,
+                    onChanged: (val) {
+                      ref.read(settingsProvider.notifier).setIgnitionNotificationsEnabled(val);
+                    },
+                    activeThumbColor: primaryColor,
+                  ),
+                  loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  error: (_, _) => const Icon(Icons.error, color: Colors.red),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildSettingsCard(
+                context: context,
+                icon: Icons.map_rounded,
+                title: "Abrir Mapa no Login",
+                description: "Ir direto para a tela de mapas ao abrir o aplicativo ou realizar o login.",
+                primaryColor: primaryColor,
+                trailing: settingsAsync.when(
+                  data: (settings) => Switch(
+                    value: settings.openMapOnLogin,
+                    onChanged: (val) {
+                      ref.read(settingsProvider.notifier).setOpenMapOnLoginEnabled(val);
+                    },
+                    activeThumbColor: primaryColor,
+                  ),
+                  loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  error: (_, _) => const Icon(Icons.error, color: Colors.red),
+                ),
+              ),
+            ],
           ],
         ),
       ),

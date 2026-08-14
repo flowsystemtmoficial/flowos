@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
+import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'app.dart';
@@ -21,6 +23,18 @@ void main() async {
   
   // Necessário para chamadas assíncronas (como o dotenv.load) antes do runApp
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Configura e inicializa o renderizador de mapas mais moderno no Android para melhor qualidade e performance
+  final GoogleMapsFlutterPlatform mapsImplementation = GoogleMapsFlutterPlatform.instance;
+  if (mapsImplementation is GoogleMapsFlutterAndroid) {
+    mapsImplementation.useAndroidViewSurface = true;
+    try {
+      await mapsImplementation.initializeWithRenderer(AndroidMapRenderer.latest);
+      debugPrint('[MapInit] Google Maps inicializado com o renderizador mais recente.');
+    } catch (e) {
+      debugPrint('[MapInit] Erro ao inicializar o renderizador de mapa: $e');
+    }
+  }
   // 1. Carrega as chaves secretas exclusivas do SentinelaGPS (.env.tracker)
   await AppConfig.initEnv(Flavor.tracker);
 

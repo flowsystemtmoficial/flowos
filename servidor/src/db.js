@@ -122,7 +122,7 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
       );
 
       // 4. Lógica de Viagens/Rotas (migrada do Convex)
-      await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, now);
+      await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, ignition, now);
     }
 
     await client.query('COMMIT');
@@ -192,8 +192,9 @@ export async function updateCommandStatusPg(commandId, status) {
 }
 
 // ── Lógica de Viagens (Migrada do Convex gt_trackers:reportPosition) ──────────
-async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, now) {
-  const STOP_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutos
+async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, ignition, now) {
+  const STOP_TIMEOUT_MS = 90 * 1000;      // 90 segundos com ignição desligada
+  const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos parado com ignição ligada
   const MIN_TRIP_DISTANCE_M = 50;         // 50 metros mínimos
   const MAX_REALISTIC_JUMP_M = 500;       // Salto máximo realista entre pings
 
@@ -209,17 +210,39 @@ async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, 
   const activeTrip = tripResult.rows[0] || null;
 
   if (activeTrip) {
-    // Verifica tempo sem movimento real (> 5 km/h)
-    const lastMvResult = await client.query(
-      `SELECT timestamp FROM gt_history
-       WHERE vehicle_id = $1 AND speed > 5
-       ORDER BY timestamp DESC LIMIT 1`,
-      [vehicleId]
-    );
-    const lastMvTime = lastMvResult.rows[0]?.timestamp?.getTime() || activeTrip.start_time.getTime();
-    const stoppedMs = now.getTime() - lastMvTime;
+    let shouldCloseTrip = false;
 
-    if (speed <= 5 && stoppedMs > STOP_TIMEOUT_MS) {
+    if (ignition === false) {
+      // Caso ignição desligada: verifica há quanto tempo ela foi desligada no histórico
+      const lastIgnitionResult = await client.query(
+        `SELECT timestamp FROM gt_history
+         WHERE vehicle_id = $1 AND ignition = true
+         ORDER BY timestamp DESC LIMIT 1`,
+        [vehicleId]
+      );
+      const lastIgnitionTime = lastIgnitionResult.rows[0]?.timestamp?.getTime() || activeTrip.start_time.getTime();
+      const stoppedMs = now.getTime() - lastIgnitionTime;
+
+      if (stoppedMs > STOP_TIMEOUT_MS) {
+        shouldCloseTrip = true;
+      }
+    } else {
+      // Caso ignição ligada ou null (fallback): verifica há quanto tempo está sem movimento real (> 5 km/h)
+      const lastMvResult = await client.query(
+        `SELECT timestamp FROM gt_history
+         WHERE vehicle_id = $1 AND speed > 5
+         ORDER BY timestamp DESC LIMIT 1`,
+        [vehicleId]
+      );
+      const lastMvTime = lastMvResult.rows[0]?.timestamp?.getTime() || activeTrip.start_time.getTime();
+      const idleMs = now.getTime() - lastMvTime;
+
+      if (idleMs > IDLE_TIMEOUT_MS) {
+        shouldCloseTrip = true;
+      }
+    }
+
+    if (shouldCloseTrip) {
       // Encerra a viagem
       if (parseFloat(activeTrip.distance) >= MIN_TRIP_DISTANCE_M) {
         await client.query(
@@ -233,7 +256,7 @@ async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, 
         // Viagem fantasma — deleta
         await client.query(`DELETE FROM gt_trips WHERE id = $1`, [activeTrip.id]);
       }
-    } else if (speed > 5) {
+    } else if (speed > 2) {
       // Em movimento: acumula distância
       const lastLat = tracker.last_latitude ?? latitude;
       const lastLng = tracker.last_longitude ?? longitude;
@@ -254,17 +277,24 @@ async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, 
         ]
       );
     }
-  } else if (speed > 5) {
-    // Inicia nova viagem (apenas com velocidade real)
-    await client.query(
-      `INSERT INTO gt_trips (
-        id, vehicle_id, tracker_id, start_time,
-        start_latitude, start_longitude,
-        end_latitude, end_longitude,
-        distance, max_speed, status
-       ) VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $4, $5, 0, $6, 'active')`,
-      [vehicleId, trackerId, now, latitude, longitude, speed]
-    );
+  } else {
+    // Inicia nova viagem se a ignição estiver ativa e velocidade > 3,
+    // ou se ignição for nula/indefinida (fallback) e velocidade > 5
+    const hasIgnitionSupport = ignition !== null && ignition !== undefined;
+    const shouldStart = (hasIgnitionSupport && ignition === true && speed > 3) || 
+                        (!hasIgnitionSupport && speed > 5);
+
+    if (shouldStart) {
+      await client.query(
+        `INSERT INTO gt_trips (
+          id, vehicle_id, tracker_id, start_time,
+          start_latitude, start_longitude,
+          end_latitude, end_longitude,
+          distance, max_speed, status
+         ) VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $4, $5, 0, $6, 'active')`,
+        [vehicleId, trackerId, now, latitude, longitude, speed]
+      );
+    }
   }
 }
 

@@ -7,8 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../theme/flow_theme.dart';
-// Note: Adapting to flowOS auth/client handling if needed
-// import '../auth/auth_provider.dart';
+import 'notifications_provider.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -19,7 +18,6 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with SingleTickerProviderStateMixin {
   bool _isLoading = true;
-  List<dynamic>? _notifications;
   String? _error;
   late AnimationController _animationController;
 
@@ -46,25 +44,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     });
 
     try {
-      // For FlowOS, we mock notifications since backend might not have 'notifications:list'
-      await Future.delayed(const Duration(seconds: 1));
+      // Simula uma busca curta para fins estéticos e de animação
+      await Future.delayed(const Duration(milliseconds: 500));
       
       if (mounted) {
         setState(() {
-          _notifications = [
-            {
-              'title': 'Bem-vindo ao BarberFlow!',
-              'message': 'Seu aplicativo foi configurado com sucesso. Comece a agendar seus clientes.',
-              '_creationTime': DateTime.now().subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
-              'status': 'unread'
-            },
-            {
-              'title': 'Novo Agendamento',
-              'message': 'João Silva agendou um Corte Degradê para amanhã às 14:00.',
-              '_creationTime': DateTime.now().subtract(const Duration(days: 1)).millisecondsSinceEpoch,
-              'status': 'read'
-            }
-          ];
           _isLoading = false;
         });
         unawaited(_animationController.forward());
@@ -81,6 +65,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
 
   @override
   Widget build(BuildContext context) {
+    final notifications = ref.watch(notificationsProvider);
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -120,38 +106,36 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                 )
               : _error != null
                   ? _buildErrorState()
-                  : (_notifications == null || _notifications!.isEmpty)
+                  : notifications.isEmpty
                       ? _buildEmptyState()
-                      : _buildNotificationsList(),
+                      : _buildNotificationsList(notifications),
         ],
       ),
     );
   }
 
-  Widget _buildNotificationsList() {
+  Widget _buildNotificationsList(List<AppNotification> notifications) {
     return RefreshIndicator(
       onRefresh: _fetchNotifications,
       color: FlowTheme.accentCyan,
       backgroundColor: const Color(0xFF231F1C),
       child: ListView.builder(
         padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 16, 16, 40),
-        itemCount: _notifications!.length,
+        itemCount: notifications.length,
         itemBuilder: (context, index) {
-          final notification = _notifications![index];
+          final notification = notifications[index];
           return _buildNotificationItem(notification, index);
         },
       ),
     );
   }
 
-  Widget _buildNotificationItem(dynamic notification, int index) {
-    final title = notification['title'] ?? 'Sem título';
-    final body = notification['message'] ?? '';
-    final createdAt = notification['_creationTime'] != null 
-        ? DateTime.fromMillisecondsSinceEpoch(notification['_creationTime'].toInt())
-        : DateTime.now();
+  Widget _buildNotificationItem(AppNotification notification, int index) {
+    final title = notification.title;
+    final body = notification.message;
+    final createdAt = DateTime.fromMillisecondsSinceEpoch(notification.creationTime);
     final timeStr = DateFormat('dd/MM HH:mm').format(createdAt);
-    final isRead = notification['status'] == 'read';
+    final isRead = notification.status == 'read';
 
     return AnimatedBuilder(
       animation: _animationController,
@@ -187,7 +171,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
           color: Colors.transparent,
           child: InkWell(
             onTap: () {
-              // Mark as read or open details
+              ref.read(notificationsProvider.notifier).markAsRead(index);
             },
             borderRadius: BorderRadius.circular(20),
             child: Padding(

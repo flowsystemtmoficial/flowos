@@ -46,6 +46,8 @@ dependencies:
   image_picker: ^1.2.3
   shared_preferences: ^2.5.5
   google_maps_flutter: ^2.6.2
+  google_maps_flutter_android: ^2.6.2
+  google_maps_flutter_platform_interface: ^2.6.2
   http_parser: ^4.0.2
   url_launcher: ^6.3.0
   uuid: any
@@ -87,9 +89,11 @@ flutter:
     - assets/capas/barberflow/
     - assets/capas/grillflow/
     - assets/capas/guardian/
+    - assets/capas/guardiantracker/
     - assets/imagens/
     - assets/icons/
     - assets/MOTOS/
+    - assets/suporte/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

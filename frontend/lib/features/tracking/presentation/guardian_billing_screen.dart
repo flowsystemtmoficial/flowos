@@ -261,7 +261,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                         _buildPlanCard(isActive, expiresAt, isBlocked, daysOverdue),
 
                         const SizedBox(height: 28),
-                        _buildSectionTitle('FATURAMENTO RECENTE'),
+                        _buildSectionTitle('FATURAS PENDENTES'),
                         const SizedBox(height: 12),
                         invoicesAsync.when(
                           loading: () => const Center(
@@ -532,7 +532,10 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
 
   // ─── Lista de Faturas ──────────────────────────────────────────────────────
   Widget _buildInvoiceList(List<Map<String, dynamic>> invoices) {
-    if (invoices.isEmpty) {
+    // Exibe apenas as faturas que estão com status 'pending'
+    final pendingInvoices = invoices.where((inv) => (inv['status'] as String? ?? 'pending') == 'pending').toList();
+
+    if (pendingInvoices.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(24),
@@ -543,7 +546,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
         ),
         child: const Center(
           child: Text(
-            'Nenhuma fatura encontrada.',
+            'Nenhuma fatura pendente.',
             style: TextStyle(color: Colors.white38, fontSize: 13),
           ),
         ),
@@ -551,7 +554,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
     }
 
     return Column(
-      children: invoices.map((inv) => _buildInvoiceItem(inv)).toList(),
+      children: pendingInvoices.map((inv) => _buildInvoiceItem(inv)).toList(),
     );
   }
 
@@ -755,35 +758,112 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
     required List<Map<String, dynamic>> invoices,
   }) {
     final pendingInvoices = invoices.where((inv) => inv['status'] == 'pending').toList();
-    final hasPending = pendingInvoices.isNotEmpty;
 
-    // Verifica se tem fatura de instalação pendente
-    final installationPending = pendingInvoices.any((inv) {
-      final t = inv['invoiceType'] as String? ?? inv['invoice_type'] as String? ?? '';
-      final f = inv['isFirstInvoice'] == true || inv['is_first_invoice'] == true;
-      return t == 'installation' || f;
-    });
+    // Filtra instalação
+    final Map<String, dynamic> installationPending = pendingInvoices.firstWhere(
+      (inv) {
+        final t = inv['invoiceType'] as String? ?? inv['invoice_type'] as String? ?? '';
+        final f = inv['isFirstInvoice'] == true || inv['is_first_invoice'] == true;
+        return t == 'installation' || f;
+      },
+      orElse: () => <String, dynamic>{},
+    );
 
-    // Tipo de ação a mostrar
+    // Filtra mensal
+    final Map<String, dynamic> monthlyPending = pendingInvoices.firstWhere(
+      (inv) {
+        final t = inv['invoiceType'] as String? ?? inv['invoice_type'] as String? ?? '';
+        final f = inv['isFirstInvoice'] == true || inv['is_first_invoice'] == true;
+        return (t == 'monthly' || t == '') && !f;
+      },
+      orElse: () => <String, dynamic>{},
+    );
+
+    final bool hasInstallationPending = installationPending.isNotEmpty;
+    final bool hasMonthlyPending = monthlyPending.isNotEmpty;
+    final bool isInstallationFlow = isFirstAccess || hasInstallationPending;
+
+    // Se não houver pendências e não for primeiro acesso, mostramos a mensagem de Tudo em Dia
+    if (!isInstallationFlow && !hasMonthlyPending) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.1),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: Colors.green,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ASSINATURA EM DIA',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Tudo certo! As próximas mensalidades serão geradas automaticamente e aparecerão aqui quando estiverem prontas para o pagamento.',
+                        style: TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Caso contrário, existe uma fatura pendente a pagar (instalação ou mensalidade)
     String actionTitle;
     String actionSubtitle;
     String buttonLabel;
+    String? existingInvoiceIdForPayment;
     String invoiceTypeForPayment;
     Color buttonColor;
 
-    if (isFirstAccess || installationPending) {
+    if (isInstallationFlow) {
       actionTitle = 'Primeiro Acesso — Taxa de Instalação';
       actionSubtitle = 'R\$ 50 (instalação) + R\$ 40 (mensalidade) = R\$ 90,00';
       buttonLabel = 'PAGAR R\$ 90,00 (INSTALAÇÃO + MENSALIDADE)';
       invoiceTypeForPayment = 'installation';
+      existingInvoiceIdForPayment = hasInstallationPending ? installationPending['_id'] as String? : null;
       buttonColor = Colors.purple;
     } else {
-      actionTitle = isSubscribed ? 'Renovação Mensal' : 'Mensalidade';
-      actionSubtitle = isSubscribed
-          ? 'Sua assinatura está ativa e segura'
-          : 'Realize o pagamento para liberar o rastreamento';
+      final dueDateMs = (monthlyPending['dueDate'] as num?)?.toInt() ?? (monthlyPending['due_date'] as num?)?.toInt();
+      final dueDateStr = dueDateMs != null ? _formatTimestamp(dueDateMs) : '—';
+      actionTitle = 'Mensalidade Pendente';
+      actionSubtitle = 'Vence em: $dueDateStr';
       buttonLabel = 'PAGAR MENSALIDADE (R\$ 40,00)';
       invoiceTypeForPayment = 'monthly';
+      existingInvoiceIdForPayment = monthlyPending['_id'] as String?;
       buttonColor = const Color(0xFF00E5FF);
     }
 
@@ -815,7 +895,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
-                      isFirstAccess ? Icons.home_work_rounded : Icons.payment_rounded,
+                      isInstallationFlow ? Icons.home_work_rounded : Icons.payment_rounded,
                       color: buttonColor,
                       size: 24,
                     ),
@@ -840,7 +920,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
               ),
 
               // Detalhamento da taxa de instalação
-              if (isFirstAccess || installationPending) ...[
+              if (isInstallationFlow) ...[
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -866,66 +946,45 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
 
               const SizedBox(height: 16),
 
-              // Aviso ou botão
-              if (hasPending && !installationPending) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF00E5FF).withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.15)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.info_outline, color: Color(0xFF00E5FF), size: 18),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Você tem uma fatura pendente na lista acima. Toque nela para pagar via PIX.',
-                          style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else ...[
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _isProcessing
-                        ? null
-                        : () => _handlePaymentGeneration(invoiceType: invoiceTypeForPayment),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: buttonColor,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: _isProcessing
-                        ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: buttonColor == Colors.purple ? Colors.white : Colors.black,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            buttonLabel,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                              fontSize: 13,
-                              color: buttonColor == Colors.purple ? Colors.white : Colors.black,
-                            ),
+              // Botão de pagamento
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: _isProcessing
+                      ? null
+                      : () => _handlePaymentGeneration(
+                            invoiceType: invoiceTypeForPayment,
+                            existingInvoiceId: existingInvoiceIdForPayment,
                           ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: buttonColor,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
                   ),
+                  child: _isProcessing
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: buttonColor == Colors.purple ? Colors.white : Colors.black,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Text(
+                          buttonLabel,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                            fontSize: 13,
+                            color: buttonColor == Colors.purple ? Colors.white : Colors.black,
+                          ),
+                        ),
                 ),
-              ],
+              ),
             ],
           ),
         ),

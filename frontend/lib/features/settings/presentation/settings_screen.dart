@@ -1,16 +1,11 @@
-import 'dart:io';
 import 'dart:ui';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../../../../core/auth/auth_service.dart';
-import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/widgets/flow_header.dart';
-import '../../../../core/widgets/admin_avatar_button.dart';
 import '../../../../core/theme/flow_background.dart';
 
 class _ModuleInfo {
@@ -53,14 +48,6 @@ class SettingsScreen extends ConsumerWidget {
               coverPath: 'assets/capas/guardian/cover_profile.jpg',
               route: '/settings/profile',
               glowColor: const Color(0xFF00F0FF),
-            ),
-            _ModuleInfo(
-              title: 'Meus Veículos',
-              subtitle: 'Monitore o status da frota',
-              eyebrow: 'MONITORAMENTO',
-              coverPath: 'assets/capas/guardian/cover_vehicles.jpg',
-              route: '/vehicles',
-              glowColor: const Color(0xFF10B981),
             ),
             _ModuleInfo(
               title: 'Preferências',
@@ -129,7 +116,6 @@ class SettingsScreen extends ConsumerWidget {
     final double padding = isWeb ? 40.0 : 20.0;
     final int crossAxisCount = isWeb ? 2 : 1;
     final double childAspectRatio = isWeb ? 2.5 : 2.2;
-    final primaryColor = appConfig.primaryColor;
 
     return FlowBackground(
       child: Scaffold(
@@ -307,45 +293,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
 
-            // Botão de Sair (Logout)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: padding,
-                  right: padding,
-                  bottom: 40.0,
-                ),
-                child: ElevatedButton(
-                  onPressed: () {
-                    ref.read(authStateProvider.notifier).logout();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.redAccent.withValues(alpha: 0.1),
-                    foregroundColor: Colors.redAccent,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Colors.redAccent),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.logout),
-                      SizedBox(width: 8),
-                      Text(
-                        "Sair da Conta",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+
           ],
         ),
       ),

@@ -153,7 +153,7 @@ final convexUrlProvider = StateProvider<String>((ref) {
       return "";
     }
     // Aponta para a VPS para que funcione sem precisar rodar o backend local
-    return "http://167.172.136.42:4000";
+    return "https://api.fgaos.com.br";
   }
-  return kDebugMode ? "http://10.0.2.2:4000" : "http://167.172.136.42:4000";
+  return kDebugMode ? "http://10.0.2.2:4000" : "https://api.fgaos.com.br";
 });

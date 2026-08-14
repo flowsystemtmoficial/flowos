@@ -7,6 +7,7 @@ import 'core/config/dynamic_config_service.dart';
 import 'core/router/router.dart';
 import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
+import 'core/notifications/ignition_listener.dart';
 
 /// Raiz da aplicação independente de Flavor.
 class FlowOSApp extends ConsumerStatefulWidget {
@@ -57,6 +58,11 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     final config = ref.watch(appConfigProvider);
 
     // === TRACKER (Sentinela GPS) ===
+    // Inicializa o escutador de ignição se o flavor for tracker
+    if (config.flavor == Flavor.tracker) {
+      ref.watch(ignitionListenerProvider);
+    }
+
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
     if (config.flavor == Flavor.tracker && !kIsWeb) {
       // Fase 1: vídeo ainda rodando → mostra SplashVideoScreen
@@ -110,6 +116,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     return MaterialApp.router(
       title: config.appName,
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos ? ThemeMode.system : ThemeMode.dark,
       theme: FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
       darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),

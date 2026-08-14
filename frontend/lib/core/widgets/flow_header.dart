@@ -33,7 +33,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
           return "";
         }
       }
-      return "http://167.172.136.42:4000";
+      return "https://api.fgaos.com.br";
     }();
 
     showModalBottomSheet(

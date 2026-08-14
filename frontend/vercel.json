@@ -13,6 +13,10 @@
       "destination": "http://167.172.136.42:4000/uploads/:path*"
     },
     {
+      "source": "/privacy.html",
+      "destination": "/privacy.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/"
     }

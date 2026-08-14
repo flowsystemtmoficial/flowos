@@ -336,28 +336,6 @@ class _VehicleCard extends ConsumerWidget {
                         ),
                 ),
               ),
-
-              // ③ Botão de Configurações — ÚLTIMO no Stack = maior prioridade no hit-test
-              // Garante que o toque na engrenagem nunca seja bloqueado pelo InkWell de fundo
-              Positioned(
-                bottom: 12,
-                left: 12,
-                child: Material(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    onPressed: () {
-                      final router = GoRouter.of(context);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        router.push('/edit-vehicle', extra: t);
-                      });
-                    },
-                    icon: const Icon(Icons.settings_rounded, color: Colors.white70, size: 16),
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
-                  ),
-                ),
-              ),
             ],
           ),
         ),

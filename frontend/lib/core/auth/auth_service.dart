@@ -214,6 +214,83 @@ class AuthService {
       throw AuthException(data['error'] ?? 'Erro ao enviar arquivo.');
     }
   }
+
+  /// Busca usuários filtrados por aplicativo (apenas para flowos_admin)
+  Future<List<dynamic>> getUsers({
+    required String token,
+    String? app,
+  }) async {
+    final queryParams = app != null ? '?app=$app' : '';
+    final uri = Uri.parse('$_baseUrl/auth/users$queryParams');
+    final response = await http.get(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data['users'] as List<dynamic>;
+    } else {
+      throw AuthException(data['error'] ?? 'Erro ao buscar usuários.');
+    }
+  }
+
+  /// Atualiza dados de um usuário (apenas para flowos_admin)
+  Future<void> updateUser({
+    required String token,
+    required int id,
+    required String email,
+    required String username,
+    required String role,
+    String? organizationSlug,
+    required bool active,
+    String? password,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/users/$id');
+    final response = await http.put(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'email': email,
+        'username': username,
+        'role': role,
+        'organizationSlug': organizationSlug,
+        'active': active,
+        if (password != null && password.isNotEmpty) 'password': password,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao atualizar usuário.');
+    }
+  }
+
+  /// Exclui um usuário (apenas para flowos_admin)
+  Future<void> deleteUser({
+    required String token,
+    required int id,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/users/$id');
+    final response = await http.delete(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao excluir usuário.');
+    }
+  }
 }
 
 class AuthException implements Exception {

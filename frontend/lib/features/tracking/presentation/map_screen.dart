@@ -4,11 +4,16 @@ import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
@@ -145,14 +150,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
   BitmapDescriptor? _neonCyanMarker;
   BitmapDescriptor? _neonOrangeMarker;
   BitmapDescriptor? _stopMarkerIcon;
-  MapType _mapType = MapType.satellite;
+  MapType _mapType = MapType.hybrid;
+  bool _trafficEnabled = true;
   bool _isMinimized = false;
-  final Map<String, BitmapDescriptor> _customImageMarkers = {};
-  final Set<String> _loadingImages = {};
+  static final Map<String, BitmapDescriptor> _customImageMarkers = {};
+  static final Set<String> _loadingImages = {};
 
   @override
   void initState() {
     super.initState();
+    _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
   }
@@ -165,6 +172,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
         setState(() {
           _mapType = MapType.values[mapTypeIndex];
         });
+        if (_mapController != null) {
+          if (_mapType == MapType.normal) {
+            _setDarkMapStyle(_mapController!);
+          } else {
+            _mapController!.setMapStyle(null);
+          }
+        }
       }
     } catch (e) {
       debugPrint('Erro ao carregar preferência de mapa: $e');
@@ -189,39 +203,59 @@ class _MapScreenState extends ConsumerState<MapScreen>
         _neonOrangeMarker = orange;
       });
     }
+
+    // Pre-gerar marcador padrão para evitar piscar/ponto laranja
+    try {
+      const defaultUrl = 'assets/MOTOS/broz2016.png';
+      if (!_customImageMarkers.containsKey(defaultUrl)) {
+        final img = await _loadAssetImage(defaultUrl);
+        final markerIcon = await _generateVehicleMarker(img, const Color(0xFF00F0FF));
+        if (mounted) {
+          setState(() {
+            _customImageMarkers[defaultUrl] = markerIcon;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('[CustomMarker] Erro ao pré-carregar marcador padrão: $e');
+    }
   }
 
   Future<BitmapDescriptor> _generateNeonMarker(Color color) async {
+    final double pixelRatio = ui.PlatformDispatcher.instance.views.isNotEmpty
+        ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
+        : 2.0;
+
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
-    const size = Size(80, 80);
+    final size = Size(80 * pixelRatio, 80 * pixelRatio);
     final center = Offset(size.width / 2, size.height / 2);
 
     // Glow externo
     final glowPaint = Paint()
       ..color = color.withValues(alpha: 0.35)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
-    canvas.drawCircle(center, 28, glowPaint);
-    canvas.drawCircle(center, 18, glowPaint);
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 12 * pixelRatio);
+    canvas.drawCircle(center, 28 * pixelRatio, glowPaint);
+    canvas.drawCircle(center, 18 * pixelRatio, glowPaint);
 
     // Borda brilhante
     final ringPaint = Paint()
       ..color = color.withValues(alpha: 0.8)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    canvas.drawCircle(center, 12, ringPaint);
+      ..strokeWidth = 3 * pixelRatio;
+    canvas.drawCircle(center, 12 * pixelRatio, ringPaint);
 
     // Núcleo sólido
     final corePaint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 6, corePaint);
+    canvas.drawCircle(center, 6 * pixelRatio, corePaint);
 
     // Centro brilhante branco (hotspot)
     final whitePaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 2, whitePaint);
+    canvas.drawCircle(center, 2 * pixelRatio, whitePaint);
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(size.width.toInt(), size.height.toInt());
@@ -231,32 +265,72 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Future<ui.Image> _loadNetworkImage(String url) async {
-    final client = HttpClient();
-    client.badCertificateCallback = (cert, host, port) => true;
-    final request = await client.getUrl(Uri.parse(url));
-    final response = await request.close();
-    if (response.statusCode != 200) {
-      throw Exception('Erro HTTP ${response.statusCode}: ${response.reasonPhrase}');
+    Uint8List bytes;
+    if (kIsWeb) {
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200) {
+        throw Exception('Erro HTTP ${response.statusCode}: ${response.reasonPhrase}');
+      }
+      bytes = response.bodyBytes;
+    } else {
+      try {
+        final cacheDir = await getTemporaryDirectory();
+        final safeName = base64Url.encode(utf8.encode(url)).replaceAll('=', '');
+        final cacheFile = File('${cacheDir.path}/$safeName');
+        if (await cacheFile.exists()) {
+          debugPrint('[CustomMarker] Encontrado no cache de disco: $url');
+          bytes = await cacheFile.readAsBytes();
+        } else {
+          debugPrint('[CustomMarker] Baixando da rede: $url');
+          final client = HttpClient();
+          client.badCertificateCallback = (cert, host, port) => true;
+          final request = await client.getUrl(Uri.parse(url));
+          final response = await request.close();
+          if (response.statusCode != 200) {
+            throw Exception('Erro HTTP ${response.statusCode}: ${response.reasonPhrase}');
+          }
+          final builder = BytesBuilder();
+          await for (final chunk in response) {
+            builder.add(chunk);
+          }
+          bytes = builder.takeBytes();
+          await cacheFile.writeAsBytes(bytes);
+        }
+      } catch (e) {
+        debugPrint('[CustomMarker] Erro no cache de disco, baixando direto: $e');
+        final client = HttpClient();
+        client.badCertificateCallback = (cert, host, port) => true;
+        final request = await client.getUrl(Uri.parse(url));
+        final response = await request.close();
+        if (response.statusCode != 200) {
+          throw Exception('Erro HTTP ${response.statusCode}: ${response.reasonPhrase}');
+        }
+        final builder = BytesBuilder();
+        await for (final chunk in response) {
+          builder.add(chunk);
+        }
+        bytes = builder.takeBytes();
+      }
     }
-    final builder = BytesBuilder();
-    await for (final chunk in response) {
-      builder.add(chunk);
-    }
-    final bytes = builder.takeBytes();
     final codec = await ui.instantiateImageCodec(bytes);
     final frameInfo = await codec.getNextFrame();
     return frameInfo.image;
   }
 
   Future<BitmapDescriptor> _generateVehicleMarker(ui.Image img, Color color) async {
+    final double pixelRatio = ui.PlatformDispatcher.instance.views.isNotEmpty
+        ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
+        : 2.0;
+
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     
     final double srcWidth = img.width.toDouble();
     final double srcHeight = img.height.toDouble();
     
-    // Aumenta o tamanho da imagem no mapa (largura de 180px) mantendo o aspect ratio original
-    const double dstWidth = 300.0;
+    // Diminui o tamanho do marcador no mapa mantendo o aspect ratio original, escalado pelo pixelRatio
+    // A largura lógica do marcador na tela será de 48 pixels.
+    final double dstWidth = 48.0 * pixelRatio;
     final double dstHeight = dstWidth * (srcHeight / srcWidth);
     final size = Size(dstWidth, dstHeight);
 
@@ -264,7 +338,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
       img,
       Rect.fromLTWH(0, 0, srcWidth, srcHeight),
       Rect.fromLTWH(0, 0, dstWidth, dstHeight),
-      Paint()..isAntiAlias = true,
+      Paint()
+        ..isAntiAlias = true
+        ..filterQuality = FilterQuality.high,
     );
 
     final picture = recorder.endRecording();
@@ -273,16 +349,28 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return BitmapDescriptor.fromBytes(byteData!.buffer.asUint8List());
   }
 
+  Future<ui.Image> _loadAssetImage(String assetPath) async {
+    final data = await rootBundle.load(assetPath);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frameInfo = await codec.getNextFrame();
+    return frameInfo.image;
+  }
+
   Future<void> _fetchAndGenerateCustomMarker(String url, Color color, String cacheKey) async {
-    final normalizedUrl = normalizeUrl(url);
     if (_customImageMarkers.containsKey(cacheKey) || _loadingImages.contains(cacheKey)) {
       return;
     }
     _loadingImages.add(cacheKey);
-    debugPrint('[CustomMarker] Iniciando carregamento para $cacheKey a partir do URL: $normalizedUrl');
+    debugPrint('[CustomMarker] Iniciando carregamento para $cacheKey a partir do URL/Asset: $url');
     try {
-      final ui.Image image = await _loadNetworkImage(normalizedUrl);
-      debugPrint('[CustomMarker] Imagem baixada e decodificada com sucesso: ${image.width}x${image.height}');
+      ui.Image image;
+      if (url.startsWith('assets/')) {
+        image = await _loadAssetImage(url);
+      } else {
+        final normalizedUrl = normalizeUrl(url);
+        image = await _loadNetworkImage(normalizedUrl);
+      }
+      debugPrint('[CustomMarker] Imagem carregada com sucesso: ${image.width}x${image.height}');
       final markerIcon = await _generateVehicleMarker(image, color);
       debugPrint('[CustomMarker] Marcador tático gerado com sucesso.');
       if (mounted) {
@@ -298,40 +386,44 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Future<void> _generateStopMarker() async {
-    const double size = 80;
+    final double pixelRatio = ui.PlatformDispatcher.instance.views.isNotEmpty
+        ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
+        : 2.0;
+
+    final double size = 80 * pixelRatio;
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     final center = Offset(size / 2, size / 2);
 
     final glowPaint = Paint()
       ..color = const Color(0xFFFF5722).withValues(alpha: 0.4)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
-    canvas.drawCircle(center, 28, glowPaint);
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 14 * pixelRatio);
+    canvas.drawCircle(center, 28 * pixelRatio, glowPaint);
 
     final borderPaint = Paint()
       ..color = const Color(0xFFFF5722)
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 22, borderPaint);
+    canvas.drawCircle(center, 22 * pixelRatio, borderPaint);
 
     final corePaint = Paint()
       ..color = const Color(0xFFD32F2F)
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 16, corePaint);
+    canvas.drawCircle(center, 16 * pixelRatio, corePaint);
 
     final iconPaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.fill;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(center.dx - 7, center.dy - 8, 5, 16),
-        const Radius.circular(2),
+        Rect.fromLTWH(center.dx - 7 * pixelRatio, center.dy - 8 * pixelRatio, 5 * pixelRatio, 16 * pixelRatio),
+        Radius.circular(2 * pixelRatio),
       ),
       iconPaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(center.dx + 2, center.dy - 8, 5, 16),
-        const Radius.circular(2),
+        Rect.fromLTWH(center.dx + 2 * pixelRatio, center.dy - 8 * pixelRatio, 5 * pixelRatio, 16 * pixelRatio),
+        Radius.circular(2 * pixelRatio),
       ),
       iconPaint,
     );
@@ -526,7 +618,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       {
         "elementType": "labels.icon",
         "stylers": [
-          { "visibility": "off" }
+          { "visibility": "on" }
         ]
       },
       {
@@ -552,7 +644,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       {
         "featureType": "poi",
         "stylers": [
-          { "visibility": "simplified" }
+          { "visibility": "on" }
         ]
       },
       {
@@ -566,7 +658,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         "featureType": "poi",
         "elementType": "labels.text",
         "stylers": [
-          { "visibility": "off" }
+          { "visibility": "on" }
         ]
       },
       {
@@ -650,20 +742,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
       final color = tracker.ignition ? const Color(0xFF00F0FF) : const Color(0xFFFF6B00);
       BitmapDescriptor expectedIcon;
 
-      if (tracker.imageUrl != null) {
-        final cacheKey = '${tracker.id}_${tracker.ignition}';
-        if (_customImageMarkers.containsKey(cacheKey)) {
-          expectedIcon = _customImageMarkers[cacheKey]!;
-        } else {
-          expectedIcon = tracker.ignition
-              ? (_neonCyanMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan))
-              : (_neonOrangeMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange));
-          _fetchAndGenerateCustomMarker(tracker.imageUrl!, color, cacheKey);
-        }
+      final imageUrl = tracker.imageUrl ?? 'assets/MOTOS/broz2016.png';
+      final cacheKey = imageUrl;
+      const defaultUrl = 'assets/MOTOS/broz2016.png';
+
+      if (_customImageMarkers.containsKey(cacheKey)) {
+        expectedIcon = _customImageMarkers[cacheKey]!;
+      } else if (_customImageMarkers.containsKey(defaultUrl)) {
+        expectedIcon = _customImageMarkers[defaultUrl]!;
+        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey);
       } else {
         expectedIcon = tracker.ignition
             ? (_neonCyanMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan))
             : (_neonOrangeMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange));
+        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey);
       }
 
       // ── Criação ou atualização do marcador ─────────────────────────────────
@@ -811,7 +903,130 @@ class _MapScreenState extends ConsumerState<MapScreen>
     });
   }
 
+  void _showMapTypeSelector() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (ctx) {
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              padding: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                top: 8,
+                bottom: MediaQuery.of(ctx).padding.bottom + 24,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 24),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const Text(
+                    'ESTILO DO MAPA',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 2.2,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      _buildMapTypeOption(MapType.normal, 'Padrão', Icons.map_outlined),
+                      _buildMapTypeOption(MapType.satellite, 'Satélite', Icons.satellite_outlined),
+                      _buildMapTypeOption(MapType.hybrid, 'Híbrido', Icons.layers_outlined),
+                      _buildMapTypeOption(MapType.terrain, 'Terreno', Icons.terrain_outlined),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
+  Widget _buildMapTypeOption(MapType type, String label, IconData icon) {
+    final isSelected = _mapType == type;
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _mapType = type;
+        });
+        _saveMapTypePreference(type);
+        if (_mapController != null) {
+          if (type == MapType.normal) {
+            _setDarkMapStyle(_mapController!);
+          } else {
+            _mapController!.setMapStyle(null);
+          }
+        }
+        Navigator.pop(context);
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isSelected 
+              ? const Color(0xFF00F0FF).withValues(alpha: 0.15)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected 
+                ? const Color(0xFF00F0FF) 
+                : Colors.white.withValues(alpha: 0.08),
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? const Color(0xFF00F0FF) : Colors.white70,
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : Colors.white70,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -820,17 +1035,29 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final String? profilePhotoPath = null;
     final stopsAsync = ref.watch(vehicleStopsProvider);
 
-    // ── Reage ao stream FORA da fase de layout (via ref.listen) ──────────────
-    // Chamar _updateMarkers() diretamente no build() é um anti-pattern no
+    // Se o stream já está carregado mas ainda não inicializamos os marcadores,
+    // agenda a inicialização pós-frame de forma segura.
+    trackingStream.whenData((trackers) {
+      if (_markers.isEmpty && trackers.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _updateMarkers(trackers, selectedTrackerId);
+          }
+        });
+      }
+    });
+
     // Flutter: pode causar rebuilds aninhados e jank. ref.listen() garante
     // que a lógica de side-effect rode pós-frame, de forma segura.
-    ref.listen<AsyncValue<List<TrackerModel>>>(trackingStreamProvider,
-        (_, next) {
-      next.whenData((trackers) {
-        final currentSelectedId = ref.read(selectedTrackerIdProvider);
-        _updateMarkers(trackers, currentSelectedId);
-      });
-    });
+    ref.listen<AsyncValue<List<TrackerModel>>>(
+      trackingStreamProvider,
+      (_, next) {
+        next.whenData((trackers) {
+          final currentSelectedId = ref.read(selectedTrackerIdProvider);
+          _updateMarkers(trackers, currentSelectedId);
+        });
+      },
+    );
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -923,6 +1150,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 markers: _markers.values.toSet(),
                 zoomControlsEnabled: false,
                 myLocationButtonEnabled: false,
+                trafficEnabled: _trafficEnabled,
+                buildingsEnabled: true,
+                compassEnabled: true,
+                indoorViewEnabled: true,
+                mapToolbarEnabled: true,
                 onCameraMoveStarted: () {
                   if (!_isProgrammaticScroll && _isFollowing) {
                     _isFollowing = false;
@@ -985,40 +1217,105 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
               ),
 
-              // Floating camera re-center quick action
+              // Floating camera controls (recenter, map type, traffic)
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeInOut,
                 right: 16,
                 bottom: showCard ? 360 : 24,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: FlowTheme.surface.withValues(alpha: 0.6),
-                        border: Border.all(color: Colors.white10),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: FloatingActionButton(
-                        heroTag: 'map_recenter_button',
-                        backgroundColor: Colors.transparent,
-                        foregroundColor: _isFollowing ? FlowTheme.accentOrange : FlowTheme.textPrimary,
-                        elevation: 0,
-                        mini: true,
-                        hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                        onPressed: () {
-                          setState(() {
-                            _isFollowing = true;
-                          });
-                          _centerOnTracker(selectedTracker);
-                        },
-                        child: const Icon(Icons.my_location),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Botão de Tipo/Estilo de Mapa
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: FlowTheme.surface.withValues(alpha: 0.6),
+                            border: Border.all(color: Colors.white10),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: FloatingActionButton(
+                            heroTag: 'map_type_button',
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: FlowTheme.textPrimary,
+                            elevation: 0,
+                            mini: true,
+                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            onPressed: _showMapTypeSelector,
+                            child: const Icon(Icons.layers_rounded),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    // Botão de Tráfego
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: FlowTheme.surface.withValues(alpha: 0.6),
+                            border: Border.all(color: Colors.white10),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: FloatingActionButton(
+                            heroTag: 'map_traffic_button',
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: _trafficEnabled ? const Color(0xFF00F0FF) : FlowTheme.textPrimary,
+                            elevation: 0,
+                            mini: true,
+                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            onPressed: () {
+                              setState(() {
+                                _trafficEnabled = !_trafficEnabled;
+                              });
+                            },
+                            child: Icon(
+                              Icons.traffic_rounded,
+                              color: _trafficEnabled ? const Color(0xFF00F0FF) : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Botão de Recentrar
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: FlowTheme.surface.withValues(alpha: 0.6),
+                            border: Border.all(color: Colors.white10),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: FloatingActionButton(
+                            heroTag: 'map_recenter_button',
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: _isFollowing ? FlowTheme.accentOrange : FlowTheme.textPrimary,
+                            elevation: 0,
+                            mini: true,
+                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            onPressed: () {
+                              setState(() {
+                                _isFollowing = true;
+                              });
+                              _centerOnTracker(selectedTracker);
+                            },
+                            child: const Icon(Icons.my_location),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -1072,14 +1369,61 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          selectedTracker.plate.toUpperCase(),
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 0.5,
-                                          ),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              selectedTracker.plate.toUpperCase(),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.5,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: selectedTracker.ignition 
+                                                    ? const Color(0xFF00F0FF).withValues(alpha: 0.15)
+                                                    : const Color(0xFFFF6B00).withValues(alpha: 0.15),
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(
+                                                  color: selectedTracker.ignition 
+                                                      ? const Color(0xFF00F0FF) 
+                                                      : const Color(0xFFFF6B00),
+                                                  width: 1,
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Container(
+                                                    width: 6,
+                                                    height: 6,
+                                                    decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: selectedTracker.ignition 
+                                                          ? const Color(0xFF00F0FF) 
+                                                          : const Color(0xFFFF6B00),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    selectedTracker.ignition ? 'LIGADA' : 'DESLIGADA',
+                                                    style: TextStyle(
+                                                      color: selectedTracker.ignition 
+                                                          ? const Color(0xFF00F0FF) 
+                                                          : const Color(0xFFFF6B00),
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w900,
+                                                      letterSpacing: 1,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
@@ -1186,22 +1530,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   _buildInfoColumn('Bateria', '${selectedTracker.batteryLevel ?? 100}', '%'),
                                   _buildInfoColumn('Sinal GSM', '${selectedTracker.signalStrength ?? 5}', '/ 5'),
                                 ],
-                              ),
-                              
-                              const SizedBox(height: 24),
-                              Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
-                              const SizedBox(height: 16),
-                              
-                              // Show More
-                              Center(
-                                child: Text(
-                                  'Ver mais',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
                               ),
                             ],
                           ],

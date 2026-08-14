@@ -21,28 +21,31 @@ const pool = new Pool({
 
 const EMAIL    = process.env.ADMIN_EMAIL    || 'admin@flowos.com';
 const PASSWORD = process.env.ADMIN_PASSWORD || 'FlowOS@2025!';
+const USERNAME = process.env.ADMIN_USERNAME || 'admin';
 
 async function main() {
   console.log('🔧 Criando usuário admin FlowOS...');
-  console.log(`   Email: ${EMAIL}`);
-  console.log(`   Senha: (será hasheada com bcrypt)`);
+  console.log(`   Email:    ${EMAIL}`);
+  console.log(`   Username: ${USERNAME}`);
+  console.log(`   Senha:    (será hasheada com bcrypt)`);
 
   const hash = await bcrypt.hash(PASSWORD, 12);
 
   try {
     const result = await pool.query(
-      `INSERT INTO auth_users (email, password_hash, role, app, created_by, needs_password_change, active)
-       VALUES ($1, $2, 'flowos_admin', 'flowos', 'system', false, true)
-       ON CONFLICT (email) DO UPDATE SET password_hash = $2, active = true
-       RETURNING id, email, role`,
-      [EMAIL, hash]
+      `INSERT INTO auth_users (username, email, password_hash, role, app, created_by, needs_password_change, active)
+       VALUES ($1, $2, $3, 'flowos_admin', 'flowos', 'system', false, true)
+       ON CONFLICT (email) DO UPDATE SET username = $1, password_hash = $3, active = true
+       RETURNING id, email, username, role`,
+      [USERNAME, EMAIL, hash]
     );
 
     const user = result.rows[0];
     console.log('\n✅ Usuário criado/atualizado com sucesso!');
-    console.log(`   ID:    ${user.id}`);
-    console.log(`   Email: ${user.email}`);
-    console.log(`   Role:  ${user.role}`);
+    console.log(`   ID:       ${user.id}`);
+    console.log(`   Email:    ${user.email}`);
+    console.log(`   Username: ${user.username}`);
+    console.log(`   Role:     ${user.role}`);
     console.log('\n🔑 IMPORTANTE: Troque a senha no primeiro acesso!');
     console.log('   Via API: POST /auth/change-password');
   } catch (err) {

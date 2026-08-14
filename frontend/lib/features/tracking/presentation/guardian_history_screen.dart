@@ -119,13 +119,28 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
         ? ((trip.endTime! - trip.startTime) / 60000).round()
         : ((DateTime.now().millisecondsSinceEpoch - trip.startTime) / 60000).round();
 
+    // Gerar URL do mapa estático
+    const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
+    String mapUrl = '';
+    if (trip.startLatitude != null && trip.startLongitude != null) {
+      final startMarker = 'markers=color:green%7Clabel:A%7C${trip.startLatitude},${trip.startLongitude}';
+      final endMarker = trip.endLatitude != null && trip.endLongitude != null
+          ? '&markers=color:red%7Clabel:B%7C${trip.endLatitude},${trip.endLongitude}'
+          : '';
+      final pathLine = trip.endLatitude != null && trip.endLongitude != null
+          ? '&path=color:0x00f0ff|weight:4|${trip.startLatitude},${trip.startLongitude}|${trip.endLatitude},${trip.endLongitude}'
+          : '';
+      mapUrl = 'https://maps.googleapis.com/maps/api/staticmap?size=600x250&maptype=roadmap&$startMarker$endMarker$pathLine&key=$apiKey';
+    }
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: FlowTheme.surface.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
+      clipBehavior: Clip.antiAlias, // Garante que a imagem siga o border radius do card
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -139,47 +154,94 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
               );
             }
           },
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                // Ícone Esquerdo
+          borderRadius: BorderRadius.circular(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Mapa de Capa
+              if (mapUrl.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
+                  height: 150,
+                  decoration: const BoxDecoration(
+                    color: Colors.black12,
                   ),
-                  child: const Icon(Icons.navigation_rounded, color: Color(0xFF00F0FF), size: 24),
-                ),
-                const SizedBox(width: 16),
-                
-                // Info Central
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$startTime - $endTime',
-                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  child: Image.network(
+                    mapUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      color: Colors.white.withValues(alpha: 0.02),
+                      child: const Center(
+                        child: Icon(Icons.map_outlined, color: Colors.white24, size: 40),
                       ),
-                      const SizedBox(height: 4),
-                      Row(
+                    ),
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        color: Colors.white.withValues(alpha: 0.02),
+                        child: const Center(
+                          child: CircularProgressIndicator(color: Color(0xFF00F0FF), strokeWidth: 2),
+                        ),
+                      );
+                    },
+                  ),
+                )
+              else
+                Container(
+                  height: 120,
+                  color: Colors.white.withValues(alpha: 0.02),
+                  child: const Center(
+                    child: Icon(Icons.map_outlined, color: Colors.white24, size: 40),
+                  ),
+                ),
+              
+              // Informações da Viagem
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    // Indicador de Viagem
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.navigation_rounded, color: Color(0xFF00F0FF), size: 20),
+                    ),
+                    const SizedBox(width: 14),
+                    
+                    // Horário e Detalhes
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildMiniBadge(Icons.timer_outlined, '${duration}min'),
-                          const SizedBox(width: 12),
-                          _buildMiniBadge(Icons.straighten_rounded, '${(trip.distance / 1000).toStringAsFixed(1)} km'),
+                          Text(
+                            '$startTime - $endTime',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              _buildMiniBadge(Icons.timer_outlined, '${duration}min'),
+                              const SizedBox(width: 16),
+                              _buildMiniBadge(Icons.straighten_rounded, '${(trip.distance / 1000).toStringAsFixed(1)} km'),
+                            ],
+                          ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    
+                    // Botão Ir
+                    const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white24, size: 16),
+                  ],
                 ),
-                
-                // Seta Direita
-                const Icon(Icons.chevron_right, color: Colors.white24),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -212,11 +274,13 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
           }),
           const SizedBox(width: 8),
           _buildChip('Calendário', period == HistoryPeriod.custom, () async {
+            final now = DateTime.now();
+            final firstAvailableDate = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 7));
             final picked = await showDatePicker(
               context: context, 
-              initialDate: DateTime.now(), 
-              firstDate: DateTime(2024), 
-              lastDate: DateTime.now()
+              initialDate: now, 
+              firstDate: firstAvailableDate, 
+              lastDate: now
             );
             if (picked != null) {
               ref.read(customHistoryDateProvider.notifier).state = picked;

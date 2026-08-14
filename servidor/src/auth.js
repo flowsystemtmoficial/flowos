@@ -16,6 +16,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
+import { barberPool } from './db_barber.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -176,8 +177,8 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Email ou senha incorretos.' });
     }
 
-    // ── Verifica compatibilidade de role com o app que está tentando logar ──
-    const requestedFlavor = req.headers['x-app-flavor'];
+    let requestedFlavor = req.headers['x-app-flavor'];
+    if (requestedFlavor === 'barber') requestedFlavor = 'barberflow';
     if (requestedFlavor && APP_ROLES[requestedFlavor]) {
       const allowed = APP_ROLES[requestedFlavor];
       if (!allowed.includes(user.role)) {
@@ -457,7 +458,7 @@ router.get('/users', requireAuth, async (req, res) => {
 
   try {
     const { app } = req.query;
-    let query = 'SELECT id, email, role, app, organization_slug, active, created_by, created_at, last_login_at FROM auth_users';
+    let query = 'SELECT id, username, email, role, app, organization_slug, active, created_by, created_at, last_login_at FROM auth_users';
     const params = [];
 
     if (app) {
@@ -470,6 +471,115 @@ router.get('/users', requireAuth, async (req, res) => {
     res.json({ users: result.rows });
   } catch (err) {
     console.error('[Auth] Erro ao listar usuários:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
+// ── PUT /auth/users/:id — Atualiza um usuário (flowos_admin only) ─────────────
+router.put('/users/:id', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  const { id } = req.params;
+  const { email, username, role, organizationSlug, active, password } = req.body;
+
+  if (!email || !role) {
+    return res.status(400).json({ error: 'Email e role são obrigatórios.' });
+  }
+
+  try {
+    // 1. Busca os dados atuais do usuário para verificar o app e email antigo
+    const userRes = await pool.query('SELECT email, app FROM auth_users WHERE id = $1', [id]);
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+    const oldUser = userRes.rows[0];
+    const oldEmail = oldUser.email;
+    const appFlavor = oldUser.app;
+
+    // 2. Atualiza no banco principal auth_users
+    let query = 'UPDATE auth_users SET email = $1, username = $2, role = $3, organization_slug = $4, active = $5';
+    const params = [
+      email.toLowerCase().trim(),
+      username ? username.toLowerCase().trim() : email.split('@')[0].toLowerCase(),
+      role,
+      organizationSlug || null,
+      active !== false
+    ];
+
+    if (password && password.trim().length > 0) {
+      const passwordHash = await bcrypt.hash(password, 12);
+      query += ', password_hash = $6, needs_password_change = true';
+      params.push(passwordHash);
+    }
+
+    query += ' WHERE id = $' + (params.length + 1) + ' RETURNING *';
+    params.push(id);
+
+    const updateRes = await pool.query(query, params);
+    const updatedUser = updateRes.rows[0];
+
+    // 3. Atualização em cascata nas tabelas específicas de cada flavor
+    const newEmail = email.toLowerCase().trim();
+    if (appFlavor === 'barberflow') {
+      const name = username || newEmail.split('@')[0];
+      await barberPool.query(
+        'UPDATE members SET email = $1, name = $2, role = $3 WHERE email = $4',
+        [newEmail, name, role === 'barber' ? 'barbeiro' : 'admin', oldEmail]
+      );
+      await barberPool.query(
+        'UPDATE users SET email = $1, name = $2, role = $3 WHERE email = $4',
+        [newEmail, name, role === 'barber' ? 'Employee' : 'Manager', oldEmail]
+      );
+    } else if (appFlavor === 'grillflow') {
+      await grillPool.query(
+        'UPDATE grill_users SET email = $1, role = $2 WHERE email = $3',
+        [newEmail, role === 'grill_admin' ? 'admin' : 'employee', oldEmail]
+      );
+    }
+
+    console.log(`[Auth] ✅ Usuário ID ${id} atualizado por ${req.user.email}`);
+    res.json({ message: 'Usuário atualizado com sucesso.', user: updatedUser });
+  } catch (err) {
+    console.error('[Auth] Erro ao atualizar usuário:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
+// ── DELETE /auth/users/:id — Exclui um usuário (flowos_admin only) ─────────────
+router.delete('/users/:id', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  const { id } = req.params;
+
+  try {
+    // 1. Busca os dados atuais do usuário para obter o email e app
+    const userRes = await pool.query('SELECT email, app FROM auth_users WHERE id = $1', [id]);
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+    const user = userRes.rows[0];
+    const email = user.email;
+    const appFlavor = user.app;
+
+    // 2. Exclui da tabela auth_users
+    await pool.query('DELETE FROM auth_users WHERE id = $1', [id]);
+
+    // 3. Exclusão em cascata nas tabelas específicas de cada flavor
+    if (appFlavor === 'barberflow') {
+      await barberPool.query('DELETE FROM members WHERE email = $1', [email]);
+      await barberPool.query('DELETE FROM users WHERE email = $1', [email]);
+    } else if (appFlavor === 'grillflow') {
+      await grillPool.query('DELETE FROM grill_users WHERE email = $1', [email]);
+    }
+
+    console.log(`[Auth] ❌ Usuário ID ${id} (${email}) excluído por ${req.user.email}`);
+    res.json({ message: 'Usuário excluído com sucesso.' });
+  } catch (err) {
+    console.error('[Auth] Erro ao excluir usuário:', err.message);
     res.status(500).json({ error: 'Erro interno no servidor.' });
   }
 });

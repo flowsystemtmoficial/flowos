@@ -79,9 +79,9 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:449867044787:android:fe31d3cb722c32d9a45dc6",
+        "mobilesdk_app_id": "1:449867044787:android:0006c4142f7347aca45dc6",
         "android_client_info": {
-          "package_name": "com.example.flow_os.tracker"
+          "package_name": "com.sentinelagps.tracker"
         }
       },
       "oauth_client": [

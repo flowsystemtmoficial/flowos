@@ -34,6 +34,13 @@ import { generateFirstInstallationInvoice, generateNextMonthlyInvoice } from './
   }
 
   try {
+    await pool.query('ALTER TABLE gt_clients ADD COLUMN IF NOT EXISTS photo_url TEXT');
+    console.log('[MasterDB] Coluna photo_url verificada na tabela gt_clients.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna photo_url na tabela gt_clients:', err.message);
+  }
+
+  try {
     await pool.query('ALTER TABLE gt_expenses ADD COLUMN IF NOT EXISTS metric VARCHAR(50) DEFAULT \'cac\'');
     console.log('[MasterDB] Coluna metric verificada na tabela gt_expenses.');
   } catch (err) {
@@ -222,7 +229,10 @@ async function getGrillUserFromRequest(req) {
 // Extrai o flavor do app a partir do JWT (campo 'app')
 function getAppFlavorFromRequest(req) {
   const flavor = req.headers['x-app-flavor'];
-  if (flavor) return flavor;
+  if (flavor) {
+    if (flavor === 'barber') return 'barberflow';
+    return flavor;
+  }
   const authHeader = req.headers['authorization'];
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.substring(7);
@@ -636,6 +646,10 @@ router.post('/query', async (req, res) => {
       const result = await pool.query('SELECT * FROM gt_clients WHERE id = $1', [args.id]);
       value = toConvex(result.rows[0]);
     } 
+    else if (path === 'gt_commands:get') {
+      const result = await pool.query('SELECT * FROM gt_commands WHERE id = $1', [args.id]);
+      value = result.rows.length > 0 ? toConvex(result.rows[0]) : null;
+    } 
     else if (path === 'gt_vehicles:list') {
       const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
       let result;
@@ -708,9 +722,11 @@ router.post('/query', async (req, res) => {
       value = enriched;
     }
     else if (path === 'gt_trips:listByVehicle') {
+      const limitDate = new Date();
+      limitDate.setDate(limitDate.getDate() - 7);
       const result = await pool.query(
-        'SELECT * FROM gt_trips WHERE vehicle_id = $1 ORDER BY start_time DESC',
-        [args.vehicleId]
+        'SELECT * FROM gt_trips WHERE vehicle_id = $1 AND start_time >= $2 ORDER BY start_time DESC',
+        [args.vehicleId, limitDate]
       );
       value = result.rows.map(row => toConvex(row));
     }
@@ -741,7 +757,12 @@ router.post('/query', async (req, res) => {
       if (!vehicleId || !timestampRange) {
         value = [];
       } else {
-        const start = new Date(timestampRange.start);
+        const limitDate = new Date();
+        limitDate.setDate(limitDate.getDate() - 7);
+        let start = new Date(timestampRange.start);
+        if (start < limitDate) {
+          start = limitDate;
+        }
         const end = new Date(timestampRange.end);
         const historyRes = await pool.query(
           `SELECT latitude, longitude, speed, timestamp 
@@ -758,7 +779,12 @@ router.post('/query', async (req, res) => {
       if (!vehicleId || !timestampRange) {
         value = [];
       } else {
-        const start = new Date(timestampRange.start);
+        const limitDate = new Date();
+        limitDate.setDate(limitDate.getDate() - 7);
+        let start = new Date(timestampRange.start);
+        if (start < limitDate) {
+          start = limitDate;
+        }
         const end = new Date(timestampRange.end);
         const historyRes = await pool.query(
           `SELECT latitude, longitude, speed, ignition, timestamp 
@@ -839,6 +865,7 @@ router.post('/query', async (req, res) => {
               phone: client.phone || '',
               username: username || '',
               role: "Client",
+              photoUrl: client.photo_url || null,
               needsPasswordChange: false
             },
             organization: {
@@ -1341,46 +1368,82 @@ router.post('/mutation', async (req, res) => {
       const client = clientRes.rows[0];
 
       // Determina se é fatura de instalação (primeiro acesso) ou mensalidade normal
-      const { invoiceType = 'monthly' } = args;
-      const isFirstInvoice = invoiceType === 'installation';
+      const { invoiceType = 'monthly', existingInvoiceId } = args;
 
-      // Busca fatura pendente existente gerada nos últimos 30 minutos para evitar duplicidade de PIX
-      const existingRes = await pool.query(
-        "SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending' AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1",
-        [client.id]
-      );
-
-      if (existingRes.rows.length > 0) {
-        value = toConvex(existingRes.rows[0]);
-      } else {
-        // R$90 para instalação (taxa R$50 + mensalidade R$40), R$40 para mensalidade normal
-        const amount = isFirstInvoice ? 90.00 : 40.00;
-        const description = isFirstInvoice
-          ? 'Taxa de Instalação + 1ª Mensalidade - Sentinela GPS'
-          : 'Mensalidade Sentinela GPS';
-
-        // Vencimento: agora + 5 dias para dar prazo de pagamento
-        const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-        
-        const paymentData = await createPixPayment(amount, description, client.email, client.name);
-        
-        const insertRes = await pool.query(
-          `INSERT INTO gt_invoices (
-            id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
-            mp_account_used, invoice_type, is_first_invoice, due_date, created_at, updated_at
-          ) VALUES (
-            uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
-          ) RETURNING *`,
-          [
-            client.id, amount,
-            paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
-            isFirstInvoice ? 'installation' : 'monthly',
-            isFirstInvoice,
-            dueDate
-          ]
+      if (existingInvoiceId) {
+        // Busca a fatura específica pendente do cliente
+        const invoiceRes = await pool.query(
+          "SELECT * FROM gt_invoices WHERE id = $1 AND client_id = $2 LIMIT 1",
+          [existingInvoiceId, client.id]
         );
-        
-        value = toConvex(insertRes.rows[0]);
+
+        if (invoiceRes.rows.length === 0) {
+          throw new Error('Fatura específica não encontrada.');
+        }
+
+        const invoice = invoiceRes.rows[0];
+
+        // Se já tiver dados do Mercado Pago recentes (últimos 30 minutos), reutiliza
+        if (invoice.qr_code && invoice.qr_code_base64 && invoice.updated_at && (new Date() - new Date(invoice.updated_at) < 30 * 60 * 1000)) {
+          value = toConvex(invoice);
+        } else {
+          // Caso contrário, gera um novo Pix do Mercado Pago para esta fatura existente
+          const description = (invoice.is_first_invoice || invoice.invoice_type === 'installation')
+            ? 'Taxa de Instalação + 1ª Mensalidade - Sentinela GPS'
+            : 'Mensalidade Sentinela GPS';
+
+          const paymentData = await createPixPayment(parseFloat(invoice.amount), description, client.email, client.name);
+
+          const updateRes = await pool.query(
+            `UPDATE gt_invoices 
+             SET payment_id = $1, qr_code = $2, qr_code_base64 = $3, mp_account_used = $4, updated_at = NOW()
+             WHERE id = $5 RETURNING *`,
+            [paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed, invoice.id]
+          );
+
+          value = toConvex(updateRes.rows[0]);
+        }
+      } else {
+        const isFirstInvoice = invoiceType === 'installation';
+
+        // Busca fatura pendente existente gerada nos últimos 30 minutos para evitar duplicidade de PIX
+        const existingRes = await pool.query(
+          "SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending' AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1",
+          [client.id]
+        );
+
+        if (existingRes.rows.length > 0) {
+          value = toConvex(existingRes.rows[0]);
+        } else {
+          // R$90 para instalação (taxa R$50 + mensalidade R$40), R$40 para mensalidade normal
+          const amount = isFirstInvoice ? 90.00 : 40.00;
+          const description = isFirstInvoice
+            ? 'Taxa de Instalação + 1ª Mensalidade - Sentinela GPS'
+            : 'Mensalidade Sentinela GPS';
+
+          // Vencimento: agora + 5 dias para dar prazo de pagamento
+          const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+          
+          const paymentData = await createPixPayment(amount, description, client.email, client.name);
+          
+          const insertRes = await pool.query(
+            `INSERT INTO gt_invoices (
+              id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
+              mp_account_used, invoice_type, is_first_invoice, due_date, created_at, updated_at
+            ) VALUES (
+              uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
+            ) RETURNING *`,
+            [
+              client.id, amount,
+              paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
+              isFirstInvoice ? 'installation' : 'monthly',
+              isFirstInvoice,
+              dueDate
+            ]
+          );
+          
+          value = toConvex(insertRes.rows[0]);
+        }
       }
     }
     else if (path === 'gt_billing:markAsPaid') {
@@ -1620,10 +1683,10 @@ router.post('/mutation', async (req, res) => {
     }
     else if (path === 'gt_vehicles:create') {
       const result = await pool.query(
-        `INSERT INTO gt_vehicles (id, plate, brand, model, year, vehicle_type, status, tracking_status, client_id, color, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 'active', 'offline', $6, $7, NOW(), NOW())
+        `INSERT INTO gt_vehicles (id, plate, brand, model, year, vehicle_type, status, tracking_status, client_id, color, image_url, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 'active', 'offline', $6, $7, $8, NOW(), NOW())
          RETURNING id`,
-        [args.plate, args.brand, args.model, args.year, args.vehicleType, args.clientId, args.color || '']
+        [args.plate, args.brand, args.model, args.year, args.vehicleType, args.clientId, args.color || '', args.imageUrl || null]
       );
       value = result.rows[0].id;
 
@@ -1804,7 +1867,7 @@ router.post('/mutation', async (req, res) => {
     else if (path === 'api:updateProfile') {
       const email = await getUserEmailFromRequest(req);
       if (!email) return res.json({ status: 'error', errorMessage: 'Não autenticado.' });
-      const { name, email: newEmail, phone, username } = args;
+      const { name, email: newEmail, phone, username, photoUrl } = args;
       const appFlavor = getAppFlavorFromRequest(req);
 
       try {
@@ -1817,14 +1880,27 @@ router.post('/mutation', async (req, res) => {
         // 2. Atualizar tabela específica do flavor
         if (appFlavor === 'tracker') {
           await pool.query(
-            'UPDATE gt_clients SET name = $1, email = $2, phone = $3, updated_at = NOW() WHERE email = $4',
-            [name, newEmail || email, phone || null, email]
+            'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, updated_at = NOW() WHERE email = $5',
+            [name, newEmail || email, phone || null, photoUrl || null, email]
           );
         } else if (appFlavor === 'barberflow') {
-          await barberPool.query(
-            'UPDATE users SET name = $1, email = $2, updated_at = NOW() WHERE email = $3',
-            [name, newEmail || email, email]
-          );
+          const barberUser = await getBarberUserFromRequest(req);
+          const orgId = barberUser?.orgId || null;
+
+          const userCheck = await barberPool.query('SELECT id FROM users WHERE email = $1 LIMIT 1', [email]);
+          if (userCheck.rows.length > 0) {
+            await barberPool.query(
+              'UPDATE users SET name = $1, email = $2 WHERE email = $3',
+              [name, newEmail || email, email]
+            );
+          } else {
+            await barberPool.query(
+              `INSERT INTO users (id, name, email, role, organization_id, needs_password_change, created_at)
+               VALUES (uuid_generate_v4(), $1, $2, $3, $4, false, NOW())`,
+              [name, newEmail || email, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', orgId]
+            );
+          }
+
           await barberPool.query(
             'UPDATE members SET name = $1, email = $2, phone = $3 WHERE email = $4',
             [name, newEmail || email, phone || null, email]

@@ -156,7 +156,7 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
     final batteryLevel = tracker?.batteryLevel ?? 100;
     final signalStrength = tracker?.signalStrength ?? 100;
     final gsmSignal = signalStrength > 80 ? 'Excelente' : (signalStrength > 40 ? 'Bom' : 'Fraco');
-    final isLocked = !(tracker?.ignition ?? false);
+    final isLocked = tracker?.isBlocked ?? false;
     
     String timeStr = 'Desconhecido';
     if (tracker?.lastSeenAt != null) {
@@ -431,6 +431,7 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
     final statusColor = isLocked ? const Color(0xFFEF4444) : const Color(0xFF10B981);
     final statusText = isLocked ? 'BLOQUEADO' : 'PRONTO';
     final statusIcon = isLocked ? Icons.lock : Icons.lock_open;
+    final isIgnitionOn = tracker?.ignition ?? false;
     
     Color batteryColor = batteryLevel > 50 ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
     if (batteryLevel < 20) batteryColor = const Color(0xFFEF4444);
@@ -588,6 +589,26 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
                               gsmSignal,
                               style: GoogleFonts.inter(
                                 color: Colors.white.withValues(alpha: 0.8),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        // Ignição (Ligado/Desligado)
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.key_rounded,
+                              color: isIgnitionOn ? const Color(0xFF10B981) : Colors.white.withValues(alpha: 0.4),
+                              size: 14,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              isIgnitionOn ? 'Ligado' : 'Desligado',
+                              style: GoogleFonts.inter(
+                                color: isIgnitionOn ? const Color(0xFF10B981) : Colors.white.withValues(alpha: 0.6),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
