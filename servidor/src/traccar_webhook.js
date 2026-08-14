@@ -55,7 +55,8 @@ function knotsToKmh(knots) {
 
 // ── Mapeamento de sinal GSM (RSSI → 0-5 bars) ────────────────────────────────
 function rssiToBars(rssi) {
-  if (!rssi || rssi <= 0) return 0;
+  if (rssi === undefined || rssi === null) return null;
+  if (rssi <= 0) return 0;
   if (rssi >= 20) return 5;
   if (rssi >= 15) return 4;
   if (rssi >= 10) return 3;
@@ -169,6 +170,7 @@ router.post('/', async (req, res) => {
   const ignition  = attrs.ignition === true || attrs.ignition === 1;
   const batteryLevel    = attrs.batteryLevel ?? null;
   const signalStrength  = rssiToBars(attrs.rssi);
+  const gpsTime         = position.fixTime || position.deviceTime || null;
 
   // Converte velocidade (nós → km/h) e aplica filtro anti-drift
   let speedKmh = knotsToKmh(position.speed || 0);
@@ -181,7 +183,7 @@ router.post('/', async (req, res) => {
   console.log(
     `[Webhook] 📍 Posição IMEI ${imei}: ` +
     `Lat ${latitude?.toFixed(6)}, Lng ${longitude?.toFixed(6)}, ` +
-    `Speed ${speedKmh.toFixed(1)} km/h, Ignition: ${ignition ? 'ON' : 'OFF'}`
+    `Speed ${speedKmh.toFixed(1)} km/h, Ignition: ${ignition ? 'ON' : 'OFF'}, GPSTime: ${gpsTime}`
   );
 
   try {
@@ -192,7 +194,8 @@ router.post('/', async (req, res) => {
       speedKmh,
       ignition,
       batteryLevel,
-      signalStrength
+      signalStrength,
+      gpsTime
     );
 
     if (result.success) {

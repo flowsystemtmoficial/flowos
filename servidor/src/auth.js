@@ -15,6 +15,7 @@ import express from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { pool } from './db.js';
+import { sendEmail } from './email.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
 import multer from 'multer';
@@ -458,7 +459,7 @@ router.get('/users', requireAuth, async (req, res) => {
 
   try {
     const { app } = req.query;
-    let query = 'SELECT id, username, email, role, app, organization_slug, active, created_by, created_at, last_login_at FROM auth_users';
+    let query = 'SELECT id, username, email, role, app, organization_slug, active, created_by, created_at, last_login_at, photo_url FROM auth_users';
     const params = [];
 
     if (app) {
@@ -468,7 +469,29 @@ router.get('/users', requireAuth, async (req, res) => {
 
     query += ' ORDER BY created_at DESC';
     const result = await pool.query(query, params);
-    res.json({ users: result.rows });
+    const users = result.rows;
+
+    for (let u of users) {
+      if (!u.photo_url) {
+        if (u.app === 'tracker' || u.app === 'guardian') {
+          const clientRes = await pool.query('SELECT photo_url FROM gt_clients WHERE email = $1 LIMIT 1', [u.email]);
+          if (clientRes.rows.length > 0 && clientRes.rows[0].photo_url) {
+            u.photo_url = clientRes.rows[0].photo_url;
+          }
+        } else if (u.app === 'barberflow') {
+          try {
+            const memberRes = await barberPool.query('SELECT photo_url FROM members WHERE email = $1 LIMIT 1', [u.email]);
+            if (memberRes.rows.length > 0 && memberRes.rows[0].photo_url) {
+              u.photo_url = memberRes.rows[0].photo_url;
+            }
+          } catch (e) {
+            console.error('[Auth] Erro ao buscar foto do member no barberflow:', e.message);
+          }
+        }
+      }
+    }
+
+    res.json({ users });
   } catch (err) {
     console.error('[Auth] Erro ao listar usuários:', err.message);
     res.status(500).json({ error: 'Erro interno no servidor.' });
@@ -600,6 +623,122 @@ router.post('/upload', requireAuth, upload.single('file'), (req, res) => {
   } catch (err) {
     console.error('[Upload] Erro ao processar arquivo:', err.message);
     res.status(500).json({ error: 'Erro ao gerar URL pública do arquivo.' });
+  }
+});
+
+// ── POST /auth/forgot-password ────────────────────────────────────────────────
+router.post('/forgot-password', async (req, res) => {
+  const email = (req.body.email || '').trim().toLowerCase();
+
+  if (!email) {
+    return res.status(400).json({ error: 'O e-mail é obrigatório.' });
+  }
+
+  try {
+    // 1. Verifica se o usuário existe
+    const result = await pool.query(
+      'SELECT id, email, username FROM auth_users WHERE email = $1 AND active = true LIMIT 1',
+      [email]
+    );
+
+    if (result.rows.length === 0) {
+      // Por segurança, retorna mensagem genérica para evitar enumeração de e-mails
+      return res.json({ message: 'Se o e-mail estiver cadastrado, você receberá um código de recuperação.' });
+    }
+
+    const user = result.rows[0];
+
+    // 2. Gera o código de 6 dígitos e expiração (15 minutos)
+    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutos
+
+    // 3. Salva no banco de dados
+    await pool.query(
+      'UPDATE auth_users SET reset_code = $1, reset_code_expires = $2 WHERE id = $3',
+      [resetCode, expiresAt, user.id]
+    );
+
+    // 4. Envia o e-mail utilizando o helper configurado com Resend
+    await sendEmail({
+      to: user.email,
+      subject: 'Recuperação de Senha — FlowOS',
+      html: `
+        <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+          <h2 style="color: #00E5FF; text-align: center; margin-bottom: 24px;">Recuperação de Senha</h2>
+          <p>Olá,</p>
+          <p>Recebemos uma solicitação de redefinição de senha para o seu usuário <strong>${user.username}</strong> no FlowOS.</p>
+          <p>Utilize o código de verificação abaixo para prosseguir com a redefinição diretamente no aplicativo:</p>
+          <div style="text-align: center; margin: 32px 0;">
+            <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #00E5FF; background: #0b0c10; padding: 12px 24px; border-radius: 8px; border: 1px solid #00E5FF;">
+              ${resetCode}
+            </span>
+          </div>
+          <p style="color: #666; font-size: 13px;">Atenção: Este código é de uso único e expira em 15 minutos.</p>
+          <p>Se você não solicitou a redefinição de senha, por favor ignore este e-mail.</p>
+          <br />
+          <hr style="border: none; border-top: 1px solid #eee;" />
+          <p style="font-size: 11px; color: #999; text-align: center;">FlowOS Security Team</p>
+        </div>
+      `,
+    });
+
+    console.log(`[Auth] 📬 Código de recuperação enviado para: ${user.email}`);
+    res.json({ message: 'Se o e-mail estiver cadastrado, você receberá um código de recuperação.' });
+  } catch (err) {
+    console.error('[Auth] Erro no forgot-password:', err.message);
+    res.status(500).json({ error: 'Erro interno ao processar solicitação.' });
+  }
+});
+
+// ── POST /auth/reset-password ─────────────────────────────────────────────────
+router.post('/reset-password', async (req, res) => {
+  const email = (req.body.email || '').trim().toLowerCase();
+  const code = (req.body.code || '').trim();
+  const newPassword = (req.body.newPassword || '').trim();
+
+  if (!email || !code || !newPassword) {
+    return res.status(400).json({ error: 'E-mail, código e nova senha são obrigatórios.' });
+  }
+
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: 'A nova senha deve ter no mínimo 6 caracteres.' });
+  }
+
+  try {
+    // 1. Busca o usuário
+    const result = await pool.query(
+      'SELECT id, reset_code, reset_code_expires FROM auth_users WHERE email = $1 AND active = true LIMIT 1',
+      [email]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'Código de verificação ou e-mail inválidos.' });
+    }
+
+    const user = result.rows[0];
+
+    // 2. Valida o código e expiração
+    if (!user.reset_code || user.reset_code !== code) {
+      return res.status(400).json({ error: 'Código de verificação inválido.' });
+    }
+
+    const expiryTime = new Date(user.reset_code_expires);
+    if (expiryTime.getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Código de verificação expirado. Solicite um novo código.' });
+    }
+
+    // 3. Hasheia a nova senha e atualiza no banco de dados
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await pool.query(
+      'UPDATE auth_users SET password_hash = $1, reset_code = NULL, reset_code_expires = NULL, needs_password_change = false WHERE id = $2',
+      [passwordHash, user.id]
+    );
+
+    console.log(`[Auth] ✅ Senha redefinida com sucesso para o usuário ID: ${user.id}`);
+    res.json({ message: 'Senha redefinida com sucesso. Faça login com a nova senha.' });
+  } catch (err) {
+    console.error('[Auth] Erro no reset-password:', err.message);
+    res.status(500).json({ error: 'Erro interno ao redefinir a senha.' });
   }
 });
 

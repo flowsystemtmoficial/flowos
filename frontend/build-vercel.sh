@@ -32,7 +32,7 @@ if [[ "$ENTRYPOINT" == *"main_grillflow"* ]]; then
   APP_TITLE="GrillFlow"
   APP_ICON="assets/logos/grillflow/grillflow.png"
 elif [[ "$ENTRYPOINT" == *"main_barber"* ]]; then
-  APP_TITLE="BarberFlow"
+  APP_TITLE="Agenda OS"
   APP_ICON="assets/logos/barbeflow/barberflow.png"
 elif [[ "$ENTRYPOINT" == *"main_tracker"* ]]; then
   APP_TITLE="Sentinela GPS"

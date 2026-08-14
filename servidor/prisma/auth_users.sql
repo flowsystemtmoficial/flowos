@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS auth_users (
     -- Auditoria
     created_by           VARCHAR(255),
     last_login_at        TIMESTAMPTZ,
+    reset_code           VARCHAR(6),
+    reset_code_expires   TIMESTAMPTZ,
     created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

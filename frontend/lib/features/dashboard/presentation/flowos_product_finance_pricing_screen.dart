@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/convex_client.dart';
+import 'agenda_os_plans_provider.dart';
 
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
@@ -27,6 +28,8 @@ class FlowOSProductFinancePricingScreen extends ConsumerStatefulWidget {
 class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProductFinancePricingScreen> {
   final _monthlyPriceController = TextEditingController();
   final _setupFeeController = TextEditingController();
+  final _basicPriceController = TextEditingController();
+  final _premiumPriceController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSavingPricing = false;
@@ -46,6 +49,15 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       _setupFeeController.text = setupFee.toStringAsFixed(2);
     }
     _fetchCurrentConfig();
+
+    if (widget.productId == 'barberflow') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final pricing = ref.read(agendaOsPricingProvider);
+        _basicPriceController.text = pricing['basic']!.toStringAsFixed(2);
+        _premiumPriceController.text = pricing['premium']!.toStringAsFixed(2);
+      });
+    }
+
     if (widget.productId == 'guardian') {
       _fetchPayments();
     }
@@ -55,6 +67,8 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
   void dispose() {
     _monthlyPriceController.dispose();
     _setupFeeController.dispose();
+    _basicPriceController.dispose();
+    _premiumPriceController.dispose();
     super.dispose();
   }
 
@@ -105,6 +119,12 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
 
           _monthlyPriceController.text = dbPrice > 0 ? dbPrice.toStringAsFixed(2) : defaultPrice.toStringAsFixed(2);
           _setupFeeController.text = dbSetup > 0 ? dbSetup.toStringAsFixed(2) : defaultSetup.toStringAsFixed(2);
+          
+          if (widget.productId == 'barberflow') {
+            final pricing = ref.read(agendaOsPricingProvider);
+            _basicPriceController.text = pricing['basic']!.toStringAsFixed(2);
+            _premiumPriceController.text = pricing['premium']!.toStringAsFixed(2);
+          }
         });
       }
     } catch (e) {
@@ -446,6 +466,12 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
         'setupFee': setupFee,
       });
 
+      if (widget.productId == 'barberflow') {
+        final double basicVal = double.tryParse(_basicPriceController.text.trim()) ?? 39.90;
+        final double premiumVal = double.tryParse(_premiumPriceController.text.trim()) ?? 79.90;
+        await ref.read(agendaOsPricingProvider.notifier).updatePrices(basicVal, premiumVal);
+      }
+
       setState(() {
         _pricingSuccessMessage = 'Configurações de precificação salvas com sucesso!';
       });
@@ -556,17 +582,54 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: _buildPricingInputField(
-                  controller: _setupFeeController,
-                  label: 'Taxa de Adesão (R\$)',
-                  hint: 'Ex: 150.00',
-                  icon: Icons.vpn_key_outlined,
-                  accentColor: color,
+                  child: _buildPricingInputField(
+                    controller: _setupFeeController,
+                    label: 'Taxa de Adesão (R\$)',
+                    hint: 'Ex: 150.00',
+                    icon: Icons.vpn_key_outlined,
+                    accentColor: color,
+                  ),
+                ),
+              ],
+            ),
+            if (widget.productId == 'barberflow') ...[
+              const SizedBox(height: 24),
+              const Divider(color: Colors.white12, height: 1),
+              const SizedBox(height: 20),
+              const Text(
+                'Valores dos Planos do Agenda OS',
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildPricingInputField(
+                      controller: _basicPriceController,
+                      label: 'Plano Básico (R\$)',
+                      hint: 'Ex: 39.90',
+                      icon: Icons.star_border_rounded,
+                      accentColor: color,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _buildPricingInputField(
+                      controller: _premiumPriceController,
+                      label: 'Plano Premium (R\$)',
+                      hint: 'Ex: 79.90',
+                      icon: Icons.star_rounded,
+                      accentColor: color,
+                    ),
+                  ),
+                ],
+              ),
             ],
-          ),
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
           Row(
             children: [
               Icon(Icons.info_outline, color: color.withValues(alpha: 0.7), size: 18),

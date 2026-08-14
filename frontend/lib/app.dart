@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
@@ -20,6 +21,8 @@ class FlowOSApp extends ConsumerStatefulWidget {
 class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   bool _initialized = false;
   bool _splashVideoFinished = false;
+  bool _prefsLoaded = false;
+  bool _shouldShowSplashVideo = false;
 
   @override
   void initState() {
@@ -28,6 +31,21 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   }
 
   Future<void> _initApp() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasShownVideo = prefs.getBool('tracker_splash_video_shown') ?? false;
+      if (hasShownVideo) {
+        _splashVideoFinished = true;
+        _shouldShowSplashVideo = false;
+      } else {
+        _shouldShowSplashVideo = true;
+      }
+      _prefsLoaded = true;
+    } catch (_) {
+      _prefsLoaded = true;
+      _shouldShowSplashVideo = true;
+    }
+
     try {
       // Timeout de 5 segundos: se a rede demorar, segue com os padrões locais
       await ref
@@ -45,7 +63,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   }
 
   // Chamado pelo SplashVideoScreen quando o vídeo termina ou o usuário pula
-  void _onSplashVideoFinished() {
+  // Chamado pelo SplashVideoScreen quando o vídeo termina ou o usuário pula
+  void _onSplashVideoFinished() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('tracker_splash_video_shown', true);
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _splashVideoFinished = true;
@@ -64,9 +87,25 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     }
 
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
+    // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
     if (config.flavor == Flavor.tracker && !kIsWeb) {
+      if (!_prefsLoaded) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          themeMode: ThemeMode.dark,
+          darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+          onUnknownRoute: (_) => MaterialPageRoute(
+            builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
+          ),
+          home: const Scaffold(
+            backgroundColor: Color(0xFF0B0C10),
+            body: SizedBox.shrink(),
+          ),
+        );
+      }
+
       // Fase 1: vídeo ainda rodando → mostra SplashVideoScreen
-      if (!_splashVideoFinished) {
+      if (_shouldShowSplashVideo && !_splashVideoFinished) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.dark,

@@ -329,8 +329,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final double srcHeight = img.height.toDouble();
     
     // Diminui o tamanho do marcador no mapa mantendo o aspect ratio original, escalado pelo pixelRatio
-    // A largura lógica do marcador na tela será de 48 pixels.
-    final double dstWidth = 48.0 * pixelRatio;
+    // A largura lógica do marcador na tela será de 64 pixels.
+    final double dstWidth = 64.0 * pixelRatio;
     final double dstHeight = dstWidth * (srcHeight / srcWidth);
     final size = Size(dstWidth, dstHeight);
 
@@ -1326,98 +1326,201 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 bottom: 32,
                 child: _LoginScreenEntrance(
                   key: ValueKey(selectedTracker.id),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2A2B30),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          blurRadius: 15,
-                          offset: const Offset(0, 8),
-                        )
-                      ],
-                    ),
-                    padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 16),
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                      child: GestureDetector(
-                        onVerticalDragEnd: (details) {
-                          if (details.primaryVelocity! > 50 && !_isMinimized) {
-                            setState(() => _isMinimized = true);
-                          } else if (details.primaryVelocity! < -50 && _isMinimized) {
-                            setState(() => _isMinimized = false);
-                          }
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Header
-                            InkWell(
-                              onTap: () {
-                                setState(() {
-                                  _isMinimized = !_isMinimized;
-                                });
-                              },
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E222B).withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.4),
+                              blurRadius: 16,
+                              offset: const Offset(0, 8),
+                            )
+                          ],
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        child: AnimatedSize(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                          child: GestureDetector(
+                            onVerticalDragEnd: (details) {
+                              if (details.primaryVelocity! > 50 && !_isMinimized) {
+                                setState(() => _isMinimized = true);
+                              } else if (details.primaryVelocity! < -50 && _isMinimized) {
+                                setState(() => _isMinimized = false);
+                              }
+                            },
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Header
+                                GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _isMinimized = !_isMinimized;
+                                    });
+                                  },
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const SentinelaLogo(size: 24),
+                                          const SizedBox(width: 8),
+                                          const Text(
+                                            'Sentinela GPS',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Flexible(
+                                        child: Text(
+                                          '${selectedTracker.brand.isNotEmpty ? selectedTracker.brand : 'VW'} ${selectedTracker.vehicleModel.isNotEmpty ? selectedTracker.vehicleModel : 'Gol'} - ${selectedTracker.plate.isNotEmpty ? selectedTracker.plate.toUpperCase() : 'ABC-1234'}',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.5),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 1,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                
+                                if (!_isMinimized) ...[
+                                  // Separador horizontal
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    child: Divider(
+                                      color: Colors.white.withValues(alpha: 0.1),
+                                      height: 1,
+                                      thickness: 1,
+                                    ),
+                                  ),
+                                  
+                                  // Grid de informações
+                                  Row(
+                                    children: [
+                                      // Coluna Velocidade
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              selectedTracker.plate.toUpperCase(),
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 22,
-                                                fontWeight: FontWeight.w900,
-                                                letterSpacing: 0.5,
+                                              'Velocidade:',
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(alpha: 0.7),
+                                                fontSize: 14,
                                               ),
                                             ),
-                                            const SizedBox(width: 10),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                              decoration: BoxDecoration(
-                                                color: selectedTracker.ignition 
-                                                    ? const Color(0xFF00F0FF).withValues(alpha: 0.15)
-                                                    : const Color(0xFFFF6B00).withValues(alpha: 0.15),
-                                                borderRadius: BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: selectedTracker.ignition 
-                                                      ? const Color(0xFF00F0FF) 
-                                                      : const Color(0xFFFF6B00),
-                                                  width: 1,
+                                            const SizedBox(height: 4),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: Text.rich(
+                                                TextSpan(
+                                                  children: [
+                                                    TextSpan(
+                                                      text: '${selectedTracker.speed.toInt()}',
+                                                      style: TextStyle(
+                                                        fontSize: 38,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: const Color(0xFF2DE078),
+                                                        shadows: [
+                                                          Shadow(
+                                                            color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                            blurRadius: 10,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    TextSpan(
+                                                      text: ' km/h',
+                                                      style: TextStyle(
+                                                        fontSize: 22,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: const Color(0xFF2DE078),
+                                                        shadows: [
+                                                          Shadow(
+                                                            color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                            blurRadius: 10,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      // Coluna Ignição
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Ignição:',
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(alpha: 0.7),
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
                                               child: Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
                                                   Container(
-                                                    width: 6,
-                                                    height: 6,
+                                                    width: 8,
+                                                    height: 8,
                                                     decoration: BoxDecoration(
                                                       shape: BoxShape.circle,
-                                                      color: selectedTracker.ignition 
-                                                          ? const Color(0xFF00F0FF) 
-                                                          : const Color(0xFFFF6B00),
+                                                      color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
+                                                          blurRadius: 6,
+                                                          spreadRadius: 1,
+                                                        )
+                                                      ],
                                                     ),
                                                   ),
-                                                  const SizedBox(width: 6),
+                                                  const SizedBox(width: 8),
                                                   Text(
-                                                    selectedTracker.ignition ? 'LIGADA' : 'DESLIGADA',
+                                                    selectedTracker.ignition ? 'Ligado' : 'Desligado',
                                                     style: TextStyle(
-                                                      color: selectedTracker.ignition 
-                                                          ? const Color(0xFF00F0FF) 
-                                                          : const Color(0xFFFF6B00),
-                                                      fontSize: 10,
-                                                      fontWeight: FontWeight.w900,
-                                                      letterSpacing: 1,
+                                                      fontSize: 22,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                      shadows: [
+                                                        Shadow(
+                                                          color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.4),
+                                                          blurRadius: 10,
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ],
@@ -1425,114 +1528,55 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                             ),
                                           ],
                                         ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          'CN ${selectedTracker.imei.isNotEmpty ? selectedTracker.imei : selectedTracker.id}'.toUpperCase(),
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.6),
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      Icon(Icons.access_time, color: Colors.white.withValues(alpha: 0.6), size: 14),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        DateFormat('dd MMM yyyy').format(
-                                          DateTime.fromMillisecondsSinceEpoch(selectedTracker.lastSeenAt ?? DateTime.now().millisecondsSinceEpoch)
-                                        ),
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(alpha: 0.8),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Icon(
-                                        _isMinimized ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                                        color: Colors.white54,
+                                      // Coluna Sinal GPS
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Sinal GPS:',
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(alpha: 0.7),
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: Row(
+                                                crossAxisAlignment: CrossAxisAlignment.end,
+                                                children: [
+                                                  SignalBars(signalStrength: selectedTracker.signalStrength ?? 4),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    (selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal')),
+                                                    style: TextStyle(
+                                                      fontSize: 22,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: const Color(0xFF00F0FF),
+                                                      shadows: [
+                                                        Shadow(
+                                                          color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
+                                                          blurRadius: 10,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
-                            
-                            if (!_isMinimized) ...[
-                              const SizedBox(height: 16),
-                              
-                              // Dividers (Thick left, thin right)
-                              Stack(
-                                children: [
-                                  Container(
-                                    width: double.infinity,
-                                    height: 1.5,
-                                    color: Colors.white.withValues(alpha: 0.1),
-                                  ),
-                                  Container(
-                                    width: 60,
-                                    height: 2.5,
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                  ),
-                                ],
-                              ),
-                              
-                              const SizedBox(height: 20),
-                              
-                              // Vehicle Image & Name
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 80,
-                                    height: 45,
-                                    child: !(selectedTracker.imageUrl ?? 'assets/MOTOS/broz2016.png').startsWith('assets/')
-                                        ? Image.network(
-                                            normalizeUrl(selectedTracker.imageUrl!),
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
-                                          )
-                                        : Image.asset(
-                                            selectedTracker.imageUrl ?? 'assets/MOTOS/broz2016.png',
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, __, ___) => const Icon(Icons.two_wheeler, color: Colors.white, size: 45),
-                                          ),
-                                  ),
-                                  const SizedBox(width: 20),
-                                  Expanded(
-                                    child: Text(
-                                      '${selectedTracker.brand}\n${selectedTracker.vehicleModel}'.trim().isEmpty 
-                                          ? 'Veículo\nDesconhecido'
-                                          : '${selectedTracker.brand}\n${selectedTracker.vehicleModel}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        height: 1.4,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              
-                              const SizedBox(height: 24),
-                              
-                              // Columns
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  _buildInfoColumn('Velocidade', '${selectedTracker.speed.toInt()}', 'km/h'),
-                                  _buildInfoColumn('Bateria', '${selectedTracker.batteryLevel ?? 100}', '%'),
-                                  _buildInfoColumn('Sinal GSM', '${selectedTracker.signalStrength ?? 5}', '/ 5'),
-                                ],
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -1612,239 +1656,132 @@ class _MapScreenState extends ConsumerState<MapScreen>
     );
   }
 
-  Widget _buildTelemetrySection(
-    BuildContext context,
-    IconData icon,
-    String label,
-    String value, {
-    required Color accentColor,
-    required String subtext,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: accentColor),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: FlowTheme.textSecondary, letterSpacing: 0.5),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtext,
-            style: TextStyle(
-              fontSize: 9,
-              color: FlowTheme.textSecondary.withValues(alpha: 0.8),
-            ),
-          ),
-        ],
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SentinelaLogo - Desenha o pino de localização com o "G" em gradiente
+// ─────────────────────────────────────────────────────────────────────────────
+class SentinelaLogo extends StatelessWidget {
+  final double size;
+  const SentinelaLogo({super.key, this.size = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _LogoPainter(),
       ),
     );
   }
+}
 
-  Widget _buildBatteryWidget(int? batteryLevel) {
-    final int value = batteryLevel ?? 0;
-    final bool hasData = batteryLevel != null;
+class _LogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final rect = Rect.fromLTWH(0, 0, w, h);
     
-    Color color = FlowTheme.textSecondary;
-    IconData icon = Icons.battery_unknown_rounded;
-    String status = 'Desconectada';
-    
-    if (hasData) {
-      if (value > 60) {
-        color = const Color(0xFF00F0FF);
-        icon = Icons.battery_full_rounded;
-        status = 'Normal';
-      } else if (value > 20) {
-        color = Colors.amber;
-        icon = Icons.battery_3_bar_rounded;
-        status = 'Alerta';
-      } else {
-        color = FlowTheme.errorRed;
-        icon = Icons.battery_alert_rounded;
-        status = 'Crítica';
-      }
-    }
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFF00FFCC), Color(0xFF00A3FF)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
-              const Expanded(
-                child: Text(
-                  'BATERIA',
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: FlowTheme.textSecondary, letterSpacing: 0.5),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            hasData ? '$value%' : 'N/A',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            status,
-            style: TextStyle(
-              fontSize: 9,
-              color: color.withValues(alpha: 0.8),
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
+    // Formato de pino de localização
+    final path = Path();
+    final center = Offset(w / 2, h * 0.4);
+    final r = w * 0.35;
+    
+    path.moveTo(w / 2, h);
+    path.cubicTo(
+      w * 0.1, h * 0.7,
+      w * 0.1, h * 0.4,
+      w / 2 - r, h * 0.4,
     );
+    path.arcTo(
+      Rect.fromCircle(center: center, radius: r),
+      math.pi,
+      math.pi,
+      false,
+    );
+    path.cubicTo(
+      w * 0.9, h * 0.4,
+      w * 0.9, h * 0.7,
+      w / 2, h,
+    );
+    path.close();
+    canvas.drawPath(path, paint);
+
+    // G interno
+    final innerPaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFF00FFCC), Color(0xFF00A3FF)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final gPath = Path();
+    final innerR = r * 0.6;
+    gPath.arcTo(
+      Rect.fromCircle(center: center, radius: innerR),
+      -math.pi * 0.3,
+      -math.pi * 1.4,
+      false,
+    );
+    gPath.lineTo(center.dx + innerR * 0.8, center.dy);
+    gPath.lineTo(center.dx, center.dy);
+
+    canvas.drawPath(gPath, innerPaint);
   }
 
-  Widget _buildSignalWidget(int? signalStrength) {
-    final int value = signalStrength ?? 0;
-    final bool hasData = signalStrength != null;
-    
-    Color color = FlowTheme.textSecondary;
-    IconData icon = Icons.signal_cellular_nodata_rounded;
-    String status = 'Sem Sinal';
-    
-    if (hasData) {
-      if (value >= 4) {
-        color = const Color(0xFF00F0FF);
-        icon = Icons.signal_cellular_4_bar_rounded;
-        status = 'Excelente';
-      } else if (value >= 2) {
-        color = Colors.amber;
-        icon = Icons.signal_cellular_connected_no_internet_4_bar_rounded;
-        status = 'Regular';
-      } else {
-        color = FlowTheme.errorRed;
-        icon = Icons.signal_cellular_connected_no_internet_0_bar_rounded;
-        status = 'Fraco';
-      }
-    }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.02),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
-              const Expanded(
-                child: Text(
-                  'SINAL GSM',
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: FlowTheme.textSecondary, letterSpacing: 0.5),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+// ─────────────────────────────────────────────────────────────────────────────
+// SignalBars - Barras indicadoras de intensidade do sinal GPS
+// ─────────────────────────────────────────────────────────────────────────────
+class SignalBars extends StatelessWidget {
+  final int signalStrength;
+  const SignalBars({super.key, required this.signalStrength});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: List.generate(5, (index) {
+        final isLit = index < signalStrength;
+        final barHeight = 6.0 + (index * 4.0); // Alturas: 6, 10, 14, 18, 22
+        return Container(
+          width: 4.0,
+          height: barHeight,
+          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(1.5),
+            color: isLit ? const Color(0xFF00F0FF) : Colors.white.withValues(alpha: 0.15),
+            boxShadow: isLit
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
+                      blurRadius: 4,
+                      spreadRadius: 0.5,
+                    )
+                  ]
+                : null,
           ),
-          const SizedBox(height: 6),
-          Text(
-            hasData ? '$value/5' : 'N/A',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            status,
-            style: TextStyle(
-              fontSize: 9,
-              color: color.withValues(alpha: 0.8),
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-  Widget _buildInfoColumn(String title, String value, String unit) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          title.toUpperCase(),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.6),
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              unit,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ],
+        );
+      }),
     );
   }
 }

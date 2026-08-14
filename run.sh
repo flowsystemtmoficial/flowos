@@ -282,7 +282,7 @@ while true; do
     echo -e "${BG_CYAN}${BOLD}      🚀 FlowOS CLI Runner - v2.0         ${NC}"
     echo -e "${BG_CYAN}${BOLD}                                          ${NC}"
     echo -e "\n${BOLD}Selecione o módulo que deseja iniciar:${NC}\n"
-    echo -e "  ${CYAN}[1]${NC} 💈 BarberFlow"
+    echo -e "  ${CYAN}[1]${NC} 📅 Agenda OS"
     echo -e "  ${CYAN}[2]${NC} 🛰️  SentinelaGPS"
     echo -e "  ${CYAN}[3]${NC} 🍔 GrillFlow"
     echo -e "  ${CYAN}[4]${NC} 🏢 FGA Group"
@@ -295,7 +295,7 @@ while true; do
     case $APP_OPTION in
         1)
             clear
-            echo -e "\n${BG_CYAN}${BOLD}           💈 BarberFlow           ${NC}\n"
+            echo -e "\n${BG_CYAN}${BOLD}           📅 Agenda OS           ${NC}\n"
             echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend"
             echo -e "  ${CYAN}[2]${NC} 🚀 Fazer Build Web e Enviar para Vercel"
             echo -e "  ${CYAN}[3]${NC} 📦 Gerar APK (Flutter)"
@@ -306,7 +306,7 @@ while true; do
             
             case $CMD_OPTION in
                 1)
-                    echo -e "${GREEN}Iniciando Frontend (BarberFlow)...${NC}"
+                    echo -e "${GREEN}Iniciando Frontend (Agenda OS)...${NC}"
                     run_flutter_app "lib/main_barber.dart"
                     break
                     ;;
@@ -314,7 +314,7 @@ while true; do
                     deploy_vercel "lib/main_barber.dart" "barberflow" ".vercel_barberflow"
                     ;;
                 3)
-                    build_flutter_apk "barberflow" "lib/main_barber.dart" "BarberFlow"
+                    build_flutter_apk "barberflow" "lib/main_barber.dart" "Agenda OS"
                     ;;
                 0)
                     echo -e "Voltando..."

@@ -69,7 +69,7 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
     } else {
       return [
         AppNotification(
-          title: 'Bem-vindo ao BarberFlow!',
+          title: 'Bem-vindo ao Agenda OS!',
           message: 'Seu aplicativo foi configurado com sucesso. Comece a agendar seus clientes.',
           creationTime: DateTime.now().subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
           status: 'unread',

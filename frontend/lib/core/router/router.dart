@@ -14,6 +14,7 @@ import '../../features/appointments/presentation/appointments_calendar_screen.da
 import '../../features/appointments/presentation/barber_client_booking_screen.dart';
 import '../../features/dashboard/presentation/advanced_dashboard_screen.dart';
 import '../../features/dashboard/presentation/command_center_screen.dart';
+import '../../features/dashboard/presentation/agenda_os_plans_screen.dart';
 import '../../features/members/presentation/members_screen.dart';
 import '../../features/members/presentation/members_directory_screen.dart';
 import '../../features/members/presentation/members_list_screen.dart';
@@ -75,6 +76,7 @@ import '../../features/dashboard/presentation/flowos_customize_brand_screen.dart
 import '../../features/dashboard/presentation/flowos_product_finance_pricing_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_tasks_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_users_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_user_detail_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -192,6 +194,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/command-center',
             name: 'command_center',
             builder: (context, state) => const CommandCenterScreen(),
+          ),
+          GoRoute(
+            path: '/plans',
+            name: 'agenda_plans',
+            builder: (context, state) => const AgendaOsPlansScreen(),
           ),
           GoRoute(
             path: '/barbers/new',
@@ -707,6 +714,20 @@ final routerProvider = Provider<GoRouter>((ref) {
               return FlowOSProductUsersScreen(
                 productId: productId,
                 productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/users/:userId',
+            name: 'admin_product_user_detail',
+            builder: (context, state) {
+              final productId = state.pathParameters['id'] ?? '';
+              final userId = state.pathParameters['userId'] ?? '';
+              final userMap = state.extra as Map<String, dynamic>?;
+              return FlowOSProductUserDetailScreen(
+                productId: productId,
+                userId: int.tryParse(userId) ?? 0,
+                userData: userMap,
               );
             },
           ),

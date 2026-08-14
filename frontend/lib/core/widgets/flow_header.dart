@@ -49,7 +49,7 @@ class FlowHeader extends ConsumerWidget implements PreferredSizeWidget {
               const Text("SELECIONAR ECOSSISTEMA (POSTGRESQL)", style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
               const SizedBox(height: 12),
               _buildContextTile(ref, ctx, "Sentinela GPS", Icons.shield, defaultUrl, const Color(0xFF00E5FF)),
-              _buildContextTile(ref, ctx, "BarberFlow", Icons.content_cut, defaultUrl, Colors.purpleAccent),
+              _buildContextTile(ref, ctx, "Agenda OS", Icons.content_cut, defaultUrl, Colors.purpleAccent),
               _buildContextTile(ref, ctx, "GrillFlow", Icons.local_fire_department, defaultUrl, Colors.orangeAccent),
               const SizedBox(height: 20),
             ],

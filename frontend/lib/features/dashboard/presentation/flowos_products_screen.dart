@@ -23,8 +23,8 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
   final List<Map<String, dynamic>> products = [
     {
       'id': 'barberflow',
-      'name': 'BarberFlow',
-      'description': 'Gestão completa para barbearias, com agendamentos, comissões, e controle financeiro integrado.',
+      'name': 'Agenda OS',
+      'description': 'Gestão completa de agendamentos, comissões, e controle financeiro integrado.',
       'icon': Icons.content_cut,
       'logoAsset': 'assets/logos/barbeflow/barberflow.png',
       'color': Colors.purpleAccent,

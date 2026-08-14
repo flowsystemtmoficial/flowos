@@ -7,8 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/auth/auth_service.dart';
 import 'widgets/barber_promo_carousel.dart';
 // Import do provider do financeiro para mudar a aba caso o usuário pesquise pelas métricas
-import '../../finance/presentation/finance_screen.dart';
 import '../../finance/data/finance_service.dart';
+import 'agenda_os_plans_provider.dart';
 
 class CommandCenterScreen extends ConsumerStatefulWidget {
   const CommandCenterScreen({super.key});
@@ -163,10 +163,22 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       });
       return;
     }
+    final activePlan = ref.read(agendaOsPlanProvider);
     final results = _searchableScreens.where((screen) {
       final titleMatch = screen.title.toLowerCase().contains(query.toLowerCase());
       final descMatch = screen.description.toLowerCase().contains(query.toLowerCase());
-      return titleMatch || descMatch;
+      if (!(titleMatch || descMatch)) return false;
+
+      // Se no Plano Básico, esconde as telas restritas do resultado da busca
+      if (activePlan == AgendaOsPlan.appointmentsOnly) {
+        final isLocked = screen.route != '/appointments' &&
+            screen.route != '/dashboard/new' &&
+            screen.route != '/dashboard/new?retroactive=true' &&
+            screen.route != '/plans' &&
+            screen.route != '/settings';
+        if (isLocked) return false;
+      }
+      return true;
     }).toList();
 
     setState(() {
@@ -185,6 +197,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
     // Monitora o provedor financeiro para garantir que o card esteja carregado
     final financeAsync = ref.watch(financeSummaryProvider);
     final isFinanceLoading = financeAsync.isLoading;
+    final activePlan = ref.watch(agendaOsPlanProvider);
 
     if (_isLoading || isFinanceLoading || !_imagesLoaded) {
       return Scaffold(
@@ -286,16 +299,16 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         glowColor: const Color(0xFF10B981), // Verde Esmeralda
         coverPath: 'assets/capas/barberflow/cover_financeiro.jpg',
       ),
-      _ModuleItem(
-        title: 'Configurações',
-        subtitle: 'Parâmetros e perfil',
-        eyebrow: 'SISTEMA & PREFERÊNCIAS',
-        route: '/settings',
-        isPush: true,
-        glowColor: const Color(0xFFF59E0B), // Âmbar/Laranja
-        coverPath: 'assets/capas/barberflow/cover_configuracoes.jpg',
-      ),
 
+      _ModuleItem(
+        title: 'Planos de Assinatura',
+        subtitle: 'Gerenciar plano e limites da sua conta',
+        eyebrow: 'ASSINATURA',
+        route: '/plans',
+        isPush: true,
+        glowColor: const Color(0xFF00F0FF), // Turquesa Elétrico
+        coverPath: 'assets/capas/barberflow/cover_portal.jpg',
+      ),
     ];
 
     final quickActions = [
@@ -331,9 +344,27 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       ),
     ];
 
+    final filteredModules = activePlan == AgendaOsPlan.appointmentsOnly
+        ? modules.where((m) => m.route == '/appointments' || m.route == '/plans').toList()
+        : modules;
+
+    final filteredQuickActions = activePlan == AgendaOsPlan.appointmentsOnly
+        ? quickActions.where((a) => a.route == '/dashboard/new' || a.route == '/dashboard/new?retroactive=true').toList()
+        : quickActions;
+
     Widget buildQuickActionItem(_QuickActionItem action) {
+      final isActionLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
+          action.route != '/dashboard/new' &&
+          action.route != '/dashboard/new?retroactive=true';
+
       return GestureDetector(
-        onTap: () => context.push(action.route),
+        onTap: () {
+          if (isActionLocked) {
+            _showUpgradeDialog(context);
+          } else {
+            context.push(action.route);
+          }
+        },
         child: SizedBox(
           width: 75,
           child: Column(
@@ -346,17 +377,42 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                   color: Colors.white.withValues(alpha: 0.04),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: const Color(0xFF007788).withValues(alpha: 0.2),
+                    color: isActionLocked 
+                        ? Colors.redAccent.withValues(alpha: 0.1) 
+                        : const Color(0xFF007788).withValues(alpha: 0.2),
                     width: 1.0,
                   ),
                 ),
-                child: Center(
-                  child: Image.asset(
-                    action.iconAsset,
-                    width: 26,
-                    height: 26,
-                    fit: BoxFit.contain,
-                  ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: isActionLocked ? 0.35 : 1.0,
+                      child: Image.asset(
+                        action.iconAsset,
+                        width: 26,
+                        height: 26,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    if (isActionLocked)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF16161C),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            CupertinoIcons.lock_fill,
+                            size: 10,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -367,7 +423,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
-                  color: Colors.white.withValues(alpha: 0.8),
+                  color: isActionLocked 
+                      ? Colors.white.withValues(alpha: 0.4) 
+                      : Colors.white.withValues(alpha: 0.8),
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -487,45 +545,149 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                     color: Colors.white,
                                   ),
                                 ),
-                              ],
-                            ),
-                            const Spacer(),
-                            // Botão de Notificação (Fundo escuro / Sino branco com ponto vermelho)
-                            Stack(
-                              children: [
+                                const SizedBox(height: 6),
                                 GestureDetector(
-                                  onTap: () => context.push('/notifications'),
+                                  onTap: () => context.push('/plans'),
                                   child: Container(
-                                    width: 42,
-                                    height: 42,
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF16161C),
-                                      shape: BoxShape.circle,
+                                      color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                          ? const Color(0xFFA855F7).withValues(alpha: 0.15) 
+                                          : const Color(0xFF10B981).withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(12),
                                       border: Border.all(
-                                        color: Colors.white.withValues(alpha: 0.08),
+                                        color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                            ? const Color(0xFFA855F7).withValues(alpha: 0.3) 
+                                            : const Color(0xFF10B981).withValues(alpha: 0.3),
                                         width: 1.0,
                                       ),
                                     ),
-                                    child: const Icon(
-                                      CupertinoIcons.bell,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 11,
-                                  right: 12,
-                                  child: Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.redAccent,
-                                      shape: BoxShape.circle,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          activePlan == AgendaOsPlan.appointmentsOnly 
+                                              ? CupertinoIcons.lock 
+                                              : CupertinoIcons.checkmark_shield,
+                                          size: 11,
+                                          color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                              ? const Color(0xFFA855F7) 
+                                              : const Color(0xFF10B981),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          activePlan == AgendaOsPlan.appointmentsOnly 
+                                              ? 'Plano Básico (Agendamentos)' 
+                                              : 'Plano Premium (Acesso Total)',
+                                          style: GoogleFonts.inter(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          CupertinoIcons.chevron_right,
+                                          size: 9,
+                                          color: Colors.white.withValues(alpha: 0.7),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ],
+                            ),
+                            const Spacer(),
+                            // Command Bar Pod - Unificação em vidro fosco futurista com BackdropFilter
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.03),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: const Color(0xFF00F0FF).withValues(alpha: 0.18),
+                                      width: 1.0,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF00F0FF).withValues(alpha: 0.02),
+                                        blurRadius: 8,
+                                        spreadRadius: 0.5,
+                                      ),
+                                    ],
+                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      // Notificações
+                                      GestureDetector(
+                                        onTap: () => context.push('/notifications'),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: const BoxDecoration(shape: BoxShape.circle),
+                                          child: Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              const Icon(
+                                                Icons.notifications_none_rounded,
+                                                color: Colors.white,
+                                                size: 20,
+                                              ),
+                                              Positioned(
+                                                right: -2,
+                                                top: -2,
+                                                child: Container(
+                                                  width: 6,
+                                                  height: 6,
+                                                  decoration: const BoxDecoration(
+                                                    color: Colors.redAccent,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      // Configurações
+                                      GestureDetector(
+                                        onTap: () => context.push('/settings'),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: const BoxDecoration(shape: BoxShape.circle),
+                                          child: const Icon(
+                                            Icons.settings_outlined,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      // Logout
+                                      GestureDetector(
+                                        onTap: () => ref.read(authStateProvider.notifier).logout(),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.redAccent.withValues(alpha: 0.1),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.logout_rounded,
+                                            color: Colors.redAccent,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -662,13 +824,29 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                           size: 18,
                                         ),
                                       ),
-                                      title: Text(
-                                        screen.title,
-                                        style: GoogleFonts.inter(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                      title: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              screen.title,
+                                              style: GoogleFonts.inter(
+                                                color: Colors.white,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                          if (activePlan == AgendaOsPlan.appointmentsOnly &&
+                                              screen.route != '/appointments' &&
+                                              screen.route != '/dashboard/new' &&
+                                              screen.route != '/dashboard/new?retroactive=true' &&
+                                              screen.route != '/plans')
+                                            Icon(
+                                              CupertinoIcons.lock_fill,
+                                              size: 14,
+                                              color: Colors.white.withValues(alpha: 0.4),
+                                            ),
+                                        ],
                                       ),
                                       subtitle: Text(
                                         screen.description,
@@ -681,11 +859,20 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                         _searchController.clear();
                                         _onSearchChanged('');
                                         
-                                        if (screen.onTap != null) {
-                                          screen.onTap!(ref);
+                                        final isScreenLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
+                                            screen.route != '/appointments' &&
+                                            screen.route != '/dashboard/new' &&
+                                            screen.route != '/dashboard/new?retroactive=true' &&
+                                            screen.route != '/plans';
+
+                                        if (isScreenLocked) {
+                                          _showUpgradeDialog(context);
+                                        } else {
+                                          if (screen.onTap != null) {
+                                            screen.onTap!(ref);
+                                          }
+                                          context.push(screen.route);
                                         }
-                                        
-                                        context.push(screen.route);
                                       },
                                     );
                                   },
@@ -730,16 +917,16 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                         isWeb
                             ? Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: quickActions.map((action) => buildQuickActionItem(action)).toList(),
+                                children: filteredQuickActions.map((action) => buildQuickActionItem(action)).toList(),
                               )
                             : SizedBox(
                                 height: 95,
                                 child: ListView.builder(
                                   scrollDirection: Axis.horizontal,
                                   physics: const BouncingScrollPhysics(),
-                                  itemCount: quickActions.length,
+                                  itemCount: filteredQuickActions.length,
                                   itemBuilder: (context, index) {
-                                    final action = quickActions[index];
+                                    final action = filteredQuickActions[index];
                                     return Padding(
                                       padding: const EdgeInsets.only(right: 18.0),
                                       child: buildQuickActionItem(action),
@@ -767,13 +954,19 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
-                        final mod = modules[index];
+                        final mod = filteredModules[index];
+                        final isLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
+                            mod.route != '/appointments' &&
+                            mod.route != '/plans';
+
                         return ClipRRect(
                           borderRadius: BorderRadius.circular(24),
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                            child: Container(
-                              decoration: BoxDecoration(
+                            child: Opacity(
+                              opacity: isLocked ? 0.75 : 1.0,
+                              child: Container(
+                                decoration: BoxDecoration(
                                 color: const Color(0xFF16161C).withValues(alpha: 0.85), // Fundo preto escuro igual ao Available Balance (com opacidade para blur)
                                 borderRadius: BorderRadius.circular(24),
                                 border: Border.all(
@@ -822,10 +1015,14 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                       color: Colors.transparent,
                                       child: InkWell(
                                         onTap: () {
-                                          if (mod.isPush) {
-                                            context.push(mod.route);
+                                          if (isLocked) {
+                                            _showUpgradeDialog(context);
                                           } else {
-                                            context.go(mod.route);
+                                            if (mod.isPush) {
+                                              context.push(mod.route);
+                                            } else {
+                                              context.go(mod.route);
+                                            }
                                           }
                                         },
                                         borderRadius: BorderRadius.circular(24),
@@ -841,9 +1038,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                                   children: [
                                                     // Eyebrow neon superior
                                                     Text(
-                                                      mod.eyebrow,
+                                                      isLocked ? '${mod.eyebrow} 🔒' : mod.eyebrow,
                                                       style: GoogleFonts.inter(
-                                                        color: mod.glowColor,
+                                                        color: isLocked ? Colors.white.withValues(alpha: 0.4) : mod.glowColor,
                                                         fontSize: 9.5,
                                                         fontWeight: FontWeight.w800,
                                                         letterSpacing: 1.5,
@@ -884,16 +1081,20 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                                 padding: const EdgeInsets.all(8),
                                                 decoration: BoxDecoration(
                                                   shape: BoxShape.circle,
-                                                  color: mod.glowColor.withValues(alpha: 0.1),
+                                                  color: isLocked 
+                                                      ? Colors.white.withValues(alpha: 0.05) 
+                                                      : mod.glowColor.withValues(alpha: 0.1),
                                                   border: Border.all(
-                                                    color: mod.glowColor.withValues(alpha: 0.15),
+                                                    color: isLocked 
+                                                        ? Colors.white.withValues(alpha: 0.15) 
+                                                        : mod.glowColor.withValues(alpha: 0.15),
                                                     width: 1,
                                                   ),
                                                 ),
                                                 child: Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  color: mod.glowColor,
-                                                  size: 20,
+                                                  isLocked ? CupertinoIcons.lock_fill : Icons.chevron_right_rounded,
+                                                  color: isLocked ? Colors.white.withValues(alpha: 0.5) : mod.glowColor,
+                                                  size: isLocked ? 16 : 20,
                                                 ),
                                               ),
                                             ],
@@ -906,9 +1107,10 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                               ),
                             ),
                           ),
-                        );
+                        ),
+                      );
                       },
-                      childCount: modules.length,
+                      childCount: filteredModules.length,
                     ),
                   ),
                 ),
@@ -916,6 +1118,118 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  void _showUpgradeDialog(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return ClipRRect(
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(28),
+            topRight: Radius.circular(28),
+          ),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              decoration: BoxDecoration(
+                color: const Color(0xFF16161C).withValues(alpha: 0.95),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(28),
+                  topRight: Radius.circular(28),
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  width: 1.0,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFA855F7).withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFFA855F7).withValues(alpha: 0.3),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFA855F7),
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Funcionalidade Premium',
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Você está no Plano Básico (Apenas Agendamentos). Faça upgrade para o Plano Premium para ter acesso completo a membros, serviços, financeiro e configurações.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      fontSize: 14,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFA855F7),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(25),
+                        ),
+                        elevation: 0,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        context.push('/plans');
+                      },
+                      child: Text(
+                        'Ver Planos & Upgrade',
+                        style: GoogleFonts.inter(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(
+                      'Voltar',
+                      style: GoogleFonts.inter(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

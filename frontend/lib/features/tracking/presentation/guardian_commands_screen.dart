@@ -510,45 +510,52 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
             style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'cancel'),
-              child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
-            ),
-            TouchScaleEffect(
-              onTap: () => Navigator.pop(ctx, 'sms'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.3)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
                 ),
-                child: const Text(
-                  'Enviar via SMS',
-                  style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'sms'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.04),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.3)),
+                    ),
+                    child: const Text(
+                      'Enviar via SMS',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            TouchScaleEffect(
-              onTap: () => Navigator.pop(ctx, 'gprs'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: FlowTheme.errorRed,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: FlowTheme.errorRed.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                    )
-                  ]
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'gprs'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: FlowTheme.errorRed,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: FlowTheme.errorRed.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                        )
+                      ]
+                    ),
+                    child: const Text(
+                      'Tentar GPRS',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'Tentar GPRS',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                ),
-              ),
+              ],
             ),
           ],
         ),
@@ -574,45 +581,56 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
             style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'cancel'),
-              child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
-            ),
-            TouchScaleEffect(
-              onTap: () => Navigator.pop(ctx, 'sms'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.3)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
                 ),
-                child: const Text(
-                  'Enviar via SMS',
-                  style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'sms'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.04),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.3)),
+                    ),
+                    child: const Text(
+                      'Enviar via SMS',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            TouchScaleEffect(
-              onTap: () => Navigator.pop(ctx, 'gprs'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF),
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF)).withValues(alpha: 0.25),
-                      blurRadius: 8,
-                    )
-                  ]
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'gprs'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF)).withValues(alpha: 0.25),
+                          blurRadius: 8,
+                        )
+                      ]
+                    ),
+                    child: Text(
+                      type == 'block_engine' ? 'Bloquear GPRS' : 'Desbloquear GPRS',
+                      style: TextStyle(
+                        color: type == 'block_engine' ? Colors.white : Colors.black,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 ),
-                child: Text(
-                  type == 'block_engine' ? 'Bloquear GPRS' : 'Desbloquear GPRS',
-                  style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
-                ),
-              ),
+              ],
             ),
           ],
         ),
@@ -1182,8 +1200,8 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                                 if (tracker.signalStrength != null)
                                   _buildTelemetryMiniBadge(
                                     icon: Icons.signal_cellular_alt_rounded,
-                                    text: '${tracker.signalStrength}%',
-                                    color: tracker.signalStrength! > 50 ? const Color(0xFF00F0FF) : Colors.orangeAccent,
+                                    text: '${tracker.signalStrength}/5',
+                                    color: tracker.signalStrength! >= 4 ? const Color(0xFF00F0FF) : (tracker.signalStrength! >= 2 ? Colors.orangeAccent : Colors.redAccent),
                                   ),
                               ],
                             ),

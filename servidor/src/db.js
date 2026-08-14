@@ -73,7 +73,7 @@ export async function savePlanningDataPg(jsonData) {
  * 
  * @returns {{ success: boolean, trackerId?: string, vehicleId?: string, reason?: string }}
  */
-export async function reportPositionPg(imei, latitude, longitude, speed, ignition, batteryLevel, signalStrength) {
+export async function reportPositionPg(imei, latitude, longitude, speed, ignition, batteryLevel, signalStrength, gpsTime = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -96,6 +96,7 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
     const trackerId = tracker.id;
     const vehicleId = tracker.vehicle_id;
     const now = new Date();
+    const pingTime = gpsTime ? new Date(gpsTime) : now;
 
     // 2. Atualiza o tracker (status online, última posição conhecida)
     await client.query(
@@ -110,19 +111,23 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
         signal_strength = COALESCE($7, signal_strength),
         updated_at = $5
        WHERE id = $8`,
-      [latitude, longitude, speed, ignition, now, batteryLevel, signalStrength, trackerId]
+      [latitude, longitude, speed, ignition, pingTime, batteryLevel, signalStrength, trackerId]
     );
 
-    // 3. Insere no histórico com PostGIS (apenas se o tracker tem veículo vinculado)
+    // 3. Insere no histórico com PostGIS (apenas se o tracker tem veículo vinculado e não é ponto de drift parado)
     if (vehicleId) {
-      // Usa a função SQL criada na migração PostGIS para inserir com GEOMETRY
-      await client.query(
-        `SELECT insert_tracker_position($1, $2, $3, $4, $5, $6, NULL)`,
-        [vehicleId, trackerId, latitude, longitude, speed, ignition]
-      );
+      // Filtragem anti-drift: só grava no histórico se a ignição estiver ativa OU se houver velocidade real
+      const shouldSaveHistory = ignition === true || speed > 0;
+      if (shouldSaveHistory) {
+        // Usa a função SQL com o timestamp do ping do GPS
+        await client.query(
+          `SELECT insert_tracker_position($1, $2, $3, $4, $5, $6, NULL, $7)`,
+          [vehicleId, trackerId, latitude, longitude, speed, ignition, pingTime]
+        );
+      }
 
       // 4. Lógica de Viagens/Rotas (migrada do Convex)
-      await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, ignition, now);
+      await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, ignition, pingTime);
     }
 
     await client.query('COMMIT');

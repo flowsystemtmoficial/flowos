@@ -1,0 +1,1140 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/network/convex_client.dart';
+import '../../../core/theme/flow_theme.dart';
+import '../../../core/utils/url_helper.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
+import '../../tracking/domain/tracking_provider.dart';
+import '../../tracking/presentation/guardian_commands_screen.dart'; // Para reutilizar RadarProgressIndicator, TouchScaleEffect e smsTemplates
+
+class FlowOSProductUserDetailScreen extends ConsumerStatefulWidget {
+  final String productId;
+  final int userId;
+  final Map<String, dynamic>? userData;
+
+  const FlowOSProductUserDetailScreen({
+    super.key,
+    required this.productId,
+    required this.userId,
+    this.userData,
+  });
+
+  @override
+  ConsumerState<FlowOSProductUserDetailScreen> createState() => _FlowOSProductUserDetailScreenState();
+}
+
+class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUserDetailScreen> {
+  GoogleMapController? _mapController;
+  bool _isSending = false;
+  bool _isFollowing = true;
+  LatLng? _lastKnownPosition;
+  final Set<Marker> _markers = {};
+
+  @override
+  void dispose() {
+    _mapController?.dispose();
+    super.dispose();
+  }
+
+  void _updateMarkers(TrackerModel tracker) {
+    final pos = LatLng(tracker.latitude, tracker.longitude);
+    _lastKnownPosition = pos;
+
+    _markers.clear();
+    _markers.add(
+      Marker(
+        markerId: MarkerId(tracker.id),
+        position: pos,
+        infoWindow: InfoWindow(
+          title: '${tracker.brand} ${tracker.vehicleModel}',
+          snippet: tracker.plate,
+        ),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+          tracker.status == 'online' ? BitmapDescriptor.hueCyan : BitmapDescriptor.hueRed
+        ),
+      ),
+    );
+
+    if (_isFollowing && _mapController != null) {
+      _mapController!.animateCamera(CameraUpdate.newLatLng(pos));
+    }
+  }
+
+  Future<void> _showSmsDialog(TrackerModel tracker, String commandType, String label) async {
+    final TextEditingController chipController = TextEditingController(text: tracker.simCard ?? '');
+    int selectedIndex = 0; // Default: J16
+
+    String getCommandForType(SmsTemplate t, String type) {
+      if (type == 'block_engine') return t.blockCommand;
+      if (type == 'unblock_engine') return t.unblockCommand;
+      if (type.contains('status') || type == 'custom') return t.statusCommand;
+      if (type == 'reset_device') return t.resetCommand;
+      return 'RELAY,1#';
+    }
+
+    final TextEditingController commandController = TextEditingController(
+      text: getCommandForType(smsTemplates[selectedIndex], commandType),
+    );
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: Colors.white10, width: 1.5),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00F0FF).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.sms_outlined, color: Color(0xFF00F0FF), size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Comando SMS ($label)', 
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'O comando será enviado como mensagem de texto SMS para o chip do rastreador.',
+                  style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Número do Chip:',
+                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: chipController,
+                  keyboardType: TextInputType.phone,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Ex: +55 85 99999-9999',
+                    hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+                    filled: true,
+                    fillColor: Colors.white.withOpacity(0.03),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Colors.white10),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Modelo do Rastreador:',
+                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.03),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      value: selectedIndex,
+                      dropdownColor: const Color(0xFF0B0C10),
+                      isExpanded: true,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      items: List.generate(
+                        smsTemplates.length,
+                        (index) => DropdownMenuItem(
+                          value: index,
+                          child: Text(smsTemplates[index].label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setModalState(() {
+                            selectedIndex = val;
+                            commandController.text = getCommandForType(smsTemplates[selectedIndex], commandType);
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Texto da Mensagem (Comando):',
+                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: commandController,
+                  style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: Colors.white.withOpacity(0.03),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Colors.white10),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+            ),
+            TouchScaleEffect(
+              onTap: () async {
+                final phone = chipController.text.trim();
+                final text = commandController.text.trim();
+                if (phone.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
+                  );
+                  return;
+                }
+                Navigator.pop(ctx);
+
+                final Uri smsUri = Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}');
+                try {
+                  await launchUrl(smsUri);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Não foi possível abrir o app de SMS: $e'), backgroundColor: FlowTheme.errorRed),
+                    );
+                  }
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00F0FF),
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF00F0FF).withOpacity(0.2),
+                      blurRadius: 8,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.send_rounded, color: Colors.black, size: 14),
+                    SizedBox(width: 6),
+                    Text(
+                      'Abrir App de SMS', 
+                      style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showGprsProgressDialog(
+    TrackerModel tracker, 
+    String type, 
+    String label, 
+    Map<String, dynamic> args
+  ) async {
+    String step = 'sending'; // 'sending' -> 'waiting' -> 'success' | 'failed' | 'timeout'
+    String message = 'Enviando comando para o servidor...';
+    String? errorDetail;
+    final List<String> logs = [
+      '> CONECTANDO AO SERVIDOR SENTINELA...',
+      '> ENVIANDO COMANDO VIA PORTA TCP GPRS...',
+    ];
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          Future<void> executeAndMonitor() async {
+            try {
+              final convex = ref.read(convexClientProvider);
+              final dynamic result = await convex.mutation('gt_commands:send', args);
+
+              if (result == null || result is! String) {
+                setModalState(() {
+                  step = 'failed';
+                  message = 'Erro ao registrar comando.';
+                  logs.add('> ERRO: REGISTRO FALHOU NO CONVEX.');
+                });
+                return;
+              }
+
+              final String commandId = result;
+              setModalState(() {
+                step = 'waiting';
+                message = 'Aguardando resposta do veículo via internet...';
+                logs.add('> SUCESSO: COMANDO ENVIADO.');
+                logs.add('> ID: ${commandId.substring(0, math.min(10, commandId.length))}...');
+                logs.add('> AGUARDANDO CONFIRMAÇÃO DO APARELHO...');
+              });
+
+              int seconds = 0;
+              bool finished = false;
+
+              while (seconds < 15 && !finished && dialogCtx.mounted) {
+                await Future.delayed(const Duration(seconds: 1));
+                seconds++;
+
+                final cmdData = await convex.query('gt_commands:get', {'id': commandId});
+                if (cmdData != null && cmdData is Map) {
+                  final status = cmdData['status'] as String? ?? 'pending';
+                  final errorMsg = cmdData['errorMessage'] as String?;
+
+                  if (status == 'confirmed') {
+                    finished = true;
+                    setModalState(() {
+                      step = 'success';
+                      message = '✅ Comando executado!';
+                      logs.add('> STATUS: CONFIRMADO');
+                      logs.add('> OPERAÇÃO CONCLUÍDA COM SUCESSO!');
+                    });
+
+                    Future.delayed(const Duration(milliseconds: 1800), () {
+                      if (dialogCtx.mounted) {
+                        Navigator.pop(dialogCtx);
+                      }
+                    });
+                  } else if (status == 'failed') {
+                    finished = true;
+                    setModalState(() {
+                      step = 'failed';
+                      message = '❌ O comando falhou no rastreador.';
+                      errorDetail = errorMsg ?? 'Erro desconhecido do aparelho.';
+                      logs.add('> STATUS: FALHA');
+                      logs.add('> ERRO NO RASTREADOR.');
+                    });
+                  } else {
+                    setModalState(() {
+                      logs.add('> PINGING VEHICLE... AGUARDANDO (${15 - seconds}s)');
+                    });
+                  }
+                }
+              }
+
+              if (!finished && seconds >= 15) {
+                setModalState(() {
+                  step = 'timeout';
+                  message = '⚠️ Sem resposta do veículo.';
+                  errorDetail = 'O sinal de internet do rastreador pode estar fraco ou o aparelho em repouso.';
+                  logs.add('> TIMEOUT: SEM RESPOSTA.');
+                });
+              }
+            } catch (e) {
+              setModalState(() {
+                step = 'failed';
+                message = 'Erro de rede ou execução.';
+                errorDetail = e.toString();
+                logs.add('> ERRO EXCEPCIONAL DE REDE.');
+              });
+            }
+          }
+
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (step == 'sending') {
+              step = 'sending_in_flight';
+              executeAndMonitor();
+            }
+          });
+
+          Color accentColor = const Color(0xFF00F0FF);
+          if (step == 'success') {
+            accentColor = Colors.greenAccent;
+          } else if (step == 'failed') {
+            accentColor = FlowTheme.errorRed;
+          } else if (step == 'timeout') {
+            accentColor = Colors.amberAccent;
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: accentColor.withOpacity(0.25), width: 2),
+            ),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (step == 'sending' || step == 'sending_in_flight' || step == 'waiting')
+                    RadarProgressIndicator(color: accentColor, size: 100)
+                  else if (step == 'success')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.greenAccent.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 56),
+                    )
+                  else if (step == 'failed')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: FlowTheme.errorRed.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.error_outline_rounded, color: FlowTheme.errorRed, size: 56),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.amberAccent.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.hourglass_empty_rounded, color: Colors.amberAccent, size: 56),
+                    ),
+                  const SizedBox(height: 20),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  if (errorDetail != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorDetail!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.maxFinite,
+                    height: 100,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: logs.map((log) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            log,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              color: log.contains('ERRO') || log.contains('FALHA') 
+                                  ? FlowTheme.errorRed 
+                                  : (log.contains('SUCESSO') || log.contains('CONFIRMADO') ? Colors.greenAccent : const Color(0xFF00F0FF)),
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )).toList(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (step == 'failed' || step == 'timeout') ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => Navigator.pop(dialogCtx),
+                            child: const Text('Fechar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF00F0FF),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () {
+                              Navigator.pop(dialogCtx);
+                              _showSmsDialog(tracker, type, label);
+                            },
+                            icon: const Icon(Icons.sms_rounded, color: Colors.black, size: 14),
+                            label: const Text('Via SMS', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _sendCommand(TrackerModel tracker, {
+    required String type, 
+    required String label, 
+    String? payload,
+    bool requireConfirm = true,
+  }) async {
+    if (tracker.status != 'online') {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: Colors.amber, width: 1.5),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.amber),
+              SizedBox(width: 10),
+              Text('Veículo Offline', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Text(
+            'O veículo ${tracker.plate} está desconectado da internet (offline).\n\nComandos via internet provavelmente NÃO funcionarão agora.',
+            style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+          ),
+          actions: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                ),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'sms'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.04),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.3)),
+                    ),
+                    child: const Text(
+                      'Enviar via SMS',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'gprs'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: FlowTheme.errorRed,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: FlowTheme.errorRed.withOpacity(0.25),
+                          blurRadius: 8,
+                        )
+                      ]
+                    ),
+                    child: const Text(
+                      'Tentar GPRS',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      if (choice == null || choice == 'cancel') return;
+      if (choice == 'sms') {
+        await _showSmsDialog(tracker, type, label);
+        return;
+      }
+    } else if (requireConfirm) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: Colors.white10, width: 1.5),
+          ),
+          title: Text('Confirmar $label', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          content: Text(
+            'Como deseja enviar o comando de $label para o veículo ${tracker.plate}?',
+            style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+          ),
+          actions: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                ),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'sms'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.04),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.3)),
+                    ),
+                    child: const Text(
+                      'Enviar via SMS',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ),
+                TouchScaleEffect(
+                  onTap: () => Navigator.pop(ctx, 'gprs'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF)).withOpacity(0.25),
+                          blurRadius: 8,
+                        )
+                      ]
+                    ),
+                    child: Text(
+                      type == 'block_engine' ? 'Bloquear GPRS' : 'Desbloquear GPRS',
+                      style: TextStyle(
+                        color: type == 'block_engine' ? Colors.white : Colors.black,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      if (choice == null || choice == 'cancel') return;
+      if (choice == 'sms') {
+        await _showSmsDialog(tracker, type, label);
+        return;
+      }
+    }
+
+    final Map<String, dynamic> args = {
+      'trackerId': tracker.id,
+      'commandType': type,
+      'notes': 'Enviado via Painel Admin',
+    };
+
+    if (payload != null) {
+      args['payload'] = payload;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      await _showGprsProgressDialog(tracker, type, label, args);
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final username = widget.userData?['username'] ?? 'Usuário';
+    final email = widget.userData?['email'] ?? '';
+    final role = widget.userData?['role'] ?? 'Cliente';
+    final photoUrl = widget.userData?['photo_url'];
+    final active = widget.userData?['active'] ?? true;
+    final createdAt = widget.userData?['created_at'];
+
+    // Monitora a stream de rastreadores para encontrar o do usuário
+    final trackersAsync = ref.watch(trackingStreamProvider);
+    TrackerModel? userTracker;
+
+    if (trackersAsync.valueOrNull != null && email.isNotEmpty) {
+      try {
+        userTracker = trackersAsync.value!.firstWhere(
+          (t) => t.clientEmail == email,
+          orElse: () => trackersAsync.value!.firstWhere(
+            (t) => t.clientEmail.toLowerCase() == email.toLowerCase(),
+            orElse: () => trackersAsync.value!.firstWhere(
+              (t) => t.plate.toLowerCase() == email.toLowerCase(),
+              orElse: () => throw Exception('Rastreador não encontrado'),
+            ),
+          ),
+        );
+      } catch (_) {
+        userTracker = null;
+      }
+    }
+
+    // Se o tracker for atualizado e tiver coordenadas, atualiza marcadores e centraliza se o "Seguir" estiver ativado
+    if (userTracker != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _updateMarkers(userTracker!);
+        }
+      });
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF06070D),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => context.pop(),
+        ),
+        title: const FlowAppBarTitle(
+          title: 'Detalhes do Usuário',
+          icon: Icons.person_outline,
+          gradientColors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // --- CARD DO PERFIL (GLASSMORPHISM) ---
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.02),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withOpacity(0.06), width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      // Avatar
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFF00F0FF).withOpacity(0.3), width: 2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF00F0FF).withOpacity(0.1),
+                              blurRadius: 12,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                        child: CircleAvatar(
+                          backgroundColor: const Color(0xFF161A22),
+                          backgroundImage: photoUrl != null && photoUrl.toString().isNotEmpty
+                              ? NetworkImage(normalizeUrl(photoUrl))
+                              : null,
+                          child: photoUrl == null || photoUrl.toString().isEmpty
+                              ? Text(
+                                  username.isNotEmpty ? username[0].toUpperCase() : 'U',
+                                  style: const TextStyle(color: Color(0xFF00F0FF), fontSize: 28, fontWeight: FontWeight.bold),
+                                )
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      // Dados do Perfil
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              username,
+                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              email,
+                              style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.purple.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.purple.withOpacity(0.4)),
+                                  ),
+                                  child: Text(
+                                    role.replaceAll('tracker_user', 'Cliente GPS').toUpperCase(),
+                                    style: const TextStyle(color: Colors.purpleAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: active ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: active ? Colors.green.withOpacity(0.4) : Colors.red.withOpacity(0.4)),
+                                  ),
+                                  child: Text(
+                                    active ? 'ATIVO' : 'INATIVO',
+                                    style: TextStyle(color: active ? Colors.greenAccent : Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // --- SEÇÃO DE RASTREAMENTO E CONTROLE ---
+            if (widget.productId == 'guardian' || widget.productId == 'tracker') ...[
+              const Text(
+                'VEÍCULO E RASTREAMENTO',
+                style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1),
+              ),
+              const SizedBox(height: 12),
+
+              trackersAsync.when(
+                data: (trackers) {
+                  if (userTracker == null) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        color: Colors.white.withOpacity(0.02),
+                        child: const Center(
+                          child: Column(
+                            children: [
+                              Icon(Icons.motorcycle_outlined, color: Colors.white24, size: 48),
+                              SizedBox(height: 12),
+                              Text(
+                                'Nenhum rastreador/veículo vinculado a este usuário.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  final tracker = userTracker;
+                  final isBlocked = tracker.isBlocked;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Card de Status do Veículo
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.01),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white.withOpacity(0.04)),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.motorcycle,
+                                    color: tracker.status == 'online' ? const Color(0xFF00F0FF) : Colors.white24,
+                                    size: 32,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${tracker.brand} ${tracker.vehicleModel}',
+                                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                                        ),
+                                        Text(
+                                          'Placa: ${tracker.plate} | IMEI: ${tracker.imei}',
+                                          style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: tracker.status == 'online' ? Colors.cyan.withOpacity(0.2) : Colors.grey.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: tracker.status == 'online' ? Colors.cyan : Colors.grey),
+                                    ),
+                                    child: Text(
+                                      tracker.status.toUpperCase(),
+                                      style: TextStyle(
+                                        color: tracker.status == 'online' ? const Color(0xFF00F0FF) : Colors.white60,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Divider(color: Colors.white10, height: 24),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildVehicleStat(
+                                    icon: Icons.key_rounded,
+                                    value: tracker.ignition ? 'Ligada' : 'Desligada',
+                                    label: 'Ignição',
+                                    color: tracker.ignition ? Colors.greenAccent : Colors.white24,
+                                  ),
+                                  _buildVehicleStat(
+                                    icon: Icons.battery_charging_full_rounded,
+                                    value: tracker.batteryLevel != null ? '${tracker.batteryLevel}%' : '--',
+                                    label: 'Bateria',
+                                    color: tracker.batteryLevel != null && tracker.batteryLevel! > 20 ? Colors.cyanAccent : Colors.orangeAccent,
+                                  ),
+                                  _buildVehicleStat(
+                                    icon: isBlocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                                    value: isBlocked ? 'Bloqueado' : 'Liberado',
+                                    label: 'Status Motor',
+                                    color: isBlocked ? FlowTheme.errorRed : Colors.greenAccent,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Mapa do Google Maps
+                      Container(
+                        height: 300,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: Colors.white.withOpacity(0.08), width: 1.5),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Stack(
+                            children: [
+                              GoogleMap(
+                                initialCameraPosition: CameraPosition(
+                                  target: LatLng(tracker.latitude, tracker.longitude),
+                                  zoom: 16,
+                                ),
+                                markers: _markers,
+                                mapType: MapType.hybrid,
+                                myLocationButtonEnabled: false,
+                                trafficEnabled: false,
+                                onMapCreated: (controller) {
+                                  _mapController = controller;
+                                },
+                              ),
+                              // Botão Seguir Veículo
+                              Positioned(
+                                top: 12,
+                                right: 12,
+                                child: FloatingActionButton.small(
+                                  backgroundColor: const Color(0xFF0F111A).withOpacity(0.85),
+                                  onPressed: () {
+                                    setState(() => _isFollowing = !_isFollowing);
+                                    if (_isFollowing && _lastKnownPosition != null && _mapController != null) {
+                                      _mapController!.animateCamera(CameraUpdate.newLatLng(_lastKnownPosition!));
+                                    }
+                                  },
+                                  child: Icon(
+                                    _isFollowing ? Icons.gps_fixed : Icons.gps_not_fixed,
+                                    color: _isFollowing ? const Color(0xFF00F0FF) : Colors.white60,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Botões de Comando
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: isBlocked ? const Color(0xFF1C1E26) : FlowTheme.errorRed.withOpacity(0.85),
+                                disabledBackgroundColor: Colors.white10,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                side: BorderSide(
+                                  color: isBlocked ? Colors.white10 : FlowTheme.errorRed.withOpacity(0.5),
+                                  width: 1.5,
+                                ),
+                              ),
+                              onPressed: _isSending
+                                  ? null
+                                  : () => _sendCommand(tracker, type: 'block_engine', label: 'Bloqueio do Motor'),
+                              icon: Icon(Icons.lock_rounded, color: isBlocked ? Colors.white24 : Colors.white, size: 20),
+                              label: const Text(
+                                'BLOQUEAR',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: !isBlocked ? const Color(0xFF1C1E26) : const Color(0xFF00F0FF).withOpacity(0.85),
+                                disabledBackgroundColor: Colors.white10,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                side: BorderSide(
+                                  color: !isBlocked ? Colors.white10 : const Color(0xFF00F0FF).withOpacity(0.5),
+                                  width: 1.5,
+                                ),
+                              ),
+                              onPressed: _isSending
+                                  ? null
+                                  : () => _sendCommand(tracker, type: 'unblock_engine', label: 'Desbloqueio do Motor'),
+                              icon: Icon(
+                                Icons.lock_open_rounded,
+                                color: !isBlocked ? Colors.white24 : Colors.black,
+                                size: 20,
+                              ),
+                              label: Text(
+                                'DESBLOQUEAR',
+                                style: TextStyle(
+                                  color: !isBlocked ? Colors.white24 : Colors.black,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+                loading: () => const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(32),
+                    child: CircularProgressIndicator(color: Color(0xFF00F0FF)),
+                  ),
+                ),
+                error: (err, stack) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Erro ao carregar telemetria: $err',
+                      style: const TextStyle(color: FlowTheme.errorRed),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVehicleStat({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.08),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          value,
+          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          label,
+          style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+        ),
+      ],
+    );
+  }
+}

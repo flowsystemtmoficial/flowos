@@ -151,7 +151,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
 
     // Filtra
     if (_currentFilter == AppFilter.barber) {
-      return combined.where((u) => (u['appType'] as String) == 'BarberFlow').toList();
+      return combined.where((u) => (u['appType'] as String) == 'Agenda OS').toList();
     } else if (_currentFilter == AppFilter.grill) {
       return combined.where((u) => (u['appType'] as String) == 'GrillFlow').toList();
     } else if (_currentFilter == AppFilter.guardian) {
@@ -192,7 +192,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
         children: [
           _buildFilterChip('Todos', AppFilter.all, Icons.apps, Colors.white),
           const SizedBox(width: 8),
-          _buildFilterChip('BarberFlow', AppFilter.barber, Icons.content_cut, Colors.purpleAccent),
+          _buildFilterChip('Agenda OS', AppFilter.barber, Icons.content_cut, Colors.purpleAccent),
           const SizedBox(width: 8),
           _buildFilterChip('GrillFlow', AppFilter.grill, Icons.local_fire_department, Colors.orangeAccent),
           const SizedBox(width: 8),

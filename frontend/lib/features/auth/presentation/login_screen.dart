@@ -21,9 +21,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _otpController = TextEditingController();
+  final _forgotEmailController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _obscureForgotPassword = true;
   VideoPlayerController? _videoController;
   bool _isLoginMode = true;
+  bool _isForgotPasswordMode = false;
   bool _isLoading = false;
   String? _errorMsg;
   bool _showForm = false;
@@ -94,6 +98,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _otpController.dispose();
+    _forgotEmailController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -172,11 +178,350 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
+  Future<void> _handleForgotPassword() async {
+    FocusScope.of(context).unfocus();
+    final email = _forgotEmailController.text.trim();
+
+    if (email.isEmpty) {
+      setState(() {
+        _errorMsg = 'Informe o seu e-mail para recuperar a senha.';
+      });
+      return;
+    }
+
+    if (!email.contains('@')) {
+      setState(() {
+        _errorMsg = 'Informe um e-mail válido.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
+
+    try {
+      final authService = ref.read(authServiceProvider);
+      await authService.forgotPassword(email);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _step = 11; // Avança para o passo de digitar o código e nova senha
+          _errorMsg = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Código de recuperação enviado para o seu e-mail!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMsg = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleResetPassword() async {
+    FocusScope.of(context).unfocus();
+    final email = _forgotEmailController.text.trim();
+    final code = _otpController.text.trim();
+    final newPassword = _passwordController.text.trim();
+    final confirmPassword = _confirmPasswordController.text.trim();
+
+    if (code.isEmpty || newPassword.isEmpty || confirmPassword.isEmpty) {
+      setState(() {
+        _errorMsg = 'Todos os campos são obrigatórios.';
+      });
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setState(() {
+        _errorMsg = 'A nova senha deve ter no mínimo 6 caracteres.';
+      });
+      return;
+    }
+
+    if (newPassword != confirmPassword) {
+      setState(() {
+        _errorMsg = 'As senhas digitadas não coincidem.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
+
+    try {
+      final authService = ref.read(authServiceProvider);
+      await authService.resetPassword(email, code, newPassword);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isForgotPasswordMode = false;
+          _step = 1;
+          _forgotEmailController.clear();
+          _otpController.clear();
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+          _errorMsg = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Senha redefinida com sucesso! Faça login com a nova senha.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMsg = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   Widget _buildLogo(AppConfig config, {double size = 80}) {
     return FlowLogo(size: size, forceEcosystem: true);
   }
 
   Widget _buildForm(AppConfig config) {
+    if (_isForgotPasswordMode) {
+      if (_step == 10) {
+        // Passo 10: Digitar Email de Recuperação
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'RECUPERAR SENHA',
+              style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _forgotEmailController,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                hintText: 'Digite o seu e-mail cadastrado',
+                hintStyle: const TextStyle(color: Colors.white30),
+                filled: true,
+                fillColor: Colors.transparent,
+                prefixIcon: const Icon(Icons.email_outlined, color: Colors.white54),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+                ),
+              ),
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 16),
+              Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 14), textAlign: TextAlign.center),
+            ],
+            const SizedBox(height: 32),
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: config.primaryColor.withValues(alpha: 0.35),
+                    blurRadius: 20,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : _handleForgotPassword,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: config.primaryColor,
+                  foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: _isLoading 
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                    : const Text('Enviar Código', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, inherit: true)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _isForgotPasswordMode = false;
+                  _step = 1;
+                  _errorMsg = null;
+                });
+              },
+              child: const Text('Voltar ao Login', style: TextStyle(color: Colors.white54)),
+            )
+          ],
+        );
+      }
+
+      if (_step == 11) {
+        // Passo 11: Digitar Código e Nova Senha
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'CÓDIGO DE VERIFICAÇÃO',
+              style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _otpController,
+              style: const TextStyle(color: Colors.white),
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                hintText: 'Digite o código de 6 dígitos recebido',
+                hintStyle: const TextStyle(color: Colors.white30),
+                filled: true,
+                fillColor: Colors.transparent,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'NOVA SENHA',
+              style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _passwordController,
+              obscureText: _obscureForgotPassword,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Nova Senha (mín. 6 caracteres)',
+                hintStyle: const TextStyle(color: Colors.white30),
+                filled: true,
+                fillColor: Colors.transparent,
+                prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscureForgotPassword ? Icons.visibility_off : Icons.visibility,
+                    color: Colors.white54,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _obscureForgotPassword = !_obscureForgotPassword;
+                    });
+                  },
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'CONFIRMAR NOVA SENHA',
+              style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _confirmPasswordController,
+              obscureText: _obscureForgotPassword,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Confirme a Nova Senha',
+                hintStyle: const TextStyle(color: Colors.white30),
+                filled: true,
+                fillColor: Colors.transparent,
+                prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+                ),
+              ),
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 16),
+              Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 14), textAlign: TextAlign.center),
+            ],
+            const SizedBox(height: 32),
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: config.primaryColor.withValues(alpha: 0.35),
+                    blurRadius: 20,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : _handleResetPassword,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: config.primaryColor,
+                  foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: _isLoading 
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                    : const Text('Redefinir Senha', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, inherit: true)),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _step = 10;
+                  _errorMsg = null;
+                });
+              },
+              child: const Text('Voltar', style: TextStyle(color: Colors.white54)),
+            )
+          ],
+        );
+      }
+    }
+
     if (_step == 2) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -342,13 +687,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Lembrar usuário', style: TextStyle(color: Colors.grey, fontSize: 14)),
-              Switch(
-                value: _rememberUsername,
-                onChanged: (v) => setState(() => _rememberUsername = v),
-                activeThumbColor: config.primaryColor,
-                inactiveThumbColor: Colors.grey,
-                inactiveTrackColor: const Color(0xFF2A2A2A),
+              Row(
+                children: [
+                  const Text('Lembrar usuário', style: TextStyle(color: Colors.grey, fontSize: 14)),
+                  const SizedBox(width: 4),
+                  Transform.scale(
+                    scale: 0.8,
+                    child: Switch(
+                      value: _rememberUsername,
+                      onChanged: (v) => setState(() => _rememberUsername = v),
+                      activeThumbColor: config.primaryColor,
+                      inactiveThumbColor: Colors.grey,
+                      inactiveTrackColor: const Color(0xFF2A2A2A),
+                    ),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _isForgotPasswordMode = true;
+                  _step = 10;
+                  _errorMsg = null;
+                }),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'Esqueci minha senha',
+                  style: TextStyle(
+                    color: config.primaryColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
@@ -493,7 +866,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 24),
                       
                       Text(
-                        _isLoginMode ? 'ACESSE SUA CONTA' : 'CRIE SUA CONTA',
+                        _isForgotPasswordMode
+                            ? 'RECUPERAÇÃO DE SENHA'
+                            : (_isLoginMode ? 'ACESSE SUA CONTA' : 'CRIE SUA CONTA'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -505,7 +880,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 8),
                       
                       Text(
-                        _isLoginMode ? 'Informe seu email para continuar' : 'Informe seu email para começar',
+                        _isForgotPasswordMode
+                            ? (_step == 10
+                                ? 'Informe seu e-mail para receber o código'
+                                : 'Digite o código recebido e sua nova senha')
+                            : (_isLoginMode ? 'Informe seu email para continuar' : 'Informe seu email para começar'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.grey,
@@ -520,7 +899,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 24),
                       
                       // Cadastre-se no site (Oculto para Sentinela GPS no fluxo A e FGA OS)
-                      if (config.flavor != Flavor.tracker && config.flavor != Flavor.flowos)
+                      if (!_isForgotPasswordMode && config.flavor != Flavor.tracker && config.flavor != Flavor.flowos)
                         GestureDetector(
                           onTap: () {
                             setState(() {

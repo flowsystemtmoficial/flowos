@@ -2,14 +2,15 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/auth_service.dart';
+import 'agenda_os_plans_provider.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
+import '../../../core/utils/url_helper.dart';
 
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
@@ -32,6 +33,7 @@ class FlowOSProductUsersScreen extends ConsumerStatefulWidget {
 
 class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScreen> {
   List<dynamic> _users = [];
+  Map<String, String> _userPlans = {}; // email -> plan string
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -58,8 +60,19 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
       final authService = ref.read(authServiceProvider);
       final result = await authService.getUsers(token: token, app: _backendApp);
       
+      final Map<String, String> userPlans = {};
+      for (var u in result) {
+        final email = u['email'] as String?;
+        if (email != null) {
+          final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
+          final plan = prefs.getString(planKey) ?? 'AgendaOsPlan.allAccess';
+          userPlans[email.toLowerCase().trim()] = plan;
+        }
+      }
+      
       setState(() {
         _users = result;
+        _userPlans = userPlans;
         _isLoading = false;
       });
     } catch (e) {
@@ -174,8 +187,20 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     );
   }
 
-  void _showUserFormDialog({Map<String, dynamic>? user}) {
+  void _showUserFormDialog({Map<String, dynamic>? user}) async {
     final isEdit = user != null;
+    
+    String selectedPlanStr = 'AgendaOsPlan.allAccess';
+    if (widget.productId == 'barberflow') {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (isEdit && user['email'] != null) {
+          final planKey = 'agenda_os_active_plan_${user['email'].toString().toLowerCase().trim()}';
+          selectedPlanStr = prefs.getString(planKey) ?? 'AgendaOsPlan.allAccess';
+        }
+      } catch (_) {}
+    }
+
     final formKey = GlobalKey<FormState>();
     final emailController = TextEditingController(text: isEdit ? user['email'] : '');
     final usernameController = TextEditingController(text: isEdit ? user['username'] : '');
@@ -198,6 +223,8 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     bool cadastrarMoto = false;
     String? vehicleImageUrl;
     bool isUploadingImage = false;
+
+    if (!mounted) return;
 
     showDialog(
       context: context,
@@ -407,6 +434,47 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                 ),
                               ),
                             ),
+                          // Plano do Usuário (somente se for barberflow/Agenda OS)
+                          if (widget.productId == 'barberflow') ...[
+                            const SizedBox(height: 16),
+                            DropdownButtonFormField<String>(
+                              value: selectedPlanStr,
+                              dropdownColor: const Color(0xFF16161C),
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Plano do Usuário (Agenda OS)',
+                                labelStyle: const TextStyle(color: textSecondary),
+                                prefixIcon: const Icon(Icons.stars, color: textSecondary),
+                                filled: true,
+                                fillColor: Colors.white.withValues(alpha: 0.05),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: prodColor),
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem<String>(
+                                  value: 'AgendaOsPlan.appointmentsOnly',
+                                  child: Text('Plano Básico (Apenas Agendamentos)'),
+                                ),
+                                DropdownMenuItem<String>(
+                                  value: 'AgendaOsPlan.allAccess',
+                                  child: Text('Plano Premium (Acesso Total)'),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setDialogState(() {
+                                    selectedPlanStr = val;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
                           // Switch for Active (edit only)
                           if (isEdit) ...[
                             const SizedBox(height: 16),
@@ -762,6 +830,21 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                     active: isActive,
                                     password: passwordController.text.isEmpty ? null : passwordController.text,
                                   );
+
+                                  if (widget.productId == 'barberflow') {
+                                    final prefs = await SharedPreferences.getInstance();
+                                    final planKey = 'agenda_os_active_plan_${emailController.text.toLowerCase().trim()}';
+                                    await prefs.setString(planKey, selectedPlanStr);
+
+                                    // Atualiza o provider localmente se o usuário editado for o logado
+                                    final currentUser = ref.read(currentUserProvider);
+                                    if (currentUser != null && currentUser.email.toLowerCase().trim() == emailController.text.toLowerCase().trim()) {
+                                      final planVal = selectedPlanStr == 'AgendaOsPlan.appointmentsOnly' 
+                                          ? AgendaOsPlan.appointmentsOnly 
+                                          : AgendaOsPlan.allAccess;
+                                      ref.read(agendaOsPlanProvider.notifier).setPlan(planVal);
+                                    }
+                                  }
                                 } else {
                                   await authService.createUser(
                                     token: token,
@@ -771,6 +854,13 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                     username: usernameController.text,
                                     organizationSlug: orgSlugController.text.trim().isEmpty ? null : orgSlugController.text.trim(),
                                   );
+
+                                  if (widget.productId == 'barberflow') {
+                                    final prefs = await SharedPreferences.getInstance();
+                                    final planKey = 'agenda_os_active_plan_${emailController.text.toLowerCase().trim()}';
+                                    await prefs.setString(planKey, selectedPlanStr);
+                                  }
+                                }
 
                                   if (widget.productId == 'guardian' && cadastrarMoto) {
                                     final convex = ref.read(convexClientProvider);
@@ -798,7 +888,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                       });
                                     }
                                   }
-                                }
+                                
 
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -977,15 +1067,23 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                           child: Row(
                                             children: [
                                               Container(
-                                                padding: const EdgeInsets.all(12),
+                                                width: 48,
+                                                height: 48,
                                                 decoration: BoxDecoration(
-                                                  color: color.withValues(alpha: 0.1),
                                                   shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: color.withValues(alpha: 0.3),
+                                                    width: 1.5,
+                                                  ),
                                                 ),
-                                                child: Icon(
-                                                  isFlowOsAdmin ? Icons.admin_panel_settings : Icons.person,
-                                                  color: color,
-                                                  size: 24,
+                                                child: ClipOval(
+                                                  child: user['photo_url'] != null && user['photo_url'].toString().isNotEmpty
+                                                      ? Image.network(
+                                                          normalizeUrl(user['photo_url']),
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (context, error, stackTrace) => _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
+                                                        )
+                                                      : _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
                                                 ),
                                               ),
                                               const SizedBox(width: 16),
@@ -1042,6 +1140,21 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                                             '•  Org: ${user['organization_slug']}',
                                                             style: const TextStyle(color: textSecondary, fontSize: 12),
                                                           ),
+                                                        if (widget.productId == 'barberflow') ...[
+                                                          (() {
+                                                            final email = user['email'] as String? ?? '';
+                                                            final planStr = _userPlans[email.toLowerCase().trim()] ?? 'AgendaOsPlan.allAccess';
+                                                            final isBasicPlan = planStr == 'AgendaOsPlan.appointmentsOnly';
+                                                            return Text(
+                                                              '•  Plano: ${isBasicPlan ? "Básico" : "Premium"}',
+                                                              style: TextStyle(
+                                                                color: isBasicPlan ? const Color(0xFF3B82F6) : const Color(0xFFA855F7),
+                                                                fontSize: 12,
+                                                                fontWeight: FontWeight.bold,
+                                                              ),
+                                                            );
+                                                          })(),
+                                                        ],
                                                       ],
                                                     ),
                                                   ],
@@ -1050,6 +1163,20 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                               Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
+                                                  IconButton(
+                                                    icon: const Icon(Icons.visibility_outlined, color: textSecondary, size: 20),
+                                                    onPressed: () {
+                                                      context.pushNamed(
+                                                        'admin_product_user_detail',
+                                                        pathParameters: {
+                                                          'id': widget.productId,
+                                                          'userId': user['id'].toString(),
+                                                        },
+                                                        extra: user,
+                                                      );
+                                                    },
+                                                    tooltip: 'Ver Detalhes',
+                                                  ),
                                                   IconButton(
                                                     icon: const Icon(Icons.edit_outlined, color: textSecondary, size: 20),
                                                     onPressed: () => _showUserFormDialog(user: user),
@@ -1075,6 +1202,26 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                         ),
         ),
       ),
+    );
+  }
+
+  Widget _buildFallbackAvatar(String? username, Color color, bool isFlowOsAdmin) {
+    final String initial = (username != null && username.isNotEmpty)
+        ? username[0].toUpperCase()
+        : '?';
+    return Container(
+      color: color.withValues(alpha: 0.1),
+      alignment: Alignment.center,
+      child: isFlowOsAdmin
+          ? Icon(Icons.admin_panel_settings, color: color, size: 24)
+          : Text(
+              initial,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
     );
   }
 }

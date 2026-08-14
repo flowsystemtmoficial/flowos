@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_service.dart';
@@ -679,57 +678,36 @@ class DailySummary {
         maxSpeed = 0.0;
 }
 
-// Provider que calcula o resumo diário a partir do histórico do veículo
+// Provider que calcula o resumo diário a partir das viagens (trips) do veículo
 final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
-  final historyAsync = ref.watch(vehicleHistoryProvider);
+  final tripsAsync = ref.watch(vehicleTripsProvider);
   
-  return historyAsync.when(
-    data: (points) {
-      if (points.isEmpty) {
+  return tripsAsync.when(
+    data: (trips) {
+      if (trips.isEmpty) {
         return const DailySummary.empty();
       }
 
-      // 1. Velocidade Máxima
+      // 1. Velocidade Máxima e Distância
       double maxSpeed = 0.0;
-      for (final p in points) {
-        if (p.speed > maxSpeed) {
-          maxSpeed = p.speed;
-        }
-      }
-
-      // 2. Distância total (Haversine)
-      double totalDistance = 0.0;
-      for (int i = 0; i < points.length - 1; i++) {
-        final p1 = points[i];
-        final p2 = points[i + 1];
-        
-        // Haversine formula
-        const p = 0.017453292519943295; // math.pi / 180
-        final a = 0.5 - math.cos((p2.latitude - p1.latitude) * p)/2 + 
-              math.cos(p1.latitude * p) * math.cos(p2.latitude * p) * 
-              (1 - math.cos((p2.longitude - p1.longitude) * p))/2;
-        final d = 12742 * math.asin(math.sqrt(a)); // R = 6371 km
-        
-        // Evita saltos de GPS espúrios grandes
-        if (d < 50.0) { 
-          totalDistance += d;
-        }
-      }
-
-      // 3. Tempo total de uso (minutos em movimento)
+      double totalDistanceMeters = 0.0;
       double totalUsageMinutes = 0.0;
-      for (int i = 0; i < points.length - 1; i++) {
-        final p1 = points[i];
-        final p2 = points[i + 1];
+
+      for (final t in trips) {
+        if (t.maxSpeed > maxSpeed) {
+          maxSpeed = t.maxSpeed;
+        }
+        totalDistanceMeters += t.distance;
         
-        if (p1.speed > 3.0 || p2.speed > 3.0) {
-          final diffMs = p2.timestamp - p1.timestamp;
-          // Ignora saltos de tempo longos (offline)
-          if (diffMs > 0 && diffMs < 10 * 60 * 1000) { // menos de 10 min
-            totalUsageMinutes += diffMs / (1000 * 60);
-          }
+        final durationMs = t.endTime != null 
+            ? (t.endTime! - t.startTime)
+            : (DateTime.now().millisecondsSinceEpoch - t.startTime);
+        if (durationMs > 0) {
+          totalUsageMinutes += durationMs / (1000 * 60);
         }
       }
+
+      final totalDistanceKm = totalDistanceMeters / 1000.0;
 
       String usageString = '0m';
       if (totalUsageMinutes > 0) {
@@ -743,7 +721,7 @@ final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
       }
 
       return DailySummary(
-        distance: double.parse(totalDistance.toStringAsFixed(1)),
+        distance: double.parse(totalDistanceKm.toStringAsFixed(1)),
         usageTime: usageString,
         maxSpeed: double.parse(maxSpeed.toStringAsFixed(0)),
       );

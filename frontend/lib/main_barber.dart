@@ -31,7 +31,7 @@ void main() async {
   // 2. Configura a estrutura do App (cores, rotas)
   final barberConfig = const AppConfig(
     flavor: Flavor.barber,
-    appName: 'BarberFlow',
+    appName: 'Agenda OS',
     initialRoute: '/command-center', 
     primaryColor: Color(0xFF00F0FF), 
   );

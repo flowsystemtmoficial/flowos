@@ -154,8 +154,10 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
     final isConnected = tracker?.status == 'online';
     final speed = tracker?.speed.toInt() ?? 0;
     final batteryLevel = tracker?.batteryLevel ?? 100;
-    final signalStrength = tracker?.signalStrength ?? 100;
-    final gsmSignal = signalStrength > 80 ? 'Excelente' : (signalStrength > 40 ? 'Bom' : 'Fraco');
+    final signalStrength = tracker?.signalStrength;
+    final gsmSignal = signalStrength == null
+        ? (isConnected ? 'Bom' : 'Sem Sinal')
+        : (signalStrength >= 4 ? 'Excelente' : (signalStrength >= 2 ? 'Bom' : 'Fraco'));
     final isLocked = tracker?.isBlocked ?? false;
     
     String timeStr = 'Desconhecido';

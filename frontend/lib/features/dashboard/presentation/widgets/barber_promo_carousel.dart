@@ -1018,7 +1018,7 @@ class _BarberPromoCarouselState extends ConsumerState<BarberPromoCarousel> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Fidelização BarberFlow',
+                        'Fidelização Agenda OS',
                         style: GoogleFonts.inter(
                           color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 11,
