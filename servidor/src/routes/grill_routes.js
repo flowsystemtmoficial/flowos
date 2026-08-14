@@ -1,0 +1,739 @@
+import { grillPool } from '../db_grill.js';
+import { pool } from '../db.js';
+import { toConvex, getGrillUserFromRequest, JWT_SECRET } from './convex_emu_core.js';
+import jwt from 'jsonwebtoken';
+
+export const grillQueries = {
+  'grill:getUserContext': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser) {
+      throw new Error('Não autenticado');
+    }
+
+    if (grillUser.role === 'admin' && !grillUser.orgSlug) {
+      return {
+        user: { email: grillUser.email, role: 'admin' },
+        organization: null
+      };
+    } else if (!grillUser.orgSlug) {
+      return { user: { email: grillUser.email, role: null }, organization: null };
+    } else {
+      const orgRes = await grillPool.query(
+        'SELECT id, name, slug FROM organizations WHERE slug = $1 LIMIT 1',
+        [grillUser.orgSlug]
+      );
+      const org = orgRes.rows[0] || null;
+      return {
+        user: { email: grillUser.email, role: grillUser.role },
+        organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null
+      };
+    }
+  },
+
+  'grill:getTables': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    const result = await grillPool.query(
+      'SELECT * FROM grill_tables WHERE organization_slug = $1 ORDER BY table_number ASC',
+      [grillUser.orgSlug]
+    );
+    return result.rows.map(r => toConvex(r));
+  },
+
+  'grill:getActiveOrders': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    const result = await grillPool.query(
+      `SELECT o.* FROM grill_orders o
+       INNER JOIN grill_tables t ON t.id = o.table_id
+       WHERE t.organization_slug = $1
+         AND o.status IN ('preparando', 'entregue')
+       ORDER BY o.created_at ASC`,
+      [grillUser.orgSlug]
+    );
+    const enriched = [];
+    for (const row of result.rows) {
+      const order = toConvex(row);
+      const tableRes = await grillPool.query('SELECT table_number FROM grill_tables WHERE id = $1', [row.table_id]);
+      order.tableNumber = tableRes.rows[0]?.table_number ?? null;
+      enriched.push(order);
+    }
+    return enriched;
+  },
+
+  'grill:getMenuItems': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    const { categoria } = args || {};
+    let query, params;
+    if (categoria && categoria !== 'Todos') {
+      query = 'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND categoria = $2 AND ativo = true ORDER BY nome ASC';
+      params = [grillUser.orgSlug, categoria];
+    } else {
+      query = 'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria, nome ASC';
+      params = [grillUser.orgSlug];
+    }
+    const result = await grillPool.query(query, params);
+    return result.rows.map(r => toConvex(r));
+  },
+
+  'grill:getMenuCategories': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    
+    await grillPool.query(`
+      CREATE TABLE IF NOT EXISTS grill_menu_categories (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        organization_slug VARCHAR(255) NOT NULL,
+        nome VARCHAR(255) NOT NULL,
+        ativo BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+
+    const { rows } = await grillPool.query(
+      'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY nome ASC',
+      [grillUser.orgSlug]
+    );
+
+    if (rows.length === 0) {
+      const distinctRes = await grillPool.query(
+        'SELECT DISTINCT categoria FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria ASC',
+        [grillUser.orgSlug]
+      );
+      for (const r of distinctRes.rows) {
+        if (r.categoria) {
+          await grillPool.query(
+            'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+            [grillUser.orgSlug, r.categoria]
+          );
+        }
+      }
+      
+      const retry = await grillPool.query(
+        'SELECT * FROM grill_menu_categories WHERE organization_slug = $1 AND ativo = true ORDER BY nome ASC',
+        [grillUser.orgSlug]
+      );
+      return retry.rows.map(r => ({ _id: r.id, nome: r.nome }));
+    } else {
+      return rows.map(r => ({ _id: r.id, nome: r.nome }));
+    }
+  },
+
+  'grill:createMenuCategory': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Unauthorized');
+    const { nome } = args;
+    await grillPool.query(
+      'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+      [grillUser.orgSlug, nome]
+    );
+    return null;
+  },
+
+  'grill:updateMenuCategory': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Unauthorized');
+    const { id, nome } = args;
+    
+    const catRes = await grillPool.query('SELECT nome FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
+    if (catRes.rows.length > 0) {
+       const oldName = catRes.rows[0].nome;
+       await grillPool.query('UPDATE grill_menu_categories SET nome = $1, updated_at = NOW() WHERE id = $2', [nome, id]);
+       await grillPool.query('UPDATE grill_menu_items SET categoria = $1, updated_at = NOW() WHERE categoria = $2 AND organization_slug = $3', [nome, oldName, grillUser.orgSlug]);
+    }
+    return null;
+  },
+
+  'grill:removeMenuCategory': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Unauthorized');
+    const { id } = args;
+    await grillPool.query('DELETE FROM grill_menu_categories WHERE id = $1 AND organization_slug = $2', [id, grillUser.orgSlug]);
+    return null;
+  },
+
+  'grill:listOrganizations': async (req, args) => {
+    const { rows } = await grillPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
+    return rows.map(r => ({
+      _id: r.id,
+      name: r.name,
+      slug: r.slug,
+      created_at: r.created_at
+    }));
+  },
+
+  'grill:getStrategicData': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return null;
+
+    const result = await grillPool.query(
+      `SELECT o.items, o.created_at
+       FROM grill_orders o
+       INNER JOIN grill_tables t ON t.id = o.table_id
+       WHERE t.organization_slug = $1
+         AND DATE(o.created_at AT TIME ZONE 'America/Sao_Paulo') = CURRENT_DATE`,
+      [grillUser.orgSlug]
+    );
+
+    let totalRevenue = 0;
+    let totalItems = 0;
+    const salesByHour = Array(24).fill(0);
+    let categoryCarnes = 0;
+    let categoryBebidas = 0;
+    let categoryExtras = 0;
+
+    for (const row of result.rows) {
+      let orderTotal = 0;
+      const items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
+      
+      for (const item of items) {
+        const lineTotal = item.preco * item.qtd;
+        orderTotal += lineTotal;
+        totalItems += item.qtd;
+
+        const nomeUpper = item.nome.toUpperCase();
+        if (nomeUpper.includes("CERVEJA") || nomeUpper.includes("ÁGUA") || nomeUpper.includes("AGUA") || nomeUpper.includes("SUCO") || nomeUpper.includes("REFRI") || nomeUpper.includes("COCA") || nomeUpper.includes("GUARANÁ")) {
+          categoryBebidas += lineTotal;
+        } else if (nomeUpper.includes("PICANHA") || nomeUpper.includes("MAMINHA") || nomeUpper.includes("ALCATRA") || nomeUpper.includes("FRALDINHA") || nomeUpper.includes("CARNE") || nomeUpper.includes("COSTELA") || nomeUpper.includes("CHURRASCO") || nomeUpper.includes("CONTRA FILÉ") || nomeUpper.includes("BIFE")) {
+          categoryCarnes += lineTotal;
+        } else {
+          categoryExtras += lineTotal;
+        }
+      }
+      totalRevenue += orderTotal;
+
+      const orderDate = new Date(row.created_at);
+      const hour = orderDate.getHours();
+      salesByHour[hour] += orderTotal;
+    }
+
+    const totalOrders = result.rows.length;
+    const ticketMedio = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+
+    return {
+      totalRevenue,
+      ticketMedio,
+      customersServed: totalOrders,
+      salesByHour,
+      categories: {
+        carnes: categoryCarnes,
+        bebidas: categoryBebidas,
+        extras: categoryExtras,
+      }
+    };
+  },
+
+  'grill:getEmployees': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return [];
+    const result = await grillPool.query(
+      'SELECT * FROM grill_employees WHERE organization_slug = $1 ORDER BY nome ASC',
+      [grillUser.orgSlug]
+    );
+    return result.rows.map(r => toConvex(r));
+  },
+
+  'grill:getFinanceData': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) return null;
+    
+    const { rows } = await grillPool.query(
+      `SELECT type, amount, date, description, category, id 
+       FROM grill_transactions 
+       WHERE organization_slug = $1 
+       ORDER BY date DESC`,
+      [grillUser.orgSlug]
+    );
+    
+    let totalRevenue = 0;
+    let totalExpenses = 0;
+    
+    const today = new Date();
+    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+    
+    const weekData = [0, 0, 0, 0, 0, 0, 0];
+    const weekExpensesData = [0, 0, 0, 0, 0, 0, 0];
+    const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - today.getDay());
+    startOfWeek.setHours(0, 0, 0, 0);
+
+    const recentTransactions = [];
+
+    for (const r of rows) {
+      const txDate = new Date(r.date);
+      recentTransactions.push({
+         _id: r.id,
+         type: r.type,
+         amount: r.amount,
+         description: r.description,
+         category: r.category,
+         date: txDate.getTime(),
+      });
+
+      if (txDate >= startOfMonth) {
+         if (r.type === 'income') totalRevenue += r.amount;
+         else if (r.type === 'expense') totalExpenses += r.amount;
+      }
+
+      if (txDate >= startOfWeek) {
+         const day = txDate.getDay();
+         let convertedDay = day - 1;
+         if (convertedDay < 0) convertedDay = 6;
+         
+         if (r.type === 'income') weekData[convertedDay] += r.amount;
+         else if (r.type === 'expense') weekExpensesData[convertedDay] += r.amount;
+      }
+    }
+
+    const balance = totalRevenue - totalExpenses;
+    
+    return {
+       balance,
+       totalRevenue,
+       totalExpenses,
+       recentTransactions: recentTransactions.slice(0, 10),
+       chart: {
+          income: weekData,
+          expenses: weekExpensesData
+       }
+    };
+  },
+
+  'grill:getCaixa': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+
+    await grillPool.query(`
+      CREATE TABLE IF NOT EXISTS grill_caixas (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        organization_slug VARCHAR(255) NOT NULL,
+        status VARCHAR(50) NOT NULL,
+        opened_by VARCHAR(255),
+        opened_at TIMESTAMP,
+        closed_at TIMESTAMP,
+        initial_balance DECIMAL(10,2) DEFAULT 0,
+        current_balance DECIMAL(10,2) DEFAULT 0
+      )
+    `);
+
+    const { rows } = await grillPool.query(
+      'SELECT * FROM grill_caixas WHERE organization_slug = $1 AND status = $2 ORDER BY opened_at DESC LIMIT 1',
+      [grillUser.orgSlug, 'aberto']
+    );
+
+    return rows.length > 0 ? rows[0] : null;
+  }
+};
+
+export const grillMutations = {
+  'grill:openTable': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { tableNumber, waiterName } = args;
+    const result = await grillPool.query(
+      `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, waiter_name, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'ocupada', 0, $3, NOW(), NOW())
+       ON CONFLICT (organization_slug, table_number)
+       DO UPDATE SET status = 'ocupada', waiter_name = COALESCE($3, grill_tables.waiter_name), updated_at = NOW()
+       RETURNING id`,
+      [grillUser.orgSlug, tableNumber, waiterName || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:closeTable': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { tableNumber } = args;
+    await grillPool.query(
+      `UPDATE grill_orders SET status = 'pago'
+       WHERE table_id = (SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1)
+         AND status IN ('preparando', 'entregue')`,
+      [grillUser.orgSlug, tableNumber]
+    );
+    await grillPool.query(
+      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
+       WHERE organization_slug = $1 AND table_number = $2`,
+      [grillUser.orgSlug, tableNumber]
+    );
+    await grillPool.query(
+      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
+       WHERE organization_slug = $1 AND status::text = $2`,
+      [grillUser.orgSlug, 'agrupada_' + tableNumber]
+    );
+    return true;
+  },
+
+  'grill:mergeTables': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { sourceTableNumber, targetTableNumber } = args;
+
+    const targetRes = await grillPool.query(
+      `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'ocupada', 0, NOW(), NOW())
+       ON CONFLICT (organization_slug, table_number)
+       DO UPDATE SET status = 'ocupada', updated_at = NOW()
+       RETURNING id`,
+      [grillUser.orgSlug, targetTableNumber]
+    );
+    const targetId = targetRes.rows[0].id;
+
+    const sourceRes = await grillPool.query(
+      'SELECT id, current_total FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      [grillUser.orgSlug, sourceTableNumber]
+    );
+    if (sourceRes.rows.length === 0) throw new Error('Mesa origem não encontrada');
+    const sourceId = sourceRes.rows[0].id;
+    const sourceTotal = Number(sourceRes.rows[0].current_total) || 0;
+
+    await grillPool.query(
+      `UPDATE grill_orders SET table_id = $1 WHERE table_id = $2 AND status IN ('preparando', 'entregue')`,
+      [targetId, sourceId]
+    );
+
+    await grillPool.query(
+      `UPDATE grill_tables SET current_total = current_total + $1, updated_at = NOW() WHERE id = $2`,
+      [sourceTotal, targetId]
+    );
+
+    await grillPool.query(
+      `UPDATE grill_tables SET status = $1, current_total = 0, waiter_name = NULL, updated_at = NOW() WHERE id = $2`,
+      ['agrupada_' + targetTableNumber, sourceId]
+    );
+
+    return true;
+  },
+
+  'grill:placeOrder': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { tableNumber, items } = args;
+    const tableRes = await grillPool.query(
+      'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      [grillUser.orgSlug, tableNumber]
+    );
+    if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
+    const tableId = tableRes.rows[0].id;
+    
+    const orderRes = await grillPool.query(
+      `INSERT INTO grill_orders (id, table_id, items, status, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'preparando', NOW())
+       RETURNING id`,
+      [tableId, JSON.stringify(items)]
+    );
+    const total = items.reduce((sum, i) => sum + (i.preco * i.qtd), 0);
+    await grillPool.query(
+      `UPDATE grill_tables SET current_total = current_total + $1, updated_at = NOW() WHERE id = $2`,
+      [total, tableId]
+    );
+    return orderRes.rows[0].id;
+  },
+
+  'grill:removeOrderItem': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { tableNumber, itemName, itemPrice } = args;
+    
+    const tableRes = await grillPool.query(
+      'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      [grillUser.orgSlug, tableNumber]
+    );
+    if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
+    const tableId = tableRes.rows[0].id;
+
+    const ordersRes = await grillPool.query(
+      `SELECT id, items FROM grill_orders WHERE table_id = $1 AND status IN ('preparando', 'entregue') ORDER BY created_at DESC`,
+      [tableId]
+    );
+
+    let itemRemoved = false;
+    for (const row of ordersRes.rows) {
+      let items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
+      let foundIndex = items.findIndex(i => i.nome === itemName);
+      
+      if (foundIndex !== -1) {
+        if (items[foundIndex].qtd > 1) {
+          items[foundIndex].qtd -= 1;
+        } else {
+          items.splice(foundIndex, 1);
+        }
+        
+        await grillPool.query(
+          'UPDATE grill_orders SET items = $1 WHERE id = $2',
+          [JSON.stringify(items), row.id]
+        );
+        itemRemoved = true;
+        break;
+      }
+    }
+
+    if (itemRemoved) {
+      await grillPool.query(
+        `UPDATE grill_tables SET current_total = GREATEST(current_total - $1, 0), updated_at = NOW() WHERE id = $2`,
+        [itemPrice, tableId]
+      );
+    }
+    return true;
+  },
+
+  'grill:createMenuItem': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { nome, descricao, preco, categoria, imageUrl } = args;
+    const result = await grillPool.query(
+      `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, true, NOW(), NOW())
+       RETURNING id`,
+      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:updateMenuItem': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { id, nome, descricao, preco, categoria, imageUrl } = args;
+    await grillPool.query(
+      `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5, updated_at = NOW()
+       WHERE id = $6 AND organization_slug = $7`,
+      [nome, descricao || null, preco, categoria, imageUrl || null, id, grillUser.orgSlug]
+    );
+    return id;
+  },
+
+  'grill:removeMenuItem': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await grillPool.query(
+      'DELETE FROM grill_menu_items WHERE id = $1 AND organization_slug = $2',
+      [args.id, grillUser.orgSlug]
+    );
+    return true;
+  },
+
+  'grill:createEmployee': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { nome, cargo, avatarUrl, corCargo } = args;
+    const result = await grillPool.query(
+      `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
+       RETURNING id`,
+      [grillUser.orgSlug, nome, cargo, avatarUrl || null, corCargo || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:editEmployee': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { id, nome, cargo, avatarUrl, corCargo } = args;
+    await grillPool.query(
+      `UPDATE grill_employees SET nome = $1, cargo = $2, avatar_url = $3, cor_cargo = $4, updated_at = NOW()
+       WHERE id = $5 AND organization_slug = $6`,
+      [nome, cargo, avatarUrl || null, corCargo || null, id, grillUser.orgSlug]
+    );
+    return id;
+  },
+
+  'grill:removeEmployee': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await grillPool.query(
+      'DELETE FROM grill_employees WHERE id = $1 AND organization_slug = $2',
+      [args.id, grillUser.orgSlug]
+    );
+    return true;
+  },
+
+  'grill:toggleEmployeeStatus': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await grillPool.query(
+      `UPDATE grill_employees SET ativo = NOT ativo, updated_at = NOW()
+       WHERE id = $1 AND organization_slug = $2`,
+      [args.id, grillUser.orgSlug]
+    );
+    return true;
+  },
+
+  'grill:createUser': async (req, args) => {
+    const { email, organizationSlug, role, firebaseUid } = args;
+    const result = await grillPool.query(
+      `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, NOW(), NOW())
+       ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = $4, firebase_uid = COALESCE($2, grill_users.firebase_uid), updated_at = NOW()
+       RETURNING id`,
+      [email, firebaseUid || null, organizationSlug, role || 'employee']
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:createOrganization': async (req, args) => {
+    const { name, slug } = args;
+    const result = await grillPool.query(
+      `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'grill_flow', NOW())
+       ON CONFLICT (slug) DO UPDATE SET name = $1
+       RETURNING id`,
+      [name, slug]
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:removeOrganization': async (req, args) => {
+    const { id } = args;
+    const orgResult = await grillPool.query('DELETE FROM organizations WHERE id = $1 RETURNING slug', [id]);
+    if (orgResult.rows.length > 0) {
+      const slug = orgResult.rows[0].slug;
+      await grillPool.query('DELETE FROM grill_tables WHERE organization_slug = $1', [slug]);
+      await grillPool.query('DELETE FROM grill_users WHERE organization_slug = $1', [slug]);
+      await grillPool.query('DELETE FROM grill_menu_items WHERE organization_slug = $1', [slug]);
+      await grillPool.query('DELETE FROM grill_employees WHERE organization_slug = $1', [slug]);
+      await grillPool.query('DELETE FROM grill_transactions WHERE organization_slug = $1', [slug]);
+    }
+    return true;
+  },
+
+  'grill:addTransaction': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { type, amount, description, category } = args;
+    const result = await grillPool.query(
+      `INSERT INTO grill_transactions (id, organization_slug, type, amount, description, category, date)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())
+       RETURNING id`,
+      [grillUser.orgSlug, type, amount, description, category || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'grill:abrirCaixa': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { openedBy, initialBalance } = args;
+
+    await grillPool.query(`
+      CREATE TABLE IF NOT EXISTS grill_caixas (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        organization_slug VARCHAR(255) NOT NULL,
+        status VARCHAR(50) NOT NULL,
+        opened_by VARCHAR(255),
+        opened_at TIMESTAMP,
+        closed_at TIMESTAMP,
+        initial_balance DECIMAL(10,2) DEFAULT 0,
+        current_balance DECIMAL(10,2) DEFAULT 0
+      )
+    `);
+
+    const result = await grillPool.query(
+      `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance)
+       VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3)
+       RETURNING *`,
+      [grillUser.orgSlug, openedBy, initialBalance || 0]
+    );
+    return result.rows[0];
+  },
+
+  'grill:fecharCaixa': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    
+    const { id } = args;
+    await grillPool.query(
+      `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW() WHERE id = $1 AND organization_slug = $2`,
+      [id, grillUser.orgSlug]
+    );
+    return true;
+  }
+};
+
+export const grillActions = {
+  'adminAuth:createEmployeeAccount': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) {
+      throw new Error('Não autenticado ou organização não associada.');
+    }
+
+    const { name, username, password } = args;
+    if (!username || !password) {
+      throw new Error('Usuário e senha são obrigatórios.');
+    }
+
+    const email = `${username.toLowerCase().trim()}@${grillUser.orgSlug.toLowerCase()}.com`;
+
+    const bcrypt = (await import('bcrypt')).default;
+    const BCRYPT_ROUNDS = 12;
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+
+    const roleInAuth = 'grill_garcom';
+
+    const userExists = await pool.query(
+      'SELECT id FROM auth_users WHERE email = $1 OR username = $2 LIMIT 1',
+      [email, username.toLowerCase().trim()]
+    );
+    if (userExists.rows.length > 0) {
+      throw new Error('Este usuário ou e-mail já está em uso.');
+    }
+
+    const insertedAuth = await pool.query(
+      `INSERT INTO auth_users (username, email, password_hash, role, app, organization_slug, created_by, needs_password_change, active)
+       VALUES ($1, $2, $3, $4, 'grillflow', $5, $6, true, true)
+       RETURNING id`,
+      [
+        username.toLowerCase().trim(),
+        email,
+        passwordHash,
+        roleInAuth,
+        grillUser.orgSlug,
+        grillUser.email
+      ]
+    );
+    const authUserId = insertedAuth.rows[0].id;
+
+    await grillPool.query(
+      `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, 'employee', NOW(), NOW())
+       ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = 'employee', updated_at = NOW()`,
+      [email, authUserId.toString(), grillUser.orgSlug]
+    );
+
+    console.log(`[Convex Emu] Employee Account created: ${username} / ${email} (Auth ID: ${authUserId})`);
+    return { uid: authUserId.toString() };
+  },
+
+  'adminAuth:changeEmployeePassword': async (req, args) => {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new Error('Não autenticado.');
+    }
+    const token = authHeader.substring(7);
+    let userId;
+    try {
+      const payload = jwt.verify(token, JWT_SECRET);
+      userId = payload.sub;
+    } catch (e) {
+      throw new Error('Token inválido ou expirado.');
+    }
+
+    const { newPassword } = args;
+    if (!newPassword) {
+      throw new Error('Nova senha é obrigatória.');
+    }
+
+    const bcrypt = (await import('bcrypt')).default;
+    const BCRYPT_ROUNDS = 12;
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+
+    await pool.query(
+      'UPDATE auth_users SET password_hash = $1, needs_password_change = false WHERE id = $2',
+      [passwordHash, userId]
+    );
+
+    console.log(`[Convex Emu] Password changed successfully for user ID: ${userId}`);
+    return {};
+  }
+};

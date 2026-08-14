@@ -56,12 +56,34 @@ function knotsToKmh(knots) {
 // ── Mapeamento de sinal GSM (RSSI → 0-5 bars) ────────────────────────────────
 function rssiToBars(rssi) {
   if (rssi === undefined || rssi === null) return null;
-  if (rssi <= 0) return 0;
-  if (rssi >= 20) return 5;
-  if (rssi >= 15) return 4;
-  if (rssi >= 10) return 3;
-  if (rssi >= 5)  return 2;
-  return 1;
+
+  // 1. Se for sinal em dBm (valores negativos, ex: -85 dBm)
+  if (rssi < 0) {
+    if (rssi >= -70)  return 5;
+    if (rssi >= -85)  return 4;
+    if (rssi >= -95)  return 3;
+    if (rssi >= -105) return 2;
+    if (rssi >= -113) return 1;
+    return 0;
+  }
+
+  // 2. Se for escala de barras do GT06/J16 (valores de 0 a 4) enviado pelo Traccar
+  // Mapeamos proporcionalmente de 0-4 para a escala de 0-5
+  if (rssi <= 4) {
+    if (rssi === 4) return 5; // Excelente
+    if (rssi === 3) return 4; // Bom
+    if (rssi === 2) return 3; // Regular
+    if (rssi === 1) return 2; // Fraco
+    return 0;                 // Sem sinal
+  }
+
+  // 3. Se for escala CSQ padrão (0 a 31)
+  if (rssi >= 25) return 5;
+  if (rssi >= 20) return 4;
+  if (rssi >= 15) return 3;
+  if (rssi >= 10) return 2;
+  if (rssi >= 5)  return 1;
+  return 0;
 }
 
 // ── Registro automático de device no Traccar ──────────────────────────────────

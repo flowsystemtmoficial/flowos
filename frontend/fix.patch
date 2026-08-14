@@ -1,9 +1,0 @@
---- lib/src/clerk_auth/http_service.dart
-+++ lib/src/clerk_auth/http_service.dart
-@@ -118,5 +118,5 @@
- 
--    if (params case Map<String, dynamic> params) {
--      request.bodyFields = params.toStringMap();
-+    if (params != null) {
-+      request.bodyFields = params.cast<String, dynamic>().toStringMap();
-     }

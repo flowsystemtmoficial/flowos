@@ -53,7 +53,7 @@ class FlowLogo extends ConsumerWidget {
     if (config.flavor == Flavor.grillflow) {
       return Icon(Icons.local_fire_department, color: config.primaryColor, size: size);
     } else if (config.flavor == Flavor.tracker) {
-      return Image.asset('assets/logos/barbeflow/sentinelagps.png', height: size);
+      return Image.asset('assets/logos/sentinelagps/sentinelagps.png', height: size);
     } else if (config.flavor == Flavor.flowos) {
       return Image.asset('assets/logos/FGA OS/Logo_slogan(branco).png', height: size);
     } else {

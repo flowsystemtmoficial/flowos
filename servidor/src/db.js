@@ -164,6 +164,8 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
     }
 
     // 2. Atualiza o tracker (status online, última posição conhecida)
+    // Usamos 'now' (tempo de recepção no servidor) para last_seen_at e updated_at
+    // para evitar falsos offline por divergência de fuso horário no GPS.
     await client.query(
       `UPDATE gt_trackers SET
         status = 'online',
@@ -174,9 +176,9 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
         last_seen_at = $5,
         battery_level = COALESCE($6, battery_level),
         signal_strength = COALESCE($7, signal_strength),
-        updated_at = $5
-       WHERE id = $8`,
-      [latitude, longitude, speed, ignition, pingTime, batteryLevel, signalStrength, trackerId]
+        updated_at = $8
+       WHERE id = $9`,
+      [latitude, longitude, speed, ignition, now, batteryLevel, signalStrength, now, trackerId]
     );
 
     // 3. Insere no histórico com PostGIS (apenas se o tracker tem veículo vinculado e não é ponto de drift parado)

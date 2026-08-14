@@ -317,14 +317,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return frameInfo.image;
   }
 
-  Future<BitmapDescriptor> _generateVehicleMarker(ui.Image img, Color color) async {
+  String _formatStoppedDuration(int startTimeMs) {
+    final duration = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(startTimeMs));
+    if (duration.inMinutes < 1) {
+      return 'Parado';
+    } else if (duration.inMinutes < 60) {
+      return 'Parado ${duration.inMinutes}m';
+    } else {
+      final hours = duration.inHours;
+      final mins = duration.inMinutes % 60;
+      return mins > 0 ? 'Parado ${hours}h ${mins}m' : 'Parado ${hours}h';
+    }
+  }
+
+  Future<BitmapDescriptor> _generateVehicleMarker(ui.Image img, Color color, {String? stoppedDuration}) async {
     final double pixelRatio = ui.PlatformDispatcher.instance.views.isNotEmpty
         ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
         : 2.0;
 
-    final recorder = PictureRecorder();
-    final canvas = Canvas(recorder);
-    
     final double srcWidth = img.width.toDouble();
     final double srcHeight = img.height.toDouble();
     
@@ -332,12 +342,85 @@ class _MapScreenState extends ConsumerState<MapScreen>
     // A largura lógica do marcador na tela será de 64 pixels.
     final double dstWidth = 64.0 * pixelRatio;
     final double dstHeight = dstWidth * (srcHeight / srcWidth);
-    final size = Size(dstWidth, dstHeight);
+    
+    final double extraHeight = stoppedDuration != null ? 30.0 * pixelRatio : 0.0;
+    final size = Size(dstWidth, dstHeight + extraHeight);
 
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    if (stoppedDuration != null) {
+      // 1. Desenhar o balãozinho (popup) de parada no topo
+      final paintBg = Paint()
+        ..color = const Color(0xFF1E222B).withValues(alpha: 0.95)
+        ..style = PaintingStyle.fill;
+
+      final paintBorder = Paint()
+        ..color = const Color(0xFFFF6B00).withValues(alpha: 0.8) // Laranja neon indicando parado
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * pixelRatio;
+
+      final textSpan = TextSpan(
+        text: stoppedDuration,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 9.0 * pixelRatio,
+          fontWeight: FontWeight.bold,
+        ),
+      );
+      final textPainter = TextPainter(
+        text: textSpan,
+        textDirection: ui.TextDirection.ltr,
+      );
+      textPainter.layout();
+
+      // Ajustes do tamanho do balão com base no texto
+      final double bubbleWidth = textPainter.width + 12.0 * pixelRatio;
+      final double bubbleHeight = textPainter.height + 6.0 * pixelRatio;
+      final double bubbleLeft = (dstWidth - bubbleWidth) / 2;
+      final double bubbleTop = 2.0 * pixelRatio;
+
+      // Desenhar retângulo arredondado do balão
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(bubbleLeft, bubbleTop, bubbleWidth, bubbleHeight),
+        Radius.circular(6.0 * pixelRatio),
+      );
+      canvas.drawRRect(rect, paintBg);
+      canvas.drawRRect(rect, paintBorder);
+
+      // Desenhar a setinha apontando para baixo
+      final path = Path();
+      final double arrowWidth = 6.0 * pixelRatio;
+      final double arrowHeight = 4.0 * pixelRatio;
+      final double arrowX = dstWidth / 2;
+      final double arrowY = bubbleTop + bubbleHeight;
+
+      path.moveTo(arrowX - arrowWidth / 2, arrowY);
+      path.lineTo(arrowX + arrowWidth / 2, arrowY);
+      path.lineTo(arrowX, arrowY + arrowHeight);
+      path.close();
+
+      canvas.drawPath(path, paintBg);
+      // Bordas da setinha
+      final borderPath = Path();
+      borderPath.moveTo(arrowX - arrowWidth / 2, arrowY);
+      borderPath.lineTo(arrowX, arrowY + arrowHeight);
+      borderPath.lineTo(arrowX + arrowWidth / 2, arrowY);
+      canvas.drawPath(borderPath, paintBorder);
+
+      // Desenhar o texto no centro do balão
+      final textOffset = Offset(
+        bubbleLeft + (bubbleWidth - textPainter.width) / 2,
+        bubbleTop + (bubbleHeight - textPainter.height) / 2,
+      );
+      textPainter.paint(canvas, textOffset);
+    }
+
+    // 2. Desenhar a imagem do veículo abaixo
     canvas.drawImageRect(
       img,
       Rect.fromLTWH(0, 0, srcWidth, srcHeight),
-      Rect.fromLTWH(0, 0, dstWidth, dstHeight),
+      Rect.fromLTWH(0, extraHeight, dstWidth, dstHeight),
       Paint()
         ..isAntiAlias = true
         ..filterQuality = FilterQuality.high,
@@ -356,7 +439,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return frameInfo.image;
   }
 
-  Future<void> _fetchAndGenerateCustomMarker(String url, Color color, String cacheKey) async {
+  Future<void> _fetchAndGenerateCustomMarker(String url, Color color, String cacheKey, {String? stoppedDuration}) async {
     if (_customImageMarkers.containsKey(cacheKey) || _loadingImages.contains(cacheKey)) {
       return;
     }
@@ -371,7 +454,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         image = await _loadNetworkImage(normalizedUrl);
       }
       debugPrint('[CustomMarker] Imagem carregada com sucesso: ${image.width}x${image.height}');
-      final markerIcon = await _generateVehicleMarker(image, color);
+      final markerIcon = await _generateVehicleMarker(image, color, stoppedDuration: stoppedDuration);
       debugPrint('[CustomMarker] Marcador tático gerado com sucesso.');
       if (mounted) {
         setState(() {
@@ -733,7 +816,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return 6371000 * math.sqrt(a); // metros
   }
 
-  void _updateMarkers(List<TrackerModel> trackers, String? selectedId) {
+  void _updateMarkers(List<TrackerModel> trackers, String? selectedId, List<StopEvent> stops) {
     bool hasChanges = false;
 
     for (var tracker in trackers) {
@@ -743,19 +826,32 @@ class _MapScreenState extends ConsumerState<MapScreen>
       BitmapDescriptor expectedIcon;
 
       final imageUrl = tracker.imageUrl ?? 'assets/MOTOS/broz2016.png';
-      final cacheKey = imageUrl;
       const defaultUrl = 'assets/MOTOS/broz2016.png';
+
+      // Verifica se este veículo está parado
+      final isSelected = trackerId == selectedId;
+      final isStopped = tracker.speed <= 2 || !tracker.ignition;
+      
+      String? stoppedDuration;
+      if (isSelected && isStopped && stops.isNotEmpty) {
+        final lastStop = stops.last;
+        stoppedDuration = _formatStoppedDuration(lastStop.startTime);
+      }
+
+      final cacheKey = stoppedDuration != null 
+          ? '${imageUrl}_stopped_${stoppedDuration}' 
+          : imageUrl;
 
       if (_customImageMarkers.containsKey(cacheKey)) {
         expectedIcon = _customImageMarkers[cacheKey]!;
-      } else if (_customImageMarkers.containsKey(defaultUrl)) {
+      } else if (_customImageMarkers.containsKey(defaultUrl) && stoppedDuration == null) {
         expectedIcon = _customImageMarkers[defaultUrl]!;
         _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey);
       } else {
         expectedIcon = tracker.ignition
             ? (_neonCyanMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan))
             : (_neonOrangeMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange));
-        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey);
+        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey, stoppedDuration: stoppedDuration);
       }
 
       // ── Criação ou atualização do marcador ─────────────────────────────────
@@ -1041,7 +1137,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
       if (_markers.isEmpty && trackers.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            _updateMarkers(trackers, selectedTrackerId);
+            final stopsList = ref.read(vehicleStopsProvider).valueOrNull ?? [];
+            _updateMarkers(trackers, selectedTrackerId, stopsList);
           }
         });
       }
@@ -1054,7 +1151,21 @@ class _MapScreenState extends ConsumerState<MapScreen>
       (_, next) {
         next.whenData((trackers) {
           final currentSelectedId = ref.read(selectedTrackerIdProvider);
-          _updateMarkers(trackers, currentSelectedId);
+          final stopsList = ref.read(vehicleStopsProvider).valueOrNull ?? [];
+          _updateMarkers(trackers, currentSelectedId, stopsList);
+        });
+      },
+    );
+
+    // Escuta também o vehicleStopsProvider para re-renderizar os marcadores
+    // quando as paradas forem carregadas ou atualizadas.
+    ref.listen<AsyncValue<List<StopEvent>>>(
+      vehicleStopsProvider,
+      (_, next) {
+        next.whenData((stopsList) {
+          final trackers = ref.read(trackingStreamProvider).valueOrNull ?? [];
+          final currentSelectedId = ref.read(selectedTrackerIdProvider);
+          _updateMarkers(trackers, currentSelectedId, stopsList);
         });
       },
     );

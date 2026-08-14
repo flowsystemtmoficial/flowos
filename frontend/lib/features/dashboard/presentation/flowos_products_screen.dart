@@ -53,7 +53,7 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
       'name': 'Sentinela GPS',
       'description': 'Rastreamento veicular de alta precisão com bloqueio remoto e histórico de rotas.',
       'icon': Icons.shield,
-      'logoAsset': 'assets/logos/barbeflow/sentinelagps.png',
+      'logoAsset': 'assets/logos/sentinelagps/sentinelagps.png',
       'color': const Color(0xFF00E5FF),
       'features': ['Rastreamento em Tempo Real', 'Bloqueio Remoto', 'Gestão de Frotas'],
       'monthly_price': 69.90,

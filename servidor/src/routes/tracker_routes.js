@@ -1,0 +1,478 @@
+import { pool } from '../db.js';
+import { toConvex, getUserEmailFromRequest, isTrackerAdmin, detectStops, execPromise } from './convex_emu_core.js';
+
+export const trackerQueries = {
+  'system:getVpsMetrics': async (req, args) => {
+    // Importado e retornado dinamicamente
+    const { getVpsMetrics } = await import('./convex_emu_core.js');
+    return await getVpsMetrics();
+  },
+
+  'system:getConfigByEcosystem': async (req, args) => {
+    const ecosystem = args.ecosystem;
+    const host = req.headers.host || '167.172.136.42:4000';
+    const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    const baseUrl = `${protocol}://${host}`;
+
+    try {
+      const result = await pool.query(
+        'SELECT * FROM ecosystem_configs WHERE ecosystem = $1 LIMIT 1',
+        [ecosystem]
+      );
+      if (result.rows.length > 0) {
+        const row = result.rows[0];
+        return {
+          _id: row.ecosystem,
+          ecosystem: row.ecosystem,
+          convexUrl: row.convex_url || baseUrl,
+          googleMapsKey: row.google_maps_key || "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
+          logoUrl: row.logo_url,
+          videoUrl: row.video_url,
+          primaryColor: row.primary_color || null,
+          monthlyPrice: row.monthly_price != null ? parseFloat(row.monthly_price) : null,
+          setupFee: row.setup_fee != null ? parseFloat(row.setup_fee) : null,
+          marginPercent: row.margin_percent != null ? parseFloat(row.margin_percent) : null,
+          updatedAt: row.updated_at.getTime()
+        };
+      } else {
+        return {
+          _id: ecosystem,
+          ecosystem: ecosystem,
+          convexUrl: baseUrl,
+          googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
+          logoUrl: null,
+          videoUrl: null,
+          primaryColor: null,
+          updatedAt: Date.now()
+        };
+      }
+    } catch (e) {
+      console.error('[Convex Emu] Erro ao buscar config:', e.message);
+      return {
+        _id: ecosystem,
+        ecosystem: ecosystem,
+        convexUrl: baseUrl,
+        googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
+        logoUrl: null,
+        videoUrl: null,
+        primaryColor: null,
+        updatedAt: Date.now()
+      };
+    }
+  },
+
+  'gt_tasks:list': async (req, args) => {
+    let result;
+    if (args.productId) {
+      result = await pool.query('SELECT * FROM gt_tasks WHERE product_id = $1 ORDER BY created_at ASC', [args.productId]);
+    } else {
+      result = await pool.query('SELECT * FROM gt_tasks ORDER BY created_at ASC');
+    }
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_expenses:list': async (req, args) => {
+    let result;
+    if (args.productId) {
+      result = await pool.query('SELECT * FROM gt_expenses WHERE product_id = $1 ORDER BY date DESC, created_at DESC', [args.productId]);
+    } else {
+      result = await pool.query('SELECT * FROM gt_expenses ORDER BY date DESC, created_at DESC');
+    }
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_clients:list': async (req, args) => {
+    const result = await pool.query('SELECT * FROM gt_clients ORDER BY created_at DESC');
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_clients:get': async (req, args) => {
+    const result = await pool.query('SELECT * FROM gt_clients WHERE id = $1', [args.id]);
+    return toConvex(result.rows[0]);
+  },
+
+  'gt_commands:get': async (req, args) => {
+    const result = await pool.query('SELECT * FROM gt_commands WHERE id = $1', [args.id]);
+    return result.rows.length > 0 ? toConvex(result.rows[0]) : null;
+  },
+
+  'gt_vehicles:list': async (req, args) => {
+    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    let result;
+    
+    if (email === 'admin@flowos.com' || email.includes('admin')) {
+      result = await pool.query('SELECT * FROM gt_vehicles ORDER BY created_at DESC');
+    } else {
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length > 0) {
+        const clientId = clientRes.rows[0].id;
+        result = await pool.query('SELECT * FROM gt_vehicles WHERE client_id = $1 ORDER BY created_at DESC', [clientId]);
+      } else {
+        result = { rows: [] };
+      }
+    }
+
+    const enriched = [];
+    for (const row of result.rows) {
+      const vehicle = toConvex(row);
+      if (row.client_id) {
+        const clientRes = await pool.query('SELECT * FROM gt_clients WHERE id = $1', [row.client_id]);
+        vehicle.client = toConvex(clientRes.rows[0]);
+      } else {
+        vehicle.client = null;
+      }
+      enriched.push(vehicle);
+    }
+    return enriched;
+  },
+
+  'gt_trackers:list': async (req, args) => {
+    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    let result;
+
+    const isAdmin = await isTrackerAdmin(email);
+    console.log(`[TrackingProvider] gt_trackers:list — email: ${email}, isAdmin: ${isAdmin}`);
+
+    if (isAdmin) {
+      result = await pool.query('SELECT * FROM gt_trackers ORDER BY created_at DESC');
+    } else {
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length > 0) {
+        const clientId = clientRes.rows[0].id;
+        result = await pool.query(
+          `SELECT t.* FROM gt_trackers t
+           INNER JOIN gt_vehicles v ON t.vehicle_id = v.id
+           WHERE v.client_id = $1
+           ORDER BY t.created_at DESC`,
+          [clientId]
+        );
+      } else {
+        result = { rows: [] };
+      }
+    }
+
+    const enriched = [];
+    for (const row of result.rows) {
+      const tracker = toConvex(row);
+      if (row.vehicle_id) {
+        const vehicleRes = await pool.query('SELECT * FROM gt_vehicles WHERE id = $1', [row.vehicle_id]);
+        const vehicle = toConvex(vehicleRes.rows[0]);
+        if (vehicle && vehicleRes.rows[0].client_id) {
+          const clientRes = await pool.query('SELECT * FROM gt_clients WHERE id = $1', [vehicleRes.rows[0].client_id]);
+          vehicle.client = toConvex(clientRes.rows[0]);
+        }
+        tracker.vehicle = vehicle;
+      } else {
+        tracker.vehicle = null;
+      }
+      enriched.push(tracker);
+    }
+    return enriched;
+  },
+
+  'gt_alerts:list': async (req, args) => {
+    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    let result;
+
+    const isAdmin = await isTrackerAdmin(email);
+
+    if (isAdmin) {
+      result = await pool.query('SELECT * FROM gt_alerts ORDER BY created_at DESC LIMIT 100');
+    } else {
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length > 0) {
+        const clientId = clientRes.rows[0].id;
+        result = await pool.query(
+          `SELECT a.* FROM gt_alerts a
+           INNER JOIN gt_vehicles v ON a.vehicle_id = v.id
+           WHERE v.client_id = $1
+           ORDER BY a.created_at DESC LIMIT 50`,
+          [clientId]
+        );
+      } else {
+        result = { rows: [] };
+      }
+    }
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_trips:listByVehicle': async (req, args) => {
+    const limitDate = new Date();
+    limitDate.setDate(limitDate.getDate() - 7);
+    const result = await pool.query(
+      'SELECT * FROM gt_trips WHERE vehicle_id = $1 AND start_time >= $2 ORDER BY start_time DESC',
+      [args.vehicleId, limitDate]
+    );
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_trips:getTripRoute': async (req, args) => {
+    const tripRes = await pool.query(
+      'SELECT vehicle_id, start_time, end_time FROM gt_trips WHERE id = $1 LIMIT 1',
+      [args.tripId]
+    );
+    if (tripRes.rows.length === 0) {
+      return { route: [] };
+    } else {
+      const trip = tripRes.rows[0];
+      const endTime = trip.end_time || new Date();
+      const historyRes = await pool.query(
+        `SELECT latitude, longitude, speed, timestamp 
+         FROM gt_history_readable 
+         WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+         ORDER BY timestamp ASC`,
+        [trip.vehicle_id, trip.start_time, endTime]
+      );
+      return {
+        route: historyRes.rows.map(row => toConvex(row))
+      };
+    }
+  },
+
+  'gt_history:getVehicleHistory': async (req, args) => {
+    const { vehicleId, timestampRange } = args;
+    if (!vehicleId || !timestampRange) {
+      return [];
+    } else {
+      const limitDate = new Date();
+      limitDate.setDate(limitDate.getDate() - 7);
+      let start = new Date(timestampRange.start);
+      if (start < limitDate) {
+        start = limitDate;
+      }
+      const end = new Date(timestampRange.end);
+      const historyRes = await pool.query(
+        `SELECT latitude, longitude, speed, timestamp 
+         FROM gt_history_readable 
+         WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+         ORDER BY timestamp ASC`,
+        [vehicleId, start, end]
+      );
+      return historyRes.rows.map(row => toConvex(row));
+    }
+  },
+
+  'gt_history:getVehicleStops': async (req, args) => {
+    const { vehicleId, timestampRange } = args;
+    if (!vehicleId || !timestampRange) {
+      return [];
+    } else {
+      const limitDate = new Date();
+      limitDate.setDate(limitDate.getDate() - 7);
+      let start = new Date(timestampRange.start);
+      if (start < limitDate) {
+        start = limitDate;
+      }
+      const end = new Date(timestampRange.end);
+      const historyRes = await pool.query(
+        `SELECT latitude, longitude, speed, ignition, timestamp 
+         FROM gt_history_readable 
+         WHERE vehicle_id = $1 AND timestamp >= $2 AND timestamp <= $3 
+         ORDER BY timestamp ASC`,
+        [vehicleId, start, end]
+      );
+      
+      const points = historyRes.rows.map(row => ({
+        latitude: parseFloat(row.latitude),
+        longitude: parseFloat(row.longitude),
+        speed: parseFloat(row.speed),
+        ignition: row.ignition,
+        timestamp: row.timestamp
+      }));
+      
+      return detectStops(points);
+    }
+  }
+};
+
+export const trackerMutations = {
+  'gt_tasks:create': async (req, args) => {
+    const result = await pool.query(
+      `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), NOW())
+       RETURNING id`,
+      [args.title, args.description || '', args.status || 'todo', args.priority || 'medium', args.parentId || null, args.productId || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'gt_expenses:create': async (req, args) => {
+    const result = await pool.query(
+      `INSERT INTO gt_expenses (id, description, amount, is_recurring, category, date, notes, product_id, quantity, metric, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+       RETURNING id`,
+      [args.description, args.amount, args.is_recurring || false, args.category, args.date || new Date().toISOString(), args.notes || '', args.productId || null, args.quantity || 1, args.metric || 'cac']
+    );
+    return result.rows[0].id;
+  },
+
+  'gt_expenses:update': async (req, args) => {
+    await pool.query(
+      `UPDATE gt_expenses 
+       SET description = $1, amount = $2, is_recurring = $3, category = $4, quantity = $5, metric = $6, updated_at = NOW()
+       WHERE id = $7`,
+      [args.description, args.amount, args.is_recurring || false, args.category, args.quantity || 1, args.metric || 'cac', args.id]
+    );
+    return args.id;
+  },
+
+  'gt_expenses:remove': async (req, args) => {
+    await pool.query('DELETE FROM gt_expenses WHERE id = $1', [args.id]);
+    return true;
+  },
+
+  'gt_tasks:updateStatus': async (req, args) => {
+    await pool.query(
+      `UPDATE gt_tasks SET status = $1, updated_at = NOW() WHERE id = $2`,
+      [args.status, args.id]
+    );
+    return true;
+  },
+
+  'gt_tasks:remove': async (req, args) => {
+    await pool.query('DELETE FROM gt_tasks WHERE id = $1', [args.id]);
+    return true;
+  },
+
+  'gt_vehicles:create': async (req, args) => {
+    const result = await pool.query(
+      `INSERT INTO gt_vehicles (id, plate, brand, model, year, vehicle_type, status, tracking_status, client_id, color, image_url, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 'active', 'offline', $6, $7, $8, NOW(), NOW())
+       RETURNING id`,
+      [args.plate, args.brand, args.model, args.year, args.vehicleType, args.clientId, args.color || '', args.imageUrl || null]
+    );
+    const vehicleId = result.rows[0].id;
+
+    if (args.trackerId) {
+      await pool.query(
+        `UPDATE gt_trackers SET vehicle_id = $1, updated_at = NOW() WHERE id = $2`,
+        [vehicleId, args.trackerId]
+      );
+    }
+    return vehicleId;
+  },
+
+  'gt_vehicles:updateByClient': async (req, args) => {
+    await pool.query(
+      `UPDATE gt_vehicles 
+       SET plate = $1, brand = $2, model = $3, year = $4, color = $5, image_url = $6, updated_at = NOW()
+       WHERE id = $7`,
+      [args.plate, args.brand, args.model, args.year, args.color, args.imageUrl || null, args.id]
+    );
+    return true;
+  },
+
+  'gt_trackers:create': async (req, args) => {
+    const result = await pool.query(
+      `INSERT INTO gt_trackers (id, imei, model, manufacturer, sim_card, sim_operator, status, vehicle_id, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 'offline', $6, NOW(), NOW())
+       RETURNING id`,
+      [args.imei, args.model, args.manufacturer || '', args.simCard || '', args.simOperator || '', args.vehicleId || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'gt_trackers:unlinkVehicle': async (req, args) => {
+    await pool.query(
+      `UPDATE gt_trackers SET vehicle_id = NULL, updated_at = NOW() WHERE id = $1`,
+      [args.id]
+    );
+    return true;
+  },
+
+  'gt_alerts:acknowledge': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+    
+    const { id } = args;
+    await pool.query(
+      `UPDATE gt_alerts 
+       SET acknowledged = true, acknowledged_at = NOW() 
+       WHERE id = $1`,
+      [id]
+    );
+    return true;
+  },
+
+  'gt_clients:remove': async (req, args) => {
+    await pool.query(
+      `UPDATE gt_vehicles SET client_id = NULL, updated_at = NOW() WHERE client_id = $1`,
+      [args.id]
+    );
+    await pool.query('DELETE FROM gt_clients WHERE id = $1', [args.id]);
+    return true;
+  },
+
+  'gt_trackers:remove': async (req, args) => {
+    await pool.query('DELETE FROM gt_commands WHERE tracker_id = $1', [args.id]);
+    await pool.query('DELETE FROM gt_history WHERE tracker_id = $1', [args.id]);
+    await pool.query('DELETE FROM gt_trips WHERE tracker_id = $1', [args.id]);
+    await pool.query('DELETE FROM gt_alerts WHERE tracker_id = $1', [args.id]);
+    await pool.query('DELETE FROM gt_trackers WHERE id = $1', [args.id]);
+    return true;
+  },
+
+  'gt_commands:send': async (req, args) => {
+    if (args.commandType === 'block_engine' || args.commandType === 'unblock_engine') {
+      await pool.query(
+        `UPDATE gt_commands
+         SET status = 'cancelled', error_message = 'Substituído por novo comando'
+         WHERE tracker_id = $1
+           AND command_type = $2
+           AND status = 'pending'`,
+        [args.trackerId, args.commandType]
+      );
+    }
+
+    const result = await pool.query(
+      `INSERT INTO gt_commands (id, tracker_id, command_type, payload, notes, status, sent_at, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'pending', NOW(), NOW())
+       RETURNING id`,
+      [args.trackerId, args.commandType, args.payload || '', args.notes || '']
+    );
+    const commandId = result.rows[0].id;
+
+    try {
+      const trackerRes = await pool.query('SELECT imei FROM gt_trackers WHERE id = $1', [args.trackerId]);
+      if (trackerRes.rows.length > 0) {
+        const imei = trackerRes.rows[0].imei;
+        const HTTP_PORT = process.env.HTTP_PORT || '4000';
+        fetch(`http://127.0.0.1:${HTTP_PORT}/internal/traccar-send-command/${imei}`, { method: 'POST' })
+          .catch(err => console.warn(`[Convex Emu] Aviso: falha no envio via Traccar para ${imei}:`, err.message));
+      }
+    } catch (err) {
+      console.warn('[Convex Emu] Aviso: não foi possível acionar envio via Traccar:', err.message);
+    }
+
+    return commandId;
+  },
+
+  'system:updateEcosystemVisuals': async (req, args) => {
+    const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent } = args;
+    await pool.query(
+      `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+       ON CONFLICT (ecosystem) 
+       DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, updated_at = NOW()`,
+      [
+        ecosystem,
+        logoUrl || null,
+        videoUrl || null,
+        primaryColor || null,
+        monthlyPrice != null ? parseFloat(monthlyPrice) : 0.0,
+        setupFee != null ? parseFloat(setupFee) : 0.0,
+        marginPercent != null ? parseFloat(marginPercent) : 0.0
+      ]
+    );
+    return true;
+  },
+
+  'system:restartVpsService': async (req, args) => {
+    try {
+      const { stdout } = await execPromise('pm2 restart server');
+      return { success: true, stdout };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+};

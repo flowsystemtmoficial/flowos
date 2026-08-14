@@ -1,0 +1,335 @@
+import { pool } from '../db.js';
+import { grillPool } from '../db_grill.js';
+import { barberPool } from '../db_barber.js';
+import { exec } from 'child_process';
+import jwt from 'jsonwebtoken';
+import util from 'util';
+
+export const execPromise = util.promisify(exec);
+export const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
+
+// Helper to convert DB objects to Convex-compatible format
+export function toConvex(row) {
+  if (!row) return null;
+  const result = {};
+  for (const key of Object.keys(row)) {
+    const val = row[key];
+    
+    let targetKey = key;
+    if (key === 'id') {
+      targetKey = '_id';
+    } else {
+      targetKey = key.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
+    }
+
+    if (val instanceof Date) {
+      result[targetKey] = val.getTime();
+    } else {
+      result[targetKey] = val;
+    }
+  }
+  return result;
+}
+
+// Helper: detect stops dynamically from points history
+export function detectStops(points) {
+  const stops = [];
+  let stopStartPoint = null;
+  let stopEndPoint = null;
+  const MIN_STOP_DURATION_MS = 3 * 60 * 1000; // 3 minutos
+
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const isStationary = p.speed <= 2 || !p.ignition;
+    
+    if (isStationary) {
+      if (!stopStartPoint) {
+        stopStartPoint = p;
+      }
+      stopEndPoint = p;
+    } else {
+      if (stopStartPoint && stopEndPoint) {
+        const duration = stopEndPoint.timestamp.getTime() - stopStartPoint.timestamp.getTime();
+        if (duration >= MIN_STOP_DURATION_MS) {
+          stops.push({
+            lat: stopStartPoint.latitude,
+            lng: stopStartPoint.longitude,
+            startTime: stopStartPoint.timestamp.getTime(),
+            endTime: stopEndPoint.timestamp.getTime(),
+            durationString: formatDuration(duration)
+          });
+        }
+      }
+      stopStartPoint = null;
+      stopEndPoint = null;
+    }
+  }
+
+  if (stopStartPoint && stopEndPoint) {
+    const duration = stopEndPoint.timestamp.getTime() - stopStartPoint.timestamp.getTime();
+    if (duration >= MIN_STOP_DURATION_MS) {
+      stops.push({
+        lat: stopStartPoint.latitude,
+        lng: stopStartPoint.longitude,
+        startTime: stopStartPoint.timestamp.getTime(),
+        endTime: stopEndPoint.timestamp.getTime(),
+        durationString: formatDuration(duration)
+      });
+    }
+  }
+
+  return stops;
+}
+
+export function formatDuration(ms) {
+  const mins = Math.round(ms / 60000);
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const remainingMins = mins % 60;
+  return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
+}
+
+// Helper: decodifica e verifica o JWT próprio
+export async function getUserEmailFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+  if (flavor === 'flowos') {
+    return 'admin@flowos.com';
+  }
+
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.substring(7);
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    if (payload.sub) {
+      const res = await pool.query('SELECT email FROM auth_users WHERE id = $1 LIMIT 1', [payload.sub]);
+      if (res.rows.length > 0) {
+        return res.rows[0].email;
+      }
+    }
+    return payload.email || null;
+  } catch (e) {
+    console.error('[Convex Emu] Falha ao verificar JWT:', e.message);
+    return null;
+  }
+}
+
+// Resolve o organization_slug do usuário GrillFlow a partir do JWT
+export async function getGrillUserFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+
+  if (flavor === 'flowos') {
+    return { email: 'admin@flowos.com', orgSlug: null, role: 'admin' };
+  }
+
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+
+  const token = authHeader.substring(7);
+  let email = null;
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    email = payload.email;
+  } catch (e) {
+    console.error('[Grill Emu] Falha ao verificar JWT:', e.message);
+    return null;
+  }
+
+  if (!email) return null;
+
+  if (email === 'admin@flowos.com') {
+    try {
+      const orgRes = await grillPool.query('SELECT slug FROM organizations LIMIT 1');
+      const fallbackSlug = orgRes.rows[0]?.slug || null;
+      return { email, orgSlug: fallbackSlug, role: 'admin' };
+    } catch (e) {
+      return { email, orgSlug: null, role: 'admin' };
+    }
+  }
+
+  try {
+    const result = await grillPool.query(
+      'SELECT organization_slug, role FROM grill_users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    if (result.rows.length === 0) return { email, orgSlug: null, role: null };
+    return { email, orgSlug: result.rows[0].organization_slug, role: result.rows[0].role };
+  } catch (err) {
+    console.error('[Grill Emu] Erro ao buscar grill_user:', err.message);
+    return null;
+  }
+}
+
+// Extrai o flavor do app a partir do JWT
+export function getAppFlavorFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+  if (flavor) {
+    if (flavor === 'barber') return 'barberflow';
+    return flavor;
+  }
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.substring(7);
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    return payload.app || null;
+  } catch { return null; }
+}
+
+// Helper: verifica se o usuário é admin do rastreador
+export async function isTrackerAdmin(email) {
+  if (!email) return false;
+  if (email === 'admin@flowos.com') return true;
+  try {
+    const res = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+    if (res.rows.length > 0) {
+      const role = res.rows[0].role;
+      return role === 'tracker_admin' || role === 'flowos_admin';
+    }
+  } catch (e) {
+    console.error('[Convex Emu] Erro ao verificar role do usuário:', e.message);
+  }
+  return false;
+}
+
+// Resolve o organization_id do usuário BarberFlow a partir do JWT
+export async function getBarberUserFromRequest(req) {
+  const flavor = req.headers['x-app-flavor'];
+
+  if (flavor === 'flowos') {
+    return { email: 'admin@flowos.com', orgId: null, orgSlug: null, role: 'admin' };
+  }
+
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+
+  const token = authHeader.substring(7);
+  let email = null;
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    email = payload.email;
+  } catch (e) {
+    console.error('[Barber Emu] Falha ao verificar JWT:', e.message);
+    return null;
+  }
+
+  if (!email) return null;
+
+  if (email === 'admin@flowos.com') {
+    try {
+      const orgRes = await barberPool.query('SELECT id, slug FROM organizations LIMIT 1');
+      const fallbackOrg = orgRes.rows[0] || null;
+      return { email, orgId: fallbackOrg?.id || null, orgSlug: fallbackOrg?.slug || null, role: 'admin' };
+    } catch (e) {
+      return { email, orgId: null, orgSlug: null, role: 'admin' };
+    }
+  }
+
+  const token2 = authHeader.substring(7);
+  let tokenRole = null;
+  try {
+    const payload2 = jwt.verify(token2, JWT_SECRET);
+    tokenRole = payload2.role;
+  } catch (_) {}
+
+  if (tokenRole === 'barber_admin' || tokenRole === 'flowos_admin') {
+    try {
+      const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations LIMIT 1');
+      const org = orgRes.rows[0] || null;
+      return { email, orgId: org?.id || null, orgSlug: org?.slug || null, orgName: org?.name || null, role: tokenRole };
+    } catch (e) {
+      return { email, orgId: null, orgSlug: null, role: tokenRole };
+    }
+  }
+
+  try {
+    const result = await barberPool.query(
+      'SELECT id, organization_id, role FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    if (result.rows.length === 0) return { email, orgId: null, orgSlug: null, role: null };
+    const row = result.rows[0];
+    const orgId = row.organization_id;
+    if (!orgId) return { email, orgId: null, orgSlug: null, role: row.role };
+    const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations WHERE id = $1 LIMIT 1', [orgId]);
+    const org = orgRes.rows[0] || null;
+    return { email, orgId: orgId, orgSlug: org?.slug || null, orgName: org?.name || null, role: row.role };
+  } catch (err) {
+    console.error('[Barber Emu] Erro ao buscar barber_user:', err.message);
+    return null;
+  }
+}
+
+// Coleta estatísticas em tempo real da VPS via comandos nativos do Linux
+export async function getVpsMetrics() {
+  const metrics = {
+    uptime: '',
+    cpu: { usedPercent: 0 },
+    memory: { totalMb: 0, usedMb: 0, freeMb: 0, swapTotalMb: 0, swapUsedMb: 0 },
+    disk: { size: '', used: '', avail: '', usePercent: 0 },
+    pm2: [],
+    tcpConnections: 0,
+    timestamp: Date.now()
+  };
+
+  try {
+    const { stdout: uptimeOut } = await execPromise('uptime');
+    metrics.uptime = uptimeOut.trim();
+
+    const { stdout: cpuOut } = await execPromise("top -bn1 | grep 'Cpu(s)'");
+    const idleMatch = cpuOut.match(/(\d+\.?\d*)\s*id/);
+    if (idleMatch) {
+      metrics.cpu.usedPercent = Math.max(0, 100 - parseFloat(idleMatch[1]));
+    }
+
+    const { stdout: memOut } = await execPromise('free -m');
+    const lines = memOut.split('\n');
+    const memInfo = lines[1].split(/\s+/);
+    if (memInfo.length >= 4) {
+      metrics.memory.totalMb = parseInt(memInfo[1]);
+      metrics.memory.usedMb = parseInt(memInfo[2]);
+      metrics.memory.freeMb = parseInt(memInfo[3]);
+    }
+    if (lines[2]) {
+      const swapInfo = lines[2].split(/\s+/);
+      if (swapInfo.length >= 3) {
+        metrics.memory.swapTotalMb = parseInt(swapInfo[1]);
+        metrics.memory.swapUsedMb = parseInt(swapInfo[2]);
+      }
+    }
+
+    const { stdout: diskOut } = await execPromise('df -h /');
+    const diskLines = diskOut.trim().split('\n');
+    if (diskLines[1]) {
+      const diskInfo = diskLines[1].split(/\s+/);
+      if (diskInfo.length >= 5) {
+        metrics.disk.size = diskInfo[1];
+        metrics.disk.used = diskInfo[2];
+        metrics.disk.avail = diskInfo[3];
+        metrics.disk.usePercent = parseInt(diskInfo[4].replace('%', ''));
+      }
+    }
+
+    const { stdout: tcpOut } = await execPromise('ss -t -a state established | grep :5000 | wc -l');
+    metrics.tcpConnections = parseInt(tcpOut.trim()) || 0;
+
+    try {
+      const { stdout: pm2Out } = await execPromise('pm2 jlist');
+      const pm2Data = JSON.parse(pm2Out);
+      metrics.pm2 = pm2Data.map(p => ({
+        name: p.name,
+        status: p.pm2_env.status,
+        uptime: Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000),
+        restarts: p.pm2_env.restart_time,
+        memory: Math.round(p.monit.memory / (1024 * 1024)), // MB
+        cpu: p.monit.cpu
+      }));
+    } catch (_) {}
+  } catch (e) {
+    console.error('[VPS Metrics] Erro ao buscar métricas:', e.message);
+  }
+
+  return metrics;
+}
