@@ -44,8 +44,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     });
 
     try {
-      // Simula uma busca curta para fins estéticos e de animação
-      await Future.delayed(const Duration(milliseconds: 500));
+      // Carrega alertas do servidor de banco de dados
+      await ref.read(notificationsProvider.notifier).fetchNotifications();
+      
+      // Delay curto estético
+      await Future.delayed(const Duration(milliseconds: 300));
       
       if (mounted) {
         setState(() {

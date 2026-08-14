@@ -748,6 +748,31 @@ router.post('/query', async (req, res) => {
       }
       value = enriched;
     }
+    else if (path === 'gt_alerts:list') {
+      const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+      let result;
+
+      const isAdmin = await isTrackerAdmin(email);
+
+      if (isAdmin) {
+        result = await pool.query('SELECT * FROM gt_alerts ORDER BY created_at DESC LIMIT 100');
+      } else {
+        const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+        if (clientRes.rows.length > 0) {
+          const clientId = clientRes.rows[0].id;
+          result = await pool.query(
+            `SELECT a.* FROM gt_alerts a
+             INNER JOIN gt_vehicles v ON a.vehicle_id = v.id
+             WHERE v.client_id = $1
+             ORDER BY a.created_at DESC LIMIT 50`,
+            [clientId]
+          );
+        } else {
+          result = { rows: [] };
+        }
+      }
+      value = result.rows.map(row => toConvex(row));
+    }
     else if (path === 'gt_trips:listByVehicle') {
       const limitDate = new Date();
       limitDate.setDate(limitDate.getDate() - 7);
@@ -1754,6 +1779,19 @@ router.post('/mutation', async (req, res) => {
       );
       value = true;
     } 
+    else if (path === 'gt_alerts:acknowledge') {
+      const email = await getUserEmailFromRequest(req);
+      if (!email) return res.status(401).json({ status: 'error', errorMessage: 'Não autenticado.' });
+      
+      const { id } = args;
+      await pool.query(
+        `UPDATE gt_alerts 
+         SET acknowledged = true, acknowledged_at = NOW() 
+         WHERE id = $1`,
+        [id]
+      );
+      value = true;
+    }
     else if (path === 'gt_clients:remove') {
       // Limpa os veículos associados ao cliente para evitar violações de chave estrangeira
       await pool.query(

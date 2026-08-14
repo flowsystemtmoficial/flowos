@@ -1,13 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
+import '../network/convex_client.dart';
 
 class AppNotification {
+  final String? id;
   final String title;
   final String message;
   final int creationTime;
   final String status; // 'read', 'unread'
 
   AppNotification({
+    this.id,
     required this.title,
     required this.message,
     required this.creationTime,
@@ -15,12 +18,14 @@ class AppNotification {
   });
 
   AppNotification copyWith({
+    String? id,
     String? title,
     String? message,
     int? creationTime,
     String? status,
   }) {
     return AppNotification(
+      id: id ?? this.id,
       title: title ?? this.title,
       message: message ?? this.message,
       creationTime: creationTime ?? this.creationTime,
@@ -30,6 +35,7 @@ class AppNotification {
 
   Map<String, dynamic> toMap() {
     return {
+      'id': id,
       'title': title,
       'message': message,
       '_creationTime': creationTime,
@@ -43,6 +49,9 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
   List<AppNotification> build() {
     final config = ref.watch(appConfigProvider);
     if (config.flavor == Flavor.tracker) {
+      // Inicia a busca assíncrona de alertas reais em background
+      Future.microtask(() => fetchNotifications());
+
       return [
         AppNotification(
           title: 'Sistema Sentinela Inicializado',
@@ -84,15 +93,62 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
     }
   }
 
+  Future<void> fetchNotifications() async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      final config = ref.read(appConfigProvider);
+
+      if (config.flavor == Flavor.tracker) {
+        final rawAlerts = await convex.query('gt_alerts:list', {});
+        if (rawAlerts != null && rawAlerts is List) {
+          final List<AppNotification> list = rawAlerts.map((t) {
+            final alertId = t['_id'] as String?;
+            final alertType = t['alertType'] as String? ?? 'info';
+            final isIgnitionOn = alertType == 'ignition_on';
+            final message = t['message'] as String? ?? 'Alerta recebido';
+            final createdAt = t['createdAt'] as int? ?? DateTime.now().millisecondsSinceEpoch;
+            final acknowledged = t['acknowledged'] as bool? ?? false;
+
+            final title = isIgnitionOn ? 'Moto Ligada 🔑' : 'Moto Desligada 🛡️';
+
+            return AppNotification(
+              id: alertId,
+              title: title,
+              message: message,
+              creationTime: createdAt,
+              status: acknowledged ? 'read' : 'unread',
+            );
+          }).toList();
+
+          state = list;
+        }
+      }
+    } catch (e) {
+      print('[NotificationsNotifier] Erro ao carregar notificações do servidor: $e');
+    }
+  }
+
   void addNotification(AppNotification notification) {
     state = [notification, ...state];
   }
 
-  void markAsRead(int index) {
+  Future<void> markAsRead(int index) async {
     if (index >= 0 && index < state.length) {
+      final target = state[index];
+      
+      // Atualização otimista local
       final updated = state.toList();
-      updated[index] = updated[index].copyWith(status: 'read');
+      updated[index] = target.copyWith(status: 'read');
       state = updated;
+
+      if (target.id != null) {
+        try {
+          final convex = ref.read(convexClientProvider);
+          await convex.mutation('gt_alerts:acknowledge', {'id': target.id});
+        } catch (e) {
+          print('[NotificationsNotifier] Erro ao marcar alerta como lido no servidor: $e');
+        }
+      }
     }
   }
 }

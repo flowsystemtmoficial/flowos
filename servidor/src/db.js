@@ -80,7 +80,7 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
 
     // 1. Busca o tracker pelo IMEI
     const trackerResult = await client.query(
-      `SELECT id, vehicle_id, last_latitude, last_longitude
+      `SELECT id, vehicle_id, last_latitude, last_longitude, last_ignition
        FROM gt_trackers
        WHERE imei = $1
        LIMIT 1`,
@@ -97,6 +97,25 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
     const vehicleId = tracker.vehicle_id;
     const now = new Date();
     const pingTime = gpsTime ? new Date(gpsTime) : now;
+
+    // Detecção de mudança de ignição e gravação de alertas
+    const prevIgnition = tracker.last_ignition;
+    if (vehicleId && prevIgnition !== null && prevIgnition !== undefined && prevIgnition !== ignition) {
+      const alertType = ignition ? 'ignition_on' : 'ignition_off';
+      const severity = 'info';
+      const message = ignition ? 'Moto Ligada 🔑' : 'Moto Desligada 🛡️';
+
+      await client.query(
+        `INSERT INTO gt_alerts (
+          id, vehicle_id, tracker_id, alert_type, severity, message,
+          latitude, longitude, speed, acknowledged, created_at
+        ) VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, false, NOW())`,
+        [vehicleId, trackerId, alertType, severity, message, latitude, longitude, speed]
+      );
+
+      console.log(`[Alerts] 🚨 Alerta de ignição gerado (${alertType}) para veículo ${vehicleId}`);
+      console.log(`[Notification Push] 📲 Disparando push notification para veículo ${vehicleId} - ${message}`);
+    }
 
     // 2. Atualiza o tracker (status online, última posição conhecida)
     await client.query(

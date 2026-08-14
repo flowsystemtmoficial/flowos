@@ -113,19 +113,38 @@ CustomTransitionPage<T> buildTransparentPage<T>({
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// Notifier auxiliar para acionar a reavaliação de rotas do GoRouter de forma reativa.
+class RouterTransitionNotifier extends ChangeNotifier {
+  final Ref _ref;
+
+  RouterTransitionNotifier(this._ref) {
+    // Escuta mudanças de estados importantes de roteamento e notifica ouvintes
+    _ref.listen<bool>(authStateProvider, (_, __) => notifyListeners());
+    _ref.listen<bool>(hasWorkspaceProvider, (_, __) => notifyListeners());
+    _ref.listen<bool>(needsPasswordChangeProvider, (_, __) => notifyListeners());
+    _ref.listen<bool>(isRoleAllowedProvider, (_, __) => notifyListeners());
+  }
+}
+
+final routerTransitionNotifierProvider = Provider<RouterTransitionNotifier>((ref) {
+  return RouterTransitionNotifier(ref);
+});
+
 /// Roteador inteligente que lê o AppConfig para decidir a rota raiz do Flavor
 final routerProvider = Provider<GoRouter>((ref) {
-  // Agora escuta o status real de autenticação do Clerk!
-  final isAuth = ref.watch(authStateProvider);
-  final hasWorkspace = ref.watch(hasWorkspaceProvider);
-  final needsPasswordChange = ref.watch(needsPasswordChangeProvider);
   final config = ref.watch(appConfigProvider);
-  final isRoleAllowed = ref.watch(isRoleAllowedProvider);
+  final notifier = ref.watch(routerTransitionNotifierProvider);
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: config.initialRoute,
+    refreshListenable: notifier,
     redirect: (context, state) {
+      final isAuth = ref.read(authStateProvider);
+      final hasWorkspace = ref.read(hasWorkspaceProvider);
+      final needsPasswordChange = ref.read(needsPasswordChangeProvider);
+      final isRoleAllowed = ref.read(isRoleAllowedProvider);
+
       final isGoingToLogin = state.uri.toString() == '/login';
       final isGoingToOnboarding = state.uri.toString() == '/onboarding';
       final isGoingToChangePassword = state.uri.toString() == '/change-password';

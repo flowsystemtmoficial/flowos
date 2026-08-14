@@ -131,7 +131,7 @@ class AuthService {
         'Authorization': 'Bearer $token',
       },
       body: jsonEncode({
-        'email': email,
+        'email': email, 
         'password': password,
         'role': role,
         'username': ?username,
@@ -532,18 +532,23 @@ class AuthNotifier extends StateNotifier<bool> {
 
   /// Realiza o logout
   Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(_kJwtToken) ?? '';
 
       // Notifica o servidor (best-effort, não bloqueia se falhar)
       if (token.isNotEmpty) {
-        await ref.read(authServiceProvider).logout(token);
+        try {
+          await ref.read(authServiceProvider).logout(token);
+        } catch (e) {
+          debugPrint('[AuthNotifier] Erro ao notificar servidor no logout: $e');
+        }
       }
-
-      await _clearLocalSession(prefs);
     } catch (e) {
-      debugPrint('[AuthNotifier] Erro no logout: $e');
+      debugPrint('[AuthNotifier] Erro ao obter token para logout: $e');
+    } finally {
+      // Garante que a sessão local SEMPRE é limpa, mesmo se a rede falhar
+      await _clearLocalSession(prefs);
     }
   }
 

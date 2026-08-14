@@ -50,7 +50,8 @@ CREATE OR REPLACE FUNCTION insert_tracker_position(
   p_longitude   DOUBLE PRECISION,
   p_speed       DOUBLE PRECISION,
   p_ignition    BOOLEAN,
-  p_alert_type  VARCHAR DEFAULT NULL
+  p_alert_type  VARCHAR DEFAULT NULL,
+  p_timestamp   TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 ) RETURNS UUID AS $$
 DECLARE
   v_id UUID;
@@ -65,7 +66,7 @@ BEGIN
     p_speed,
     p_ignition,
     p_alert_type,
-    NOW(),
+    COALESCE(p_timestamp, NOW()),
     NOW()
   ) RETURNING id INTO v_id;
   RETURN v_id;
