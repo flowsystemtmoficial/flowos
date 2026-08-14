@@ -1,0 +1,1 @@
+Gatilho de teste para deploy automatico. Remova este arquivo se desejar.
