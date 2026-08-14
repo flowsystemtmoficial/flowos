@@ -23,6 +23,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import admin from 'firebase-admin';
+import fs from 'fs';
 import { pool, getPlanningDataPg, savePlanningDataPg } from './db.js';
 import authRouter from './auth.js';
 import marketingRouter from './marketing.js';
@@ -40,6 +42,22 @@ import { handleMercadoPagoWebhook } from './mercadopago.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
+
+// ── Inicializa Firebase Admin (FCM) ───────────────────────────────────────────
+const serviceAccountPath = './serviceAccountKey.json';
+if (fs.existsSync(serviceAccountPath)) {
+  try {
+    const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
+    admin.initializeApp({
+      credential: admin.credential.cert(serviceAccount),
+    });
+    console.log('[FCM] ✅ Firebase Admin inicializado com sucesso.');
+  } catch (err) {
+    console.error('[FCM] ❌ Erro ao inicializar Firebase Admin:', err.message);
+  }
+} else {
+  console.warn('[FCM] ⚠️  Arquivo serviceAccountKey.json não encontrado. Push notifications nativas desativadas.');
+}
 
 console.log('[Server] 🚀 FlowOS API Server v3.0 (Traccar Edition) iniciando...');
 console.log(`[Server] 🗄️  Banco: ${process.env.GUARDIAN_DATABASE_URL?.replace(/:([^@]+)@/, ':***@') || 'NÃO CONFIGURADO!'}`);

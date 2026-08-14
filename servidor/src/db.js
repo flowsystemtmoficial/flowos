@@ -4,6 +4,7 @@
 // ============================================================
 import pg from 'pg';
 import dotenv from 'dotenv';
+import admin from 'firebase-admin';
 
 dotenv.config();
 
@@ -68,6 +69,44 @@ export async function savePlanningDataPg(jsonData) {
 // ── Funções de Alto Nível ─────────────────────────────────────────────────────
 
 /**
+ * Envia uma notificação push via FCM para o tópico do veículo.
+ */
+export async function sendPushNotification(vehicleId, title, body) {
+  try {
+    if (!admin.apps || admin.apps.length === 0) {
+      console.warn('[FCM] ⚠️ Tentativa de envio de push, mas o Firebase Admin não está inicializado.');
+      return;
+    }
+
+    const message = {
+      notification: {
+        title: title,
+        body: body,
+      },
+      topic: `vehicle_${vehicleId}`,
+      android: {
+        notification: {
+          sound: 'default',
+          clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+        },
+      },
+      apns: {
+        payload: {
+          aps: {
+            sound: 'default',
+          },
+        },
+      },
+    };
+
+    const response = await admin.messaging().send(message);
+    console.log(`[FCM] 📲 Push enviado para o tópico vehicle_${vehicleId}: ${response}`);
+  } catch (err) {
+    console.error(`[FCM] ❌ Erro ao enviar push para o veículo ${vehicleId}:`, err.message);
+  }
+}
+
+/**
  * Reporta posição de um rastreador.
  * Atualiza o status do tracker e insere no histórico via função PostGIS.
  * 
@@ -115,6 +154,13 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
 
       console.log(`[Alerts] 🚨 Alerta de ignição gerado (${alertType}) para veículo ${vehicleId}`);
       console.log(`[Notification Push] 📲 Disparando push notification para veículo ${vehicleId} - ${message}`);
+
+      // Dispara push real via FCM
+      sendPushNotification(
+        vehicleId,
+        message,
+        `O veículo teve a ignição alterada para ${ignition ? 'LIGADA' : 'DESLIGADA'}.`
+      );
     }
 
     // 2. Atualiza o tracker (status online, última posição conhecida)

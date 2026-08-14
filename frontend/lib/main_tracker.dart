@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter_android/google_maps_flutter_android.dart';
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'firebase_options.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'app.dart';
@@ -23,6 +26,32 @@ void main() async {
   
   // Necessário para chamadas assíncronas (como o dotenv.load) antes do runApp
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializa o Firebase para Push Notifications do sistema
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    
+    // Solicita permissão de notificações push
+    final messaging = FirebaseMessaging.instance;
+    await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
+    // Configura a exibição de notificações com o app aberto em primeiro plano (foreground)
+    await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    
+    debugPrint('[FCM] Firebase Messaging inicializado e permissões solicitadas.');
+  } catch (e) {
+    debugPrint('[FCM] Erro ao inicializar Firebase: $e');
+  }
 
   // Configura e inicializa o renderizador de mapas mais moderno no Android para melhor qualidade e performance
   final GoogleMapsFlutterPlatform mapsImplementation = GoogleMapsFlutterPlatform.instance;

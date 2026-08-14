@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import '../providers/settings_provider.dart';
 import '../../features/tracking/domain/tracking_provider.dart';
 import '../router/router.dart';
@@ -103,6 +104,17 @@ final ignitionListenerProvider = Provider<void>((ref) {
   ref.listen<AsyncValue<List<TrackerModel>>>(trackingStreamProvider, (previous, next) {
     final nextList = next.valueOrNull ?? [];
     if (nextList.isEmpty) return;
+
+    // Inscreve dinamicamente nos tópicos do FCM de cada veículo disponível
+    for (final tracker in nextList) {
+      if (tracker.vehicleId != null) {
+        try {
+          FirebaseMessaging.instance.subscribeToTopic('vehicle_${tracker.vehicleId}');
+        } catch (e) {
+          debugPrint('[FCM] Erro ao inscrever no tópico do veículo ${tracker.vehicleId}: $e');
+        }
+      }
+    }
 
     if (isFirstEmission) {
       for (final tracker in nextList) {
