@@ -1,0 +1,729 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/auth/auth_service.dart';
+import '../../../core/network/convex_client.dart';
+import '../../../core/theme/flow_theme.dart';
+import '../../../core/utils/url_helper.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
+import 'agenda_os_plans_provider.dart';
+
+class FlowOSProductUserCreateScreen extends ConsumerStatefulWidget {
+  final String productId;
+
+  const FlowOSProductUserCreateScreen({
+    super.key,
+    required this.productId,
+  });
+
+  @override
+  ConsumerState<FlowOSProductUserCreateScreen> createState() => _FlowOSProductUserCreateScreenState();
+}
+
+class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUserCreateScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _orgSlugController = TextEditingController();
+
+  // Campos do veículo (só para guardian/tracker)
+  final _plateController = TextEditingController();
+  final _brandController = TextEditingController();
+  final _modelController = TextEditingController();
+  final _yearController = TextEditingController(text: DateTime.now().year.toString());
+  final _colorController = TextEditingController();
+
+  String _selectedRole = '';
+  String _selectedPlanStr = 'AgendaOsPlan.allAccess';
+  bool _cadastrarMoto = false;
+  String? _vehicleImageUrl;
+  bool _isUploadingImage = false;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final roles = _getRoleOptions();
+    _selectedRole = roles.keys.first;
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _orgSlugController.dispose();
+    _plateController.dispose();
+    _brandController.dispose();
+    _modelController.dispose();
+    _yearController.dispose();
+    _colorController.dispose();
+    super.dispose();
+  }
+
+  Map<String, String> _getRoleOptions() {
+    if (widget.productId == 'barberflow') {
+      return {
+        'barber_admin': 'Administrador',
+        'barber': 'Barbeiro',
+        'barber_receptionist': 'Recepcionista',
+      };
+    } else if (widget.productId == 'grillflow') {
+      return {
+        'grill_admin': 'Administrador',
+        'grill_garcom': 'Garçom',
+        'grill_cozinheiro': 'Cozinheiro',
+        'grill_caixa': 'Caixa',
+      };
+    } else if (widget.productId == 'all') {
+      return {
+        'flowos_admin': 'Admin FlowOS',
+        'barber_admin': 'Admin BarberFlow',
+        'barber': 'Barbeiro',
+        'barber_receptionist': 'Recepcionista',
+        'grill_admin': 'Admin GrillFlow',
+        'grill_garcom': 'Garçom',
+        'grill_cozinheiro': 'Cozinheiro',
+        'grill_caixa': 'Caixa',
+        'tracker_admin': 'Admin Guardian',
+        'tracker_user': 'Usuário Guardian',
+      };
+    } else {
+      // guardian / tracker
+      return {
+        'tracker_admin': 'Administrador',
+        'tracker_user': 'Usuário de Rastreamento',
+      };
+    }
+  }
+
+  Color _getProductColor() {
+    switch (widget.productId) {
+      case 'barberflow':
+        return const Color(0xFF3B82F6);
+      case 'grillflow':
+        return const Color(0xFFEC4899);
+      case 'guardian':
+      case 'tracker':
+        return const Color(0xFF10B981);
+      default:
+        return const Color(0xFFA855F7);
+    }
+  }
+
+  Future<void> _handleSave() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_jwt_token') ?? '';
+      final authService = ref.read(authServiceProvider);
+
+      // 1. Cria o usuário centralizado
+      await authService.createUser(
+        token: token,
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        role: _selectedRole,
+        username: _usernameController.text.trim(),
+        organizationSlug: _orgSlugController.text.trim().isEmpty ? null : _orgSlugController.text.trim(),
+      );
+
+      // 2. Se for BarberFlow, salva o plano ativo
+      if (widget.productId == 'barberflow') {
+        final planKey = 'agenda_os_active_plan_${_emailController.text.toLowerCase().trim()}';
+        await prefs.setString(planKey, _selectedPlanStr);
+      }
+
+      // 3. Se for Guardian/Tracker e selecionou cadastrar moto
+      if ((widget.productId == 'guardian' || widget.productId == 'tracker') && _cadastrarMoto) {
+        final convex = ref.read(convexClientProvider);
+        
+        // Cria o cliente no Convex
+        final newClientId = await convex.mutation('gt_clients:create', {
+          'name': _usernameController.text.trim(),
+          'email': _emailController.text.trim(),
+          'document': '',
+          'phone': '',
+          'notes': 'Criado via painel FlowOS junto com o veículo',
+        });
+
+        if (newClientId != null) {
+          // Cria o veículo vinculado ao cliente
+          await convex.mutation('gt_vehicles:create', {
+            'plate': _plateController.text.trim().toUpperCase(),
+            'brand': _brandController.text.trim(),
+            'model': _modelController.text.trim(),
+            'year': int.tryParse(_yearController.text.trim()) ?? DateTime.now().year,
+            'vehicleType': 'motorcycle',
+            'clientId': newClientId,
+            'color': _colorController.text.trim(),
+            'imageUrl': _vehicleImageUrl,
+          });
+        }
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Usuário cadastrado com sucesso!')),
+        );
+        context.pop(true); // Retorna verdadeiro para atualizar a lista
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao cadastrar usuário: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prodColor = _getProductColor();
+    final roles = _getRoleOptions();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF06070D),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => context.pop(),
+        ),
+        title: FlowAppBarTitle(
+          title: 'Novo Usuário',
+          icon: Icons.person_add_outlined,
+          gradientColors: [prodColor, prodColor.withOpacity(0.5)],
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // --- FORMULÁRIO (GLASSMORPHISM) ---
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.02),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.white.withOpacity(0.06), width: 1.5),
+                    ),
+                    child: Column(
+                      children: [
+                        TextFormField(
+                          controller: _emailController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'E-mail',
+                            labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                            prefixIcon: const Icon(Icons.email_outlined, color: FlowTheme.textSecondary),
+                            filled: true,
+                            fillColor: Colors.white.withOpacity(0.05),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: prodColor),
+                            ),
+                          ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) return 'E-mail é obrigatório';
+                            if (!val.contains('@')) return 'E-mail inválido';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _usernameController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Nome de Usuário',
+                            labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                            prefixIcon: const Icon(Icons.person_outline, color: FlowTheme.textSecondary),
+                            filled: true,
+                            fillColor: Colors.white.withOpacity(0.05),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: prodColor),
+                            ),
+                          ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) return 'Nome é obrigatório';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: true,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Senha de Acesso',
+                            labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                            prefixIcon: const Icon(Icons.lock_outline, color: FlowTheme.textSecondary),
+                            filled: true,
+                            fillColor: Colors.white.withOpacity(0.05),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: prodColor),
+                            ),
+                          ),
+                          validator: (val) {
+                            if (val == null || val.isEmpty) return 'Senha é obrigatória';
+                            if (val.length < 6) return 'Mínimo de 6 caracteres';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<String>(
+                          value: _selectedRole,
+                          dropdownColor: const Color(0xFF16161C),
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Nível de Acesso',
+                            labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                            prefixIcon: const Icon(Icons.admin_panel_settings_outlined, color: FlowTheme.textSecondary),
+                            filled: true,
+                            fillColor: Colors.white.withOpacity(0.05),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: prodColor),
+                            ),
+                          ),
+                          items: roles.entries.map((e) {
+                            return DropdownMenuItem<String>(
+                              value: e.key,
+                              child: Text(e.value),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() {
+                                _selectedRole = val;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        if (widget.productId != 'guardian' && widget.productId != 'tracker')
+                          TextFormField(
+                            controller: _orgSlugController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'Slug da Organização (ex: barbearia-do-bairro)',
+                              labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                              prefixIcon: const Icon(Icons.business, color: FlowTheme.textSecondary),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(0.05),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: prodColor),
+                              ),
+                            ),
+                          ),
+                        if (widget.productId == 'barberflow') ...[
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            value: _selectedPlanStr,
+                            dropdownColor: const Color(0xFF16161C),
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'Plano do Usuário (Agenda OS)',
+                              labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                              prefixIcon: const Icon(Icons.stars, color: FlowTheme.textSecondary),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(0.05),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: prodColor),
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem<String>(
+                                value: 'AgendaOsPlan.appointmentsOnly',
+                                child: Text('Plano Básico (Apenas Agendamentos)'),
+                              ),
+                              DropdownMenuItem<String>(
+                                value: 'AgendaOsPlan.allAccess',
+                                child: Text('Plano Premium (Acesso Total)'),
+                              ),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedPlanStr = val;
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // --- CADASTRO DE MOTO (GUARDIAN/TRACKER) ---
+              if (widget.productId == 'guardian' || widget.productId == 'tracker') ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.02),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white.withOpacity(0.06), width: 1.5),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SwitchListTile(
+                            title: const Text(
+                              'Cadastrar Veículo Associado',
+                              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: const Text(
+                              'Vinculará uma nova moto no banco de rastreamento',
+                              style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                            ),
+                            value: _cadastrarMoto,
+                            activeColor: prodColor,
+                            contentPadding: EdgeInsets.zero,
+                            onChanged: (val) {
+                              setState(() {
+                                _cadastrarMoto = val;
+                              });
+                            },
+                          ),
+                          if (_cadastrarMoto) ...[
+                            const SizedBox(height: 16),
+                            const Divider(color: Colors.white10, height: 1),
+                            const SizedBox(height: 20),
+                            // Imagem do Veículo
+                            Center(
+                              child: Stack(
+                                children: [
+                                  Container(
+                                    width: 120,
+                                    height: 120,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.02),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: prodColor.withOpacity(0.3),
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: _isUploadingImage
+                                          ? Center(
+                                              child: CircularProgressIndicator(color: prodColor),
+                                            )
+                                          : _vehicleImageUrl != null && _vehicleImageUrl!.isNotEmpty
+                                              ? Image.network(
+                                                  _vehicleImageUrl!,
+                                                  fit: BoxFit.contain,
+                                                  errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, color: FlowTheme.textSecondary),
+                                                )
+                                              : const Center(
+                                                  child: Icon(Icons.motorcycle_rounded, color: FlowTheme.textSecondary, size: 40),
+                                                ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    bottom: 0,
+                                    right: 0,
+                                    child: Material(
+                                      color: prodColor,
+                                      shape: const CircleBorder(),
+                                      child: InkWell(
+                                        onTap: _isUploadingImage
+                                            ? null
+                                            : () async {
+                                                setState(() {
+                                                  _isUploadingImage = true;
+                                                });
+                                                try {
+                                                  final picker = ImagePicker();
+                                                  final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+                                                  if (image == null) {
+                                                    setState(() {
+                                                      _isUploadingImage = false;
+                                                    });
+                                                    return;
+                                                  }
+                                                  final bytes = await image.readAsBytes();
+                                                  final prefs = await SharedPreferences.getInstance();
+                                                  final token = prefs.getString('auth_jwt_token') ?? '';
+                                                  final authService = ref.read(authServiceProvider);
+                                                  final uploadedUrl = await authService.uploadFile(
+                                                    token: token,
+                                                    fileBytes: bytes,
+                                                    filename: image.name,
+                                                  );
+                                                  setState(() {
+                                                    _vehicleImageUrl = uploadedUrl;
+                                                    _isUploadingImage = false;
+                                                  });
+                                                } catch (e) {
+                                                  setState(() {
+                                                    _isUploadingImage = false;
+                                                  });
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(content: Text('Erro ao carregar imagem: $e'), backgroundColor: Colors.redAccent),
+                                                    );
+                                                  }
+                                                }
+                                              },
+                                        customBorder: const CircleBorder(),
+                                        child: const Padding(
+                                          padding: EdgeInsets.all(8.0),
+                                          child: Icon(Icons.camera_alt_rounded, size: 18, color: Colors.black),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _plateController,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Placa (ex: ABC1D23)',
+                                labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                prefixIcon: const Icon(Icons.pin, color: FlowTheme.textSecondary),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: prodColor),
+                                ),
+                              ),
+                              textCapitalization: TextCapitalization.characters,
+                              validator: (val) {
+                                if (_cadastrarMoto && (val == null || val.trim().isEmpty)) {
+                                  return 'Placa é obrigatória';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _brandController,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: InputDecoration(
+                                      labelText: 'Marca (ex: Honda)',
+                                      labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                      prefixIcon: const Icon(Icons.branding_watermark, color: FlowTheme.textSecondary),
+                                      filled: true,
+                                      fillColor: Colors.white.withOpacity(0.05),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: prodColor),
+                                      ),
+                                    ),
+                                    validator: (val) {
+                                      if (_cadastrarMoto && (val == null || val.trim().isEmpty)) {
+                                        return 'Obrigatório';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _modelController,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: InputDecoration(
+                                      labelText: 'Modelo (ex: CG 160)',
+                                      labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                      prefixIcon: const Icon(Icons.motorcycle, color: FlowTheme.textSecondary),
+                                      filled: true,
+                                      fillColor: Colors.white.withOpacity(0.05),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: prodColor),
+                                      ),
+                                    ),
+                                    validator: (val) {
+                                      if (_cadastrarMoto && (val == null || val.trim().isEmpty)) {
+                                        return 'Obrigatório';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _yearController,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: InputDecoration(
+                                      labelText: 'Ano',
+                                      labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                      prefixIcon: const Icon(Icons.calendar_today, color: FlowTheme.textSecondary),
+                                      filled: true,
+                                      fillColor: Colors.white.withOpacity(0.05),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: prodColor),
+                                      ),
+                                    ),
+                                    keyboardType: TextInputType.number,
+                                    validator: (val) {
+                                      if (_cadastrarMoto) {
+                                        if (val == null || val.trim().isEmpty) return 'Obrigatório';
+                                        if (int.tryParse(val) == null) return 'Ano inválido';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _colorController,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: InputDecoration(
+                                      labelText: 'Cor',
+                                      labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                      prefixIcon: const Icon(Icons.palette, color: FlowTheme.textSecondary),
+                                      filled: true,
+                                      fillColor: Colors.white.withOpacity(0.05),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: prodColor),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
+
+              // --- BOTÕES DE AÇÃO ---
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _isSaving ? null : () => context.pop(),
+                    child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                  ),
+                  const SizedBox(width: 16),
+                  TouchScaleEffect(
+                    onTap: _isSaving ? null : _handleSave,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: prodColor,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: prodColor.withOpacity(0.3),
+                            blurRadius: 10,
+                            spreadRadius: 1,
+                          )
+                        ],
+                      ),
+                      child: _isSaving
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                          : const Text(
+                              'Cadastrar Usuário',
+                              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

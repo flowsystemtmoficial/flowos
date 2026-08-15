@@ -2,15 +2,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/flow_header.dart';
-import 'package:go_router/go_router.dart';
+import '../../../core/theme/flow_background.dart';
 
 // --- CONSTANTS & COLORS ---
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
-const Color accentColor = Color(0xFF007788); // Verde Neon/Cyber
+const Color accentColor = Color(0xFF00E5FF); // Ciano neon/cyber
 const Color textPrimary = Colors.white;
 const Color textSecondary = Color(0xFFC5C6C7);
 
@@ -110,7 +111,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
   }
 
   Future<void> _fetchClients() async {
-    // Agora o stream cuida disso, mas mantemos o método para o botão de refresh forçar se necessário
     _clientsSubscription?.cancel();
     _setupStreams();
   }
@@ -127,120 +127,122 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
       if (prev != next && mounted) {
         _clientsSubscription?.cancel();
         _trackersSubscription?.cancel();
-        // Pequeno delay para esperar a re-autenticação do novo banco
         Future.delayed(const Duration(milliseconds: 500), () {
           if (mounted) _setupStreams();
         });
       }
     });
 
-    return Scaffold(
-      backgroundColor: scaffoldBgColor,
-      extendBodyBehindAppBar: true,
-      appBar: FlowHeader(
-        title: 'FLOW ADMIN',
-        icon: Icons.admin_panel_settings,
-        automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.map, color: accentColor),
-            tooltip: 'Ver Mapa Global',
-            onPressed: () => context.push('/admin/map'),
+    return FlowBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: FlowHeader(
+          title: 'PAINEL GUARDIAN',
+          icon: Icons.admin_panel_settings,
+          automaticallyImplyLeading: true,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => context.pop(),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: TabBarView(
-            controller: _tabController,
-            physics: const NeverScrollableScrollPhysics(), // Impede swipe para a aba oculta
-            children: [
-            // ABA: RASTREADORES
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildSummarySection(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Lista de Rastreadores',
-                        style: TextStyle(
-                          color: textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, color: accentColor),
-                        onPressed: _fetchTrackers,
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _buildTrackerList(),
-                ),
-              ],
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.add, color: accentColor),
+              tooltip: 'Adicionar Rastreador',
+              onPressed: () => context.push('/admin/trackers/new'),
             ),
-            
-            // ABA: CLIENTES / USUÁRIOS
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Usuários / Clientes',
-                        style: TextStyle(
-                          color: textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, color: accentColor),
-                        onPressed: _fetchClients,
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _buildClientsList(),
-                ),
-              ],
+            IconButton(
+              icon: const Icon(Icons.map, color: accentColor),
+              tooltip: 'Ver Mapa Global',
+              onPressed: () => context.push('/admin/map'),
             ),
           ],
         ),
-      ),
-    ),
-      floatingActionButton: _tabController.length > 0 && _tabController.index == 0 
-          ? FloatingActionButton.extended(
-              heroTag: 'fab_tracker',
-              onPressed: _showAddTrackerBottomSheet,
-              backgroundColor: accentColor,
-              icon: const Icon(Icons.qr_code_scanner, color: Colors.black),
-              label: const Text(
-                'Escanear Rastreador',
-                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-              ),
-            )
-          : FloatingActionButton.extended(
-              heroTag: 'fab_client',
-              onPressed: _showAddClientBottomSheet,
-              backgroundColor: accentColor,
-              icon: const Icon(Icons.person_add, color: Colors.black),
-              label: const Text(
-                'Novo Cliente',
-                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-              ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                // ABA 0: RASTREADORES
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildSummarySection(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Lista de Rastreadores',
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.refresh, color: accentColor),
+                            onPressed: _fetchTrackers,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildTrackerList(),
+                    ),
+                  ],
+                ),
+                
+                // ABA 1: CLIENTES / USUÁRIOS
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Usuários / Clientes',
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.refresh, color: accentColor),
+                            onPressed: _fetchClients,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildClientsList(),
+                    ),
+                  ],
+                ),
+              ],
             ),
+          ),
+        ),
+        floatingActionButton: _tabController.index == 1
+            ? FloatingActionButton.extended(
+                heroTag: 'fab_client',
+                onPressed: _showAddClientBottomSheet,
+                backgroundColor: accentColor,
+                icon: const Icon(Icons.person_add, color: Colors.black),
+                label: const Text(
+                  'Novo Cliente',
+                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                ),
+              )
+            : null,
+      ),
     );
   }
 
@@ -272,15 +274,9 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
       width: width,
       padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 8.0),
       decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: surfaceColor.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -362,85 +358,77 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
     final hasVehicle = tracker['vehicle'] != null;
 
     if (hasVehicle || status == 'online') {
-      statusColor = accentColor;
+      statusColor = const Color(0xFF10B981); // Verde Esmeralda
       statusText = 'Ativo';
     } else if (status == 'offline' || status == 'no_signal') {
       statusColor = Colors.redAccent;
       statusText = 'Desconectado / Sem Sinal';
     } else {
       statusColor = Colors.orange;
-      statusText = 'Em Estoque / Inativo';
+      statusText = 'Em Estoque';
     }
 
     return Card(
-      color: surfaceColor,
+      color: surfaceColor.withValues(alpha: 0.75),
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Row(
-          children: [
-            Container(
-              width: 12,
-              height: 12,
-              decoration: BoxDecoration(
-                color: statusColor,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: statusColor.withValues(alpha: 0.5),
-                    blurRadius: 6,
-                    spreadRadius: 1,
-                  )
-                ]
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      elevation: 0,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          context.push('/admin/trackers/${tracker['_id']}', extra: tracker);
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: statusColor.withValues(alpha: 0.4),
+                      blurRadius: 6,
+                      spreadRadius: 1,
+                    )
+                  ]
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'IMEI: ${tracker['imei']}',
-                    style: const TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'SIM: ${tracker['simCard'] ?? 'N/A'}',
-                    style: const TextStyle(color: textSecondary, fontSize: 13),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    hasVehicle ? 'Veículo: ${tracker['vehicle']?['plate'] ?? tracker['vehicle']?['model'] ?? 'Desconhecido'}' : 'Status: $statusText',
-                    style: const TextStyle(color: textSecondary, fontSize: 12, fontStyle: FontStyle.italic),
-                  ),
-                ],
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'IMEI: ${tracker['imei']}',
+                      style: const TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'SIM: ${tracker['simCard'] ?? 'N/A'}',
+                      style: const TextStyle(color: textSecondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasVehicle ? 'Veículo: ${tracker['vehicle']?['plate'] ?? tracker['vehicle']?['model'] ?? 'Desconhecido'}' : 'Status: $statusText',
+                      style: const TextStyle(color: textSecondary, fontSize: 12, fontStyle: FontStyle.italic),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (!hasVehicle)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _showAssignTrackerBottomSheet(tracker),
-                    icon: const Icon(Icons.link, color: accentColor, size: 18),
-                    label: const Text('Vincular', style: TextStyle(color: accentColor, fontSize: 12)),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.delete_forever, color: Colors.redAccent, size: 20),
-                    tooltip: 'Excluir Rastreador',
-                    onPressed: () => _confirmDeleteTracker(tracker),
-                  ),
-                ],
-              )
-            else
-              IconButton(
-                icon: const Icon(Icons.link_off, color: Colors.redAccent, size: 20),
-                tooltip: 'Desvincular Veículo',
-                onPressed: () => _confirmUnlinkTracker(tracker),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white24,
+                size: 20,
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -500,9 +488,13 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
         final isAtivo = status == 'active';
         
         return Card(
-          color: surfaceColor,
+          color: surfaceColor.withValues(alpha: 0.75),
           margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+          ),
+          elevation: 0,
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Row(
@@ -572,7 +564,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: surfaceColor,
+        backgroundColor: const Color(0xFF1E1E26),
         title: const Text('Resetar Senha', style: TextStyle(color: textPrimary)),
         content: Text(
           'Deseja enviar um e-mail de recuperação de senha para ${client['name']}?\n\nO e-mail será enviado para: $email',
@@ -588,9 +580,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
             onPressed: () async {
               Navigator.pop(context);
               try {
-                // Reset de senha: admin deve definir uma nova senha manualmente
-                // ou o usuário pode solicitar ao suporte.
-                // Funcionalidade de e-mail de reset será implementada no servidor.
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -620,108 +609,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
     );
   }
 
-  void _showAddTrackerBottomSheet() {
-    final imeiController = TextEditingController();
-    final simController = TextEditingController();
-    final modelController = TextEditingController();
-    bool isSaving = false;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: surfaceColor,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-                left: 20,
-                right: 20,
-                top: 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Novo Equipamento',
-                      style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    _buildModalTextField(imeiController, 'IMEI', Icons.confirmation_number, keyboardType: TextInputType.number),
-                    const SizedBox(height: 16),
-                    _buildModalTextField(simController, 'Chip M2M (ICCID/Número)', Icons.sim_card, keyboardType: TextInputType.number),
-                    const SizedBox(height: 16),
-                    _buildModalTextField(modelController, 'Modelo (Ex: CR300, TK905)', Icons.device_hub),
-                    const SizedBox(height: 24),
-                    ElevatedButton(
-                      onPressed: isSaving ? null : () async {
-                        if (imeiController.text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('O IMEI é obrigatório.')),
-                          );
-                          return;
-                        }
-
-                        setModalState(() => isSaving = true);
-                        try {
-                          final convex = ref.read(convexClientProvider);
-                          await convex.mutation('gt_trackers:create', {
-                            'imei': imeiController.text.trim(),
-                            'simCard': simController.text.trim(),
-                            'model': modelController.text.trim().isEmpty ? 'Genérico' : modelController.text.trim(),
-                          });
-
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            _fetchTrackers();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Equipamento salvo com sucesso!'), backgroundColor: Colors.green),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Erro: $e'), backgroundColor: Colors.redAccent),
-                            );
-                          }
-                        } finally {
-                          setModalState(() => isSaving = false);
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accentColor,
-                        foregroundColor: Colors.black,
-                        disabledBackgroundColor: Colors.grey,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: isSaving 
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                        : const Text(
-                            'Salvar Equipamento',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            );
-          }
-        );
-      },
-    );
-  }
-
   void _showAddClientBottomSheet() {
     final nameController = TextEditingController();
     final documentController = TextEditingController();
@@ -732,7 +619,7 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: surfaceColor,
+      backgroundColor: const Color(0xFF1E1E26),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -779,7 +666,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                         
                         setModalState(() => isSaving = true);
                         try {
-                          // 1. Cria usuário no sistema de auth próprio
                           final prefs = await SharedPreferences.getInstance();
                           final adminToken = prefs.getString('auth_jwt_token') ?? '';
                           await ref.read(authServiceProvider).createUser(
@@ -789,7 +675,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                             role: 'tracker_user',
                           );
 
-                          // 2. Criar cliente no banco Guardian
                           final convex = ref.read(convexClientProvider);
                           await convex.mutation('gt_clients:create', {
                             'name': nameController.text,
@@ -833,228 +718,6 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                           ),
                     ),
                     const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            );
-          }
-        );
-      },
-    );
-  }
-
-  void _confirmUnlinkTracker(dynamic tracker) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: surfaceColor,
-        title: const Text('Desvincular Rastreador', style: TextStyle(color: textPrimary)),
-        content: Text(
-          'Tem certeza que deseja desvincular o IMEI ${tracker['imei']} do veículo atual?\n\nO equipamento voltará para o estoque.',
-          style: const TextStyle(color: textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar', style: TextStyle(color: textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () async {
-              Navigator.pop(context);
-              try {
-                final convex = ref.read(convexClientProvider);
-                await convex.mutation('gt_trackers:unlinkVehicle', {'id': tracker['_id']});
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Rastreador desvinculado e enviado para o estoque.')),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Erro ao desvincular: $e'), backgroundColor: Colors.redAccent),
-                  );
-                }
-              }
-            },
-            child: const Text('Sim, Desvincular', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDeleteTracker(dynamic tracker) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: surfaceColor,
-        title: const Text('Excluir Rastreador', style: TextStyle(color: textPrimary)),
-        content: Text(
-          'Tem certeza que deseja excluir o rastreador com IMEI ${tracker['imei']}?',
-          style: const TextStyle(color: textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar', style: TextStyle(color: textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () async {
-              Navigator.pop(context);
-              try {
-                final convex = ref.read(convexClientProvider);
-                await convex.mutation('gt_trackers:remove', {'id': tracker['_id'] ?? tracker['id']});
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Rastreador excluído com sucesso!'), backgroundColor: Colors.green),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Erro ao excluir: $e'), backgroundColor: Colors.redAccent),
-                  );
-                }
-              }
-            },
-            child: const Text('Confirmar', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAssignTrackerBottomSheet(dynamic tracker) {
-    final plateController = TextEditingController();
-    final brandController = TextEditingController();
-    final modelController = TextEditingController();
-    final yearController = TextEditingController();
-    String? selectedClientId; // Usar ID em vez do objeto completo
-    bool isSaving = false;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: surfaceColor,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-                left: 20,
-                right: 20,
-                top: 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Instalar no Veículo\n(IMEI: ${tracker['imei']})',
-                      style: const TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    const Text('Selecione o Cliente:', style: TextStyle(color: textSecondary, fontSize: 12)),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: scaffoldBgColor,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: textSecondary.withValues(alpha: 0.5)),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: selectedClientId,
-                          dropdownColor: surfaceColor,
-                          hint: const Text('Escolha um cliente', style: TextStyle(color: textSecondary)),
-                          isExpanded: true,
-                          style: const TextStyle(color: textPrimary),
-                          items: _clients.map((client) {
-                            return DropdownMenuItem<String>(
-                              value: client['_id'] as String,
-                              child: Text('${client['name']} (${client['document']})'),
-                            );
-                          }).toList(),
-                          onChanged: (val) => setModalState(() => selectedClientId = val),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    const Text('Dados do Veículo:', style: TextStyle(color: textSecondary, fontSize: 12)),
-                    const SizedBox(height: 8),
-                    _buildModalTextField(plateController, 'Placa (Ex: ABC1D23)', Icons.calendar_view_day),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(child: _buildModalTextField(brandController, 'Marca', Icons.branding_watermark)),
-                        const SizedBox(width: 12),
-                        Expanded(child: _buildModalTextField(modelController, 'Modelo', Icons.directions_car)),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    _buildModalTextField(yearController, 'Ano', Icons.calendar_today, keyboardType: TextInputType.number),
-                    const SizedBox(height: 24),
-                    ElevatedButton(
-                      onPressed: isSaving ? null : () async {
-                        if (selectedClientId == null || plateController.text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Selecione um cliente e informe a placa.')),
-                          );
-                          return;
-                        }
-
-                        setModalState(() => isSaving = true);
-                        try {
-                          final convex = ref.read(convexClientProvider);
-                          
-                          // 1. Cria o veículo vinculado ao cliente e ao rastreador
-                          await convex.mutation('gt_vehicles:create', {
-                            'plate': plateController.text.trim().toUpperCase(),
-                            'brand': brandController.text.trim(),
-                            'model': modelController.text.trim(),
-                            'year': int.tryParse(yearController.text) ?? DateTime.now().year,
-                            'vehicleType': 'motorcycle',
-                            'clientId': selectedClientId, // Agora usamos o ID diretamente
-                            'trackerId': tracker['_id'],
-                          });
-
-                          if (context.mounted) {
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Rastreador vinculado com sucesso!'), backgroundColor: Colors.green),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Erro: $e'), backgroundColor: Colors.redAccent),
-                            );
-                          }
-                        } finally {
-                          setModalState(() => isSaving = false);
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accentColor,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: isSaving 
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                        : const Text('Finalizar Instalação', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                    const SizedBox(height: 32),
                   ],
                 ),
               ),

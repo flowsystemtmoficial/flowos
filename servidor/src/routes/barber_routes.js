@@ -6,7 +6,12 @@ import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 export const barberQueries = {
   'api:getUserContext': async (req, args) => {
     const appFlavor = getAppFlavorFromRequest(req);
-    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    const email = await getUserEmailFromRequest(req);
+    if (!email) {
+      const err = new Error('Não autenticado.');
+      err.statusCode = 401;
+      throw err;
+    }
     console.log(`[Convex Emu] Context requested for: ${email} (flavor: ${appFlavor})`);
 
     // BarberFlow: busca contexto no db_barberflow
@@ -36,22 +41,45 @@ export const barberQueries = {
         };
       }
     } else if (await isTrackerAdmin(email)) {
-      const authUserRes = await pool.query('SELECT username, photo_url FROM auth_users WHERE email = $1 LIMIT 1', [email]);
-      const dbUsername = authUserRes.rows.length > 0 ? authUserRes.rows[0].username : '';
-      const dbPhotoUrl = authUserRes.rows.length > 0 ? authUserRes.rows[0].photo_url : null;
+      const authUserRes = await pool.query(
+        'SELECT id, username, photo_url FROM auth_users WHERE email = $1 LIMIT 1',
+        [email]
+      );
+      const authRow     = authUserRes.rows[0] || {};
+      const dbUsername  = authRow.username  || '';
+      const dbPhotoUrl  = authRow.photo_url || null;
+
+      // Tenta enriquecer com dados do gt_clients (nome completo, telefone e foto)
+      let displayName = dbUsername || 'System Admin';
+      let phone       = '';
+      let photoUrl    = dbPhotoUrl;
+      try {
+        const clientRes = await pool.query(
+          'SELECT name, phone, photo_url FROM gt_clients WHERE email = $1 LIMIT 1',
+          [email]
+        );
+        if (clientRes.rows.length > 0) {
+          displayName = clientRes.rows[0].name      || displayName;
+          phone       = clientRes.rows[0].phone     || '';
+          photoUrl    = photoUrl || clientRes.rows[0].photo_url || null;
+        }
+      } catch (_) {}
+
       return {
         user: {
-          _id: "00000000-0000-0000-0000-000000000000",
-          name: dbUsername || "System Admin",
-          email: email,
-          role: "Admin",
-          photoUrl: dbPhotoUrl,
-          needsPasswordChange: false
+          _id:                 authRow.id?.toString() || '00000000-0000-0000-0000-000000000000',
+          name:                displayName,
+          username:            dbUsername,
+          email:               email,
+          phone:               phone,
+          role:                'Admin',
+          photoUrl:            photoUrl,
+          needsPasswordChange: false,
         },
         organization: {
-          _id: "00000000-0000-0000-0000-000000000001",
-          name: "FlowOS Corporation",
-          slug: "flowos"
+          _id:  '00000000-0000-0000-0000-000000000001',
+          name: 'FlowOS Corporation',
+          slug: 'flowos',
         }
       };
     } else {

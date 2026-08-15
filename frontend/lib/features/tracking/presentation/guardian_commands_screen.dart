@@ -9,9 +9,13 @@ import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
+import '../../../core/widgets/status_pulse_led.dart';
+import '../../../core/widgets/holographic_loader.dart';
 
 class GuardianCommandsScreen extends ConsumerStatefulWidget {
-  const GuardianCommandsScreen({super.key});
+  final String? initialTrackerId;
+  const GuardianCommandsScreen({super.key, this.initialTrackerId});
 
   @override
   ConsumerState<GuardianCommandsScreen> createState() => _GuardianCommandsScreenState();
@@ -33,16 +37,57 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     _pageController.dispose();
     super.dispose();
   }
+  String _getPayloadForTracker(TrackerModel tracker, String type) {
+    final normalizedModel = tracker.model.toLowerCase();
+    final SmsTemplate template;
+    if (normalizedModel.contains('coban') || normalizedModel.contains('tk303') || normalizedModel.contains('gps103')) {
+      template = smsTemplates[1]; // Coban Modern
+    } else if (normalizedModel.contains('tk103')) {
+      template = smsTemplates[2]; // Coban Old
+    } else {
+      template = smsTemplates[0]; // J16 / GT06 (Padrão)
+    }
+
+    if (type == 'block_engine') return template.blockCommand;
+    if (type == 'unblock_engine') return template.unblockCommand;
+    if (type == 'config_server') return template.configCommand;
+    if (type == 'config_apn') return template.apnCommand;
+    if (type.contains('status') || type == 'custom') return template.statusCommand;
+    if (type == 'reset_device') return template.resetCommand;
+    if (type == 'sleep_on') return template.sleepOnCommand;
+    if (type == 'sleep_off') return template.sleepOffCommand;
+    if (type == 'static_interval') return template.staticCommand;
+    if (type == 'interval_normal') return template.intervalNormalCommand;
+    if (type == 'interval_eco') return template.intervalEcoCommand;
+    if (type == 'interval_fast') return template.intervalFastCommand;
+    return 'RELAY,1#';
+  }
 
   Future<void> _showSmsDialog(TrackerModel tracker, String commandType, String label) async {
     final TextEditingController chipController = TextEditingController(text: tracker.simCard ?? '');
-    int selectedIndex = 0; // Default: J16
+    
+    // Auto-detect template index based on model
+    final normalizedModel = tracker.model.toLowerCase();
+    int selectedIndex = 0;
+    if (normalizedModel.contains('coban') || normalizedModel.contains('tk303') || normalizedModel.contains('gps103')) {
+      selectedIndex = 1;
+    } else if (normalizedModel.contains('tk103')) {
+      selectedIndex = 2;
+    }
 
     String getCommandForType(SmsTemplate t, String type) {
       if (type == 'block_engine') return t.blockCommand;
       if (type == 'unblock_engine') return t.unblockCommand;
+      if (type == 'config_server') return t.configCommand;
+      if (type == 'config_apn') return t.apnCommand;
       if (type.contains('status') || type == 'custom') return t.statusCommand;
       if (type == 'reset_device') return t.resetCommand;
+      if (type == 'sleep_on') return t.sleepOnCommand;
+      if (type == 'sleep_off') return t.sleepOffCommand;
+      if (type == 'static_interval') return t.staticCommand;
+      if (type == 'interval_normal') return t.intervalNormalCommand;
+      if (type == 'interval_eco') return t.intervalEcoCommand;
+      if (type == 'interval_fast') return t.intervalFastCommand;
       return 'RELAY,1#';
     }
 
@@ -52,188 +97,249 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
 
     await showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => AlertDialog(
-          backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: const BorderSide(color: Colors.white10, width: 1.5),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.sms_outlined, color: Color(0xFF00F0FF), size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Comando SMS ($label)', 
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) {
+        bool isSending = false;
+        return StatefulBuilder(
+          builder: (context, setModalState) => AlertDialog(
+            backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: const BorderSide(color: Colors.white10, width: 1.5),
+            ),
+            title: Row(
               children: [
-                const Text(
-                  'O comando será enviado como mensagem de texto SMS para o chip do rastreador.',
-                  style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Número do Chip:',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: chipController,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Ex: +55 85 99999-9999',
-                    hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.03),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white10),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Modelo do Rastreador:',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.03),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white10),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: selectedIndex,
-                      dropdownColor: const Color(0xFF0B0C10),
-                      isExpanded: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      items: List.generate(
-                        smsTemplates.length,
-                        (index) => DropdownMenuItem(
-                          value: index,
-                          child: Text(smsTemplates[index].label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() {
-                            selectedIndex = val;
-                            commandController.text = getCommandForType(smsTemplates[selectedIndex], commandType);
-                          });
-                        }
-                      },
-                    ),
-                  ),
+                  child: const Icon(Icons.sms_outlined, color: Color(0xFF00F0FF), size: 20),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Texto da Mensagem (Comando):',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: commandController,
-                  style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.03),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white10),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-                    ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Comando SMS ($label)', 
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
-            ),
-            TouchScaleEffect(
-              onTap: () async {
-                final phone = chipController.text.trim();
-                final text = commandController.text.trim();
-                if (phone.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
-                  );
-                  return;
-                }
-                Navigator.pop(ctx);
-
-                final Uri smsUri = Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}');
-                try {
-                  await launchUrl(smsUri);
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Não foi possível abrir o app de SMS: $e'), backgroundColor: FlowTheme.errorRed),
-                    );
-                  }
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      spreadRadius: 1,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'O comando será enviado como mensagem de texto SMS para o chip do rastreador.',
+                    style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Número do Chip:',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: chipController,
+                    keyboardType: TextInputType.phone,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Ex: +55 85 99999-9999',
+                      hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.03),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                      ),
                     ),
-                  ],
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.send_rounded, color: Colors.black, size: 14),
-                    SizedBox(width: 6),
-                    Text(
-                      'Abrir App de SMS', 
-                      style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Modelo do Rastreador:',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.03),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white10),
                     ),
-                  ],
-                ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: selectedIndex,
+                        dropdownColor: const Color(0xFF0B0C10),
+                        isExpanded: true,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        items: List.generate(
+                          smsTemplates.length,
+                          (index) => DropdownMenuItem(
+                            value: index,
+                            child: Text(smsTemplates[index].label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setModalState(() {
+                              selectedIndex = val;
+                              commandController.text = getCommandForType(smsTemplates[selectedIndex], commandType);
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Texto da Mensagem (Comando):',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: commandController,
+                    style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.03),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+              ),
+              // Enviar via Celular (Manual)
+              TextButton.icon(
+                onPressed: isSending
+                    ? null
+                    : () async {
+                        final phone = chipController.text.trim();
+                        final text = commandController.text.trim();
+                        if (phone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
+                          );
+                          return;
+                        }
+                        Navigator.pop(ctx);
+
+                        final Uri smsUri = Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}');
+                        try {
+                          await launchUrl(smsUri);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Não foi possível abrir o app de SMS: $e'), backgroundColor: FlowTheme.errorRed),
+                            );
+                          }
+                        }
+                      },
+                icon: const Icon(Icons.phone_android_rounded, size: 14, color: Colors.white70),
+                label: const Text('Enviar Manual', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              // Enviar via Servidor (Automático)
+              TouchScaleEffect(
+                onTap: isSending
+                    ? null
+                    : () async {
+                        final phone = chipController.text.trim();
+                        final text = commandController.text.trim();
+                        if (phone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
+                          );
+                          return;
+                        }
+
+                        setModalState(() => isSending = true);
+                        try {
+                          final convex = ref.read(convexClientProvider);
+                          await convex.mutation('gt_sms:sendCommand', {
+                            'trackerId': tracker.id,
+                            'text': text,
+                          });
+
+                          if (context.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Comando SMS enviado automaticamente pelo servidor!'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Erro no envio automático: $e\nVocê pode tentar enviar de forma manual pelo celular.'),
+                                backgroundColor: Colors.redAccent,
+                                duration: const Duration(seconds: 8),
+                              ),
+                            );
+                          }
+                        } finally {
+                          setModalState(() => isSending = false);
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: isSending ? Colors.grey : const Color(0xFF00F0FF),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      if (!isSending)
+                        BoxShadow(
+                          color: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      isSending
+                          ? const SizedBox(
+                              height: 14,
+                              width: 14,
+                              child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded, color: Colors.black, size: 14),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSending ? 'Enviando...' : 'Enviar Automático',
+                        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -483,6 +589,353 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     );
   }
 
+  Future<void> _showGprsComboProgressDialog(
+    TrackerModel tracker,
+    List<Map<String, String>> commands,
+  ) async {
+    String step = 'sending'; // 'sending' -> 'waiting' -> 'success' | 'failed' | 'timeout'
+    String message = 'Iniciando combo de economia...';
+    String? errorDetail;
+    final List<String> logs = [
+      '> CONECTANDO AO SERVIDOR SENTINELA...',
+      '> PREPARANDO COMBO DE 20 MB...',
+    ];
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          Future<void> executeCombo() async {
+            final convex = ref.read(convexClientProvider);
+            int currentCmdIndex = 0;
+
+            for (final cmd in commands) {
+              final type = cmd['type']!;
+              final label = cmd['label']!;
+              final payload = _getPayloadForTracker(tracker, type);
+
+              // Map type to dbType
+              String dbType = type;
+              if (type == 'interval_eco' || type == 'interval_eco' || type == 'interval_normal' || type == 'interval_fast') {
+                dbType = 'set_interval';
+              } else if (type == 'sleep_on' || type == 'sleep_off' || type == 'static_interval') {
+                dbType = 'custom';
+              }
+
+              setModalState(() {
+                message = '[${currentCmdIndex + 1}/${commands.length}] Enviando: $label...';
+                logs.add('> ENVIANDO ${label.toUpperCase()}...');
+              });
+
+              try {
+                final dynamic result = await convex.mutation('gt_commands:send', {
+                  'trackerId': tracker.id,
+                  'commandType': dbType,
+                  'notes': 'Combo Economia 20 MB',
+                  'payload': payload,
+                });
+
+                if (result == null || result is! String) {
+                  setModalState(() {
+                    step = 'failed';
+                    message = 'Falha ao registrar comando: $label';
+                    logs.add('> ERRO: FALHA AO ENVIAR $label');
+                  });
+                  return;
+                }
+
+                final String commandId = result;
+                setModalState(() {
+                  logs.add('> AGUARDANDO CONFIRMAÇÃO DO APARELHO...');
+                });
+
+                int seconds = 0;
+                bool finished = false;
+
+                while (seconds < 12 && !finished && dialogCtx.mounted) {
+                  await Future.delayed(const Duration(seconds: 1));
+                  seconds++;
+
+                  final cmdData = await convex.query('gt_commands:get', {'id': commandId});
+                  if (cmdData != null && cmdData is Map) {
+                    final status = cmdData['status'] as String? ?? 'pending';
+                    final errorMsg = cmdData['errorMessage'] as String?;
+
+                    if (status == 'confirmed') {
+                      finished = true;
+                      setModalState(() {
+                        logs.add('> CONFIRMADO: $label ✅');
+                      });
+                    } else if (status == 'failed') {
+                      finished = true;
+                      setModalState(() {
+                        step = 'failed';
+                        message = 'Falha no veículo para: $label';
+                        errorDetail = errorMsg ?? 'Aparelho recusou comando.';
+                        logs.add('> FALHA NO VEÍCULO PARA $label');
+                      });
+                      return;
+                    }
+                  }
+                }
+
+                if (!finished) {
+                  setModalState(() {
+                    step = 'timeout';
+                    message = 'Sem resposta do veículo para: $label';
+                    errorDetail = 'O sinal de internet do rastreador pode estar fraco.';
+                    logs.add('> TIMEOUT NO COMANDO $label');
+                  });
+                  return;
+                }
+
+              } catch (e) {
+                setModalState(() {
+                  step = 'failed';
+                  message = 'Erro de rede.';
+                  errorDetail = e.toString();
+                  logs.add('> ERRO DE REDE AO ENVIAR $label');
+                });
+                return;
+              }
+
+              currentCmdIndex++;
+            }
+
+            // Se chegou aqui, todos os comandos foram enviados com sucesso!
+            setModalState(() {
+              step = 'success';
+              message = '✅ Combo de economia ativado!';
+              logs.add('> COMBO CONCLUÍDO COM SUCESSO!');
+            });
+
+            Future.delayed(const Duration(milliseconds: 1800), () {
+              if (dialogCtx.mounted) {
+                Navigator.pop(dialogCtx);
+              }
+            });
+          }
+
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (step == 'sending') {
+              step = 'sending_in_flight';
+              executeCombo();
+            }
+          });
+
+          Color accentColor = const Color(0xFF00F0FF);
+          if (step == 'success') {
+            accentColor = Colors.greenAccent;
+          } else if (step == 'failed') {
+            accentColor = FlowTheme.errorRed;
+          } else if (step == 'timeout') {
+            accentColor = Colors.amberAccent;
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: accentColor.withValues(alpha: 0.25), width: 2),
+            ),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (step == 'sending' || step == 'sending_in_flight' || step == 'waiting')
+                    RadarProgressIndicator(color: accentColor, size: 100)
+                  else if (step == 'success')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.greenAccent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 56),
+                    )
+                  else if (step == 'failed')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: FlowTheme.errorRed.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.error_outline_rounded, color: FlowTheme.errorRed, size: 56),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.amberAccent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.hourglass_empty_rounded, color: Colors.amberAccent, size: 56),
+                    ),
+                  const SizedBox(height: 20),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  if (errorDetail != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorDetail!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  
+                  // Console de Logs
+                  Container(
+                    width: double.maxFinite,
+                    height: 120,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    ),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: logs.map((log) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            log,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              color: log.contains('ERRO') || log.contains('FALHA') 
+                                  ? FlowTheme.errorRed 
+                                  : (log.contains('SUCESSO') || log.contains('CONFIRMADO') ? Colors.greenAccent : const Color(0xFF00F0FF)),
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )).toList(),
+                      ),
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 20),
+                  if (step == 'failed' || step == 'timeout') ...[
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogCtx),
+                      child: const Text('Fechar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _sendEconomyCombo(TrackerModel tracker) async {
+    if (tracker.status != 'online') {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: Colors.amber, width: 1.5),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.amber),
+              SizedBox(width: 10),
+              Text('Veículo Offline', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: const Text(
+            'O veículo está offline. Para ativar o combo de economia, por favor envie os comandos individualmente usando o botão "Via SMS" de cada função.',
+            style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Entendido', style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: const BorderSide(color: Colors.white10, width: 1.5),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.savings_outlined, color: Color(0xFF00F0FF)),
+            SizedBox(width: 10),
+            Text('Ativar Combo Economia', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: const Text(
+          'Deseja enviar a sequência de comandos para otimização de dados via GPRS?\n\n'
+          '1. Modo Eco (GPS a cada 30s)\n'
+          '2. Repouso Estático (10 min parado)\n'
+          '3. Modo Sleep (Desliga parado)',
+          style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+          ),
+          TouchScaleEffect(
+            onTap: () => Navigator.pop(ctx, true),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF00F0FF),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                    blurRadius: 8,
+                  )
+                ]
+              ),
+              child: const Text(
+                'Enviar Combo GPRS',
+                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (choice != true) return;
+
+    setState(() => _isSending = true);
+    try {
+      await _showGprsComboProgressDialog(tracker, [
+        { 'type': 'interval_eco', 'label': 'Modo Eco (30s)' },
+        { 'type': 'static_interval', 'label': 'Repouso Estático' },
+        { 'type': 'sleep_on', 'label': 'Modo Sleep' },
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
   Future<void> _sendCommand(TrackerModel tracker, {
     required String type, 
     required String label, 
@@ -643,15 +1096,22 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
       }
     }
 
+    final resolvedPayload = payload ?? _getPayloadForTracker(tracker, type);
+    
+    // Map custom frontend action types to valid database CommandType enum values
+    String dbType = type;
+    if (type == 'interval_eco' || type == 'interval_eco' || type == 'interval_normal' || type == 'interval_fast') {
+      dbType = 'set_interval';
+    } else if (type == 'sleep_on' || type == 'sleep_off' || type == 'static_interval') {
+      dbType = 'custom';
+    }
+
     final Map<String, dynamic> args = {
       'trackerId': tracker.id,
-      'commandType': type,
+      'commandType': dbType,
       'notes': 'Enviado via App Cliente',
+      'payload': resolvedPayload,
     };
-
-    if (payload != null) {
-      args['payload'] = payload;
-    }
 
     setState(() => _isSending = true);
     try {
@@ -740,33 +1200,44 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
       ),
       body: trackingAsync.when(
         data: (trackers) {
-          if (trackers.isEmpty) {
+          final List<TrackerModel> displayTrackers;
+          if (widget.initialTrackerId != null) {
+            displayTrackers = trackers.where((t) => t.id == widget.initialTrackerId).toList();
+          } else {
+            displayTrackers = trackers;
+          }
+
+          if (displayTrackers.isEmpty) {
             return const Center(
               child: Text('Nenhum veículo disponível.', style: TextStyle(color: FlowTheme.textSecondary)),
             );
           }
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildVehicleSelectorHorizontal(trackers),
+              _buildVehicleSelectorHorizontal(displayTrackers),
               Expanded(
                 child: PageView.builder(
                   controller: _pageController,
+                  physics: displayTrackers.length <= 1 
+                      ? const NeverScrollableScrollPhysics() 
+                      : const BouncingScrollPhysics(),
                   onPageChanged: (index) {
                     setState(() {
                       _currentPage = index;
                     });
                   },
-                  itemCount: trackers.length,
+                  itemCount: displayTrackers.length,
                   itemBuilder: (context, index) {
                     return SingleChildScrollView(
                       padding: EdgeInsets.fromLTRB(
                         16, 
-                        trackers.length > 1 ? 8 : kToolbarHeight + 40, 
+                        displayTrackers.length > 1 ? 8 : kToolbarHeight + 40, 
                         16, 
                         100
                       ),
-                      child: _buildVehiclePanel(trackers[index]),
+                      child: _buildVehiclePanel(displayTrackers[index]),
                     );
                   },
                 ),
@@ -774,7 +1245,10 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
             ],
           );
         },
-        loading: () => const HolographicLoader(),
+        loading: () => const HolographicLoader(
+          text: 'SINCRO-MÓDULO SENTINELA...',
+          icon: Icons.settings_remote,
+        ),
         error: (e, _) => const Center(child: Text('Erro ao carregar veículos', style: TextStyle(color: Colors.white))),
       ),
     );
@@ -1031,20 +1505,81 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Seção de Otimização de Dados
           const Text(
-            'OUTRAS FUNÇÕES', 
-            style: TextStyle(color: Colors.white30, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+            'OTIMIZAÇÃO DE DADOS (FRANQUIA 20 MB)', 
+            style: TextStyle(color: Color(0xFF00F0FF), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.5),
           ),
           const SizedBox(height: 12),
+          TouchScaleEffect(
+            onTap: () => _sendEconomyCombo(tracker),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                    const Color(0xFF9D4EDD).withValues(alpha: 0.15),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.08),
+                    blurRadius: 12,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.flash_on_rounded, color: Color(0xFF00F0FF), size: 22),
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ATIVAR COMBO ULTRA ECONOMIA',
+                          style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                        ),
+                        SizedBox(height: 3),
+                        Text(
+                          'Aplica Modo Eco + Estático + Sleep em 1 clique',
+                          style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 14),
+                ],
+              ),
+            ),
+          ),
           Row(
             children: [
               Expanded(
                 child: _buildModeButton(
-                  label: 'PERSEGUIÇÃO',
-                  sublabel: 'GPS a cada 10s',
-                  icon: Icons.bolt_rounded,
-                  color: Colors.amber,
-                  onTap: () => _sendCommand(tracker, type: 'set_interval', payload: 'TIMER,10#', label: 'Modo Perseguição'),
+                  label: 'MODO ECO (RECOMENDADO)',
+                  sublabel: 'GPS a cada 30s',
+                  icon: Icons.data_saver_on_rounded,
+                  color: const Color(0xFF00F0FF),
+                  onTap: () => _sendCommand(tracker, type: 'interval_eco', label: 'Modo Econômico (30s)'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1054,12 +1589,68 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                   sublabel: 'GPS a cada 60s',
                   icon: Icons.eco_rounded,
                   color: Colors.greenAccent,
-                  onTap: () => _sendCommand(tracker, type: 'set_interval', payload: 'TIMER,60#', label: 'Modo Normal'),
+                  onTap: () => _sendCommand(tracker, type: 'interval_normal', label: 'Modo Normal (60s)'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildModeButton(
+                  label: 'PERSEGUIÇÃO (RÁPIDO)',
+                  sublabel: 'GPS a cada 10s',
+                  icon: Icons.bolt_rounded,
+                  color: Colors.amber,
+                  onTap: () => _sendCommand(tracker, type: 'interval_fast', label: 'Modo Perseguição (10s)'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildModeButton(
+                  label: 'INTERVALO ESTÁTICO',
+                  sublabel: 'GPS 10m se parado',
+                  icon: Icons.timer_outlined,
+                  color: Colors.orangeAccent,
+                  onTap: () => _sendCommand(tracker, type: 'static_interval', label: 'Repouso Estático (10m)'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildModeButton(
+                  label: 'MODO SLEEP (VIBRAÇÃO)',
+                  sublabel: 'Desliga GPRS parado',
+                  icon: Icons.bedtime_rounded,
+                  color: const Color(0xFF9D4EDD),
+                  onTap: () => _sendCommand(tracker, type: 'sleep_on', label: 'Ativar Modo Sleep'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildModeButton(
+                  label: 'DESATIVAR ECONOMIAS',
+                  sublabel: 'GPRS contínuo',
+                  icon: Icons.settings_rounded,
+                  color: Colors.white24,
+                  onTap: () => _sendCommand(tracker, type: 'sleep_off', label: 'Desativar Economias (Sleep Off)'),
+                ),
+              ),
+            ],
+          ),
+          
+          const SizedBox(height: 24),
+          
+          // Seção de Alarmes e Sensores
+          const Text(
+            'ALARMES E SENSORES', 
+            style: TextStyle(color: Colors.white30, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.5),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -1283,7 +1874,10 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          StatusPulseLed(isOnline: isOnline),
+          StatusPulseLed(
+            color: isOnline ? const Color(0xFF00F0FF) : const Color(0xFFFF4C4C),
+            size: 8,
+          ),
           const SizedBox(width: 6),
           Text(
             isOnline ? 'ONLINE' : 'OFFLINE',
@@ -1301,6 +1895,14 @@ class SmsTemplate {
   final String unblockCommand;
   final String statusCommand;
   final String resetCommand;
+  final String configCommand;
+  final String apnCommand;
+  final String sleepOnCommand;
+  final String sleepOffCommand;
+  final String staticCommand;
+  final String intervalNormalCommand;
+  final String intervalEcoCommand;
+  final String intervalFastCommand;
 
   const SmsTemplate({
     required this.label,
@@ -1308,6 +1910,14 @@ class SmsTemplate {
     required this.unblockCommand,
     required this.statusCommand,
     required this.resetCommand,
+    required this.configCommand,
+    required this.apnCommand,
+    required this.sleepOnCommand,
+    required this.sleepOffCommand,
+    required this.staticCommand,
+    required this.intervalNormalCommand,
+    required this.intervalEcoCommand,
+    required this.intervalFastCommand,
   });
 }
 
@@ -1318,6 +1928,14 @@ const List<SmsTemplate> smsTemplates = [
     unblockCommand: 'RELAY,0#',
     statusCommand: 'STATUS#',
     resetCommand: 'REBOOT#',
+    configCommand: 'SERVER,0,167.172.136.42,5000,0#',
+    apnCommand: 'APN,ss.vivo.com.br,vivo,vivo#',
+    sleepOnCommand: 'SLEEP,ON#',
+    sleepOffCommand: 'SLEEP,OFF#',
+    staticCommand: 'STATIC,600#',
+    intervalNormalCommand: 'TIMER,60#',
+    intervalEcoCommand: 'TIMER,30#',
+    intervalFastCommand: 'TIMER,10#',
   ),
   SmsTemplate(
     label: 'Coban / GPS103 / TK303 (Moderna)',
@@ -1325,6 +1943,14 @@ const List<SmsTemplate> smsTemplates = [
     unblockCommand: '#supplyoil#123456#',
     statusCommand: 'status123456',
     resetCommand: 'reset123456',
+    configCommand: 'adminip123456 fgaos.com.br 5001',
+    apnCommand: 'apn123456 ss.vivo.com.br vivo vivo',
+    sleepOnCommand: 'sleep123456 on',
+    sleepOffCommand: 'sleep123456 off',
+    staticCommand: 'less gprs123456 on',
+    intervalNormalCommand: 'fix060s000n123456',
+    intervalEcoCommand: 'fix030s000n123456',
+    intervalFastCommand: 'fix010s000n123456',
   ),
   SmsTemplate(
     label: 'Coban / TK103 (Antiga)',
@@ -1332,117 +1958,16 @@ const List<SmsTemplate> smsTemplates = [
     unblockCommand: 'resume123456',
     statusCommand: 'check123456',
     resetCommand: 'reset123456',
+    configCommand: 'adminip123456 fgaos.com.br 5001',
+    apnCommand: 'apn123456 ss.vivo.com.br vivo vivo',
+    sleepOnCommand: 'sleep123456 on',
+    sleepOffCommand: 'sleep123456 off',
+    staticCommand: 'less gprs123456 on',
+    intervalNormalCommand: 'fix060s000n123456',
+    intervalEcoCommand: 'fix030s000n123456',
+    intervalFastCommand: 'fix010s000n123456',
   ),
 ];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Efeito de Escala Elástica ao Tocar (Micro-animação)
-// ─────────────────────────────────────────────────────────────────────────────
-class TouchScaleEffect extends StatefulWidget {
-  final Widget child;
-  final VoidCallback? onTap;
-  const TouchScaleEffect({super.key, required this.child, this.onTap});
-
-  @override
-  State<TouchScaleEffect> createState() => _TouchScaleEffectState();
-}
-
-class _TouchScaleEffectState extends State<TouchScaleEffect> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 80),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.94).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isEnabled = widget.onTap != null;
-    return GestureDetector(
-      onTapDown: isEnabled ? (_) => _controller.forward() : null,
-      onTapUp: isEnabled ? (_) => _controller.reverse() : null,
-      onTapCancel: isEnabled ? () => _controller.reverse() : null,
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// LED de Sinal Pulsante (Animação de Respiração Neon)
-// ─────────────────────────────────────────────────────────────────────────────
-class StatusPulseLed extends StatefulWidget {
-  final bool isOnline;
-  const StatusPulseLed({super.key, required this.isOnline});
-
-  @override
-  State<StatusPulseLed> createState() => _StatusPulseLedState();
-}
-
-class _StatusPulseLedState extends State<StatusPulseLed> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.35, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.isOnline ? const Color(0xFF00F0FF) : const Color(0xFFFF4C4C);
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) {
-        return Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: _animation.value),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: 0.55 * _animation.value),
-                blurRadius: 7 * _animation.value,
-                spreadRadius: 1.5 * _animation.value,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Radar de Varredura Animado (CustomPainter + Controller)
@@ -1552,88 +2077,4 @@ class RadarPainter extends CustomPainter {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Loader Temático Cibernético / Holográfico
-// ─────────────────────────────────────────────────────────────────────────────
-class HolographicLoader extends StatefulWidget {
-  const HolographicLoader({super.key});
 
-  @override
-  State<HolographicLoader> createState() => _HolographicLoaderState();
-}
-
-class _HolographicLoaderState extends State<HolographicLoader> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.25, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          return Opacity(
-            opacity: _animation.value,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.5),
-                      width: 2.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25 * _animation.value),
-                        blurRadius: 20 * _animation.value,
-                        spreadRadius: 2.0 * _animation.value,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.settings_remote,
-                    color: Color(0xFF00F0FF),
-                    size: 32,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'SINCRO-MÓDULO SENTINELA...',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    color: Color(0xFF00F0FF),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}

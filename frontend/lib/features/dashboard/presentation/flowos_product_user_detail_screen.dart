@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/utils/url_helper.dart';
+import '../../../core/auth/auth_service.dart';
+import 'agenda_os_plans_provider.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../tracking/domain/tracking_provider.dart';
-import '../../tracking/presentation/guardian_commands_screen.dart'; // Para reutilizar RadarProgressIndicator, TouchScaleEffect e smsTemplates
+import '../../tracking/presentation/guardian_commands_screen.dart' show RadarProgressIndicator, smsTemplates, SmsTemplate;
+import '../../../core/widgets/touch_scale_effect.dart';
 
 class FlowOSProductUserDetailScreen extends ConsumerStatefulWidget {
   final String productId;
@@ -36,6 +40,30 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
   bool _isFollowing = true;
   LatLng? _lastKnownPosition;
   final Set<Marker> _markers = {};
+  String? _planStr;
+  Map<String, dynamic>? _userData;
+
+  @override
+  void initState() {
+    super.initState();
+    _userData = widget.userData;
+    _loadUserPlan();
+  }
+
+
+  Future<void> _loadUserPlan() async {
+    final email = widget.userData?['email'] as String?;
+    if (email != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
+      if (mounted) {
+        setState(() {
+          _planStr = prefs.getString(planKey) ?? 'AgendaOsPlan.allAccess';
+        });
+      }
+    }
+  }
+
 
   @override
   void dispose() {
@@ -85,188 +113,249 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
 
     await showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => AlertDialog(
-          backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-            side: const BorderSide(color: Colors.white10, width: 1.5),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF).withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.sms_outlined, color: Color(0xFF00F0FF), size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Comando SMS ($label)', 
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) {
+        bool isSending = false;
+        return StatefulBuilder(
+          builder: (context, setModalState) => AlertDialog(
+            backgroundColor: const Color(0xFF0B0C10).withOpacity(0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: const BorderSide(color: Colors.white10, width: 1.5),
+            ),
+            title: Row(
               children: [
-                const Text(
-                  'O comando será enviado como mensagem de texto SMS para o chip do rastreador.',
-                  style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Número do Chip:',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: chipController,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Ex: +55 85 99999-9999',
-                    hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
-                    filled: true,
-                    fillColor: Colors.white.withOpacity(0.03),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white10),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Modelo do Rastreador:',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.03),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white10),
+                    color: const Color(0xFF00F0FF).withOpacity(0.1),
+                    shape: BoxShape.circle,
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value: selectedIndex,
-                      dropdownColor: const Color(0xFF0B0C10),
-                      isExpanded: true,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      items: List.generate(
-                        smsTemplates.length,
-                        (index) => DropdownMenuItem(
-                          value: index,
-                          child: Text(smsTemplates[index].label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() {
-                            selectedIndex = val;
-                            commandController.text = getCommandForType(smsTemplates[selectedIndex], commandType);
-                          });
-                        }
-                      },
-                    ),
-                  ),
+                  child: const Icon(Icons.sms_outlined, color: Color(0xFF00F0FF), size: 20),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Texto da Mensagem (Comando):',
-                  style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: commandController,
-                  style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white.withOpacity(0.03),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Colors.white10),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-                    ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Comando SMS ($label)', 
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
-            ),
-            TouchScaleEffect(
-              onTap: () async {
-                final phone = chipController.text.trim();
-                final text = commandController.text.trim();
-                if (phone.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
-                  );
-                  return;
-                }
-                Navigator.pop(ctx);
-
-                final Uri smsUri = Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}');
-                try {
-                  await launchUrl(smsUri);
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Não foi possível abrir o app de SMS: $e'), backgroundColor: FlowTheme.errorRed),
-                    );
-                  }
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF00F0FF).withOpacity(0.2),
-                      blurRadius: 8,
-                      spreadRadius: 1,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'O comando será enviado como mensagem de texto SMS para o chip do rastreador.',
+                    style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Número do Chip:',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: chipController,
+                    keyboardType: TextInputType.phone,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Ex: +55 85 99999-9999',
+                      hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.03),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                      ),
                     ),
-                  ],
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.send_rounded, color: Colors.black, size: 14),
-                    SizedBox(width: 6),
-                    Text(
-                      'Abrir App de SMS', 
-                      style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Modelo do Rastreador:',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.03),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white10),
                     ),
-                  ],
-                ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        value: selectedIndex,
+                        dropdownColor: const Color(0xFF0B0C10),
+                        isExpanded: true,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        items: List.generate(
+                          smsTemplates.length,
+                          (index) => DropdownMenuItem(
+                            value: index,
+                            child: Text(smsTemplates[index].label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setModalState(() {
+                              selectedIndex = val;
+                              commandController.text = getCommandForType(smsTemplates[selectedIndex], commandType);
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Texto da Mensagem (Comando):',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: commandController,
+                    style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.03),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Colors.white10),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+              ),
+              // Enviar via Celular (Manual)
+              TextButton.icon(
+                onPressed: isSending
+                    ? null
+                    : () async {
+                        final phone = chipController.text.trim();
+                        final text = commandController.text.trim();
+                        if (phone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
+                          );
+                          return;
+                        }
+                        Navigator.pop(ctx);
+
+                        final Uri smsUri = Uri.parse('sms:$phone?body=${Uri.encodeComponent(text)}');
+                        try {
+                          await launchUrl(smsUri);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Não foi possível abrir o app de SMS: $e'), backgroundColor: FlowTheme.errorRed),
+                            );
+                          }
+                        }
+                      },
+                icon: const Icon(Icons.phone_android_rounded, size: 14, color: Colors.white70),
+                label: const Text('Enviar Manual', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
+              // Enviar via Servidor (Automático)
+              TouchScaleEffect(
+                onTap: isSending
+                    ? null
+                    : () async {
+                        final phone = chipController.text.trim();
+                        final text = commandController.text.trim();
+                        if (phone.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Insira o número do chip para enviar.'), backgroundColor: Colors.orange),
+                          );
+                          return;
+                        }
+
+                        setModalState(() => isSending = true);
+                        try {
+                          final convex = ref.read(convexClientProvider);
+                          await convex.mutation('gt_sms:sendCommand', {
+                            'trackerId': tracker.id,
+                            'text': text,
+                          });
+
+                          if (context.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Comando SMS enviado automaticamente pelo servidor!'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Erro no envio automático: $e\nVocê pode tentar enviar de forma manual pelo celular.'),
+                                backgroundColor: Colors.redAccent,
+                                duration: const Duration(seconds: 8),
+                              ),
+                            );
+                          }
+                        } finally {
+                          setModalState(() => isSending = false);
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: isSending ? Colors.grey : const Color(0xFF00F0FF),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      if (!isSending)
+                        BoxShadow(
+                          color: const Color(0xFF00F0FF).withOpacity(0.2),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      isSending
+                          ? const SizedBox(
+                              height: 14,
+                              width: 14,
+                              child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_rounded, color: Colors.black, size: 14),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSending ? 'Enviando...' : 'Enviar Automático',
+                        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -694,12 +783,13 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
 
   @override
   Widget build(BuildContext context) {
-    final username = widget.userData?['username'] ?? 'Usuário';
-    final email = widget.userData?['email'] ?? '';
-    final role = widget.userData?['role'] ?? 'Cliente';
-    final photoUrl = widget.userData?['photo_url'];
-    final active = widget.userData?['active'] ?? true;
-    final createdAt = widget.userData?['created_at'];
+    final username = _userData?['username'] ?? 'Usuário';
+    final email = _userData?['email'] ?? '';
+    final role = _userData?['role'] ?? 'Cliente';
+    final photoUrl = _userData?['photo_url'];
+    final active = _userData?['active'] ?? true;
+
+
 
     // Monitora a stream de rastreadores para encontrar o do usuário
     final trackersAsync = ref.watch(trackingStreamProvider);
@@ -738,14 +828,47 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () => context.pop(true), // Returns true to list if we updated/deleted something
         ),
         title: const FlowAppBarTitle(
-          title: 'Detalhes do Usuário',
+          title: 'Detalhes',
           icon: Icons.person_outline,
           gradientColors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
         ),
+        actions: [
+          if (_userData != null) ...[
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+              onPressed: () async {
+                final updatedUser = await context.pushNamed<Map<String, dynamic>>(
+                  'admin_product_user_edit',
+                  pathParameters: {
+                    'id': widget.productId,
+                    'userId': widget.userId.toString(),
+                  },
+                  extra: _userData,
+                );
+                if (updatedUser != null && mounted) {
+                  setState(() {
+                    _userData = updatedUser;
+                  });
+                  if (widget.productId == 'barberflow') {
+                    _loadUserPlan();
+                  }
+                }
+              },
+              tooltip: 'Editar Usuário',
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              onPressed: () => _confirmDeleteUser(_userData!['id'], _userData!['email']),
+              tooltip: 'Excluir Usuário',
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -841,6 +964,121 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                           ],
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            // --- DETALHES DE ACESSO ---
+            const Text(
+              'ACESSOS E ASSINATURA',
+              style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1),
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.02),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withOpacity(0.06), width: 1.5),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_userData?['organization_slug'] != null && _userData!['organization_slug'].toString().isNotEmpty) ...[
+                        _buildDetailRow(
+                          icon: Icons.business_rounded,
+                          label: 'Organização',
+                          value: _userData!['organization_slug'].toString(),
+                          color: const Color(0xFF00F0FF),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (widget.productId == 'barberflow' && _planStr != null) ...[
+                        _buildDetailRow(
+                          icon: Icons.star_rounded,
+                          label: 'Plano Ativo',
+                          value: _planStr == 'AgendaOsPlan.appointmentsOnly' ? 'Básico' : 'Premium',
+                          color: _planStr == 'AgendaOsPlan.appointmentsOnly' ? const Color(0xFF3B82F6) : const Color(0xFFA855F7),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      const Text(
+                        'Acessos Extras:',
+                        style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 10),
+                      (() {
+                        final extraApps = (_userData?['extra_apps'] as List<dynamic>?) ?? [];
+
+                        if (extraApps.isEmpty) {
+                          return const Text(
+                            'Nenhum acesso extra configurado.',
+                            style: TextStyle(color: Colors.white38, fontSize: 12, fontStyle: FontStyle.italic),
+                          );
+                        }
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: extraApps.map((ea) {
+                            final eaApp = (ea['app'] ?? '') as String;
+                            Color chipColor;
+                            IconData chipIcon;
+                            String chipLabel;
+                            switch (eaApp) {
+                              case 'barberflow':
+                                chipColor = const Color(0xFF3B82F6);
+                                chipIcon = Icons.content_cut_rounded;
+                                chipLabel = 'BarberFlow';
+                                break;
+                              case 'grillflow':
+                                chipColor = const Color(0xFFEC4899);
+                                chipIcon = Icons.restaurant_rounded;
+                                chipLabel = 'GrillFlow';
+                                break;
+                              case 'tracker':
+                                chipColor = const Color(0xFF10B981);
+                                chipIcon = Icons.gps_fixed_rounded;
+                                chipLabel = 'Guardian';
+                                break;
+                              case 'flowos':
+                                chipColor = const Color(0xFFA855F7);
+                                chipIcon = Icons.hub_rounded;
+                                chipLabel = 'FGA OS';
+                                break;
+                              default:
+                                chipColor = Colors.white38;
+                                chipIcon = Icons.apps_rounded;
+                                chipLabel = eaApp;
+                            }
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: chipColor.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: chipColor.withOpacity(0.3), width: 1),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(chipIcon, size: 12, color: chipColor),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    chipLabel,
+                                    style: TextStyle(color: chipColor, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      })(),
                     ],
                   ),
                 ),
@@ -1137,4 +1375,122 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
       ],
     );
   }
+
+
+
+  Widget _buildDetailRow({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.1),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 18),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _confirmDeleteUser(int id, String email) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF16161C),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Colors.white10),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 28),
+                SizedBox(width: 10),
+                Text('Confirmar Exclusão', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: Text(
+              'Tem certeza de que deseja excluir permanentemente o usuário "$email"? Esta ação também removerá os dados vinculados deste usuário nas tabelas específicas do aplicativo.',
+              style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 14, height: 1.4),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _deleteUser(id);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Excluir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteUser(int id) async {
+    setState(() {
+      _isSending = true;
+    });
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_jwt_token') ?? '';
+      
+      final authService = ref.read(authServiceProvider);
+      await authService.deleteUser(token: token, id: id);
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Usuário excluído com sucesso!')),
+        );
+        context.pop(true); // Pop back returning true to refresh the parent list
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao excluir usuário: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
 }
+

@@ -222,10 +222,14 @@ build_flutter_apk() {
 
     echo -e "${GREEN}Gerando APK do ${app_name}...${NC}"
     cd "${ROOT_DIR}/frontend" || return 1
+    
+    # Obtém o número total de commits do Git para usar como build-number dinâmico (fallback para 3 se falhar)
+    local build_number=$(git rev-list --count HEAD 2>/dev/null || echo "3")
+    
     if [ -n "$flavor" ]; then
-        flutter build apk --flavor "$flavor" -t "$target_file" || return 1
+        flutter build apk --flavor "$flavor" -t "$target_file" --build-number="$build_number" || return 1
     else
-        flutter build apk -t "$target_file" || return 1
+        flutter build apk -t "$target_file" --build-number="$build_number" || return 1
     fi
     
     cd "${ROOT_DIR}"
@@ -242,10 +246,14 @@ build_flutter_aab() {
 
     echo -e "${GREEN}Gerando AAB (App Bundle) do ${app_name}...${NC}"
     cd "${ROOT_DIR}/frontend" || return 1
+    
+    # Obtém o número total de commits do Git para usar como build-number dinâmico (fallback para 3 se falhar)
+    local build_number=$(git rev-list --count HEAD 2>/dev/null || echo "3")
+    
     if [ -n "$flavor" ]; then
-        flutter build appbundle --flavor "$flavor" -t "$target_file" || return 1
+        flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number" || return 1
     else
-        flutter build appbundle -t "$target_file" || return 1
+        flutter build appbundle -t "$target_file" --build-number="$build_number" || return 1
     fi
     
     cd "${ROOT_DIR}"

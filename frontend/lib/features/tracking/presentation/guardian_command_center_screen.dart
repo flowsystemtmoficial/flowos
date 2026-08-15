@@ -4,14 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/auth/auth_service.dart';
-import '../../../core/widgets/admin_avatar_button.dart' show profileDataProvider;
-import 'dart:io';
-import 'package:flutter/foundation.dart';
-import '../../../core/utils/url_helper.dart';
-import '../../../core/widgets/billing_gate.dart';
 import 'widgets/guardian_vehicle_carousel.dart';
 import '../../../core/providers/settings_provider.dart';
-import '../../../core/notifications/notifications_provider.dart';
+import '../../../core/widgets/billing_gate.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
+import '../../../core/widgets/status_pulse_led.dart';
+import '../../../core/widgets/holographic_loader.dart';
+import '../../../core/widgets/flow_command_center_header.dart';
 
 final hasRedirectedToMapOnLoginProvider = StateProvider<bool>((ref) {
   ref.watch(authStateProvider);
@@ -73,19 +72,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
     final hasRedirected = ref.watch(hasRedirectedToMapOnLoginProvider);
-    final notifications = ref.watch(notificationsProvider);
-    final hasUnread = notifications.any((n) => n.status == 'unread');
-
-    // Saudação inteligente dinâmica por horário
-    final hour = DateTime.now().hour;
-    String greeting = 'Olá';
-    if (hour >= 5 && hour < 12) {
-      greeting = 'Bom dia';
-    } else if (hour >= 12 && hour < 18) {
-      greeting = 'Boa tarde';
-    } else {
-      greeting = 'Boa noite';
-    }
 
     if (settingsAsync.value?.openMapOnLogin == true && !hasRedirected) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -99,28 +85,15 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
     if (_isLoading || !_imagesLoaded) {
       return const Scaffold(
         backgroundColor: Colors.transparent,
-        body: HolographicLoader(),
+        body: HolographicLoader(
+          text: 'INICIALIZANDO SENTINELA GPS...',
+          icon: Icons.settings_remote,
+        ),
       );
     }
 
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
-
-    final currentUser = ref.watch(currentUserProvider);
-    final emailName = currentUser?.email.split('@').first ?? 'Abir';
-    final fallbackUserName = emailName.isNotEmpty 
-        ? emailName[0].toUpperCase() + emailName.substring(1) 
-        : 'Abir';
-        
-    final profileDataAsync = ref.watch(profileDataProvider);
-    final profileData = profileDataAsync.value ?? {};
-    final userName = profileData['name'] ?? fallbackUserName;
-    final firstName = userName.split(' ').first;
-    final imagePath = profileData['imagePath'];
-    final bool isUrl = imagePath != null && (imagePath.startsWith('http://') || imagePath.startsWith('https://'));
-    final bool hasLocalFile = imagePath != null && !isUrl && !kIsWeb && File(imagePath).existsSync();
-    final bool hasImage = imagePath != null && (isUrl || hasLocalFile || (kIsWeb && !isUrl));
-    const fallbackAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';
 
     double padding = 20.0;
     if (screenWidth >= 900) {
@@ -183,215 +156,10 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         body: CustomScrollView(
             physics: const BouncingScrollPhysics(),
             slivers: [
-              SliverToBoxAdapter(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFF16161C),
-                        Color(0xFF111116),
-                      ],
-                    ),
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(32),
-                      bottomRight: Radius.circular(32),
-                    ),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
-                        width: 1.5,
-                      ),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  padding: EdgeInsets.only(
-                    left: padding,
-                    right: padding,
-                    top: 24.0 + MediaQuery.of(context).padding.top,
-                    bottom: 30.0,
-                  ),
-                  child: Row(
-                    children: [
-                      // Avatar com HUD estilo Radar e ponto online ativo
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
-                                width: 1.0,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.5), width: 1.5),
-                              image: hasImage
-                                  ? DecorationImage(
-                                      image: isUrl || kIsWeb
-                                          ? NetworkImage(normalizeUrl(imagePath)) as ImageProvider
-                                          : FileImage(File(imagePath)),
-                                      fit: BoxFit.cover,
-                                    )
-                                  : DecorationImage(
-                                      image: NetworkImage(normalizeUrl(fallbackAvatar)) as ImageProvider,
-                                      fit: BoxFit.cover,
-                                    ),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 1,
-                            right: 1,
-                            child: Container(
-                              width: 12,
-                              height: 12,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFF16161C), width: 2),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF10B981).withValues(alpha: 0.6),
-                                    blurRadius: 6,
-                                    spreadRadius: 1,
-                                  )
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '$greeting, $firstName',
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: Colors.white.withValues(alpha: 0.6),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              'Sentinela GPS',
-                              style: GoogleFonts.inter(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Command Bar Pod - Unificação em vidro fosco futurista com BackdropFilter
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.03),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: const Color(0xFF00F0FF).withValues(alpha: 0.18),
-                                width: 1.0,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF00F0FF).withValues(alpha: 0.02),
-                                  blurRadius: 8,
-                                  spreadRadius: 0.5,
-                                ),
-                              ],
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TouchScaleEffect(
-                                  onTap: () => context.push('/notifications'),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(8),
-                                        decoration: const BoxDecoration(shape: BoxShape.circle),
-                                        child: const Icon(
-                                          Icons.notifications_none_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                      ),
-                                      if (hasUnread)
-                                        const Positioned(
-                                          right: 6,
-                                          top: 6,
-                                          child: StatusPulseLed(color: Colors.redAccent, size: 6),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                TouchScaleEffect(
-                                  onTap: () => context.push('/admin/settings'),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: const BoxDecoration(shape: BoxShape.circle),
-                                    child: const Icon(
-                                      Icons.settings_outlined,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                TouchScaleEffect(
-                                  onTap: () => ref.read(authStateProvider.notifier).logout(),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: Colors.redAccent.withValues(alpha: 0.1),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.logout_rounded,
-                                      color: Colors.redAccent,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              const SliverToBoxAdapter(
+                child: FlowCommandCenterHeader(
+                  title: 'Sentinela GPS',
+                  glowColor: Color(0xFF00F0FF),
                 ),
               ),
               
@@ -594,199 +362,6 @@ class _ModuleItem {
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Efeito de Escala Elástica ao Tocar (Micro-animação)
-// ─────────────────────────────────────────────────────────────────────────────
-class TouchScaleEffect extends StatefulWidget {
-  final Widget child;
-  final VoidCallback? onTap;
-  const TouchScaleEffect({super.key, required this.child, this.onTap});
 
-  @override
-  State<TouchScaleEffect> createState() => _TouchScaleEffectState();
-}
-
-class _TouchScaleEffectState extends State<TouchScaleEffect> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 80),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isEnabled = widget.onTap != null;
-    return GestureDetector(
-      onTapDown: isEnabled ? (_) => _controller.forward() : null,
-      onTapUp: isEnabled ? (_) => _controller.reverse() : null,
-      onTapCancel: isEnabled ? () => _controller.reverse() : null,
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// LED de Sinal Pulsante (Animação de Respiração Neon)
-// ─────────────────────────────────────────────────────────────────────────────
-class StatusPulseLed extends StatefulWidget {
-  final Color color;
-  final double size;
-  const StatusPulseLed({super.key, this.color = const Color(0xFF00F0FF), this.size = 6});
-
-  @override
-  State<StatusPulseLed> createState() => _StatusPulseLedState();
-}
-
-class _StatusPulseLedState extends State<StatusPulseLed> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.35, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) {
-        return Container(
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.color.withValues(alpha: _animation.value),
-            boxShadow: [
-              BoxShadow(
-                color: widget.color.withValues(alpha: 0.55 * _animation.value),
-                blurRadius: 6 * _animation.value,
-                spreadRadius: 1.0 * _animation.value,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Loader Temático Cibernético / Holográfico
-// ─────────────────────────────────────────────────────────────────────────────
-class HolographicLoader extends StatefulWidget {
-  const HolographicLoader({super.key});
-
-  @override
-  State<HolographicLoader> createState() => _HolographicLoaderState();
-}
-
-class _HolographicLoaderState extends State<HolographicLoader> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.25, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: AnimatedBuilder(
-        animation: _animation,
-        builder: (context, child) {
-          return Opacity(
-            opacity: _animation.value,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.5),
-                      width: 2.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25 * _animation.value),
-                        blurRadius: 20 * _animation.value,
-                        spreadRadius: 2.0 * _animation.value,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.settings_remote,
-                    color: Color(0xFF00F0FF),
-                    size: 32,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'INICIALIZANDO SENTINELA GPS...',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    color: Color(0xFF00F0FF),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
 
 

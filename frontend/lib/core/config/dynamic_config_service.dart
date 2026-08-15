@@ -78,6 +78,10 @@ class DynamicConfigService {
               return "";
             }
           }
+          // Garante o uso de HTTPS para a URL de produção a fim de evitar redirecionamentos que stripam cabeçalhos
+          if (url.startsWith('http://api.fgaos.com.br')) {
+            return url.replaceFirst('http://', 'https://');
+          }
           return url;
         }();
 

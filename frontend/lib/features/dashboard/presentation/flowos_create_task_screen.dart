@@ -12,11 +12,13 @@ const Color textSecondary = Color(0xFFC5C6C7);
 class FlowOSCreateTaskScreen extends ConsumerStatefulWidget {
   final String productId;
   final Map<String, dynamic>? productData;
+  final String? versionId;
 
   const FlowOSCreateTaskScreen({
     super.key,
     required this.productId,
     this.productData,
+    this.versionId,
   });
 
   @override
@@ -57,6 +59,7 @@ class _FlowOSCreateTaskScreenState extends ConsumerState<FlowOSCreateTaskScreen>
         'status': 'todo',
         'priority': _priority,
         'productId': widget.productId,
+        'versionId': widget.versionId,
       });
 
       if (mounted) {
@@ -80,12 +83,13 @@ class _FlowOSCreateTaskScreenState extends ConsumerState<FlowOSCreateTaskScreen>
     final Color prodColor = widget.productData?['color'] as Color? ?? Theme.of(context).primaryColor;
     final productName = widget.productData?['name'] as String? ?? 'Produto';
 
+    final String titlePrefix = widget.versionId != null ? 'NOVO BUG/TAREFA' : 'NOVA TAREFA';
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: FlowHeader(
-          title: 'NOVA TAREFA - $productName',
-          icon: Icons.assignment_outlined,
+          title: '$titlePrefix - $productName',
+          icon: widget.versionId != null ? Icons.bug_report_outlined : Icons.assignment_outlined,
         ),
         body: SafeArea(
           child: SingleChildScrollView(

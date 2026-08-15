@@ -59,6 +59,9 @@ import 'grillflow_shell.dart';
 import '../../features/tracking/presentation/guardian_command_center_screen.dart';
 import '../../features/tracking/presentation/map_screen.dart';
 import '../../features/tracking/presentation/guardian_admin_dashboard.dart';
+import '../../features/tracking/presentation/guardian_add_tracker_screen.dart';
+import '../../features/tracking/presentation/guardian_edit_tracker_screen.dart';
+import '../../features/tracking/presentation/guardian_tracker_details_screen.dart';
 import '../../features/dashboard/presentation/flowos_admin_dashboard.dart';
 import '../../features/dashboard/presentation/fga_command_center_screen.dart';
 import '../../features/dashboard/presentation/flowos_client_details_screen.dart';
@@ -77,6 +80,9 @@ import '../../features/dashboard/presentation/flowos_product_finance_pricing_scr
 import '../../features/dashboard/presentation/flowos_product_tasks_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_users_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_detail_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_user_create_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_user_edit_screen.dart';
+import '../../features/dashboard/presentation/flowos_product_test_environment_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -593,7 +599,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/commands',
             name: 'tracker_commands',
-            builder: (context, state) => const GuardianCommandsScreen(),
+            builder: (context, state) {
+              final initialTrackerId = state.uri.queryParameters['trackerId'];
+              return GuardianCommandsScreen(initialTrackerId: initialTrackerId);
+            },
           ),
         ],
       ),
@@ -636,6 +645,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/clients',
             name: 'admin_clients',
             builder: (context, state) => const FlowOSAdminDashboard(),
+          ),
+          GoRoute(
+            path: '/admin/users',
+            name: 'admin_users',
+            builder: (context, state) => const FlowOSProductUsersScreen(
+              productId: 'all',
+              productData: {
+                'name': 'FlowOS',
+                'color': Color(0xFFA855F7),
+                'icon': Icons.people_alt_rounded,
+              },
+            ),
           ),
           GoRoute(
             path: '/admin/client_details',
@@ -725,6 +746,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
+            path: '/admin/products/:id/test-environment',
+            name: 'admin_product_test_environment',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSProductTestEnvironmentScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
             path: '/admin/products/:id/users',
             name: 'admin_product_users',
             builder: (context, state) {
@@ -733,6 +766,16 @@ final routerProvider = Provider<GoRouter>((ref) {
               return FlowOSProductUsersScreen(
                 productId: productId,
                 productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/users/new',
+            name: 'admin_product_user_create',
+            builder: (context, state) {
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSProductUserCreateScreen(
+                productId: productId,
               );
             },
           ),
@@ -751,9 +794,47 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
+            path: '/admin/products/:id/users/:userId/edit',
+            name: 'admin_product_user_edit',
+            builder: (context, state) {
+              final productId = state.pathParameters['id'] ?? '';
+              final userMap = state.extra as Map<String, dynamic>;
+              return FlowOSProductUserEditScreen(
+                productId: productId,
+                userData: userMap,
+              );
+            },
+          ),
+
+          GoRoute(
             path: '/admin/trackers',
             name: 'admin_trackers',
             builder: (context, state) => const GuardianAdminDashboard(initialTab: 0),
+          ),
+          GoRoute(
+            path: '/admin/trackers/new',
+            name: 'admin_trackers_new',
+            builder: (context, state) => const GuardianAddTrackerScreen(),
+          ),
+          GoRoute(
+            path: '/admin/trackers/:id',
+            name: 'admin_tracker_details',
+            builder: (context, state) {
+              final id = state.pathParameters['id'] ?? '';
+              final extra = state.extra as Map<String, dynamic>?;
+              return GuardianTrackerDetailsScreen(
+                trackerId: id,
+                initialTrackerData: extra,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/trackers/:id/edit',
+            name: 'admin_tracker_edit',
+            builder: (context, state) {
+              final tracker = state.extra as Map<String, dynamic>? ?? {};
+              return GuardianEditTrackerScreen(tracker: tracker);
+            },
           ),
           GoRoute(
             path: '/admin/map',

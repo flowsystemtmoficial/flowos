@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
@@ -15,6 +16,28 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   List<dynamic> _tasks = [];
   bool _isLoading = true;
   String? _errorMsg;
+  String? _selectedProductId;
+
+  final List<Map<String, dynamic>> _products = [
+    {
+      'id': 'barberflow',
+      'name': 'Agenda OS',
+      'color': Colors.purpleAccent,
+      'icon': Icons.content_cut,
+    },
+    {
+      'id': 'grillflow',
+      'name': 'GrillFlow',
+      'color': Colors.orangeAccent,
+      'icon': Icons.local_fire_department,
+    },
+    {
+      'id': 'guardian',
+      'name': 'Sentinela GPS',
+      'color': const Color(0xFF00E5FF),
+      'icon': Icons.shield,
+    },
+  ];
 
   @override
   void initState() {
@@ -65,7 +88,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     }
   }
 
-  Future<void> _createTask(String title, String description, String status, String priority, {String? parentId}) async {
+  Future<void> _createTask(String title, String description, String status, String priority, {String? productId, String? parentId}) async {
     setState(() => _isLoading = true);
     try {
       final convex = ref.read(convexClientProvider);
@@ -74,6 +97,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         'description': description,
         'status': status,
         'priority': priority,
+        if (productId != null) 'productId': productId,
         if (parentId != null) 'parentId': parentId,
       });
       _fetchTasks();
@@ -108,6 +132,14 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     final descController = TextEditingController();
     String priority = 'medium';
 
+    String? parentProductId;
+    if (parentId != null) {
+      final parentTask = _tasks.firstWhere((t) => t['_id'] == parentId, orElse: () => null);
+      parentProductId = parentTask?['productId'];
+    }
+
+    String dialogProductId = parentProductId ?? _selectedProductId ?? 'barberflow';
+
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -118,6 +150,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: titleController,
@@ -165,6 +198,43 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Produto:', style: TextStyle(color: Colors.white70)),
+                    DropdownButton<String>(
+                      value: dialogProductId,
+                      disabledHint: Text(
+                        _products.firstWhere((p) => p['id'] == dialogProductId, orElse: () => {'name': ''})['name'],
+                        style: const TextStyle(color: Colors.white54),
+                      ),
+                      dropdownColor: const Color(0xFF1F2833),
+                      style: const TextStyle(color: Colors.white),
+                      items: parentId != null
+                          ? null
+                          : _products.map((prod) {
+                              return DropdownMenuItem<String>(
+                                value: prod['id'] as String,
+                                child: Row(
+                                  children: [
+                                    Icon(prod['icon'] as IconData, color: prod['color'] as Color, size: 14),
+                                    const SizedBox(width: 8),
+                                    Text(prod['name'] as String),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                      onChanged: parentId != null
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                setDialogState(() => dialogProductId = val);
+                              }
+                            },
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -177,7 +247,14 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
               onPressed: () {
                 final title = titleController.text.trim();
                 if (title.isEmpty) return;
-                _createTask(title, descController.text.trim(), initialStatus, priority, parentId: parentId);
+                _createTask(
+                  title,
+                  descController.text.trim(),
+                  initialStatus,
+                  priority,
+                  productId: dialogProductId,
+                  parentId: parentId,
+                );
                 Navigator.pop(context);
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF007788)),
@@ -196,76 +273,169 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-      appBar: const FlowHeader(
-        title: 'KANBAN DE TAREFAS',
-        icon: Icons.assignment_rounded,
-        automaticallyImplyLeading: false,
-      ),
-      body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: accentColor))
-            : _errorMsg != null
-                ? Center(child: Text('Erro: $_errorMsg', style: const TextStyle(color: Colors.redAccent)))
-                : Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      children: [
-                        // Cabeçalho descritivo
-                        const Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Arraste e solte os cards para atualizar o status das tarefas em tempo real.',
-                            style: TextStyle(color: Colors.white54, fontSize: 13),
+        appBar: FlowHeader(
+          title: 'KANBAN DE TAREFAS',
+          icon: Icons.assignment_rounded,
+          automaticallyImplyLeading: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => context.pop(),
+          ),
+        ),
+        body: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator(color: accentColor))
+              : _errorMsg != null
+                  ? Center(child: Text('Erro: $_errorMsg', style: const TextStyle(color: Colors.redAccent)))
+                  : Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFilterBar(),
+                          const SizedBox(height: 12),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Arraste e solte os cards para atualizar o status das tarefas em tempo real.',
+                              style: TextStyle(color: Colors.white54, fontSize: 13),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 16),
 
-                        // Tabuleiro Kanban
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final isWide = constraints.maxWidth > 900;
-                              if (isWide) {
-                                // Modo Horizontal para Web/Desktop
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(child: _buildKanbanColumn('A Fazer', 'todo', Colors.blueGrey)),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: _buildKanbanColumn('Em Progresso', 'in_progress', Colors.amber)),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: _buildKanbanColumn('Em Revisão', 'review', Colors.purpleAccent)),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: _buildKanbanColumn('Concluído', 'done', accentColor)),
-                                  ],
-                                );
-                              } else {
-                                // Modo Lista Vertical para Mobile
-                                return ListView(
-                                  children: [
-                                    _buildKanbanVerticalSection('A Fazer', 'todo', Colors.blueGrey),
-                                    const SizedBox(height: 16),
-                                    _buildKanbanVerticalSection('Em Progresso', 'in_progress', Colors.amber),
-                                    const SizedBox(height: 16),
-                                    _buildKanbanVerticalSection('Em Revisão', 'review', Colors.purpleAccent),
-                                    const SizedBox(height: 16),
-                                    _buildKanbanVerticalSection('Concluído', 'done', accentColor),
-                                  ],
-                                );
-                              }
-                            },
+                          // Tabuleiro Kanban
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final isWide = constraints.maxWidth > 900;
+                                if (isWide) {
+                                  // Modo Horizontal para Web/Desktop
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(child: _buildKanbanColumn('A Fazer', 'todo', Colors.blueGrey)),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: _buildKanbanColumn('Em Progresso', 'in_progress', Colors.amber)),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: _buildKanbanColumn('Em Revisão', 'review', Colors.purpleAccent)),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: _buildKanbanColumn('Concluído', 'done', accentColor)),
+                                    ],
+                                  );
+                                } else {
+                                  // Modo Lista Vertical para Mobile
+                                  return ListView(
+                                    children: [
+                                      _buildKanbanVerticalSection('A Fazer', 'todo', Colors.blueGrey),
+                                      const SizedBox(height: 16),
+                                      _buildKanbanVerticalSection('Em Progresso', 'in_progress', Colors.amber),
+                                      const SizedBox(height: 16),
+                                      _buildKanbanVerticalSection('Em Revisão', 'review', Colors.purpleAccent),
+                                      const SizedBox(height: 16),
+                                      _buildKanbanVerticalSection('Concluído', 'done', accentColor),
+                                    ],
+                                  );
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
+
+  Widget _buildFilterBar() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: [
+          _buildFilterChip(
+            label: 'Todos os Produtos',
+            productId: null,
+            icon: Icons.all_inclusive_rounded,
+            color: Colors.white,
+          ),
+          const SizedBox(width: 8),
+          ..._products.map((prod) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 8.0),
+              child: _buildFilterChip(
+                label: prod['name'],
+                productId: prod['id'],
+                icon: prod['icon'],
+                color: prod['color'],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip({
+    required String label,
+    required String? productId,
+    required IconData icon,
+    required Color color,
+  }) {
+    final isSelected = _selectedProductId == productId;
+    final displayColor = color == Colors.white ? const Color(0xFF00E5FF) : color;
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _selectedProductId = productId;
+        });
+      },
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? displayColor.withValues(alpha: 0.15)
+              : const Color(0xFF1F2833).withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? displayColor : Colors.white.withValues(alpha: 0.08),
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: isSelected ? displayColor : Colors.white54,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? Colors.white : Colors.white70,
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildKanbanColumn(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) => t['status'] == status && t['parent_id'] == null).toList();
+    final columnTasks = _tasks.where((t) {
+      final isMatch = t['status'] == status && t['parent_id'] == null;
+      if (!isMatch) return false;
+      if (_selectedProductId != null) {
+        return t['productId'] == _selectedProductId;
+      }
+      return true;
+    }).toList();
 
     return DragTarget<String>(
       onWillAcceptWithDetails: (data) => true,
@@ -284,7 +454,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Título da Coluna
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(
@@ -312,8 +481,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                 ),
               ),
               const Divider(color: Colors.white10, height: 1),
-
-              // Lista de Tarefas
               Expanded(
                 child: ListView.builder(
                   padding: const EdgeInsets.all(8),
@@ -332,7 +499,15 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   }
 
   Widget _buildKanbanVerticalSection(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) => t['status'] == status && t['parent_id'] == null).toList();
+    final columnTasks = _tasks.where((t) {
+      final isMatch = t['status'] == status && t['parent_id'] == null;
+      if (!isMatch) return false;
+      if (_selectedProductId != null) {
+        return t['productId'] == _selectedProductId;
+      }
+      return true;
+    }).toList();
+
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF1F2833).withValues(alpha: 0.4),
@@ -401,18 +576,47 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Badge de Prioridade
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: priorityColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: priorityColor.withValues(alpha: 0.3), width: 0.8),
-                  ),
-                  child: Text(
-                    priorityText,
-                    style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
-                  ),
+                // Badges: Prioridade e Produto
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: priorityColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: priorityColor.withValues(alpha: 0.3), width: 0.8),
+                      ),
+                      child: Text(
+                        priorityText,
+                        style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    if (_selectedProductId == null) ...[
+                      const SizedBox(width: 6),
+                      (() {
+                        final prodId = task['productId'];
+                        final prod = _products.firstWhere(
+                          (p) => p['id'] == prodId,
+                          orElse: () => <String, dynamic>{},
+                        );
+                        if (prod.isEmpty) return const SizedBox.shrink();
+                        final Color prodColor = prod['color'] as Color;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: prodColor.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: prodColor.withValues(alpha: 0.3), width: 0.8),
+                          ),
+                          child: Text(
+                            (prod['name'] as String).toUpperCase(),
+                            style: TextStyle(color: prodColor, fontSize: 9, fontWeight: FontWeight.bold),
+                          ),
+                        );
+                      })(),
+                    ],
+                  ],
                 ),
                 // Botões de Ação
                 Row(
@@ -521,7 +725,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     );
 
     // Draggable card
-    return LongPressDraggable<String>(
+    return Draggable<String>(
       data: id,
       feedback: SizedBox(
         width: 200,

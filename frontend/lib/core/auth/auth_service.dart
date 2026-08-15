@@ -249,6 +249,55 @@ class AuthService {
     }
   }
 
+  /// Adiciona acesso extra a um app para um usuário (flowos_admin only)
+  Future<void> addExtraApp({
+    required String token,
+    required int userId,
+    required String app,
+    required String role,
+    String? organizationSlug,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/users/$userId/extra-app');
+    final response = await http.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'app': app,
+        'role': role,
+        if (organizationSlug != null) 'organization_slug': organizationSlug,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao adicionar acesso extra.');
+    }
+  }
+
+  /// Remove acesso extra a um app de um usuário (flowos_admin only)
+  Future<void> removeExtraApp({
+    required String token,
+    required int userId,
+    required String app,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/users/$userId/extra-app/$app');
+    final response = await http.delete(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200) {
+      throw AuthException(data['error'] ?? 'Erro ao remover acesso extra.');
+    }
+  }
+
   /// Busca usuários filtrados por aplicativo (apenas para flowos_admin)
   Future<List<dynamic>> getUsers({
     required String token,
@@ -357,6 +406,7 @@ final authStateProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
 });
 
 // Providers de dados do usuário atual
+final authTokenProvider         = StateProvider<String?>((ref) => null);
 final currentUserProvider       = StateProvider<AuthUser?>((ref) => null);
 final hasWorkspaceProvider      = StateProvider<bool>((ref) => false);
 final needsPasswordChangeProvider = StateProvider<bool>((ref) => false);
@@ -414,6 +464,7 @@ class AuthNotifier extends StateNotifier<bool> {
       }
 
       // Token ainda válido: sincroniza com Convex e restaura estado
+      ref.read(authTokenProvider.notifier).state = token;
       await _syncTokenWithConvex();
       await _loadUserFromPrefs(prefs);
       state = true;
@@ -445,9 +496,12 @@ class AuthNotifier extends StateNotifier<bool> {
     final service = ref.read(authServiceProvider);
     final result = await service.refresh(refreshToken);
     if (result != null) {
-      await prefs.setString(_kJwtToken, result['token']);
+      final newToken = result['token'] as String;
+      await prefs.setString(_kJwtToken, newToken);
       await prefs.setString(_kRefreshToken, result['refreshToken']);
+      ref.read(authTokenProvider.notifier).state = newToken;
       await _syncTokenWithConvex();
+      await _loadUserFromPrefs(prefs);
       state = true;
       debugPrint('[AuthNotifier] Token renovado com sucesso.');
     } else {
@@ -510,6 +564,9 @@ class AuthNotifier extends StateNotifier<bool> {
     await prefs.setString(_kUserRole,  userData['role']  ?? '');
     await prefs.setString(_kUserApp,   userData['app']   ?? '');
     await prefs.setBool(_kNeedsPwChange, userData['needsPasswordChange'] == true);
+
+    // Atualiza provider do token
+    ref.read(authTokenProvider.notifier).state = token;
 
     // Configura o cliente Convex
     final convex = ref.read(convexClientProvider);
@@ -582,6 +639,8 @@ class AuthNotifier extends StateNotifier<bool> {
     for (final prefix in flavorPrefixes) {
       await prefs.remove('${prefix}business_logo_path');
     }
+
+    ref.read(authTokenProvider.notifier).state = null;
 
     final convex = ref.read(convexClientProvider);
     convex.setAuth('');

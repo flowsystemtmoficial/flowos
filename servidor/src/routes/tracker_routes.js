@@ -1,5 +1,6 @@
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, isTrackerAdmin, detectStops, execPromise } from './convex_emu_core.js';
+import { registerImeiInTraccar } from '../traccar_commands.js';
 
 export const trackerQueries = {
   'system:getVpsMetrics': async (req, args) => {
@@ -63,11 +64,21 @@ export const trackerQueries = {
 
   'gt_tasks:list': async (req, args) => {
     let result;
-    if (args.productId) {
+    if (args.versionId) {
+      result = await pool.query('SELECT * FROM gt_tasks WHERE version_id = $1 ORDER BY created_at ASC', [args.versionId]);
+    } else if (args.productId) {
       result = await pool.query('SELECT * FROM gt_tasks WHERE product_id = $1 ORDER BY created_at ASC', [args.productId]);
     } else {
       result = await pool.query('SELECT * FROM gt_tasks ORDER BY created_at ASC');
     }
+    return result.rows.map(row => toConvex(row));
+  },
+
+  'gt_versions:list': async (req, args) => {
+    const result = await pool.query(
+      'SELECT * FROM gt_versions WHERE product_id = $1 ORDER BY created_at DESC',
+      [args.productId]
+    );
     return result.rows.map(row => toConvex(row));
   },
 
@@ -97,10 +108,12 @@ export const trackerQueries = {
   },
 
   'gt_vehicles:list': async (req, args) => {
-    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    const email = await getUserEmailFromRequest(req);
+    if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
     let result;
     
-    if (email === 'admin@flowos.com' || email.includes('admin')) {
+    const isAdmin = await isTrackerAdmin(email);
+    if (isAdmin) {
       result = await pool.query('SELECT * FROM gt_vehicles ORDER BY created_at DESC');
     } else {
       const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
@@ -127,7 +140,8 @@ export const trackerQueries = {
   },
 
   'gt_trackers:list': async (req, args) => {
-    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    const email = await getUserEmailFromRequest(req);
+    if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
     let result;
 
     const isAdmin = await isTrackerAdmin(email);
@@ -171,7 +185,8 @@ export const trackerQueries = {
   },
 
   'gt_alerts:list': async (req, args) => {
-    const email = await getUserEmailFromRequest(req) || 'admin@flowos.com';
+    const email = await getUserEmailFromRequest(req);
+    if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
     let result;
 
     const isAdmin = await isTrackerAdmin(email);
@@ -288,12 +303,27 @@ export const trackerQueries = {
 export const trackerMutations = {
   'gt_tasks:create': async (req, args) => {
     const result = await pool.query(
-      `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), NOW())
+      `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, version_id, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
        RETURNING id`,
-      [args.title, args.description || '', args.status || 'todo', args.priority || 'medium', args.parentId || null, args.productId || null]
+      [args.title, args.description || '', args.status || 'todo', args.priority || 'medium', args.parentId || null, args.productId || null, args.versionId || null]
     );
     return result.rows[0].id;
+  },
+
+  'gt_versions:create': async (req, args) => {
+    const result = await pool.query(
+      `INSERT INTO gt_versions (id, product_id, version_name, release_title, release_notes, status, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW(), NOW())
+       RETURNING id`,
+      [args.productId, args.versionName, args.releaseTitle, args.releaseNotes || '', args.status || 'planning']
+    );
+    return result.rows[0].id;
+  },
+
+  'gt_versions:remove': async (req, args) => {
+    await pool.query('DELETE FROM gt_versions WHERE id = $1', [args.id]);
+    return true;
   },
 
   'gt_expenses:create': async (req, args) => {
@@ -369,7 +399,12 @@ export const trackerMutations = {
        RETURNING id`,
       [args.imei, args.model, args.manufacturer || '', args.simCard || '', args.simOperator || '', args.vehicleId || null]
     );
-    return result.rows[0].id;
+    const newId = result.rows[0].id;
+    // Sincroniza automaticamente com o Traccar em background
+    registerImeiInTraccar(args.imei, `Rastreador ${args.imei}`).catch(err => {
+      console.error(`[TrackingProvider] Erro ao registrar novo IMEI ${args.imei} no Traccar:`, err.message);
+    });
+    return newId;
   },
 
   'gt_trackers:unlinkVehicle': async (req, args) => {
@@ -377,6 +412,47 @@ export const trackerMutations = {
       `UPDATE gt_trackers SET vehicle_id = NULL, updated_at = NOW() WHERE id = $1`,
       [args.id]
     );
+    return true;
+  },
+
+  'gt_trackers:setLifecycleStatus': async (req, args) => {
+    const { id, lifecycleStatus } = args;
+    const valid = ['estoque', 'configurado', 'instalado'];
+    if (!id) throw new Error('Parâmetro id é obrigatório.');
+    if (!valid.includes(lifecycleStatus)) {
+      throw new Error(`Status inválido. Use: ${valid.join(', ')}`);
+    }
+    await pool.query(
+      `UPDATE gt_trackers SET lifecycle_status = $1, updated_at = NOW() WHERE id = $2`,
+      [lifecycleStatus, id]
+    );
+    return true;
+  },
+
+  'gt_trackers:update': async (req, args) => {
+    const { id, imei, simCard, model } = args;
+    if (!id || !imei || !simCard || !model) {
+      throw new Error('Parâmetros id, imei, simCard e model são obrigatórios.');
+    }
+
+    // Validar se o IMEI alterado já pertence a outro dispositivo
+    const checkRes = await pool.query('SELECT id FROM gt_trackers WHERE imei = $1 AND id <> $2', [imei, id]);
+    if (checkRes.rows.length > 0) {
+      throw new Error('Já existe outro rastreador cadastrado com este IMEI.');
+    }
+
+    await pool.query(
+      `UPDATE gt_trackers 
+       SET imei = $1, sim_card = $2, model = $3, updated_at = NOW() 
+       WHERE id = $4`,
+      [imei, simCard, model, id]
+    );
+
+    // Sincroniza automaticamente com o Traccar em background
+    registerImeiInTraccar(imei, `Rastreador ${imei}`).catch(err => {
+      console.error(`[TrackingProvider] Erro ao sincronizar update de IMEI ${imei} no Traccar:`, err.message);
+    });
+
     return true;
   },
 
@@ -465,6 +541,65 @@ export const trackerMutations = {
       ]
     );
     return true;
+  },
+
+  'gt_sms:sendCommand': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
+
+    const { trackerId, text } = args;
+    if (!trackerId || !text) {
+      throw new Error('Parâmetros trackerId e text são obrigatórios.');
+    }
+
+    // 1. Busca os dados do rastreador (principalmente o sim_card)
+    const trackerRes = await pool.query('SELECT sim_card FROM gt_trackers WHERE id = $1', [trackerId]);
+    if (trackerRes.rows.length === 0) {
+      throw new Error('Rastreador não encontrado.');
+    }
+    const tracker = trackerRes.rows[0];
+    const phone = tracker.sim_card;
+    if (!phone) {
+      throw new Error('Este rastreador não possui um Chip SIM cadastrado para receber SMS.');
+    }
+
+    // 2. Verifica se existe o gateway configurado no .env
+    const gatewayUrl = process.env.SMS_GATEWAY_URL; 
+    const gatewayApiKey = process.env.SMS_GATEWAY_KEY;
+
+    if (!gatewayUrl) {
+      throw new Error('Nenhum gateway de SMS configurado no servidor. Configure a variável SMS_GATEWAY_URL no arquivo .env.');
+    }
+
+    console.log(`[SMS Service] Disparando SMS para ${phone}. Texto: "${text}" via ${gatewayUrl}`);
+
+    // 3. Dispara a requisição HTTP para o Gateway de SMS
+    try {
+      const response = await fetch(gatewayUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(gatewayApiKey ? { 'Authorization': `Bearer ${gatewayApiKey}`, 'x-api-key': gatewayApiKey } : {})
+        },
+        body: JSON.stringify({
+          to: phone,
+          message: text,
+          number: phone, 
+          text: text
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`Resposta do gateway: ${response.status} - ${errText}`);
+      }
+
+      const resData = await response.json().catch(() => ({}));
+      return { success: true, gatewayResponse: resData };
+    } catch (err) {
+      console.error('[SMS Service] Erro ao disparar SMS pelo gateway:', err.message);
+      throw new Error(`Falha ao disparar SMS pelo gateway: ${err.message}`);
+    }
   },
 
   'system:restartVpsService': async (req, args) => {

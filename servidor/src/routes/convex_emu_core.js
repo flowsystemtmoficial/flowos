@@ -91,25 +91,21 @@ export function formatDuration(ms) {
 
 // Helper: decodifica e verifica o JWT próprio
 export async function getUserEmailFromRequest(req) {
-  const flavor = req.headers['x-app-flavor'];
-  if (flavor === 'flowos') {
-    return 'admin@flowos.com';
-  }
-
   const authHeader = req.headers['authorization'];
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
+    return null; // Sem token → não autenticado
   }
   const token = authHeader.substring(7);
   try {
     const payload = jwt.verify(token, JWT_SECRET);
+    // Lê email diretamente do payload (mais eficiente)
+    if (payload.email) return payload.email;
+    // Fallback: busca por sub (id)
     if (payload.sub) {
       const res = await pool.query('SELECT email FROM auth_users WHERE id = $1 LIMIT 1', [payload.sub]);
-      if (res.rows.length > 0) {
-        return res.rows[0].email;
-      }
+      if (res.rows.length > 0) return res.rows[0].email;
     }
-    return payload.email || null;
+    return null;
   } catch (e) {
     console.error('[Convex Emu] Falha ao verificar JWT:', e.message);
     return null;
@@ -118,26 +114,21 @@ export async function getUserEmailFromRequest(req) {
 
 // Resolve o organization_slug do usuário GrillFlow a partir do JWT
 export async function getGrillUserFromRequest(req) {
-  const flavor = req.headers['x-app-flavor'];
-
-  if (flavor === 'flowos') {
-    return { email: 'admin@flowos.com', orgSlug: null, role: 'admin' };
-  }
-
   const authHeader = req.headers['authorization'];
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-
-  const token = authHeader.substring(7);
   let email = null;
-  try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    email = payload.email;
-  } catch (e) {
-    console.error('[Grill Emu] Falha ao verificar JWT:', e.message);
-    return null;
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    try {
+      const payload = jwt.verify(token, JWT_SECRET);
+      email = payload.email || null;
+    } catch (e) {
+      console.error('[Grill Emu] Falha ao verificar JWT:', e.message);
+      return null;
+    }
   }
 
-  if (!email) return null;
+  if (!email) return null; // Sem email → não autenticado
 
   if (email === 'admin@flowos.com') {
     try {
@@ -183,10 +174,19 @@ export async function isTrackerAdmin(email) {
   if (!email) return false;
   if (email === 'admin@flowos.com') return true;
   try {
-    const res = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+    const res = await pool.query('SELECT id, role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
     if (res.rows.length > 0) {
-      const role = res.rows[0].role;
-      return role === 'tracker_admin' || role === 'flowos_admin';
+      const { id: userId, role } = res.rows[0];
+
+      // Role primário é admin?
+      if (role === 'tracker_admin' || role === 'flowos_admin') return true;
+
+      // Verifica acesso extra para o app 'flowos'
+      const extraRes = await pool.query(
+        "SELECT 1 FROM user_app_access WHERE user_id = $1 AND app = 'flowos' LIMIT 1",
+        [userId]
+      );
+      if (extraRes.rows.length > 0) return true;
     }
   } catch (e) {
     console.error('[Convex Emu] Erro ao verificar role do usuário:', e.message);
@@ -196,26 +196,21 @@ export async function isTrackerAdmin(email) {
 
 // Resolve o organization_id do usuário BarberFlow a partir do JWT
 export async function getBarberUserFromRequest(req) {
-  const flavor = req.headers['x-app-flavor'];
-
-  if (flavor === 'flowos') {
-    return { email: 'admin@flowos.com', orgId: null, orgSlug: null, role: 'admin' };
-  }
-
   const authHeader = req.headers['authorization'];
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-
-  const token = authHeader.substring(7);
   let email = null;
-  try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    email = payload.email;
-  } catch (e) {
-    console.error('[Barber Emu] Falha ao verificar JWT:', e.message);
-    return null;
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    try {
+      const payload = jwt.verify(token, JWT_SECRET);
+      email = payload.email || null;
+    } catch (e) {
+      console.error('[Barber Emu] Falha ao verificar JWT:', e.message);
+      return null;
+    }
   }
 
-  if (!email) return null;
+  if (!email) return null; // Sem email → não autenticado
 
   if (email === 'admin@flowos.com') {
     try {

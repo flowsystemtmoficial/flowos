@@ -66,6 +66,13 @@ import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar colunas de faturamento automático:', err.message);
   }
+
+  try {
+    await pool.query(`ALTER TABLE gt_trackers ADD COLUMN IF NOT EXISTS lifecycle_status VARCHAR(30) DEFAULT 'instalado'`);
+    console.log('[MasterDB] Coluna lifecycle_status verificada na tabela gt_trackers.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna lifecycle_status na tabela gt_trackers:', err.message);
+  }
 })();
 
 const router = express.Router();
@@ -103,8 +110,9 @@ router.post('/query', async (req, res) => {
       return res.status(404).json({ status: 'error', errorMessage: `Query não encontrada: ${path}` });
     }
   } catch (err) {
-    console.error(`[Convex Emu Error] Query ${path}:`, err.message);
-    return res.json({ status: 'error', errorMessage: err.message });
+    const status = err.statusCode || 500;
+    console.error(`[Convex Emu Error] Query ${path} (${status}):`, err.message);
+    return res.status(status).json({ status: 'error', errorMessage: err.message });
   }
 });
 
@@ -122,8 +130,9 @@ router.post('/mutation', async (req, res) => {
       return res.status(404).json({ status: 'error', errorMessage: `Mutation não encontrada: ${path}` });
     }
   } catch (err) {
-    console.error(`[Convex Emu Error] Mutation ${path}:`, err.message);
-    return res.json({ status: 'error', errorMessage: err.message });
+    const status = err.statusCode || 500;
+    console.error(`[Convex Emu Error] Mutation ${path} (${status}):`, err.message);
+    return res.status(status).json({ status: 'error', errorMessage: err.message });
   }
 });
 
@@ -141,8 +150,9 @@ router.post('/action', async (req, res) => {
       return res.json({ status: 'success', value: {} });
     }
   } catch (err) {
-    console.error(`[Convex Emu Error] Action ${path}:`, err.message);
-    return res.json({ status: 'error', errorMessage: err.message });
+    const status = err.statusCode || 500;
+    console.error(`[Convex Emu Error] Action ${path} (${status}):`, err.message);
+    return res.status(status).json({ status: 'error', errorMessage: err.message });
   }
 });
 

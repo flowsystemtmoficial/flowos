@@ -182,11 +182,46 @@ router.post('/login', async (req, res) => {
     if (requestedFlavor === 'barber') requestedFlavor = 'barberflow';
     if (requestedFlavor && APP_ROLES[requestedFlavor]) {
       const allowed = APP_ROLES[requestedFlavor];
+
+      // Verifica se o role primário tem acesso
       if (!allowed.includes(user.role)) {
-        console.warn(`[Auth] Login bloqueado: role '${user.role}' não permitida no app '${requestedFlavor}'`);
-        return res.status(403).json({
-          error: `Sua conta (${user.role}) não tem acesso a este app.`,
-          code: 'ROLE_NOT_ALLOWED',
+        // Role primário não tem acesso — verifica acessos extras em user_app_access
+        const extraRes = await pool.query(
+          'SELECT role FROM user_app_access WHERE user_id = $1 AND app = $2 LIMIT 1',
+          [user.id, requestedFlavor]
+        );
+
+        if (extraRes.rows.length === 0) {
+          console.warn(`[Auth] Login bloqueado: role '${user.role}' não permitida no app '${requestedFlavor}' (sem acesso extra)`);
+          return res.status(403).json({
+            error: `Sua conta (${user.role}) não tem acesso a este app.`,
+            code: 'ROLE_NOT_ALLOWED',
+          });
+        }
+
+        // Tem acesso extra — usa o role do acesso extra para gerar o token
+        const extraRole = extraRes.rows[0].role;
+        console.log(`[Auth] ✅ Login via acesso extra: ${user.email} (${user.role}) → app '${requestedFlavor}' com role '${extraRole}'`);
+
+        const accessToken  = signAccessToken({ ...user, role: extraRole, app: requestedFlavor });
+        const refreshToken = signRefreshToken(user.id);
+
+        await pool.query(
+          'UPDATE auth_users SET refresh_token = $1, last_login_at = NOW() WHERE id = $2',
+          [refreshToken, user.id]
+        );
+
+        return res.json({
+          token: accessToken,
+          refreshToken,
+          expiresIn: JWT_EXPIRES_IN,
+          user: {
+            id:    user.id,
+            email: user.email,
+            role:  extraRole,
+            app:   requestedFlavor,
+            needsPasswordChange: user.needs_password_change,
+          }
         });
       }
     }
@@ -459,17 +494,55 @@ router.get('/users', requireAuth, async (req, res) => {
 
   try {
     const { app } = req.query;
-    let query = 'SELECT id, username, email, role, app, organization_slug, active, created_by, created_at, last_login_at, photo_url FROM auth_users';
+    let query;
     const params = [];
 
     if (app) {
-      query += ' WHERE app = $1';
+      // Retorna usuários cujo app primário OU um app extra corresponde ao filtro
+      query = `
+        SELECT DISTINCT u.id, u.username, u.email, u.role, u.app, u.organization_slug,
+               u.active, u.created_by, u.created_at, u.last_login_at, u.photo_url
+        FROM auth_users u
+        LEFT JOIN user_app_access ea ON ea.user_id = u.id
+        WHERE u.app = $1 OR ea.app = $1
+        ORDER BY u.created_at DESC
+      `;
       params.push(app);
+    } else {
+      query = `
+        SELECT id, username, email, role, app, organization_slug,
+               active, created_by, created_at, last_login_at, photo_url
+        FROM auth_users
+        ORDER BY created_at DESC
+      `;
     }
 
-    query += ' ORDER BY created_at DESC';
     const result = await pool.query(query, params);
     const users = result.rows;
+
+    // Busca os acessos extras de todos os usuários retornados de uma vez
+    if (users.length > 0) {
+      const userIds = users.map(u => u.id);
+      const extraRes = await pool.query(
+        `SELECT user_id, app, role, organization_slug
+         FROM user_app_access
+         WHERE user_id = ANY($1::int[])`,
+        [userIds]
+      );
+      // Indexa por user_id
+      const extraByUser = {};
+      for (const row of extraRes.rows) {
+        if (!extraByUser[row.user_id]) extraByUser[row.user_id] = [];
+        extraByUser[row.user_id].push({
+          app: row.app,
+          role: row.role,
+          organization_slug: row.organization_slug,
+        });
+      }
+      for (const u of users) {
+        u.extra_apps = extraByUser[u.id] || [];
+      }
+    }
 
     for (let u of users) {
       if (!u.photo_url) {
@@ -497,6 +570,7 @@ router.get('/users', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Erro interno no servidor.' });
   }
 });
+
 
 // ── PUT /auth/users/:id — Atualiza um usuário (flowos_admin only) ─────────────
 router.put('/users/:id', requireAuth, async (req, res) => {
@@ -570,6 +644,80 @@ router.put('/users/:id', requireAuth, async (req, res) => {
   }
 });
 
+// ── POST /auth/users/:id/extra-app — Adiciona acesso extra a um app ─────────────
+router.post('/users/:id/extra-app', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  const { id } = req.params;
+  const { app, role, organization_slug } = req.body;
+
+  if (!app || !role) {
+    return res.status(400).json({ error: 'app e role são obrigatórios.' });
+  }
+
+  // Valida se a role pertence ao app informado
+  const expectedApp = ROLE_APP[role];
+  if (!expectedApp) {
+    return res.status(400).json({ error: `Role desconhecida: "${role}".` });
+  }
+  if (expectedApp !== app) {
+    return res.status(400).json({ error: `A role "${role}" não pertence ao app "${app}".` });
+  }
+
+  try {
+    // Garante que o usuário existe
+    const userRes = await pool.query('SELECT id, app FROM auth_users WHERE id = $1', [id]);
+    if (userRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+    if (userRes.rows[0].app === app) {
+      return res.status(409).json({ error: `O app "${app}" já é o app principal deste usuário.` });
+    }
+
+    // Upsert — se já existir para este app, atualiza a role
+    await pool.query(
+      `INSERT INTO user_app_access (user_id, app, role, organization_slug)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, app) DO UPDATE SET role = EXCLUDED.role, organization_slug = EXCLUDED.organization_slug`,
+      [id, app, role, organization_slug || null]
+    );
+
+    console.log(`[Auth] ✅ Acesso extra adicionado: user ${id} → app "${app}" (${role}) por ${req.user.email}`);
+    res.json({ message: `Acesso ao app "${app}" adicionado com sucesso.` });
+  } catch (err) {
+    console.error('[Auth] Erro ao adicionar acesso extra:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
+// ── DELETE /auth/users/:id/extra-app/:appName — Remove acesso extra ─────────────
+router.delete('/users/:id/extra-app/:appName', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  const { id, appName } = req.params;
+
+  try {
+    const result = await pool.query(
+      'DELETE FROM user_app_access WHERE user_id = $1 AND app = $2 RETURNING id',
+      [id, appName]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Acesso extra não encontrado para este usuário/app.' });
+    }
+
+    console.log(`[Auth] ❌ Acesso extra removido: user ${id} → app "${appName}" por ${req.user.email}`);
+    res.json({ message: `Acesso ao app "${appName}" removido com sucesso.` });
+  } catch (err) {
+    console.error('[Auth] Erro ao remover acesso extra:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
 // ── DELETE /auth/users/:id — Exclui um usuário (flowos_admin only) ─────────────
 router.delete('/users/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'flowos_admin') {
@@ -588,7 +736,7 @@ router.delete('/users/:id', requireAuth, async (req, res) => {
     const email = user.email;
     const appFlavor = user.app;
 
-    // 2. Exclui da tabela auth_users
+    // 2. Exclui da tabela auth_users (user_app_access é excluído em cascata)
     await pool.query('DELETE FROM auth_users WHERE id = $1', [id]);
 
     // 3. Exclusão em cascata nas tabelas específicas de cada flavor

@@ -29,7 +29,7 @@ final userContextProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
   }
 
   try {
-    final convex = ref.read(convexClientProvider);
+    final convex = ref.watch(convexClientProvider);
     final contextData = await convex.query("api:getUserContext", <String, dynamic>{});
     return contextData as Map<String, dynamic>?;
   } catch (e) {

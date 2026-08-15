@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
+import '../auth/auth_service.dart';
 
 class ConvexClient {
   final String url;
@@ -11,7 +12,14 @@ class ConvexClient {
   String? _flavorHeader;
   Function? onUnauthorized;
 
-  ConvexClient(this.url);
+  ConvexClient(String baseUrl) : url = _normalizeUrl(baseUrl);
+
+  static String _normalizeUrl(String baseUrl) {
+    if (baseUrl.startsWith('http://api.fgaos.com.br')) {
+      return baseUrl.replaceFirst('http://', 'https://');
+    }
+    return baseUrl;
+  }
 
   void setAuth(String token) {
     _token = token;
@@ -131,7 +139,12 @@ class ConvexClient {
 final convexClientProvider = Provider<ConvexClient>((ref) {
   // Pega a URL do estado dinâmico ou do .env como fallback
   final dynamicUrl = ref.watch(convexUrlProvider);
+  final token = ref.watch(authTokenProvider);
   final client = ConvexClient(dynamicUrl);
+  
+  if (token != null && token.isNotEmpty) {
+    client.setAuth(token);
+  }
   
   try {
     final appConfig = ref.read(appConfigProvider);

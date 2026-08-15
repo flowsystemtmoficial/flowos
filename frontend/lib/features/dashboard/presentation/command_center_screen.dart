@@ -9,6 +9,7 @@ import 'widgets/barber_promo_carousel.dart';
 // Import do provider do financeiro para mudar a aba caso o usuário pesquise pelas métricas
 import '../../finance/data/finance_service.dart';
 import 'agenda_os_plans_provider.dart';
+import '../../../core/widgets/flow_command_center_header.dart';
 
 class CommandCenterScreen extends ConsumerStatefulWidget {
   const CommandCenterScreen({super.key});
@@ -233,6 +234,17 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
 
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
+
+    // Saudação inteligente dinâmica por horário
+    final hour = DateTime.now().hour;
+    String greeting = 'Olá';
+    if (hour >= 5 && hour < 12) {
+      greeting = 'Bom dia';
+    } else if (hour >= 12 && hour < 18) {
+      greeting = 'Boa tarde';
+    } else {
+      greeting = 'Boa noite';
+    }
 
     // Obtendo dados de autenticação reais via Riverpod
     final currentUser = ref.watch(currentUserProvider);
@@ -481,219 +493,66 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
           CustomScrollView(
               physics: const BouncingScrollPhysics(),
               slivers: [
-                // Painel Roxo Superior Envolvente (Estilo Cabeçalho do Print de Referência)
                 SliverToBoxAdapter(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF16161C),
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(32),
-                        bottomRight: Radius.circular(32),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.3),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6),
+                  child: FlowCommandCenterHeader(
+                    title: greeting,
+                    subtitleWidget: GestureDetector(
+                      onTap: () => context.push('/plans'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: activePlan == AgendaOsPlan.appointmentsOnly 
+                              ? const Color(0xFFA855F7).withValues(alpha: 0.15) 
+                              : const Color(0xFF10B981).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                ? const Color(0xFFA855F7).withValues(alpha: 0.3) 
+                                : const Color(0xFF10B981).withValues(alpha: 0.3),
+                            width: 1.0,
+                          ),
                         ),
-                      ],
-                    ),
-                    padding: EdgeInsets.only(
-                      left: padding,
-                      right: padding,
-                      top: 24.0 + MediaQuery.of(context).padding.top,
-                      bottom: 30.0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Row 1: Avatar, Boas Vindas, Favorito e Sino de Notificação
-                        Row(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Avatar circular com borda translúcida
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1.5),
-                                image: DecorationImage(
-                                  image: NetworkImage(userAvatar),
-                                  fit: BoxFit.cover,
-                                ),
+                            Icon(
+                              activePlan == AgendaOsPlan.appointmentsOnly 
+                                  ? CupertinoIcons.lock 
+                                  : CupertinoIcons.checkmark_shield,
+                              size: 11,
+                              color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                  ? const Color(0xFFA855F7) 
+                                  : const Color(0xFF10B981),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              activePlan == AgendaOsPlan.appointmentsOnly 
+                                  ? 'Plano Básico (Agendamentos)' 
+                                  : 'Plano Premium (Acesso Total)',
+                              style: GoogleFonts.inter(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            // Textos de Saudação
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Olá, $userName',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 13,
-                                    color: Colors.white.withValues(alpha: 0.75),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Bom dia',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                GestureDetector(
-                                  onTap: () => context.push('/plans'),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: activePlan == AgendaOsPlan.appointmentsOnly 
-                                          ? const Color(0xFFA855F7).withValues(alpha: 0.15) 
-                                          : const Color(0xFF10B981).withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: activePlan == AgendaOsPlan.appointmentsOnly 
-                                            ? const Color(0xFFA855F7).withValues(alpha: 0.3) 
-                                            : const Color(0xFF10B981).withValues(alpha: 0.3),
-                                        width: 1.0,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          activePlan == AgendaOsPlan.appointmentsOnly 
-                                              ? CupertinoIcons.lock 
-                                              : CupertinoIcons.checkmark_shield,
-                                          size: 11,
-                                          color: activePlan == AgendaOsPlan.appointmentsOnly 
-                                              ? const Color(0xFFA855F7) 
-                                              : const Color(0xFF10B981),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          activePlan == AgendaOsPlan.appointmentsOnly 
-                                              ? 'Plano Básico (Agendamentos)' 
-                                              : 'Plano Premium (Acesso Total)',
-                                          style: GoogleFonts.inter(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Icon(
-                                          CupertinoIcons.chevron_right,
-                                          size: 9,
-                                          color: Colors.white.withValues(alpha: 0.7),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            // Command Bar Pod - Unificação em vidro fosco futurista com BackdropFilter
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.03),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: const Color(0xFF00F0FF).withValues(alpha: 0.18),
-                                      width: 1.0,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFF00F0FF).withValues(alpha: 0.02),
-                                        blurRadius: 8,
-                                        spreadRadius: 0.5,
-                                      ),
-                                    ],
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Notificações
-                                      GestureDetector(
-                                        onTap: () => context.push('/notifications'),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: const BoxDecoration(shape: BoxShape.circle),
-                                          child: Stack(
-                                            clipBehavior: Clip.none,
-                                            children: [
-                                              const Icon(
-                                                Icons.notifications_none_rounded,
-                                                color: Colors.white,
-                                                size: 20,
-                                              ),
-                                              Positioned(
-                                                right: -2,
-                                                top: -2,
-                                                child: Container(
-                                                  width: 6,
-                                                  height: 6,
-                                                  decoration: const BoxDecoration(
-                                                    color: Colors.redAccent,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      // Configurações
-                                      GestureDetector(
-                                        onTap: () => context.push('/settings'),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: const BoxDecoration(shape: BoxShape.circle),
-                                          child: const Icon(
-                                            Icons.settings_outlined,
-                                            color: Colors.white,
-                                            size: 20,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      // Logout
-                                      GestureDetector(
-                                        onTap: () => ref.read(authStateProvider.notifier).logout(),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.redAccent.withValues(alpha: 0.1),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            Icons.logout_rounded,
-                                            color: Colors.redAccent,
-                                            size: 20,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              CupertinoIcons.chevron_right,
+                              size: 9,
+                              color: Colors.white.withValues(alpha: 0.7),
                             ),
                           ],
                         ),
-                        
-                        const SizedBox(height: 24),
-                        
+                      ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: padding, vertical: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         // Row 2: Campo de Busca pílula e Botão de Filtro à direita
                         Row(
                           children: [
@@ -781,7 +640,6 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                             ),
                           ],
                         ),
-                        
                         // Overlay de resultados de pesquisa (exibido internamente no painel)
                         if (_searchResults.isNotEmpty) ...[
                           const SizedBox(height: 12),
@@ -864,7 +722,6 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                             screen.route != '/dashboard/new' &&
                                             screen.route != '/dashboard/new?retroactive=true' &&
                                             screen.route != '/plans';
-
                                         if (isScreenLocked) {
                                           _showUpgradeDialog(context);
                                         } else {

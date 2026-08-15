@@ -121,8 +121,13 @@ function mapCommandType(commandType, payload) {
     case 'reset_device':
       return { type: 'rebootDevice', attributes: {} };
     case 'set_interval':
-      return { type: 'custom', attributes: { data: payload || '' } };
     case 'custom':
+    case 'sleep_on':
+    case 'sleep_off':
+    case 'static_interval':
+    case 'interval_normal':
+    case 'interval_eco':
+    case 'interval_fast':
       return { type: 'custom', attributes: { data: payload || '' } };
     case 'get_info':
       return { type: 'positionPeriodic', attributes: { frequency: 30 } };
