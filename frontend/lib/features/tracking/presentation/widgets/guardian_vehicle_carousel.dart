@@ -705,9 +705,9 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
       statusColor = const Color(0xFF10B981);
       statusIcon = Icons.gps_fixed;
       if (isMoving) {
-        statusText = 'GPS ON • Movendo';
+        statusText = 'MOVENDO';
       } else {
-        statusText = 'GPS ON • Parado';
+        statusText = 'PARADO';
       }
     }
 

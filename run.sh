@@ -88,11 +88,26 @@ run_flutter_app() {
 # Move o APK gerado para a Área de Trabalho do Usuário com nome amigável
 move_apk_to_desktop() {
     local app_name=$1
+    local flavor=$2
     local dest_dir="$HOME/Desktop"
     local output_dir="frontend/build/app/outputs/flutter-apk"
     
     mkdir -p "$dest_dir"
     
+    # Se um flavor foi especificado, tenta primeiro mover o arquivo com o flavor
+    if [ -n "$flavor" ]; then
+        if [ -f "$output_dir/app-${flavor}-release.apk" ]; then
+            mv "$output_dir/app-${flavor}-release.apk" "$dest_dir/${app_name}.apk"
+            echo -e "${GREEN}APK do flavor '${flavor}' renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
+            return 0
+        elif [ -f "$output_dir/app-${flavor}-debug.apk" ]; then
+            mv "$output_dir/app-${flavor}-debug.apk" "$dest_dir/${app_name}.apk"
+            echo -e "${GREEN}APK de debug do flavor '${flavor}' renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
+            return 0
+        fi
+    fi
+    
+    # Se não encontrar o flavor ou se não foi especificado, tenta o padrão sem flavor
     if [ -f "$output_dir/app-release.apk" ]; then
         mv "$output_dir/app-release.apk" "$dest_dir/${app_name}.apk"
         echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
@@ -100,7 +115,15 @@ move_apk_to_desktop() {
         mv "$output_dir/app-debug.apk" "$dest_dir/${app_name}.apk"
         echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
     else
-        local found_apk=$(find "$output_dir" -maxdepth 1 -name "*.apk" | head -n 1)
+        # Se mesmo assim não achar, busca qualquer .apk na pasta, priorizando o que tem o nome do flavor se existir
+        local found_apk=""
+        if [ -n "$flavor" ]; then
+            found_apk=$(find "$output_dir" -maxdepth 1 -name "app-${flavor}-*.apk" | head -n 1)
+        fi
+        if [ -z "$found_apk" ]; then
+            found_apk=$(find "$output_dir" -maxdepth 1 -name "*.apk" | head -n 1)
+        fi
+        
         if [ -n "$found_apk" ]; then
             mv "$found_apk" "$dest_dir/${app_name}.apk"
             echo -e "${GREEN}APK renomeado e movido: ${dest_dir}/${app_name}.apk${NC}"
@@ -233,7 +256,7 @@ build_flutter_apk() {
     fi
     
     cd "${ROOT_DIR}"
-    move_apk_to_desktop "$app_name"
+    move_apk_to_desktop "$app_name" "$flavor"
     echo -e ""
     read -p "Pressione [Enter] para voltar ao menu..."
 }
