@@ -156,9 +156,9 @@ router.post('/', async (req, res) => {
   if (eventType === 'deviceOffline' || device.status === 'offline') {
     try {
       await setTrackerOfflinePg(imei);
-      console.log(`[Webhook] 📴 IMEI ${imei} marcado como offline`);
+      console.log(`[Webhook] 💤 IMEI ${imei} inativo (sleeping ou offline dependendo da ignição)`);
     } catch (err) {
-      console.error(`[Webhook] Erro ao marcar offline IMEI ${imei}:`, err.message);
+      console.error(`[Webhook] Erro ao marcar inativo IMEI ${imei}:`, err.message);
     }
     return;
   }

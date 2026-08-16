@@ -350,19 +350,20 @@ app.listen(HTTP_PORT, () => {
   console.log(`  curl -X POST http://localhost:${HTTP_PORT}/internal/migrate-imeis-to-traccar`);
 
   // ── Watchdog de Inatividade ─────────────────────────────────────────────────
-  // A cada 5 minutos, marca como offline os rastreadores sem ping há mais de 10 min
+  // A cada 5 minutos, classifica rastreadores sem ping há mais de 10 min:
+  //   • 'sleeping' → ignição estava desligada (modo sleep normal do dispositivo)
+  //   • 'offline'  → ignição estava ligada e sumiu (perda de sinal inesperada)
   setInterval(async () => {
     try {
       const result = await pool.query(
-        `UPDATE gt_trackers SET 
-          status = 'offline',
-          last_ignition = false,
+        `UPDATE gt_trackers SET
+          status     = CASE WHEN last_ignition = false THEN 'sleeping' ELSE 'offline' END,
           last_speed = 0,
           updated_at = NOW()
          WHERE status = 'online' AND last_seen_at < NOW() - INTERVAL '10 minutes'`
       );
       if (result.rowCount > 0) {
-        console.log(`[Watchdog] 🐶 Forçado offline para ${result.rowCount} rastreadores ociosos.`);
+        console.log(`[Watchdog] 🐶 ${result.rowCount} rastreador(es) inativo(s) reclassificado(s) (sleeping/offline).`);
       }
     } catch (err) {
       console.error('[Watchdog] Erro ao executar watchdog:', err.message);

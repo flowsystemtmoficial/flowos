@@ -330,6 +330,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
     }
   }
 
+  String _formatSleepingBanner(int lastSeenAtMs) {
+    final diff = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(lastSeenAtMs));
+    if (diff.inMinutes < 60) {
+      return 'Rastreador em descanso — última posição há ${diff.inMinutes} minutos';
+    } else if (diff.inHours < 24) {
+      return 'Rastreador em descanso — última posição há ${diff.inHours} horas';
+    } else {
+      return 'Rastreador em descanso — última posição há ${diff.inDays} dias';
+    }
+  }
+
   Future<BitmapDescriptor> _generateVehicleMarker(ui.Image img, Color color, {String? stoppedDuration}) async {
     final double pixelRatio = ui.PlatformDispatcher.instance.views.isNotEmpty
         ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
@@ -339,8 +350,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final double srcHeight = img.height.toDouble();
     
     // Diminui o tamanho do marcador no mapa mantendo o aspect ratio original, escalado pelo pixelRatio
-    // A largura lógica do marcador na tela será de 64 pixels.
-    final double dstWidth = 64.0 * pixelRatio;
+    // A largura lógica do marcador na tela será menor na Web/PWA (40 pixels) e 64 pixels em nativo.
+    final double dstWidth = (kIsWeb ? 40.0 : 64.0) * pixelRatio;
     final double dstHeight = dstWidth * (srcHeight / srcWidth);
     
     final double extraHeight = stoppedDuration != null ? 30.0 * pixelRatio : 0.0;
@@ -530,140 +541,134 @@ class _MapScreenState extends ConsumerState<MapScreen>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,
       builder: (ctx) {
-        return ClipRRect(
+        return GlassContainer(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 8,
-                bottom: MediaQuery.of(ctx).padding.bottom + 28,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
+          blurSigma: 20,
+          mobileWebBgColor: const Color(0xFF0B0C10),
+          nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.92),
+          border: const Border(
+            top: BorderSide(color: Colors.white12, width: 1),
+          ),
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 8,
+            bottom: MediaQuery.of(ctx).padding.bottom + 28,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              Row(
                 children: [
                   Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 24),
+                    width: 48,
+                    height: 48,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(2),
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
+                      border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
                     ),
+                    child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
                   ),
-                  Row(
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
-                          border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
+                      const Text(
+                        'VEÍCULO PARADO',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.4,
                         ),
-                        child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
                       ),
-                      const SizedBox(width: 14),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'VEÍCULO PARADO',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                          Text(
-                            'Parada detectada automaticamente',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.4),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Parada detectada automaticamente',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.4),
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 28),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
-                    ),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'DURAÇÃO',
-                          style: TextStyle(
-                            color: FlowTheme.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          stop.durationString,
-                          style: const TextStyle(
-                            color: Color(0xFF00F0FF),
-                            fontSize: 40,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'PERÍODO',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Das $startStr às $endStr',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 28),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'DURAÇÃO',
+                      style: TextStyle(
+                        color: FlowTheme.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      stop.durationString,
+                      style: const TextStyle(
+                        color: Color(0xFF00F0FF),
+                        fontSize: 40,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'PERÍODO',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.4),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Das $startStr às $endStr',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -833,7 +838,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       final isStopped = tracker.speed <= 2 || !tracker.ignition;
       
       String? stoppedDuration;
-      if (isSelected && isStopped && stops.isNotEmpty) {
+      if (isSelected && isStopped && stops.isNotEmpty && !kIsWeb) {
         final lastStop = stops.last;
         stoppedDuration = _formatStoppedDuration(lastStop.startTime);
       }
@@ -893,7 +898,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         }
 
         if (posChanged) {
-          if (_isFollowing) {
+          if (_isFollowing && !kIsWeb) {
             // Delega o movimento ao animator (animação suave)
             _animators[trackerId]?.animateTo(newPos);
           } else {
@@ -1005,63 +1010,57 @@ class _MapScreenState extends ConsumerState<MapScreen>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,
       builder: (ctx) {
-        return ClipRRect(
+        return GlassContainer(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 8,
-                bottom: MediaQuery.of(ctx).padding.bottom + 24,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
+          blurSigma: 20,
+          mobileWebBgColor: const Color(0xFF0B0C10),
+          nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.92),
+          border: const Border(
+            top: BorderSide(color: Colors.white12, width: 1),
+          ),
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 8,
+            bottom: MediaQuery.of(ctx).padding.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              const Text(
+                'ESTILO DO MAPA',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 20),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 2.2,
+                physics: const NeverScrollableScrollPhysics(),
                 children: [
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const Text(
-                    'ESTILO DO MAPA',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 2.2,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [
-                      _buildMapTypeOption(MapType.normal, 'Padrão', Icons.map_outlined),
-                      _buildMapTypeOption(MapType.satellite, 'Satélite', Icons.satellite_outlined),
-                      _buildMapTypeOption(MapType.hybrid, 'Híbrido', Icons.layers_outlined),
-                      _buildMapTypeOption(MapType.terrain, 'Terreno', Icons.terrain_outlined),
-                    ],
-                  ),
+                  _buildMapTypeOption(MapType.normal, 'Padrão', Icons.map_outlined),
+                  _buildMapTypeOption(MapType.satellite, 'Satélite', Icons.satellite_outlined),
+                  _buildMapTypeOption(MapType.hybrid, 'Híbrido', Icons.layers_outlined),
+                  _buildMapTypeOption(MapType.terrain, 'Terreno', Icons.terrain_outlined),
                 ],
               ),
-            ),
+            ],
           ),
         );
       },
@@ -1303,27 +1302,21 @@ class _MapScreenState extends ConsumerState<MapScreen>
               Positioned(
                 top: MediaQuery.of(context).padding.top + 16,
                 left: 16,
-                child: ClipRRect(
+                child: GlassContainer(
                   borderRadius: BorderRadius.circular(12),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: FlowTheme.surface.withValues(alpha: 0.6),
-                        border: Border.all(color: Colors.white10),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: IconButton(
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-                        onPressed: () {
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/guardian-center');
-                          }
-                        },
-                      ),
-                    ),
+                  blurSigma: 10,
+                  mobileWebBgColor: FlowTheme.surface,
+                  nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
+                  border: Border.all(color: Colors.white10),
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/guardian-center');
+                      }
+                    },
                   ),
                 ),
               ),
@@ -1338,97 +1331,129 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // Botão de Tipo/Estilo de Mapa
-                    ClipRRect(
+                    GlassContainer(
                       borderRadius: BorderRadius.circular(18),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: FlowTheme.surface.withValues(alpha: 0.6),
-                            border: Border.all(color: Colors.white10),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: FloatingActionButton(
-                            heroTag: 'map_type_button',
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: FlowTheme.textPrimary,
-                            elevation: 0,
-                            mini: true,
-                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                            onPressed: _showMapTypeSelector,
-                            child: const Icon(Icons.layers_rounded),
-                          ),
-                        ),
+                      blurSigma: 10,
+                      mobileWebBgColor: FlowTheme.surface,
+                      nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
+                      border: Border.all(color: Colors.white10),
+                      child: FloatingActionButton(
+                        heroTag: 'map_type_button',
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: FlowTheme.textPrimary,
+                        elevation: 0,
+                        mini: true,
+                        hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        onPressed: _showMapTypeSelector,
+                        child: const Icon(Icons.layers_rounded),
                       ),
                     ),
                     const SizedBox(height: 12),
                     // Botão de Tráfego
-                    ClipRRect(
+                    GlassContainer(
                       borderRadius: BorderRadius.circular(18),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: FlowTheme.surface.withValues(alpha: 0.6),
-                            border: Border.all(color: Colors.white10),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: FloatingActionButton(
-                            heroTag: 'map_traffic_button',
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: _trafficEnabled ? const Color(0xFF00F0FF) : FlowTheme.textPrimary,
-                            elevation: 0,
-                            mini: true,
-                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                            onPressed: () {
-                              setState(() {
-                                _trafficEnabled = !_trafficEnabled;
-                              });
-                            },
-                            child: Icon(
-                              Icons.traffic_rounded,
-                              color: _trafficEnabled ? const Color(0xFF00F0FF) : Colors.white70,
-                            ),
-                          ),
+                      blurSigma: 10,
+                      mobileWebBgColor: FlowTheme.surface,
+                      nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
+                      border: Border.all(color: Colors.white10),
+                      child: FloatingActionButton(
+                        heroTag: 'map_traffic_button',
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: _trafficEnabled ? const Color(0xFF00F0FF) : FlowTheme.textPrimary,
+                        elevation: 0,
+                        mini: true,
+                        hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        onPressed: () {
+                          setState(() {
+                            _trafficEnabled = !_trafficEnabled;
+                          });
+                        },
+                        child: Icon(
+                          Icons.traffic_rounded,
+                          color: _trafficEnabled ? const Color(0xFF00F0FF) : Colors.white70,
                         ),
                       ),
                     ),
                     const SizedBox(height: 12),
                     // Botão de Recentrar
-                    ClipRRect(
+                    GlassContainer(
                       borderRadius: BorderRadius.circular(18),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: FlowTheme.surface.withValues(alpha: 0.6),
-                            border: Border.all(color: Colors.white10),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: FloatingActionButton(
-                            heroTag: 'map_recenter_button',
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: _isFollowing ? FlowTheme.accentOrange : FlowTheme.textPrimary,
-                            elevation: 0,
-                            mini: true,
-                            hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                            onPressed: () {
-                              setState(() {
-                                _isFollowing = true;
-                              });
-                              _centerOnTracker(selectedTracker);
-                            },
-                            child: const Icon(Icons.my_location),
-                          ),
-                        ),
+                      blurSigma: 10,
+                      mobileWebBgColor: FlowTheme.surface,
+                      nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
+                      border: Border.all(color: Colors.white10),
+                      child: FloatingActionButton(
+                        heroTag: 'map_recenter_button',
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: _isFollowing ? FlowTheme.accentOrange : FlowTheme.textPrimary,
+                        elevation: 0,
+                        mini: true,
+                        hoverColor: FlowTheme.textPrimary.withValues(alpha: 0.1),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        onPressed: () {
+                          setState(() {
+                            _isFollowing = true;
+                          });
+                          _centerOnTracker(selectedTracker);
+                        },
+                        child: const Icon(Icons.my_location),
                       ),
                     ),
                   ],
                 ),
               ),
+
+              // Banner: Rastreador em modo descanso (sleeping)
+              if (selectedTracker.isSleeping)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: showCard ? 230 : 32,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                    builder: (ctx, val, child) => Opacity(
+                      opacity: val,
+                      child: Transform.translate(
+                        offset: Offset(0, 12 * (1 - val)),
+                        child: child,
+                      ),
+                    ),
+                    child: GlassContainer(
+                      borderRadius: BorderRadius.circular(14),
+                      blurSigma: 10,
+                      mobileWebBgColor: const Color(0xFF2C2415),
+                      nativeBgColor: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                        width: 1.0,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.bedtime_rounded, size: 15, color: Color(0xFFF59E0B)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              selectedTracker.lastSeenAt != null
+                                  ? _formatSleepingBanner(selectedTracker.lastSeenAt!)
+                                  : 'Rastreador em descanso — última posição conhecida',
+                              style: const TextStyle(
+                                color: Color(0xFFF59E0B),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
 
               // Bottom Details Panel (Screenshot Style Card)
               if (showCard) Positioned(
@@ -1437,257 +1462,251 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 bottom: 32,
                 child: _LoginScreenEntrance(
                   key: ValueKey(selectedTracker.id),
-                  child: ClipRRect(
+                  child: GlassContainer(
                     borderRadius: BorderRadius.circular(20),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E222B).withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.4),
-                              blurRadius: 16,
-                              offset: const Offset(0, 8),
-                            )
-                          ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                        child: AnimatedSize(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                          child: GestureDetector(
-                            onVerticalDragEnd: (details) {
-                              if (details.primaryVelocity! > 50 && !_isMinimized) {
-                                setState(() => _isMinimized = true);
-                              } else if (details.primaryVelocity! < -50 && _isMinimized) {
-                                setState(() => _isMinimized = false);
-                              }
-                            },
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Header
-                                GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _isMinimized = !_isMinimized;
-                                    });
-                                  },
-                                  behavior: HitTestBehavior.opaque,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    blurSigma: 15,
+                    mobileWebBgColor: const Color(0xFF1E222B).withValues(alpha: 0.95),
+                    nativeBgColor: const Color(0xFF1E222B).withValues(alpha: 0.55),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      )
+                    ],
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                      child: GestureDetector(
+                        onVerticalDragEnd: (details) {
+                          if (details.primaryVelocity! > 50 && !_isMinimized) {
+                            setState(() => _isMinimized = true);
+                          } else if (details.primaryVelocity! < -50 && _isMinimized) {
+                            setState(() => _isMinimized = false);
+                          }
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Header
+                            GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _isMinimized = !_isMinimized;
+                                });
+                              },
+                              behavior: HitTestBehavior.opaque,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const SentinelaLogo(size: 24),
-                                          const SizedBox(width: 8),
-                                          const Text(
-                                            'Sentinela GPS',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Flexible(
-                                        child: Text(
-                                          '${selectedTracker.brand.isNotEmpty ? selectedTracker.brand : 'VW'} ${selectedTracker.vehicleModel.isNotEmpty ? selectedTracker.vehicleModel : 'Gol'} - ${selectedTracker.plate.isNotEmpty ? selectedTracker.plate.toUpperCase() : 'ABC-1234'}',
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.5),
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w400,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
+                                      const SentinelaLogo(size: 24),
+                                      const SizedBox(width: 8),
+                                      const Text(
+                                        'Sentinela GPS',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                
-                                if (!_isMinimized) ...[
-                                  // Separador horizontal
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    child: Divider(
-                                      color: Colors.white.withValues(alpha: 0.1),
-                                      height: 1,
-                                      thickness: 1,
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: Text(
+                                      '${selectedTracker.brand.isNotEmpty ? selectedTracker.brand : 'VW'} ${selectedTracker.vehicleModel.isNotEmpty ? selectedTracker.vehicleModel : 'Gol'} - ${selectedTracker.plate.isNotEmpty ? selectedTracker.plate.toUpperCase() : 'ABC-1234'}',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.5),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
                                     ),
                                   ),
-                                  
-                                  // Grid de informações
-                                  Row(
-                                    children: [
-                                      // Coluna Velocidade
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Velocidade:',
-                                              style: TextStyle(
-                                                color: Colors.white.withValues(alpha: 0.7),
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text.rich(
+                                ],
+                              ),
+                            ),
+                            
+                            if (!_isMinimized) ...[
+                              // Separador horizontal
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Divider(
+                                  color: Colors.white.withValues(alpha: 0.1),
+                                  height: 1,
+                                  thickness: 1,
+                                ),
+                              ),
+                              
+                              // Grid de informações
+                              Row(
+                                children: [
+                                  // Coluna Velocidade
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Velocidade:',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.7),
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text.rich(
+                                            TextSpan(
+                                              children: [
                                                 TextSpan(
-                                                  children: [
-                                                    TextSpan(
-                                                      text: '${selectedTracker.speed.toInt()}',
-                                                      style: TextStyle(
-                                                        fontSize: 38,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: const Color(0xFF2DE078),
-                                                        shadows: [
-                                                          Shadow(
-                                                            color: const Color(0xFF2DE078).withValues(alpha: 0.4),
-                                                            blurRadius: 10,
-                                                          ),
-                                                        ],
+                                                  text: '${selectedTracker.speed.toInt()}',
+                                                  style: TextStyle(
+                                                    fontSize: 38,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: const Color(0xFF2DE078),
+                                                    shadows: [
+                                                      Shadow(
+                                                        color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                        blurRadius: 10,
                                                       ),
-                                                    ),
-                                                    TextSpan(
-                                                      text: ' km/h',
-                                                      style: TextStyle(
-                                                        fontSize: 22,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: const Color(0xFF2DE078),
-                                                        shadows: [
-                                                          Shadow(
-                                                            color: const Color(0xFF2DE078).withValues(alpha: 0.4),
-                                                            blurRadius: 10,
-                                                          ),
-                                                        ],
+                                                    ],
+                                                  ),
+                                                ),
+                                                TextSpan(
+                                                  text: ' km/h',
+                                                  style: TextStyle(
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: const Color(0xFF2DE078),
+                                                    shadows: [
+                                                      Shadow(
+                                                        color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                        blurRadius: 10,
                                                       ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  // Coluna Ignição
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Ignição:',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.7),
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
+                                                      blurRadius: 6,
+                                                      spreadRadius: 1,
+                                                    )
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                selectedTracker.ignition ? 'Ligado' : 'Desligado',
+                                                style: TextStyle(
+                                                  fontSize: 22,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                  shadows: [
+                                                    Shadow(
+                                                      color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.4),
+                                                      blurRadius: 10,
                                                     ),
                                                   ],
                                                 ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      // Coluna Ignição
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Ignição:',
-                                              style: TextStyle(
-                                                color: Colors.white.withValues(alpha: 0.7),
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 12),
-                                            FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Container(
-                                                    width: 8,
-                                                    height: 8,
-                                                    decoration: BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                      boxShadow: [
-                                                        BoxShadow(
-                                                          color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
-                                                          blurRadius: 6,
-                                                          spreadRadius: 1,
-                                                        )
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    selectedTracker.ignition ? 'Ligado' : 'Desligado',
-                                                    style: TextStyle(
-                                                      fontSize: 22,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                      shadows: [
-                                                        Shadow(
-                                                          color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.4),
-                                                          blurRadius: 10,
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  // Coluna Sinal GPS
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Sinal GPS:',
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.7),
+                                            fontSize: 14,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      // Coluna Sinal GPS
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Sinal GPS:',
-                                              style: TextStyle(
-                                                color: Colors.white.withValues(alpha: 0.7),
-                                                fontSize: 14,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 12),
-                                            FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Row(
-                                                crossAxisAlignment: CrossAxisAlignment.end,
-                                                children: [
-                                                  SignalBars(signalStrength: selectedTracker.signalStrength ?? 4),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    (selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal')),
-                                                    style: TextStyle(
-                                                      fontSize: 22,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: const Color(0xFF00F0FF),
-                                                      shadows: [
-                                                        Shadow(
-                                                          color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
-                                                          blurRadius: 10,
-                                                        ),
-                                                      ],
+                                        const SizedBox(height: 12),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              SignalBars(signalStrength: selectedTracker.signalStrength ?? 4),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                (selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal')),
+                                                style: TextStyle(
+                                                  fontSize: 22,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: const Color(0xFF00F0FF),
+                                                  shadows: [
+                                                    Shadow(
+                                                      color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
+                                                      blurRadius: 10,
                                                     ),
-                                                  ),
-                                                ],
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ],
-                              ],
-                            ),
-                          ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -1893,6 +1912,66 @@ class SignalBars extends StatelessWidget {
           ),
         );
       }),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GlassContainer - Componente de otimização de renderização PWA para Web.
+// Remove BackdropFilter na Web para evitar sobrecarga de GPU no celular.
+// ─────────────────────────────────────────────────────────────────────────────
+class GlassContainer extends StatelessWidget {
+  final BorderRadiusGeometry borderRadius;
+  final BoxBorder? border;
+  final List<BoxShadow>? boxShadow;
+  final Color mobileWebBgColor;
+  final Color nativeBgColor;
+  final double blurSigma;
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+
+  const GlassContainer({
+    super.key,
+    required this.borderRadius,
+    this.border,
+    this.boxShadow,
+    required this.mobileWebBgColor,
+    required this.nativeBgColor,
+    required this.blurSigma,
+    required this.child,
+    this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: mobileWebBgColor,
+          borderRadius: borderRadius,
+          border: border,
+          boxShadow: boxShadow,
+        ),
+        child: child,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: nativeBgColor,
+            borderRadius: borderRadius,
+            border: border,
+            boxShadow: boxShadow,
+          ),
+          child: child,
+        ),
+      ),
     );
   }
 }

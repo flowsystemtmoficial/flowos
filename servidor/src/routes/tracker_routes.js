@@ -33,6 +33,7 @@ export const trackerQueries = {
           monthlyPrice: row.monthly_price != null ? parseFloat(row.monthly_price) : null,
           setupFee: row.setup_fee != null ? parseFloat(row.setup_fee) : null,
           marginPercent: row.margin_percent != null ? parseFloat(row.margin_percent) : null,
+          agendaOsFeatures: row.agenda_os_features || null,
           updatedAt: row.updated_at.getTime()
         };
       } else {
@@ -44,6 +45,7 @@ export const trackerQueries = {
           logoUrl: null,
           videoUrl: null,
           primaryColor: null,
+          agendaOsFeatures: null,
           updatedAt: Date.now()
         };
       }
@@ -57,6 +59,7 @@ export const trackerQueries = {
         logoUrl: null,
         videoUrl: null,
         primaryColor: null,
+        agendaOsFeatures: null,
         updatedAt: Date.now()
       };
     }
@@ -524,12 +527,12 @@ export const trackerMutations = {
   },
 
   'system:updateEcosystemVisuals': async (req, args) => {
-    const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent } = args;
+    const { ecosystem, logoUrl, videoUrl, primaryColor, monthlyPrice, setupFee, marginPercent, agendaOsFeatures } = args;
     await pool.query(
-      `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+      `INSERT INTO ecosystem_configs (ecosystem, logo_url, video_url, primary_color, monthly_price, setup_fee, margin_percent, agenda_os_features, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
        ON CONFLICT (ecosystem) 
-       DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, updated_at = NOW()`,
+       DO UPDATE SET logo_url = $2, video_url = $3, primary_color = $4, monthly_price = $5, setup_fee = $6, margin_percent = $7, agenda_os_features = $8, updated_at = NOW()`,
       [
         ecosystem,
         logoUrl || null,
@@ -537,7 +540,8 @@ export const trackerMutations = {
         primaryColor || null,
         monthlyPrice != null ? parseFloat(monthlyPrice) : 0.0,
         setupFee != null ? parseFloat(setupFee) : 0.0,
-        marginPercent != null ? parseFloat(marginPercent) : 0.0
+        marginPercent != null ? parseFloat(marginPercent) : 0.0,
+        agendaOsFeatures || null
       ]
     );
     return true;

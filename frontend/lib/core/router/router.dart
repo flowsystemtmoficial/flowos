@@ -24,6 +24,8 @@ import '../../features/members/presentation/new_admin_screen.dart';
 import '../../features/members/presentation/edit_member_screen.dart';
 import '../../features/members/data/member_service.dart';
 import '../../features/services/presentation/services_screen.dart';
+import '../../features/services/presentation/services_hub_screen.dart';
+import '../../features/services/presentation/services_categories_screen.dart';
 import '../../features/services/presentation/new_service_screen.dart';
 import '../../features/services/data/service_service.dart';
 import '../../features/finance/presentation/finance_screen.dart';
@@ -83,6 +85,7 @@ import '../../features/dashboard/presentation/flowos_product_user_detail_screen.
 import '../../features/dashboard/presentation/flowos_product_user_create_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_edit_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_test_environment_screen.dart';
+import '../../features/dashboard/presentation/flowos_image_library_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -297,15 +300,36 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'services',
                 name: 'services',
-                builder: (context, state) => const ServicesScreen(),
+                builder: (context, state) => const ServicesHubScreen(),
                 routes: [
                   GoRoute(
+                    path: 'list',
+                    name: 'services_list',
+                    builder: (context, state) => const ServicesScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        name: 'new_service',
+                        builder: (context, state) {
+                          final service = state.extra as ServiceModel?;
+                          return NewServiceScreen(serviceToEdit: service);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
                     path: 'new',
-                    name: 'new_service',
+                    name: 'new_service_hub',
                     builder: (context, state) {
                       final service = state.extra as ServiceModel?;
                       return NewServiceScreen(serviceToEdit: service);
                     },
+                  ),
+                  GoRoute(
+                    path: 'categories',
+                    name: 'services_categories',
+                    builder: (context, state) =>
+                        const ServicesCategoriesScreen(),
                   ),
                 ],
               ),
@@ -355,38 +379,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          GoRoute(
-            path: '/settings',
-            name: 'settings',
-            builder: (context, state) => const SettingsScreen(),
-            routes: [
-              GoRoute(
-                path: 'profile',
-                name: 'profile',
-                builder: (context, state) => const ProfileScreen(),
-              ),
-              GoRoute(
-                path: 'preferences',
-                name: 'preferences',
-                builder: (context, state) => const PreferencesScreen(),
-              ),
-              GoRoute(
-                path: 'business_hours',
-                name: 'business_hours',
-                builder: (context, state) => const BusinessHoursScreen(),
-              ),
-              GoRoute(
-                path: 'commissions',
-                name: 'barber_commissions',
-                builder: (context, state) => const BarberCommissionsScreen(),
-              ),
-              GoRoute(
-                path: 'support',
-                name: 'tracker_support',
-                builder: (context, state) => const GuardianSupportScreen(),
-              ),
-            ],
-          ),
+
         ],
       ),
       GoRoute(
@@ -398,6 +391,38 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/client/booking',
         name: 'client_booking',
         builder: (context, state) => const BarberClientBookingScreen(),
+      ),
+      GoRoute(
+        path: '/settings',
+        name: 'settings',
+        builder: (context, state) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'profile',
+            name: 'profile',
+            builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: 'preferences',
+            name: 'preferences',
+            builder: (context, state) => const PreferencesScreen(),
+          ),
+          GoRoute(
+            path: 'business_hours',
+            name: 'business_hours',
+            builder: (context, state) => const BusinessHoursScreen(),
+          ),
+          GoRoute(
+            path: 'commissions',
+            name: 'barber_commissions',
+            builder: (context, state) => const BarberCommissionsScreen(),
+          ),
+          GoRoute(
+            path: 'support',
+            name: 'tracker_support',
+            builder: (context, state) => const GuardianSupportScreen(),
+          ),
+        ],
       ),
 
       // === ROTAS: GRILL FLOW ===
@@ -682,6 +707,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final productData = state.extra as Map<String, dynamic>?;
               return FlowOSProductDetailsScreen(productData: productData);
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/library',
+            name: 'admin_product_library',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSImageLibraryScreen(
+                productId: productId,
+                productData: productData,
+              );
             },
           ),
           GoRoute(

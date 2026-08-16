@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,7 @@ class DynamicConfig {
 final appLogoUrlProvider = StateProvider<String?>((ref) => null);
 final appEcosystemLogoUrlProvider = StateProvider<String?>((ref) => null);
 final appVideoUrlProvider = StateProvider<String?>((ref) => null);
+final agendaOsFeaturesProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
 
 class DynamicConfigService {
   final Ref ref;
@@ -68,6 +70,16 @@ class DynamicConfigService {
         final logo = result['logoUrl'] as String?;
         final video = result['videoUrl'] as String?;
         final primaryColorHex = result['primaryColor'] as String?;
+        final agendaOsFeaturesStr = result['agendaOsFeatures'] as String?;
+
+        if (agendaOsFeaturesStr != null) {
+          try {
+            final Map<String, dynamic> featuresMap = jsonDecode(agendaOsFeaturesStr) as Map<String, dynamic>;
+            ref.read(agendaOsFeaturesProvider.notifier).state = featuresMap;
+          } catch (e) {
+            debugPrint('Erro ao decodificar agendaOsFeatures: $e');
+          }
+        }
         
         // Em ambiente web de produção (Vercel), forçamos o uso de URL relativa ("")
         // para que todas as chamadas passem pelo proxy/rewrite da Vercel e evitem Mixed Content.

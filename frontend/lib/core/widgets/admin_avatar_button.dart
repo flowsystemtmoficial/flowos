@@ -130,7 +130,14 @@ class AdminAvatarButton extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        profileData['name'] ?? '',
+                        (() {
+                          final name = profileData['name'] ?? '';
+                          if (name.contains('@')) {
+                            final part = name.split('@').first;
+                            return part.isNotEmpty ? part[0].toUpperCase() + part.substring(1) : part;
+                          }
+                          return name;
+                        })(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
@@ -162,8 +169,11 @@ class AdminAvatarButton extends ConsumerWidget {
               title: "Meu Perfil",
               color: Colors.white,
               onTap: () {
-                context.pop();
-                context.push('/settings/profile');
+                final router = GoRouter.of(context);
+                router.pop();
+                Future.microtask(() {
+                  router.push('/settings/profile');
+                });
               },
             ),
             if (flavor == Flavor.tracker)
@@ -173,8 +183,11 @@ class AdminAvatarButton extends ConsumerWidget {
                 title: "Meus Veículos",
                 color: Colors.white,
                 onTap: () {
-                  context.pop();
-                  context.push('/vehicles');
+                  final router = GoRouter.of(context);
+                  router.pop();
+                  Future.microtask(() {
+                    router.push('/vehicles');
+                  });
                 },
               ),
             _buildMenuOption(

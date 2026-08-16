@@ -18,31 +18,164 @@ export const barberQueries = {
     if (appFlavor === 'barberflow') {
       const barberUser = await getBarberUserFromRequest(req);
       if (!barberUser) {
+        const authUserRes = await pool.query(
+          'SELECT id, username, photo_url, agenda_os_plan, role FROM auth_users WHERE email = $1 LIMIT 1',
+          [email]
+        );
+        if (authUserRes.rows.length > 0) {
+          const authRow = authUserRes.rows[0];
+          let displayName = email.split('@')[0];
+          displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+          if (authRow.username) {
+            displayName = authRow.username.charAt(0).toUpperCase() + authRow.username.slice(1);
+          }
+
+          let gtClient = null;
+          try {
+            const gtClientRes = await pool.query(
+              'SELECT name, phone, photo_url FROM gt_clients WHERE email = $1 LIMIT 1',
+              [email]
+            );
+            gtClient = gtClientRes.rows[0] || null;
+          } catch (_) {}
+
+          const finalName = () => {
+            if (gtClient && gtClient.name && !gtClient.name.includes('@')) return gtClient.name;
+            return displayName;
+          };
+
+          return {
+            user: {
+              _id: authRow.id.toString(),
+              name: finalName(),
+              email: email,
+              phone: gtClient?.phone || '',
+              username: authRow.username || '',
+              role: authRow.role || 'Client',
+              photoUrl: gtClient?.photo_url || authRow.photo_url || null,
+              agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+              needsPasswordChange: false
+            },
+            member: null,
+            organization: null
+          };
+        }
         return { user: null, organization: null };
-      } else if (barberUser.orgId) {
+      }
+
+      let displayName = barberUser.email.split('@')[0];
+      displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+      
+      let authRow = {};
+      try {
+        const authUserRes = await pool.query(
+          'SELECT id, username, photo_url, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
+          [barberUser.email]
+        );
+        if (authUserRes.rows.length > 0) {
+          authRow = authUserRes.rows[0];
+          if (authRow.username) {
+            displayName = authRow.username.charAt(0).toUpperCase() + authRow.username.slice(1);
+          }
+        }
+      } catch (_) {}
+
+      // Busca na tabela members do BarberFlow
+      let m = null;
+      try {
+        const memberRes = await barberPool.query('SELECT * FROM members WHERE email = $1 LIMIT 1', [barberUser.email]);
+        m = memberRes.rows[0] || null;
+      } catch (_) {}
+
+      // Busca na tabela gt_clients do Tracker (global) para obter nome completo, telefone e foto
+      let gtClient = null;
+      try {
+        const gtClientRes = await pool.query(
+          'SELECT name, phone, photo_url FROM gt_clients WHERE email = $1 LIMIT 1',
+          [barberUser.email]
+        );
+        gtClient = gtClientRes.rows[0] || null;
+      } catch (_) {}
+
+      const finalName = (u) => {
+        if (u && u.name && !u.name.includes('@')) return u.name;
+        if (m && m.name && !m.name.includes('@')) return m.name;
+        if (gtClient && gtClient.name && !gtClient.name.includes('@')) return gtClient.name;
+        return displayName;
+      };
+
+      const finalPhone = m?.phone || gtClient?.phone || '';
+      const finalPhotoUrl = m?.photo_url || gtClient?.photo_url || authRow.photo_url || null;
+
+      if (barberUser.orgId) {
         const orgRes = await barberPool.query('SELECT * FROM organizations WHERE id = $1 LIMIT 1', [barberUser.orgId]);
         const org = orgRes.rows[0] || null;
-        const userRes = await barberPool.query('SELECT * FROM users WHERE email = $1 LIMIT 1', [barberUser.email]);
-        const u = userRes.rows[0] || null;
+        
+        let u = null;
+        try {
+          const userRes = await barberPool.query('SELECT * FROM users WHERE email = $1 LIMIT 1', [barberUser.email]);
+          u = userRes.rows[0] || null;
+        } catch (_) {}
+
+        const userObj = {
+          _id: u ? u.id : (authRow.id?.toString() || null),
+          name: finalName(u),
+          email: barberUser.email,
+          phone: finalPhone,
+          username: u?.username || authRow.username || m?.username || '',
+          role: u ? u.role : barberUser.role,
+          photoUrl: finalPhotoUrl,
+          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+          needsPasswordChange: u ? (u.needs_password_change || false) : false
+        };
+
+        const memberObj = m ? {
+          _id: m.id,
+          name: m.name,
+          email: m.email,
+          phone: m.phone || '',
+          username: m.username || authRow.username || '',
+          role: m.role,
+          photoUrl: m.photo_url || authRow.photo_url || null,
+        } : null;
+
         return {
-          user: u ? {
-            _id: u.id,
-            name: u.name,
-            email: u.email,
-            role: u.role,
-            needsPasswordChange: u.needs_password_change || false
-          } : { _id: null, name: barberUser.email, email: barberUser.email, role: barberUser.role, needsPasswordChange: false },
-          organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null
+          user: userObj,
+          member: memberObj,
+          organization: org ? { _id: org.id, name: org.name, slug: org.slug, isFallback: u === null } : null
         };
       } else {
+        const userObj = {
+          _id: authRow.id?.toString() || null,
+          name: finalName(null),
+          email: barberUser.email,
+          phone: finalPhone,
+          username: authRow.username || m?.username || '',
+          role: barberUser.role,
+          photoUrl: finalPhotoUrl,
+          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+          needsPasswordChange: false
+        };
+
+        const memberObj = m ? {
+          _id: m.id,
+          name: m.name,
+          email: m.email,
+          phone: m.phone || '',
+          username: m.username || authRow.username || '',
+          role: m.role,
+          photoUrl: m.photo_url || authRow.photo_url || null,
+        } : null;
+
         return {
-          user: { _id: null, name: barberUser.email, email: barberUser.email, role: barberUser.role, needsPasswordChange: false },
+          user: userObj,
+          member: memberObj,
           organization: null
         };
       }
     } else if (await isTrackerAdmin(email)) {
       const authUserRes = await pool.query(
-        'SELECT id, username, photo_url FROM auth_users WHERE email = $1 LIMIT 1',
+        'SELECT id, username, photo_url, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
         [email]
       );
       const authRow     = authUserRes.rows[0] || {};
@@ -74,6 +207,7 @@ export const barberQueries = {
           phone:               phone,
           role:                'Admin',
           photoUrl:            photoUrl,
+          agendaOsPlan:        authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
           needsPasswordChange: false,
         },
         organization: {
@@ -86,8 +220,9 @@ export const barberQueries = {
       const clientRes = await pool.query('SELECT * FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
       if (clientRes.rows.length > 0) {
         const client = clientRes.rows[0];
-        const authUserRes = await pool.query('SELECT username FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        const authUserRes = await pool.query('SELECT username, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email]);
         const username = authUserRes.rows.length > 0 ? authUserRes.rows[0].username : '';
+        const agendaOsPlan = authUserRes.rows.length > 0 ? authUserRes.rows[0].agenda_os_plan : 'AgendaOsPlan.allAccess';
         return {
           user: {
             _id: client.id,
@@ -97,6 +232,7 @@ export const barberQueries = {
             username: username || '',
             role: "Client",
             photoUrl: client.photo_url || null,
+            agendaOsPlan: agendaOsPlan || 'AgendaOsPlan.allAccess',
             needsPasswordChange: false
           },
           organization: {
@@ -106,18 +242,28 @@ export const barberQueries = {
           }
         };
       } else {
+        const authUserRes = await pool.query('SELECT username, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        const agendaOsPlan = authUserRes.rows.length > 0 ? authUserRes.rows[0].agenda_os_plan : 'AgendaOsPlan.allAccess';
         return {
           user: {
             _id: "fallback_client_id",
             name: "Client",
             email: email,
             role: "Client",
+            agendaOsPlan: agendaOsPlan || 'AgendaOsPlan.allAccess',
             needsPasswordChange: false
           },
           organization: null
         };
       }
     }
+  },
+
+  'api:getUserPlan': async (req, args) => {
+    const { email } = args;
+    if (!email) throw new Error('E-mail é obrigatório.');
+    const result = await pool.query('SELECT agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email.toLowerCase().trim()]);
+    return result.rows[0]?.agenda_os_plan || 'AgendaOsPlan.allAccess';
   },
 
   'api:getMembers': async (req, args) => {
@@ -136,6 +282,7 @@ export const barberQueries = {
         phone: r.phone,
         role: r.role,
         username: r.username,
+        photoUrl: r.photo_url || null,
         needsPasswordChange: r.needs_password_change,
         organizationId: r.organization_id,
         commissionPercentage: r.commission_percentage,
@@ -232,10 +379,34 @@ export const barberQueries = {
         createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
       }));
     }
+  },
+
+  'api:getLibraryImages': async (req, args) => {
+    const result = await barberPool.query(
+      'SELECT * FROM service_library_images ORDER BY created_at DESC'
+    );
+    return result.rows.map(r => ({
+      _id: r.id,
+      url: r.url,
+      name: r.name,
+      createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+    }));
   }
 };
 
 export const barberMutations = {
+  'api:updateUserPlan': async (req, args) => {
+    const { email, plan } = args;
+    if (!email || !plan) {
+      throw new Error('E-mail e plano são obrigatórios.');
+    }
+    console.log(`[Convex Emu] Updating Agenda OS plan for user: ${email} -> ${plan}`);
+    await pool.query(
+      'UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2',
+      [plan, email.toLowerCase().trim()]
+    );
+    return { success: true };
+  },
   'api:createOrganization': async (req, args) => {
     const appFlavor = getAppFlavorFromRequest(req);
     const email = await getUserEmailFromRequest(req) || args.email;
@@ -245,25 +416,51 @@ export const barberMutations = {
 
     if (appFlavor === 'barberflow') {
       const { name, slug } = args;
-      const orgSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-      const existingUser = await barberPool.query('SELECT organization_id FROM users WHERE email = $1 LIMIT 1', [email]);
-      if (existingUser.rows[0]?.organization_id) {
-        return existingUser.rows[0].organization_id;
-      } else {
-        const orgResult = await barberPool.query(
-          `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
-           VALUES (uuid_generate_v4(), $1, $2, 'barber_flow', NOW())
-           ON CONFLICT (slug) DO UPDATE SET name = $1
-           RETURNING id`,
-          [name, orgSlug]
-        );
-        const orgId = orgResult.rows[0].id;
+      let orgSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+      
+      // Previne conflitos de slug gerando um sufixo aleatório se já existir no banco
+      const slugCheck = await barberPool.query('SELECT id FROM organizations WHERE slug = $1 LIMIT 1', [orgSlug]);
+      if (slugCheck.rows.length > 0) {
+        orgSlug = `${orgSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+      
+      const orgResult = await barberPool.query(
+        `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, 'barber_flow', NOW())
+         ON CONFLICT (slug) DO UPDATE SET name = $1
+         RETURNING id`,
+        [name, orgSlug]
+      );
+      const orgId = orgResult.rows[0].id;
+
+      // Garante que o usuário existe na tabela users do BarberFlow local
+      const existingUser = await barberPool.query('SELECT id FROM users WHERE email = $1 LIMIT 1', [email]);
+      if (existingUser.rows.length > 0) {
         await barberPool.query(
           'UPDATE users SET organization_id = $1 WHERE email = $2',
           [orgId, email]
         );
-        return orgId;
+      } else {
+        let name = 'Administrador';
+        try {
+          const clientRes = await pool.query('SELECT name FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+          if (clientRes.rows[0]?.name) {
+            name = clientRes.rows[0].name;
+          } else {
+            const authRes = await pool.query('SELECT username FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+            if (authRes.rows[0]?.username) {
+              name = authRes.rows[0].username;
+            }
+          }
+        } catch (_) {}
+
+        await barberPool.query(
+          `INSERT INTO users (id, organization_id, name, email, role, needs_password_change, created_at)
+           VALUES (uuid_generate_v4(), $1, $2, $3, 'Admin', false, NOW())`,
+          [orgId, name, email]
+        );
       }
+      return orgId;
     } else {
       const check = await pool.query('SELECT id FROM gt_clients WHERE email = $1', [email]);
       if (check.rows.length > 0) {
@@ -309,7 +506,7 @@ export const barberMutations = {
         [name, email, role === 'barbeiro' ? 'Employee' : 'Manager', barberUser.orgId]
       );
       
-      const orgRes = await pool.query('SELECT slug FROM organizations WHERE id = $1 LIMIT 1', [barberUser.orgId]);
+      const orgRes = await barberPool.query('SELECT slug FROM organizations WHERE id = $1 LIMIT 1', [barberUser.orgId]);
       if (orgRes.rows.length > 0) {
         const orgSlug = orgRes.rows[0].slug;
         const userSlug = email.split('@')[0];
@@ -374,13 +571,19 @@ export const barberMutations = {
       [newEmail || email, username || null, photoUrl || null, email]
     );
 
-    // 2. Atualizar tabela específica do flavor
-    if (appFlavor === 'tracker') {
-      await pool.query(
-        'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, updated_at = NOW() WHERE email = $5',
-        [name, newEmail || email, phone || null, photoUrl || null, email]
-      );
-    } else if (appFlavor === 'barberflow') {
+    // 2. Sempre sincroniza com a tabela global de clientes do Tracker (gt_clients) se o email existir lá
+    try {
+      const gtCheck = await pool.query('SELECT 1 FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (gtCheck.rows.length > 0) {
+        await pool.query(
+          'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, updated_at = NOW() WHERE email = $5',
+          [name, newEmail || email, phone || null, photoUrl || null, email]
+        );
+      }
+    } catch (_) {}
+
+    // 3. Atualizar tabelas específicas do app
+    if (appFlavor === 'barberflow') {
       const barberUser = await getBarberUserFromRequest(req);
       const orgId = barberUser?.orgId || null;
 
@@ -398,10 +601,19 @@ export const barberMutations = {
         );
       }
 
-      await barberPool.query(
-        'UPDATE members SET name = $1, email = $2, phone = $3, photo_url = $4 WHERE email = $5',
-        [name, newEmail || email, phone || null, photoUrl || null, email]
-      );
+      const memberCheck = await barberPool.query('SELECT id FROM members WHERE email = $1 LIMIT 1', [email]);
+      if (memberCheck.rows.length > 0) {
+        await barberPool.query(
+          'UPDATE members SET name = $1, email = $2, phone = $3, photo_url = $4 WHERE email = $5',
+          [name, newEmail || email, phone || null, photoUrl || null, email]
+        );
+      } else if (orgId) {
+        await barberPool.query(
+          `INSERT INTO members (id, organization_id, name, email, phone, username, role, photo_url, needs_password_change, created_at)
+           VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, false, NOW())`,
+          [orgId, name, newEmail || email, phone || null, username || null, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', photoUrl || null]
+        );
+      }
     }
     return { success: true };
   },
@@ -456,15 +668,28 @@ export const barberMutations = {
     return result.rows[0].id;
   },
 
+  'api:deleteCategory': async (req, args) => {
+    const barberUser = await getBarberUserFromRequest(req);
+    if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
+    const { id } = args;
+    if (!id) throw new Error('O ID da categoria é obrigatório.');
+    await barberPool.query(
+      `DELETE FROM categories WHERE id = $1 AND organization_id = $2`,
+      [id, barberUser.orgId]
+    );
+    return { success: true };
+  },
+
   'api:createAppointment': async (req, args) => {
     const barberUser = await getBarberUserFromRequest(req);
     if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
     const { customerName, service, time, barber, date } = args;
+    const normalizedDate = date ? String(date).substring(0, 10) : null;
     const result = await barberPool.query(
       `INSERT INTO appointments (id, organization_id, customer_name, service, time, barber, date, created_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW())
        RETURNING id`,
-      [barberUser.orgId, customerName, service, time, barber || null, date || null]
+      [barberUser.orgId, customerName, service, time, barber || null, normalizedDate]
     );
     return result.rows[0].id;
   },
@@ -491,5 +716,28 @@ export const barberMutations = {
       [barberUser.orgId, title, amountCents || 0, memberId || null, category || null, referenceMonth || null, paymentDate || null, observations || null]
     );
     return result.rows[0].id;
+  },
+
+  'api:createLibraryImage': async (req, args) => {
+    const { url, name } = args;
+    if (!url) throw new Error('A URL da imagem é obrigatória.');
+    const result = await barberPool.query(
+      `INSERT INTO service_library_images (id, url, name, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, NOW())
+       RETURNING id`,
+      [url, name || null]
+    );
+    return result.rows[0].id;
+  },
+
+  'api:deleteLibraryImage': async (req, args) => {
+    const { id } = args;
+    if (!id) throw new Error('O ID da imagem é obrigatório.');
+    await barberPool.query(
+      'DELETE FROM service_library_images WHERE id = $1',
+      [id]
+    );
+    return { success: true };
   }
 };
+

@@ -64,15 +64,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _initializeProfile() async {
     final config = ref.read(appConfigProvider);
-    final userContextAsync = ref.read(userContextProvider);
-    if (userContextAsync is AsyncData && userContextAsync.value != null) {
-      _applyServerData(userContextAsync.value!);
-    } else {
-      try {
-        final contextData = await ref.read(userContextProvider.future);
-        if (contextData != null && mounted) _applyServerData(contextData);
-      } catch (_) {}
-    }
+    
+    // Força a invalidação para buscar dados atualizados do servidor
+    ref.invalidate(userContextProvider);
+    
+    try {
+      final contextData = await ref.read(userContextProvider.future);
+      if (contextData != null && mounted) _applyServerData(contextData);
+    } catch (_) {}
+    
     if (mounted) await _loadProfileData(config);
   }
 
@@ -128,13 +128,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     if (!mounted) return;
     setState(() {
-      if (savedName != null && savedName.isNotEmpty) _nameController.text = savedName;
-      if (savedUsername != null) _usernameController.text = savedUsername;
-      if (savedEmail != null && savedEmail.isNotEmpty) _emailController.text = savedEmail;
-      if (savedPhone != null) _phoneController.text = savedPhone;
+      if (savedName != null && savedName.isNotEmpty && _nameController.text.isEmpty) {
+        _nameController.text = savedName;
+      }
+      if (savedUsername != null && savedUsername.isNotEmpty && _usernameController.text.isEmpty) {
+        _usernameController.text = savedUsername;
+      }
+      if (savedEmail != null && savedEmail.isNotEmpty && _emailController.text.isEmpty) {
+        _emailController.text = savedEmail;
+      }
+      if (savedPhone != null && savedPhone.isNotEmpty && _phoneController.text.isEmpty) {
+        _phoneController.text = savedPhone;
+      }
     });
 
-    if (savedImagePath != null) {
+    if (savedImagePath != null && _profileImagePath == null) {
       final bool isUrl = savedImagePath.startsWith('http://') || savedImagePath.startsWith('https://');
       if (isUrl || kIsWeb) {
         if (mounted) setState(() { _profileImagePath = savedImagePath; });

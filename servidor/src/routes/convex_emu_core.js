@@ -229,6 +229,26 @@ export async function getBarberUserFromRequest(req) {
     tokenRole = payload2.role;
   } catch (_) {}
 
+  // 1. Tenta buscar se o usuário possui registro e organização vinculada na tabela local
+  try {
+    const result = await barberPool.query(
+      'SELECT id, organization_id, role FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    if (result.rows.length > 0) {
+      const row = result.rows[0];
+      const orgId = row.organization_id;
+      if (orgId) {
+        const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations WHERE id = $1 LIMIT 1', [orgId]);
+        const org = orgRes.rows[0] || null;
+        return { email, orgId: orgId, orgSlug: org?.slug || null, orgName: org?.name || null, role: row.role || tokenRole };
+      }
+    }
+  } catch (err) {
+    console.error('[Barber Emu] Erro ao buscar organização do usuário:', err.message);
+  }
+
+  // 2. Se for administrador e não possuir organização vinculada, entra no fallback da primeira organização
   if (tokenRole === 'barber_admin' || tokenRole === 'flowos_admin') {
     try {
       const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations LIMIT 1');
@@ -239,22 +259,8 @@ export async function getBarberUserFromRequest(req) {
     }
   }
 
-  try {
-    const result = await barberPool.query(
-      'SELECT id, organization_id, role FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    if (result.rows.length === 0) return { email, orgId: null, orgSlug: null, role: null };
-    const row = result.rows[0];
-    const orgId = row.organization_id;
-    if (!orgId) return { email, orgId: null, orgSlug: null, role: row.role };
-    const orgRes = await barberPool.query('SELECT id, slug, name FROM organizations WHERE id = $1 LIMIT 1', [orgId]);
-    const org = orgRes.rows[0] || null;
-    return { email, orgId: orgId, orgSlug: org?.slug || null, orgName: org?.name || null, role: row.role };
-  } catch (err) {
-    console.error('[Barber Emu] Erro ao buscar barber_user:', err.message);
-    return null;
-  }
+  // 3. Usuário normal sem organização vinculada
+  return { email, orgId: null, orgSlug: null, role: null };
 }
 
 // Coleta estatísticas em tempo real da VPS via comandos nativos do Linux

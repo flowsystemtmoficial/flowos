@@ -9,6 +9,7 @@ import '../data/service_service.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/utils/url_helper.dart';
 
 class ServicesScreen extends ConsumerStatefulWidget {
   const ServicesScreen({super.key});
@@ -81,50 +82,79 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const FlowAppBarTitle(title: 'Serviços', icon: Icons.content_cut, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
-      ),
-
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/services/new'),
-        backgroundColor: primaryColor,
-        icon: const Icon(Icons.add, color: Colors.black),
-        label: const Text('Novo Serviço', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GestureDetector(
+              onTap: () => context.push('/members/services/list/new'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF00F0FF), Color(0xFF7B2FFF)],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, color: Colors.black, size: 16),
+                    SizedBox(width: 4),
+                    Text(
+                      'Novo',
+                      style: TextStyle(
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Catálogo de Serviços',
-                    style: TextStyle(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Container(
                     decoration: BoxDecoration(
-                      color: FlowTheme.surfaceHighlight.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: FlowTheme.surfaceHighlight),
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        width: 1.0,
+                      ),
                     ),
                     child: TextField(
                       controller: _searchController,
                       onChanged: (value) => setState(() => _searchQuery = value.toLowerCase()),
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
-                        hintText: "Buscar por serviço...",
-                        hintStyle: TextStyle(color: Colors.grey[500]),
-                        prefixIcon: Icon(Icons.search, color: primaryColor),
+                        hintText: 'Buscar serviço...',
+                        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                        prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.4)),
                         border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(vertical: 16),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
 
@@ -152,7 +182,7 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
                   }
 
                   return ListView.separated(
-                    padding: const EdgeInsets.only(left: 24, right: 24, top: 8, bottom: 100),
+                    padding: const EdgeInsets.only(left: 20, right: 20, top: 8, bottom: 24),
                     itemCount: filteredServices.length,
                     separatorBuilder: (context, index) => const SizedBox(height: 16),
                     itemBuilder: (context, index) {
@@ -176,18 +206,11 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          height: 125,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                FlowTheme.surfaceHighlight.withValues(alpha: 0.7),
-                FlowTheme.surface.withValues(alpha: 0.7),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: const Color(0xFF16161C).withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: primaryColor.withValues(alpha: 0.15), width: 1.5),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06), width: 1.0),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.2),
@@ -196,144 +219,187 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
               ),
             ],
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          child: Stack(
             children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  primaryColor.withValues(alpha: 0.2),
-                  primaryColor.withValues(alpha: 0.05),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
-            ),
-            child: Icon(
-              Icons.auto_awesome,
-              color: primaryColor,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  service.name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                if (service.description != null && service.description!.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    service.description!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 13,
+              // Imagem de capa (service.photoUrl) com fade para a esquerda
+              if (service.photoUrl != null && service.photoUrl!.isNotEmpty)
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.55,
+                      child: ShaderMask(
+                        shaderCallback: (rect) {
+                          return LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.5),
+                              Colors.transparent,
+                            ],
+                          ).createShader(rect);
+                        },
+                        blendMode: BlendMode.dstIn,
+                        child: service.photoUrl!.startsWith('assets/')
+                            ? Image.asset(service.photoUrl!, fit: BoxFit.cover)
+                            : Image.network(
+                                normalizeUrl(service.photoUrl!),
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const SizedBox.shrink(),
+                              ),
+                      ),
                     ),
                   ),
-                ],
-                if (service.durationMinutes != null) ...[
-                  const SizedBox(height: 6),
-                  Row(
+                ),
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
                     children: [
-                      Icon(Icons.timer_outlined, size: 14, color: Colors.grey[500]),
-                      const SizedBox(width: 4),
-                      Text(
-                        "${service.durationMinutes} min",
-                        style: TextStyle(
-                          color: Colors.grey[500],
-                          fontSize: 12,
+                      // Ícone de fallback se não tiver foto
+                      if (service.photoUrl == null || service.photoUrl!.isEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                primaryColor.withValues(alpha: 0.2),
+                                primaryColor.withValues(alpha: 0.05),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
+                          ),
+                          child: Icon(
+                            Icons.auto_awesome,
+                            color: primaryColor,
+                            size: 24,
+                          ),
                         ),
+                        const SizedBox(width: 16),
+                      ],
+                      // Conteúdo de textos do serviço
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              service.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16.5,
+                              ),
+                            ),
+                            if (service.description != null && service.description!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                service.description!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.65),
+                                  fontSize: 12,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Icon(Icons.timer_outlined, size: 14, color: Colors.white.withValues(alpha: 0.45)),
+                                const SizedBox(width: 4),
+                                Text(
+                                  service.durationMinutes != null
+                                      ? "${service.durationMinutes} min"
+                                      : "Duração variável",
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.45),
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              service.formattedPrice,
+                              style: TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 17,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      if (!service.active) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                          ),
+                          child: const Text(
+                            "INATIVO",
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_vert, color: Colors.white70),
+                        color: FlowTheme.surfaceHighlight,
+                        onSelected: (value) {
+                          if (value == 'edit') {
+                            context.push('/members/services/list/new', extra: service);
+                          } else if (value == 'delete') {
+                            _deleteService(service);
+                          }
+                        },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                Icon(Icons.edit, color: FlowTheme.accentCyan, size: 20),
+                                SizedBox(width: 12),
+                                Text('Editar', style: TextStyle(color: Colors.white)),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete, color: Colors.redAccent, size: 20),
+                                SizedBox(width: 12),
+                                Text('Excluir', style: TextStyle(color: Colors.redAccent)),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ]
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                service.formattedPrice,
-                style: TextStyle(
-                  color: primaryColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              if (!service.active)
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
-                  ),
-                  child: const Text(
-                    "INATIVO",
-                    style: TextStyle(
-                      color: Colors.redAccent,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 4),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: Colors.white70),
-            color: FlowTheme.surfaceHighlight,
-            onSelected: (value) {
-              if (value == 'edit') {
-                context.push('/services/new', extra: service);
-              } else if (value == 'delete') {
-                _deleteService(service);
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit, color: FlowTheme.accentCyan, size: 20),
-                    SizedBox(width: 12),
-                    Text('Editar', style: TextStyle(color: Colors.white)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete, color: Colors.redAccent, size: 20),
-                    SizedBox(width: 12),
-                    Text('Excluir', style: TextStyle(color: Colors.redAccent)),
-                  ],
                 ),
               ),
             ],
           ),
-        ],
-      ),
-    ),
+        ),
       ),
     );
   }

@@ -11,6 +11,8 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../data/member_service.dart';
 import '../../../../core/utils/url_helper.dart';
+import '../../dashboard/presentation/agenda_os_plans_provider.dart';
+import '../../../../core/config/dynamic_config_service.dart';
 
 class MembersListScreen extends ConsumerStatefulWidget {
   final String role; // 'all', 'cliente', 'barbeiro', 'admin'
@@ -50,6 +52,57 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
     final membersAsync = ref.watch(membersProvider);
+    final activePlan = ref.watch(agendaOsPlanProvider);
+    final featuresMap = ref.watch(agendaOsFeaturesProvider);
+    final basicPlanOnlyBarbers = featuresMap?['basicPlanOnlyBarbers'] as bool? ?? true;
+    final isLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
+        basicPlanOnlyBarbers &&
+        widget.role != 'barbeiro';
+
+    if (isLocked) {
+      return FlowBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              onPressed: () => context.pop(),
+            ),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.lock, size: 64, color: Color(0xFF00F0FF)),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Recurso Bloqueado',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'A visualização de outros membros está disponível apenas no plano Completo.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.grey,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return FlowBackground(
       child: Scaffold(
@@ -67,6 +120,46 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
           icon: Icons.people_outline,
           gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),
+        actions: [
+          if (widget.role == 'barbeiro')
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: GestureDetector(
+                onTap: () => context.push('/barbers/new'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF00F0FF), Color(0xFF7B2FFF)],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, color: Colors.black, size: 16),
+                      SizedBox(width: 4),
+                      Text(
+                        'Novo',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
 
       body: SafeArea(
@@ -74,17 +167,17 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
           children: [
             // Barra de busca
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                  filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF09090B),
-                      borderRadius: BorderRadius.circular(12),
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: const Color(0xFF1F2937),
+                        color: Colors.white.withValues(alpha: 0.08),
                         width: 1.0,
                       ),
                     ),
@@ -94,8 +187,8 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
                         hintText: "Buscar por nome...",
-                        hintStyle: TextStyle(color: Colors.grey[500]),
-                        prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
+                        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                        prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.4)),
                         border: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(vertical: 16),
                       ),
@@ -149,50 +242,65 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
     ));
   }
 
+  Color _roleColor(String role) {
+    switch (role.toLowerCase()) {
+      case 'admin': return const Color(0xFFFF6B6B);
+      case 'manager': return const Color(0xFFFFB347);
+      case 'barbeiro': return const Color(0xFF00F0FF);
+      default: return const Color(0xFF7B2FFF);
+    }
+  }
+
   Widget _buildMemberCard(Member member, Color primaryColor) {
+    final roleColor = _roleColor(member.role);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+        filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
-            borderRadius: BorderRadius.circular(16),
+            color: Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: const Color(0xFF1F2937),
+              color: Colors.white.withValues(alpha: 0.08),
               width: 1.0,
             ),
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor: primaryColor.withValues(alpha: 0.1),
-                radius: 24,
-                backgroundImage: (member.photoUrl != null && member.photoUrl!.isNotEmpty && !member.photoUrl!.startsWith('data:image'))
-                    ? NetworkImage(normalizeUrl(member.photoUrl!))
-                    : null,
-                child: (member.photoUrl == null || member.photoUrl!.isEmpty)
-                    ? Text(
-                        member.name.isNotEmpty ? member.name[0].toUpperCase() : '?',
-                        style: TextStyle(
-                          color: primaryColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                        ),
-                      )
-                    : member.photoUrl!.startsWith('data:image')
-                        ? ClipOval(
-                            child: Image.memory(
-                              base64Decode(member.photoUrl!.split(',').last),
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
+              // Avatar com gradiente e borda neon
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [roleColor.withValues(alpha: 0.6), roleColor.withValues(alpha: 0.2)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  border: Border.all(color: roleColor.withValues(alpha: 0.5), width: 1.5),
+                ),
+                child: ClipOval(
+                  child: (member.photoUrl != null && member.photoUrl!.isNotEmpty && !member.photoUrl!.startsWith('data:image'))
+                      ? Image.network(normalizeUrl(member.photoUrl!), fit: BoxFit.cover)
+                      : member.photoUrl != null && member.photoUrl!.startsWith('data:image')
+                          ? Image.memory(base64Decode(member.photoUrl!.split(',').last), fit: BoxFit.cover)
+                          : Center(
+                              child: Text(
+                                member.name.isNotEmpty ? member.name[0].toUpperCase() : '?',
+                                style: TextStyle(
+                                  color: roleColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 20,
+                                ),
+                              ),
                             ),
-                          )
-                        : null,
+                ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
+              // Info
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,61 +309,60 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
                       member.name,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        letterSpacing: 0.2,
                       ),
                     ),
                     if (member.phone != null || member.email != null) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         member.phone ?? member.email ?? '',
                         style: TextStyle(
-                          color: Colors.grey[400],
-                          fontSize: 14,
+                          color: Colors.white.withValues(alpha: 0.4),
+                          fontSize: 12,
                         ),
                       ),
-                    ]
+                    ],
+                    const SizedBox(height: 6),
+                    // Badge de role
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: roleColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: roleColor.withValues(alpha: 0.3), width: 0.8),
+                      ),
+                      child: Text(
+                        member.role.toUpperCase(),
+                        style: TextStyle(
+                          color: roleColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Row(
+              // Ações
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      member.role.toUpperCase(),
-                      style: TextStyle(
-                        color: Colors.grey[400],
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined, color: Colors.white70, size: 20),
-                    onPressed: () async {
+                  _ActionIcon(
+                    icon: Icons.edit_outlined,
+                    color: Colors.white54,
+                    onTap: () async {
                       final updated = await context.push('/members/edit/${member.id}', extra: member);
-                      if (updated == true && mounted) {
-                        ref.invalidate(membersProvider);
-                      }
+                      if (updated == true && mounted) ref.invalidate(membersProvider);
                     },
-                    tooltip: 'Editar',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
                   ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                    onPressed: () => _confirmDeleteMember(member),
-                    tooltip: 'Excluir',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
+                  const SizedBox(height: 6),
+                  _ActionIcon(
+                    icon: Icons.delete_outline,
+                    color: Colors.redAccent.withValues(alpha: 0.8),
+                    onTap: () => _confirmDeleteMember(member),
                   ),
                 ],
               ),
@@ -359,6 +466,32 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ── Widget auxiliar de ícone de ação ─────────────────────────────────────────
+class _ActionIcon extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActionIcon({required this.icon, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.15), width: 0.8),
+        ),
+        child: Icon(icon, color: color, size: 16),
       ),
     );
   }

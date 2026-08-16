@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,11 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
   String? _pricingSuccessMessage;
   List<dynamic> _payments = [];
   bool _isLoadingPayments = false;
+
+  bool _basicPlanAllowServices = true;
+  bool _basicPlanAllowMembers = true;
+  bool _basicPlanAllowFinance = false;
+  bool _basicPlanOnlyBarbers = true;
 
   @override
   void initState() {
@@ -124,6 +130,26 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
             final pricing = ref.read(agendaOsPricingProvider);
             _basicPriceController.text = pricing['basic']!.toStringAsFixed(2);
             _premiumPriceController.text = pricing['premium']!.toStringAsFixed(2);
+
+            if (result['agendaOsFeatures'] != null) {
+              try {
+                final String featuresStr = result['agendaOsFeatures'] as String;
+                final Map<String, dynamic> featuresMap = jsonDecode(featuresStr) as Map<String, dynamic>;
+                final List<dynamic> basicPlanFeatures = featuresMap['basicPlanFeatures'] as List<dynamic>? ?? [];
+                
+                _basicPlanAllowServices = basicPlanFeatures.contains('/members/services');
+                _basicPlanAllowMembers = basicPlanFeatures.contains('/members/directory');
+                _basicPlanAllowFinance = basicPlanFeatures.contains('/finance');
+                _basicPlanOnlyBarbers = featuresMap['basicPlanOnlyBarbers'] as bool? ?? true;
+              } catch (e) {
+                debugPrint('Erro ao decodificar agendaOsFeatures: $e');
+              }
+            } else {
+              _basicPlanAllowServices = true;
+              _basicPlanAllowMembers = true;
+              _basicPlanAllowFinance = false;
+              _basicPlanOnlyBarbers = true;
+            }
           }
         });
       }
@@ -457,6 +483,20 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       final double monthlyPrice = double.tryParse(_monthlyPriceController.text.trim()) ?? 0.0;
       final double setupFee = double.tryParse(_setupFeeController.text.trim()) ?? 0.0;
 
+      final List<String> basicPlanFeatures = ['/appointments', '/plans'];
+      if (_basicPlanAllowServices) basicPlanFeatures.add('/members/services');
+      if (_basicPlanAllowMembers) basicPlanFeatures.add('/members/directory');
+      if (_basicPlanAllowFinance) {
+        basicPlanFeatures.add('/finance');
+        basicPlanFeatures.add('/finance/summary');
+        basicPlanFeatures.add('/finance/metrics');
+      }
+
+      final String agendaOsFeaturesJson = jsonEncode({
+        'basicPlanFeatures': basicPlanFeatures,
+        'basicPlanOnlyBarbers': _basicPlanOnlyBarbers,
+      });
+
       await masterClient.mutation('system:updateEcosystemVisuals', {
         'ecosystem': ecosystem,
         'logoUrl': currentLogo,
@@ -464,6 +504,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
         'primaryColor': currentColor,
         'monthlyPrice': monthlyPrice,
         'setupFee': setupFee,
+        'agendaOsFeatures': agendaOsFeaturesJson,
       });
 
       if (widget.productId == 'barberflow') {
@@ -629,6 +670,103 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
                 ],
               ),
             ],
+            if (widget.productId == 'barberflow') ...[
+              const SizedBox(height: 28),
+              const Divider(color: Colors.white12, height: 1),
+              const SizedBox(height: 24),
+              const Text(
+                'Liberação de Recursos no Plano Básico',
+                style: TextStyle(
+                  color: textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Selecione quais telas e recursos os assinantes do Plano Básico terão acesso.',
+                style: TextStyle(color: textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B0C10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                ),
+                child: Column(
+                  children: [
+                    _buildFeatureToggle(
+                      title: 'Agendamentos e Calendário',
+                      subtitle: 'Essencial e sempre liberado',
+                      value: true,
+                      enabled: false,
+                      accentColor: color,
+                      onChanged: (_) {},
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildFeatureToggle(
+                      title: 'Planos de Assinatura',
+                      value: true,
+                      enabled: false,
+                      accentColor: color,
+                      onChanged: (_) {},
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildFeatureToggle(
+                      title: 'Catálogo de Serviços',
+                      value: _basicPlanAllowServices,
+                      enabled: true,
+                      accentColor: color,
+                      onChanged: (val) {
+                        setState(() => _basicPlanAllowServices = val);
+                      },
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildFeatureToggle(
+                      title: 'Membros e Equipe',
+                      value: _basicPlanAllowMembers,
+                      enabled: true,
+                      accentColor: color,
+                      onChanged: (val) {
+                        setState(() {
+                          _basicPlanAllowMembers = val;
+                          if (!val) {
+                            _basicPlanOnlyBarbers = true;
+                          }
+                        });
+                      },
+                    ),
+                    if (_basicPlanAllowMembers) ...[
+                      const Divider(color: Colors.white12, height: 1),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 16.0),
+                        child: _buildFeatureToggle(
+                          title: 'Restringir Equipe apenas a Barbeiros',
+                          subtitle: 'Oculta Clientes e Administradores no Plano Básico',
+                          value: _basicPlanOnlyBarbers,
+                          enabled: true,
+                          accentColor: color,
+                          onChanged: (val) {
+                            setState(() => _basicPlanOnlyBarbers = val);
+                          },
+                        ),
+                      ),
+                    ],
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildFeatureToggle(
+                      title: 'Painel Financeiro (Caixa e Gráficos)',
+                      value: _basicPlanAllowFinance,
+                      enabled: true,
+                      accentColor: color,
+                      onChanged: (val) {
+                        setState(() => _basicPlanAllowFinance = val);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
           Row(
             children: [
@@ -680,6 +818,42 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFeatureToggle({
+    required String title,
+    String? subtitle,
+    required bool value,
+    required bool enabled,
+    required Color accentColor,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return SwitchListTile(
+      title: Text(
+        title,
+        style: TextStyle(
+          color: enabled ? textPrimary : textPrimary.withValues(alpha: 0.5),
+          fontSize: 13,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle,
+              style: TextStyle(
+                color: enabled ? textSecondary.withValues(alpha: 0.7) : textSecondary.withValues(alpha: 0.4),
+                fontSize: 11,
+              ),
+            )
+          : null,
+      value: value,
+      activeColor: accentColor,
+      activeTrackColor: accentColor.withValues(alpha: 0.3),
+      inactiveThumbColor: Colors.grey,
+      inactiveTrackColor: Colors.white10,
+      onChanged: enabled ? onChanged : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     );
   }
 

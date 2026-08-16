@@ -250,18 +250,20 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
     int countEstoque = _trackers.where((t) => (t['status'] ?? 'inactive') == 'inactive' && t['vehicle'] == null).length;
     int countAtivo = _trackers.where((t) => t['vehicle'] != null || (t['status'] == 'online')).length;
     int countManutencao = _trackers.where((t) => t['status'] == 'offline' || t['status'] == 'no_signal').length;
+    int countSleeping = _trackers.where((t) => t['status'] == 'sleeping').length;
 
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          double cardWidth = (constraints.maxWidth - 32) / 3;
+          double cardWidth = (constraints.maxWidth - 48) / 4;
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _buildSummaryCard('Estoque', countEstoque.toString(), Icons.inventory_2, Colors.orange, cardWidth),
               _buildSummaryCard('Na Rua', countAtivo.toString(), Icons.directions_car, accentColor, cardWidth),
-              _buildSummaryCard('Manutenção', countManutencao.toString(), Icons.build, Colors.redAccent, cardWidth),
+              _buildSummaryCard('Em Descanso', countSleeping.toString(), Icons.bedtime_rounded, const Color(0xFFF59E0B), cardWidth),
+              _buildSummaryCard('Problema', countManutencao.toString(), Icons.build, Colors.redAccent, cardWidth),
             ],
           );
         }
@@ -360,6 +362,9 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
     if (hasVehicle || status == 'online') {
       statusColor = const Color(0xFF10B981); // Verde Esmeralda
       statusText = 'Ativo';
+    } else if (status == 'sleeping') {
+      statusColor = const Color(0xFFF59E0B); // Âmbar — modo descanso normal
+      statusText = 'Em Descanso';
     } else if (status == 'offline' || status == 'no_signal') {
       statusColor = Colors.redAccent;
       statusText = 'Desconectado / Sem Sinal';

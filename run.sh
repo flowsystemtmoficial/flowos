@@ -151,7 +151,55 @@ deploy_vercel() {
     echo -e "${GREEN}Iniciando Build Web e Deploy do ${project_name} para Vercel...${NC}"
     
     cd "${ROOT_DIR}/frontend" || return 1
-    flutter build web -t "${target_file}" --release || return 1
+
+    # Define o título e ícone baseado no entrypoint
+    local APP_TITLE="FlowOS"
+    local APP_ICON=""
+    
+    if [[ "${target_file}" == *"main_grillflow"* ]]; then
+        APP_TITLE="GrillFlow"
+        APP_ICON="assets/logos/grillflow/grillflow.png"
+    elif [[ "${target_file}" == *"main_barber"* ]]; then
+        APP_TITLE="Agenda OS"
+        APP_ICON="assets/logos/barbeflow/barberflow.png"
+    elif [[ "${target_file}" == *"main_tracker"* ]]; then
+        APP_TITLE="Sentinela GPS"
+        APP_ICON="assets/logos/sentinelagps/icon_tracker_final.png"
+    elif [[ "${target_file}" == *"main_admin"* ]]; then
+        APP_TITLE="FGA OS Admin"
+        APP_ICON="assets/logos/FGA OS/Logo_slogan.png"
+    fi
+
+    echo -e "${CYAN}Atualizando títulos e ícones temporários para a build do ${APP_TITLE}...${NC}"
+    sed -i "s/<title>flow_os<\/title>/<title>${APP_TITLE}<\/title>/g" web/index.html
+    sed -i "s/content=\"flow_os\"/content=\"${APP_TITLE}\"/g" web/index.html
+    
+    if [ -f "web/manifest.json" ]; then
+        sed -i "s/\"name\": \"flow_os\"/\"name\": \"${APP_TITLE}\"/g" web/manifest.json
+        sed -i "s/\"short_name\": \"flow_os\"/\"short_name\": \"${APP_TITLE}\"/g" web/manifest.json
+    fi
+    
+    if [ -n "${APP_ICON}" ] && [ -f "${APP_ICON}" ]; then
+        cp "${APP_ICON}" "web/favicon.png"
+        mkdir -p web/icons
+        cp "${APP_ICON}" "web/icons/Icon-192.png"
+        cp "${APP_ICON}" "web/icons/Icon-512.png"
+        cp "${APP_ICON}" "web/icons/Icon-maskable-192.png"
+        cp "${APP_ICON}" "web/icons/Icon-maskable-512.png"
+    fi
+
+    # Roda a build
+    flutter build web -t "${target_file}" --release --web-renderer canvaskit
+    local build_status=$?
+
+    # Restaura imediatamente os arquivos web originais para não sujar o Git do desenvolvedor
+    git checkout -- web/index.html web/manifest.json web/favicon.png web/icons/ 2>/dev/null
+    
+    if [ $build_status -ne 0 ]; then
+        echo -e "${RED}Erro: Falha na compilação do Flutter Web. Abortando deploy.${NC}"
+        return 1
+    fi
+
     echo -e "${CYAN}Build concluído na pasta: frontend/build/web. Iniciando deploy...${NC}"
     
     cp vercel.json build/web/

@@ -2,6 +2,46 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
 
+DateTime parseAppointmentDate(String? date, int createdAtMs) {
+  if (date != null && date.trim().isNotEmpty) {
+    final trimmed = date.trim();
+    if (trimmed.length >= 10) {
+      final parts = trimmed.substring(0, 10).split('-');
+      if (parts.length == 3) {
+        final year = int.tryParse(parts[0]);
+        final month = int.tryParse(parts[1]);
+        final day = int.tryParse(parts[2]);
+        if (year != null && month != null && day != null) {
+          return DateTime(year, month, day);
+        }
+      }
+    }
+    try {
+      final parsed = DateTime.parse(trimmed);
+      return DateTime(parsed.year, parsed.month, parsed.day);
+    } catch (_) {}
+  }
+
+  if (createdAtMs > 0) {
+    final parsed = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day);
+}
+
+String formatAppointmentDate(DateTime date) {
+  return '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+}
+
+bool barberNamesMatch(String? a, String? b) {
+  if (a == null || b == null) return false;
+  return a.trim().toLowerCase() == b.trim().toLowerCase();
+}
+
 class Appointment {
   final String id;
   final String customerName;
@@ -22,6 +62,7 @@ class Appointment {
   });
 
   factory Appointment.fromJson(Map<String, dynamic> json) {
+    final createdAt = (json['_creationTime'] as num?)?.toInt() ?? 0;
     return Appointment(
       id: json['_id'],
       customerName: json['customerName'] ?? '',
@@ -29,12 +70,14 @@ class Appointment {
       time: json['time'] ?? '',
       barber: json['barber'],
       date: json['date'],
-      createdAt: (json['_creationTime'] as num?)?.toInt() ?? 0,
+      createdAt: createdAt,
     );
   }
+
+  DateTime get localDate => parseAppointmentDate(date, createdAt);
 }
 
-final appointmentsProvider = FutureProvider.autoDispose<List<Appointment>>((ref) async {
+final appointmentsProvider = FutureProvider<List<Appointment>>((ref) async {
   final client = ref.watch(convexClientProvider);
   final currentUser = ref.watch(currentUserProvider);
   

@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/auth/auth_service.dart';
 import 'widgets/barber_promo_carousel.dart';
+import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/network/convex_client.dart';
 // Import do provider do financeiro para mudar a aba caso o usuário pesquise pelas métricas
 import '../../finance/data/finance_service.dart';
 import 'agenda_os_plans_provider.dart';
@@ -137,12 +140,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       route: '/members/new?role=cliente',
       icon: CupertinoIcons.person_add,
     ),
-    _SearchableScreen(
-      title: 'Novo Barbeiro',
-      description: 'Cadastrar um novo membro na equipe',
-      route: '/barbers/new',
-      icon: CupertinoIcons.person_badge_plus,
-    ),
+
     _SearchableScreen(
       title: 'Novo Serviço',
       description: 'Cadastrar cortes e serviços na tabela',
@@ -170,12 +168,16 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       final descMatch = screen.description.toLowerCase().contains(query.toLowerCase());
       if (!(titleMatch || descMatch)) return false;
 
-      // Se no Plano Básico, esconde as telas restritas do resultado da busca
       if (activePlan == AgendaOsPlan.appointmentsOnly) {
-        final isLocked = screen.route != '/appointments' &&
+        final List<dynamic> basicFeatures = ref.read(agendaOsFeaturesProvider)?['basicPlanFeatures'] as List<dynamic>? ?? [
+          '/appointments',
+          '/plans',
+          '/members/directory',
+          '/members/services'
+        ];
+        final isLocked = !basicFeatures.contains(screen.route) &&
             screen.route != '/dashboard/new' &&
             screen.route != '/dashboard/new?retroactive=true' &&
-            screen.route != '/plans' &&
             screen.route != '/settings';
         if (isLocked) return false;
       }
@@ -199,6 +201,10 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
     final financeAsync = ref.watch(financeSummaryProvider);
     final isFinanceLoading = financeAsync.isLoading;
     final activePlan = ref.watch(agendaOsPlanProvider);
+    final userContextAsync = ref.watch(userContextProvider);
+    final userContext = userContextAsync.value;
+    final organization = userContext?['organization'] as Map<String, dynamic>?;
+    final organizationIsFallback = organization?['isFallback'] as bool? ?? false;
 
     if (_isLoading || isFinanceLoading || !_imagesLoaded) {
       return Scaffold(
@@ -234,17 +240,6 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
 
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
-
-    // Saudação inteligente dinâmica por horário
-    final hour = DateTime.now().hour;
-    String greeting = 'Olá';
-    if (hour >= 5 && hour < 12) {
-      greeting = 'Bom dia';
-    } else if (hour >= 12 && hour < 18) {
-      greeting = 'Boa tarde';
-    } else {
-      greeting = 'Boa noite';
-    }
 
     // Obtendo dados de autenticação reais via Riverpod
     final currentUser = ref.watch(currentUserProvider);
@@ -344,11 +339,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         iconAsset: 'assets/icons/novo-cliente.png',
         route: '/members/new?role=cliente',
       ),
-      _QuickActionItem(
-        label: 'Novo Barbeiro',
-        iconAsset: 'assets/icons/novo-barbeiro.png',
-        route: '/barbers/new',
-      ),
+
       _QuickActionItem(
         label: 'Novo Serviço',
         iconAsset: 'assets/icons/novo-servico.png',
@@ -356,8 +347,16 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       ),
     ];
 
+    final featuresMap = ref.watch(agendaOsFeaturesProvider);
+    final List<dynamic> basicPlanFeatures = featuresMap?['basicPlanFeatures'] as List<dynamic>? ?? [
+      '/appointments',
+      '/plans',
+      '/members/directory',
+      '/members/services'
+    ];
+
     final filteredModules = activePlan == AgendaOsPlan.appointmentsOnly
-        ? modules.where((m) => m.route == '/appointments' || m.route == '/plans').toList()
+        ? modules.where((m) => basicPlanFeatures.contains(m.route)).toList()
         : modules;
 
     final filteredQuickActions = activePlan == AgendaOsPlan.appointmentsOnly
@@ -365,9 +364,24 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         : quickActions;
 
     Widget buildQuickActionItem(_QuickActionItem action) {
-      final isActionLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
-          action.route != '/dashboard/new' &&
-          action.route != '/dashboard/new?retroactive=true';
+      final featuresMap = ref.read(agendaOsFeaturesProvider);
+      final List<dynamic> basicFeatures = featuresMap?['basicPlanFeatures'] as List<dynamic>? ?? [
+        '/appointments',
+        '/plans',
+        '/members/directory',
+        '/members/services'
+      ];
+
+      bool isActionLocked = false;
+      if (activePlan == AgendaOsPlan.appointmentsOnly) {
+        if (action.route == '/finance/expense/new') {
+          isActionLocked = !basicFeatures.contains('/finance');
+        } else if (action.route == '/members/new?role=cliente' || action.route == '/barbers/new') {
+          isActionLocked = !basicFeatures.contains('/members/directory');
+        } else if (action.route == '/members/services/new') {
+          isActionLocked = !basicFeatures.contains('/members/services');
+        }
+      }
 
       return GestureDetector(
         onTap: () {
@@ -377,72 +391,111 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
             context.push(action.route);
           }
         },
-        child: SizedBox(
-          width: 75,
-          child: Column(
-            children: [
-              // Botão Circular Premium com glow sutil
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isActionLocked 
-                        ? Colors.redAccent.withValues(alpha: 0.1) 
-                        : const Color(0xFF007788).withValues(alpha: 0.2),
-                    width: 1.0,
-                  ),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
+        child: Container(
+          width: 152,
+          height: 60,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFF1A1A22).withValues(alpha: 0.8),
+                const Color(0xFF101014).withValues(alpha: 0.95),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isActionLocked
+                  ? Colors.redAccent.withValues(alpha: 0.12)
+                  : const Color(0xFF00F0FF).withValues(alpha: 0.15),
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.25),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                child: Row(
                   children: [
-                    Opacity(
-                      opacity: isActionLocked ? 0.35 : 1.0,
-                      child: Image.asset(
-                        action.iconAsset,
-                        width: 26,
-                        height: 26,
-                        fit: BoxFit.contain,
+                    // Ícone com background sutil
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isActionLocked
+                            ? Colors.redAccent.withValues(alpha: 0.08)
+                            : const Color(0xFF00F0FF).withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isActionLocked
+                              ? Colors.redAccent.withValues(alpha: 0.18)
+                              : const Color(0xFF00F0FF).withValues(alpha: 0.18),
+                          width: 1,
+                        ),
                       ),
-                    ),
-                    if (isActionLocked)
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF16161C),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            CupertinoIcons.lock_fill,
-                            size: 10,
-                            color: Colors.white70,
+                      child: Center(
+                        child: Opacity(
+                          opacity: isActionLocked ? 0.4 : 1.0,
+                          child: Image.asset(
+                            action.iconAsset,
+                            width: 18,
+                            height: 18,
+                            fit: BoxFit.contain,
                           ),
                         ),
                       ),
+                    ),
+                    const SizedBox(width: 10),
+                    // Rótulo da ação
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  action.label,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: isActionLocked
+                                        ? Colors.white.withValues(alpha: 0.4)
+                                        : Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                              if (isActionLocked) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  CupertinoIcons.lock_fill,
+                                  size: 11,
+                                  color: Colors.redAccent.withValues(alpha: 0.7),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
-              // Rótulo da ação centralizado
-              Text(
-                action.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  color: isActionLocked 
-                      ? Colors.white.withValues(alpha: 0.4) 
-                      : Colors.white.withValues(alpha: 0.8),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -495,64 +548,83 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
               slivers: [
                 SliverToBoxAdapter(
                   child: FlowCommandCenterHeader(
-                    title: greeting,
-                    subtitleWidget: GestureDetector(
-                      onTap: () => context.push('/plans'),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: activePlan == AgendaOsPlan.appointmentsOnly 
-                              ? const Color(0xFFA855F7).withValues(alpha: 0.15) 
-                              : const Color(0xFF10B981).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: activePlan == AgendaOsPlan.appointmentsOnly 
-                                ? const Color(0xFFA855F7).withValues(alpha: 0.3) 
-                                : const Color(0xFF10B981).withValues(alpha: 0.3),
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              activePlan == AgendaOsPlan.appointmentsOnly 
-                                  ? CupertinoIcons.lock 
-                                  : CupertinoIcons.checkmark_shield,
-                              size: 11,
+                    title: 'Agenda OS',
+                    subtitleWidget: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return GestureDetector(
+                          onTap: () => context.push('/plans'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
                               color: activePlan == AgendaOsPlan.appointmentsOnly 
-                                  ? const Color(0xFFA855F7) 
-                                  : const Color(0xFF10B981),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              activePlan == AgendaOsPlan.appointmentsOnly 
-                                  ? 'Plano Básico (Agendamentos)' 
-                                  : 'Plano Premium (Acesso Total)',
-                              style: GoogleFonts.inter(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
+                                  ? const Color(0xFFA855F7).withValues(alpha: 0.15) 
+                                  : const Color(0xFF10B981).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                    ? const Color(0xFFA855F7).withValues(alpha: 0.3) 
+                                    : const Color(0xFF10B981).withValues(alpha: 0.3),
+                                width: 1.0,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 9,
-                              color: Colors.white.withValues(alpha: 0.7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  activePlan == AgendaOsPlan.appointmentsOnly 
+                                      ? CupertinoIcons.lock 
+                                      : CupertinoIcons.checkmark_shield,
+                                  size: 11,
+                                  color: activePlan == AgendaOsPlan.appointmentsOnly 
+                                      ? const Color(0xFFA855F7) 
+                                      : const Color(0xFF10B981),
+                                ),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (constraints.maxWidth - 50).clamp(0.0, double.infinity),
+                                  ),
+                                  child: Text(
+                                    activePlan == AgendaOsPlan.appointmentsOnly 
+                                        ? 'Plano Básico' 
+                                        : 'Plano Premium',
+                                    style: GoogleFonts.inter(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  CupertinoIcons.chevron_right,
+                                  size: 9,
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      }
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: padding, vertical: 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                if (organizationIsFallback)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: padding, vertical: 12),
+                      child: _buildCreateWorkspaceBanner(context),
+                    ),
+                  ),
+                if (activePlan != AgendaOsPlan.appointmentsOnly)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: padding, vertical: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                         // Row 2: Campo de Busca pílula e Botão de Filtro à direita
                         Row(
                           children: [
@@ -742,64 +814,20 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                     ),
                   ),
                 ),
-                // Carrossel Promocional de Banners (Afastado do cabeçalho)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 24.0, bottom: 28.0),
-                    child: const BarberPromoCarousel(),
-                  ),
-                ),
-                // Seção de Ações Rápidas (Estilo horizontal de ícones circulares, movido para o topo dos links)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: padding,
-                      right: padding,
-                      top: 12.0,
-                      bottom: 24.0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'AÇÕES RÁPIDAS',
-                          style: TextStyle(
-                            color: Color(0xFF00F0FF),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2.0,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        isWeb
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: filteredQuickActions.map((action) => buildQuickActionItem(action)).toList(),
-                              )
-                            : SizedBox(
-                                height: 95,
-                                child: ListView.builder(
-                                  scrollDirection: Axis.horizontal,
-                                  physics: const BouncingScrollPhysics(),
-                                  itemCount: filteredQuickActions.length,
-                                  itemBuilder: (context, index) {
-                                    final action = filteredQuickActions[index];
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 18.0),
-                                      child: buildQuickActionItem(action),
-                                    );
-                                  },
-                                ),
-                              ),
-                      ],
+                if (activePlan != AgendaOsPlan.appointmentsOnly)
+                  // Carrossel Promocional de Banners (Afastado do cabeçalho)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 24.0, bottom: 28.0),
+                      child: const BarberPromoCarousel(),
                     ),
                   ),
-                ),
                 // Módulos Corporativos de Layout Grid (1 coluna no mobile, 2 colunas na web)
                 SliverPadding(
                   padding: EdgeInsets.only(
                     left: padding,
                     right: padding,
+                    top: 28.0,
                     bottom: 40.0,
                   ),
                   sliver: SliverGrid(
@@ -812,9 +840,8 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
                         final mod = filteredModules[index];
-                        final isLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
-                            mod.route != '/appointments' &&
-                            mod.route != '/plans';
+                         final isLocked = activePlan == AgendaOsPlan.appointmentsOnly &&
+                             !basicPlanFeatures.contains(mod.route);
 
                         return ClipRRect(
                           borderRadius: BorderRadius.circular(24),
@@ -1085,6 +1112,252 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCreateWorkspaceBanner(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1E1B4B), // Roxo profundo
+            Color(0xFF0F172A), // Slate escuro
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+            blurRadius: 15,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  CupertinoIcons.building_2_fill,
+                  color: Color(0xFF00F0FF),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Empresa de Demonstração',
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Você está conectado à barbearia compartilhada de testes. Crie seu próprio espaço de trabalho para gerenciar seus próprios barbeiros, serviços e agendamentos de forma isolada.',
+            style: GoogleFonts.inter(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          ElevatedButton(
+            onPressed: () => _showCreateWorkspaceDialog(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00F0FF),
+              foregroundColor: const Color(0xFF0B0C10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: 0,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Criar Minha Barbearia',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(CupertinoIcons.arrow_right, size: 14),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCreateWorkspaceDialog(BuildContext context) {
+    final textController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool isDialogLoading = false;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              backgroundColor: const Color(0xFF16161C),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Colors.white12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Criar Nova Barbearia',
+                        style: GoogleFonts.inter(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Dê um nome para o seu espaço de trabalho. Ele será criado exclusivamente para você.',
+                        style: GoogleFonts.inter(
+                          color: Colors.white54,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: textController,
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        decoration: InputDecoration(
+                          hintText: 'Ex: Barbearia Imperial',
+                          hintStyle: const TextStyle(color: Colors.white30),
+                          filled: true,
+                          fillColor: Colors.black26,
+                          prefixIcon: const Icon(CupertinoIcons.building_2_fill, color: Color(0xFF00F0FF), size: 18),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Color(0xFF00F0FF)),
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Por favor, insira o nome.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: isDialogLoading ? null : () => Navigator.pop(context),
+                            child: const Text(
+                              'Cancelar',
+                              style: TextStyle(color: Colors.white54),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ElevatedButton(
+                            onPressed: isDialogLoading
+                                ? null
+                                : () async {
+                                    if (formKey.currentState!.validate()) {
+                                      setDialogState(() => isDialogLoading = true);
+                                      try {
+                                        final convex = ref.read(convexClientProvider);
+                                        await convex.mutation('api:createOrganization', <String, dynamic>{
+                                          'name': textController.text.trim(),
+                                        });
+                                        if (context.mounted) {
+                                          Navigator.pop(context);
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('Barbearia criada com sucesso!'),
+                                              backgroundColor: Colors.green,
+                                            ),
+                                          );
+                                        }
+                                        ref.invalidate(userContextProvider);
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('Erro ao criar barbearia: $e'),
+                                              backgroundColor: Colors.redAccent,
+                                            ),
+                                          );
+                                        }
+                                      } finally {
+                                        setDialogState(() => isDialogLoading = false);
+                                      }
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF00F0FF),
+                              foregroundColor: const Color(0xFF0B0C10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: isDialogLoading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Color(0xFF0B0C10),
+                                    ),
+                                  )
+                                : const Text('Criar', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );

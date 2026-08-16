@@ -1,15 +1,18 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../dashboard/presentation/agenda_os_plans_provider.dart';
+import '../../../core/config/dynamic_config_service.dart';
 
-class MembersDirectoryScreen extends StatelessWidget {
+class MembersDirectoryScreen extends ConsumerWidget {
   const MembersDirectoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
     double padding = 16.0;
@@ -29,6 +32,8 @@ class MembersDirectoryScreen extends StatelessWidget {
     final double totalSpacing = (crossAxisCount - 1) * 16.0;
     final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
     final double childAspectRatio = cellWidth / cardHeight;
+
+    final activePlan = ref.watch(agendaOsPlanProvider);
 
     final modules = [
       _DirectoryItem(
@@ -60,6 +65,13 @@ class MembersDirectoryScreen extends StatelessWidget {
       ),
     ];
 
+    final featuresMap = ref.watch(agendaOsFeaturesProvider);
+    final basicPlanOnlyBarbers = featuresMap?['basicPlanOnlyBarbers'] as bool? ?? true;
+
+    final filteredModules = (activePlan == AgendaOsPlan.appointmentsOnly && basicPlanOnlyBarbers)
+        ? modules.where((m) => m.route == '/members/directory/list/barbeiro').toList()
+        : modules;
+
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -86,9 +98,9 @@ class MembersDirectoryScreen extends StatelessWidget {
               mainAxisSpacing: 16.0,
               childAspectRatio: childAspectRatio,
             ),
-            itemCount: modules.length,
+            itemCount: filteredModules.length,
             itemBuilder: (context, index) {
-              final mod = modules[index];
+              final mod = filteredModules[index];
               return ClipRRect(
                 borderRadius: BorderRadius.circular(24),
                 child: BackdropFilter(

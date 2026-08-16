@@ -12,6 +12,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/utils/url_helper.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_provider.dart';
 import 'agenda_os_plans_provider.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../tracking/domain/tracking_provider.dart';
@@ -40,7 +41,7 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
   bool _isFollowing = true;
   LatLng? _lastKnownPosition;
   final Set<Marker> _markers = {};
-  String? _planStr;
+  String? _planStr = 'AgendaOsPlan.allAccess';
   Map<String, dynamic>? _userData;
 
   @override
@@ -54,16 +55,142 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
   Future<void> _loadUserPlan() async {
     final email = widget.userData?['email'] as String?;
     if (email != null) {
-      final prefs = await SharedPreferences.getInstance();
-      final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
-      if (mounted) {
-        setState(() {
-          _planStr = prefs.getString(planKey) ?? 'AgendaOsPlan.allAccess';
-        });
+      try {
+        final convex = ref.read(convexClientProvider);
+        final planVal = await convex.query('api:getUserPlan', {'email': email});
+        if (mounted && planVal != null) {
+          setState(() {
+            _planStr = planVal as String;
+          });
+          final prefs = await SharedPreferences.getInstance();
+          final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
+          await prefs.setString(planKey, planVal as String);
+        }
+      } catch (_) {
+        final prefs = await SharedPreferences.getInstance();
+        final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
+        if (mounted) {
+          setState(() {
+            _planStr = prefs.getString(planKey) ?? 'AgendaOsPlan.allAccess';
+          });
+        }
       }
     }
   }
 
+  Future<void> _showChangePlanDialog(String email) async {
+    final prefs = await SharedPreferences.getInstance();
+    final planKey = 'agenda_os_active_plan_${email.toLowerCase().trim()}';
+    
+    if (!mounted) return;
+    
+    final selectedPlan = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF16161C),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Colors.white10),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.star_outline_rounded, color: Color(0xFF00F0FF), size: 28),
+                SizedBox(width: 10),
+                Text('Gerenciar Plano', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Selecione o plano da Agenda OS para o usuário $email:',
+                  style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 20),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Plano Básico (Agendamentos)', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Limita o acesso apenas à agenda de agendamentos.', style: TextStyle(color: FlowTheme.textSecondary, fontSize: 11)),
+                  leading: Radio<String>(
+                    value: 'AgendaOsPlan.appointmentsOnly',
+                    groupValue: _planStr,
+                    activeColor: const Color(0xFF00F0FF),
+                    onChanged: (value) => Navigator.pop(context, value),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Plano Premium (Acesso Total)', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Acesso total a todas as funcionalidades do aplicativo.', style: TextStyle(color: FlowTheme.textSecondary, fontSize: 11)),
+                  leading: Radio<String>(
+                    value: 'AgendaOsPlan.allAccess',
+                    groupValue: _planStr,
+                    activeColor: const Color(0xFF00F0FF),
+                    onChanged: (value) => Navigator.pop(context, value),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selectedPlan != null && mounted) {
+      setState(() {
+        _isSending = true;
+      });
+      try {
+        final convex = ref.read(convexClientProvider);
+        await convex.mutation('api:updateUserPlan', {
+          'email': email,
+          'plan': selectedPlan,
+        });
+
+        await prefs.setString(planKey, selectedPlan);
+        ref.invalidate(userContextProvider);
+
+        setState(() {
+          _planStr = selectedPlan;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Plano da Agenda OS atualizado com sucesso no servidor!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Erro ao atualizar plano no servidor: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isSending = false;
+          });
+        }
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -788,6 +915,11 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
     final role = _userData?['role'] ?? 'Cliente';
     final photoUrl = _userData?['photo_url'];
     final active = _userData?['active'] ?? true;
+    final extraApps = (_userData?['extra_apps'] as List<dynamic>?) ?? [];
+    final hasBarberAccess = widget.productId == 'barberflow' || 
+                            _userData?['app'] == 'barberflow' || 
+                            _userData?['app'] == 'barber' ||
+                            extraApps.any((ea) => ea['app'] == 'barberflow' || ea['app'] == 'barber');
 
 
 
@@ -1000,12 +1132,23 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                         ),
                         const SizedBox(height: 16),
                       ],
-                      if (widget.productId == 'barberflow' && _planStr != null) ...[
-                        _buildDetailRow(
-                          icon: Icons.star_rounded,
-                          label: 'Plano Ativo',
-                          value: _planStr == 'AgendaOsPlan.appointmentsOnly' ? 'Básico' : 'Premium',
-                          color: _planStr == 'AgendaOsPlan.appointmentsOnly' ? const Color(0xFF3B82F6) : const Color(0xFFA855F7),
+                      if (hasBarberAccess && _planStr != null) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildDetailRow(
+                                icon: Icons.star_rounded,
+                                label: 'Plano Ativo (Agenda OS)',
+                                value: _planStr == 'AgendaOsPlan.appointmentsOnly' ? 'Básico (Agendamentos)' : 'Premium (Acesso Total)',
+                                color: _planStr == 'AgendaOsPlan.appointmentsOnly' ? const Color(0xFF3B82F6) : const Color(0xFFA855F7),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.change_circle_outlined, color: Color(0xFF00F0FF)),
+                              onPressed: () => _showChangePlanDialog(email),
+                              tooltip: 'Alterar Plano',
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 16),
                       ],

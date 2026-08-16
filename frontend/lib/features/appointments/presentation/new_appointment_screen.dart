@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
@@ -35,13 +37,14 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   
-  ServiceModel? _selectedService;
+  final List<ServiceModel> _selectedServices = [];
   Member? _selectedBarber;
   DateTime _selectedDate = DateTime.now();
   late DateTime _currentDisplayMonth;
   String? _selectedTime;
   
   bool _isLoading = false;
+  final Set<String> _expandedCategories = {};
 
   final List<String> _allTimes = [
     '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
@@ -67,7 +70,7 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
 
   bool get _canConfirm => 
       _nameController.text.trim().isNotEmpty && 
-      _selectedService != null && 
+      _selectedServices.isNotEmpty && 
       _selectedBarber != null &&
       _selectedTime != null && 
       !_isLoading;
@@ -107,10 +110,10 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
       await convex.mutation('api:createAppointment', {
         'customerName': _nameController.text.trim(),
         'customerPhone': _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
-        'service': _selectedService!.name,
+        'service': _selectedServices.map((s) => s.name).join(' + '),
         'barber': _selectedBarber!.name,
         'time': _selectedTime!,
-        'date': _selectedDate.toIso8601String(),
+        'date': formatAppointmentDate(_selectedDate),
       });
       
       ref.invalidate(appointmentsProvider);
@@ -169,129 +172,116 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
               // === SEÇÃO 1: CLIENTE ===
               _buildSectionTitle('Cliente'),
               const SizedBox(height: 12),
-              TextField(
-                controller: _nameController,
-                autofocus: false,
-                style: GoogleFonts.inter(
-                  color: Colors.white, 
-                  fontSize: 16, 
-                  fontWeight: FontWeight.w500
-                ),
-                cursorColor: FlowTheme.accentCyan,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  hintText: 'Nome do cliente...',
-                  hintStyle: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.3)),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: FlowTheme.accentCyan, width: 1.5),
-                  ),
+              _buildGlassmorphicContainer(
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _nameController,
+                      autofocus: false,
+                      style: GoogleFonts.inter(
+                        color: Colors.white, 
+                        fontSize: 16, 
+                        fontWeight: FontWeight.w500
+                      ),
+                      cursorColor: FlowTheme.accentCyan,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        hintText: 'Nome do cliente...',
+                        hintStyle: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.3)),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.03),
+                        prefixIcon: const Icon(CupertinoIcons.person, color: Colors.white54, size: 20),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05), width: 1),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: const BorderSide(color: FlowTheme.accentCyan, width: 1.5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      style: GoogleFonts.inter(
+                        color: Colors.white, 
+                        fontSize: 16, 
+                        fontWeight: FontWeight.w500
+                      ),
+                      cursorColor: FlowTheme.accentCyan,
+                      decoration: InputDecoration(
+                        hintText: 'Telefone (Opcional)',
+                        hintStyle: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.3)),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.03),
+                        prefixIcon: const Icon(CupertinoIcons.phone, color: Colors.white54, size: 20),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.05), width: 1),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          borderSide: const BorderSide(color: FlowTheme.accentCyan, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                style: GoogleFonts.inter(
-                  color: Colors.white, 
-                  fontSize: 16, 
-                  fontWeight: FontWeight.w500
-                ),
-                cursorColor: FlowTheme.accentCyan,
-                decoration: InputDecoration(
-                  hintText: 'Telefone (Opcional)',
-                  hintStyle: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.3)),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
-                  prefixIcon: Icon(CupertinoIcons.phone, color: Colors.white.withValues(alpha: 0.5), size: 20),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: FlowTheme.accentCyan, width: 1.5),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 36),
+              const SizedBox(height: 24),
 
               // === SEÇÃO 2: SERVIÇO ===
-              _buildSectionTitle('Serviço'),
-              const SizedBox(height: 16),
-              _buildServicesSelector(),
-              
-              const SizedBox(height: 36),
+              _buildSectionTitle('Serviço (Selecione um ou mais)'),
+              const SizedBox(height: 12),
+              _buildGlassmorphicContainer(
+                padding: 12,
+                child: _buildServicesSelector(),
+              ),
+              const SizedBox(height: 24),
 
               // === SEÇÃO 3: BARBEIRO ===
               _buildSectionTitle('Barbeiro'),
-              const SizedBox(height: 16),
-              _buildBarbersSelector(),
-
-              const SizedBox(height: 36),
+              const SizedBox(height: 12),
+              _buildGlassmorphicContainer(
+                padding: 16,
+                child: _buildBarbersSelector(),
+              ),
+              const SizedBox(height: 24),
 
               // === SEÇÃO 4: DATA ===
               _buildSectionTitle('Data do Agendamento'),
-              const SizedBox(height: 16),
-              _buildDatePicker(),
-
-              const SizedBox(height: 36),
+              const SizedBox(height: 12),
+              _buildGlassmorphicContainer(
+                padding: 16,
+                child: _buildDatePicker(),
+              ),
+              const SizedBox(height: 24),
 
               // === SEÇÃO 5: HORÁRIO ===
               _buildSectionTitle('Horários Disponíveis'),
-              const SizedBox(height: 16),
-              _buildTimesSelector(),
-
-              const SizedBox(height: 48),
-
-              // === BOTÃO DE CONFIRMAR LIVRE ===
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _canConfirm ? _createAppointment : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: FlowTheme.accentCyan,
-                    foregroundColor: Colors.black,
-                    disabledBackgroundColor: Colors.white.withValues(alpha: 0.05),
-                    disabledForegroundColor: Colors.white.withValues(alpha: 0.3),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-                    elevation: _canConfirm ? 4 : 0,
-                    shadowColor: FlowTheme.accentCyan.withValues(alpha: 0.5),
-                  ),
-                  child: _isLoading 
-                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                      : Text(
-                    widget.isRetroactive ? 'Salvar Histórico' : 'Confirmar Agendamento',
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 12),
+              _buildGlassmorphicContainer(
+                padding: 16,
+                child: _buildTimesSelector(),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 100), // Espaço extra para não cobrir com o painel inferior
             ],
           ),
         ),
       ),
+      bottomNavigationBar: _buildBottomPanel(),
     ));
   }
 
@@ -310,6 +300,7 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
 
   Widget _buildServicesSelector() {
     final servicesAsync = ref.watch(servicesProvider);
+    final categoriesAsync = ref.watch(categoriesProvider);
 
     return servicesAsync.when(
       loading: () => const Center(
@@ -330,94 +321,277 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
           );
         }
 
-        // Apenas serviços ativos
         final activeServices = services.where((s) => s.active).toList();
 
-        return SizedBox(
-          height: 220,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: activeServices.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 16),
-            itemBuilder: (context, index) {
-              final service = activeServices[index];
-              final isSelected = _selectedService?.id == service.id;
-              
-              return GestureDetector(
-                onTap: () => setState(() => _selectedService = service),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 260,
-                  decoration: BoxDecoration(
-                    color: FlowTheme.surface, // Cartão sempre tem cor de fundo
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected 
-                          ? FlowTheme.accentCyan 
-                          : Colors.white.withValues(alpha: 0.05),
-                      width: isSelected ? 2 : 1,
-                    ),
-                    boxShadow: isSelected ? [
-                      BoxShadow(
-                        color: FlowTheme.accentCyan.withValues(alpha: 0.2),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      )
-                    ] : [],
+        return categoriesAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator(color: FlowTheme.accentCyan)),
+          error: (err, _) => _buildListWithoutCategories(activeServices),
+          data: (categories) {
+            if (categories.isEmpty) {
+              return _buildListWithoutCategories(activeServices);
+            }
+
+            final Map<String, List<ServiceModel>> grouped = {};
+            final Map<String, String> categoryNames = {};
+
+            for (final cat in categories) {
+              grouped[cat.id] = [];
+              categoryNames[cat.id] = cat.name;
+            }
+            
+            final List<ServiceModel> uncategorized = [];
+
+            for (final s in activeServices) {
+              if (s.categoryId != null && grouped.containsKey(s.categoryId)) {
+                grouped[s.categoryId!]!.add(s);
+              } else {
+                uncategorized.add(s);
+              }
+            }
+
+            final List<Widget> children = [];
+
+            for (final catId in grouped.keys) {
+              final catServices = grouped[catId]!;
+              if (catServices.isNotEmpty) {
+                children.add(_buildCategorySection(catId, categoryNames[catId]!, catServices));
+                children.add(const SizedBox(height: 20));
+              }
+            }
+
+            if (uncategorized.isNotEmpty) {
+              children.add(_buildCategorySection("uncategorized", "Geral", uncategorized));
+              children.add(const SizedBox(height: 20));
+            }
+
+            if (children.isEmpty) {
+              return const Text(
+                "Nenhum serviço ativo disponível.",
+                style: TextStyle(color: FlowTheme.textSecondary),
+              );
+            }
+
+            children.removeLast();
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildListWithoutCategories(List<ServiceModel> activeServices) {
+    return SizedBox(
+      height: 220,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: activeServices.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 16),
+        itemBuilder: (context, index) {
+          final service = activeServices[index];
+          return _buildServiceItem(service);
+        },
+      ),
+    );
+  }
+
+  Widget _buildCategorySection(String categoryId, String categoryName, List<ServiceModel> categoryServices) {
+    final isExpanded = _expandedCategories.contains(categoryId);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: () {
+            setState(() {
+              if (isExpanded) {
+                _expandedCategories.remove(categoryId);
+              } else {
+                _expandedCategories.add(categoryId);
+              }
+            });
+          },
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  categoryName.toUpperCase(),
+                  style: GoogleFonts.inter(
+                    color: FlowTheme.accentCyan,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.5,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                ),
+                Icon(
+                  isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                  color: FlowTheme.accentCyan,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        AnimatedCrossFade(
+          firstChild: const SizedBox.shrink(),
+          secondChild: SizedBox(
+            height: 220,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: categoryServices.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 16),
+              itemBuilder: (context, index) {
+                final service = categoryServices[index];
+                return _buildServiceItem(service);
+              },
+            ),
+          ),
+          crossFadeState: isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 250),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildServiceItem(ServiceModel service) {
+    final isSelected = _selectedServices.any((s) => s.id == service.id);
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          if (isSelected) {
+            _selectedServices.removeWhere((s) => s.id == service.id);
+          } else {
+            _selectedServices.add(service);
+          }
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 260,
+        decoration: BoxDecoration(
+          color: FlowTheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected 
+                ? FlowTheme.accentCyan 
+                : Colors.white.withValues(alpha: 0.05),
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: isSelected ? [
+            BoxShadow(
+              color: FlowTheme.accentCyan.withValues(alpha: 0.2),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ] : [],
+        ),
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                    child: service.photoUrl != null && service.photoUrl!.isNotEmpty
+                        ? (service.photoUrl!.startsWith('assets/')
+                            ? Image.asset(
+                                service.photoUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) => _buildPlaceholderImage(),
+                              )
+                            : Image.network(
+                                normalizeUrl(service.photoUrl!),
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) => _buildPlaceholderImage(),
+                              ))
+                        : _buildPlaceholderImage(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                          child: service.photoUrl != null && service.photoUrl!.isNotEmpty
-                              ? Image.network(
-                                  service.photoUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => _buildPlaceholderImage(),
-                                )
-                              : _buildPlaceholderImage(),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(
-                                service.name,
-                                style: TextStyle(
-                                  color: isSelected ? FlowTheme.accentCyan : FlowTheme.textPrimary,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             Text(
-                              service.formattedPrice,
+                              service.name,
                               style: TextStyle(
                                 color: isSelected ? FlowTheme.accentCyan : FlowTheme.textPrimary,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 16,
+                                fontSize: 15,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              service.durationMinutes != null
+                                  ? '${service.durationMinutes} min'
+                                  : 'Duração variável',
+                              style: const TextStyle(
+                                color: FlowTheme.textSecondary,
+                                fontSize: 12,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      Text(
+                        service.formattedPrice,
+                        style: TextStyle(
+                          color: isSelected ? FlowTheme.accentCyan : FlowTheme.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
-        );
-      },
+              ],
+            ),
+            Positioned(
+              top: 12,
+              right: 12,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isSelected ? FlowTheme.accentCyan : Colors.black.withValues(alpha: 0.5),
+                  border: Border.all(
+                    color: isSelected ? FlowTheme.accentCyan : Colors.white.withValues(alpha: 0.3),
+                    width: 1.5,
+                  ),
+                  boxShadow: isSelected ? [
+                    BoxShadow(
+                      color: FlowTheme.accentCyan.withValues(alpha: 0.3),
+                      blurRadius: 6,
+                      spreadRadius: 1,
+                    )
+                  ] : [],
+                ),
+                child: isSelected
+                    ? const Icon(Icons.check, color: Colors.black, size: 14, fontWeight: FontWeight.bold)
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -472,8 +646,24 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
                   width: 95,
                   padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
                   decoration: BoxDecoration(
-                    color: isSelected ? FlowTheme.accentCyan : const Color(0xFF1E1E1E),
-                    borderRadius: BorderRadius.circular(24),
+                    gradient: isSelected
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFFA855F7), // Roxo do design
+                              Color(0xFF7C3AED), // Roxo mais escuro
+                            ],
+                          )
+                        : null,
+                    color: isSelected ? null : Colors.white.withValues(alpha: 0.02),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isSelected
+                          ? Colors.purpleAccent.withValues(alpha: 0.5)
+                          : Colors.white.withValues(alpha: 0.05),
+                      width: 1,
+                    ),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -487,7 +677,9 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
                           color: Colors.white.withValues(alpha: 0.1),
                           image: barber.photoUrl != null && barber.photoUrl!.isNotEmpty
                               ? DecorationImage(
-                                  image: NetworkImage(normalizeUrl(barber.photoUrl!)),
+                                  image: (barber.photoUrl!.startsWith('data:image')
+                                      ? MemoryImage(base64Decode(barber.photoUrl!.split(',').last)) as ImageProvider
+                                      : NetworkImage(normalizeUrl(barber.photoUrl!)) as ImageProvider),
                                   fit: BoxFit.cover,
                                 )
                               : null,
@@ -503,7 +695,7 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
-                          color: isSelected ? Colors.black : Colors.white,
+                          color: Colors.white,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
@@ -647,9 +839,11 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
               final now = DateTime.now();
               final isBeforeToday = !widget.isRetroactive && 
                   date.isBefore(DateTime(now.year, now.month, now.day));
+              final isClosed = date.weekday == DateTime.sunday;
+              final isDisabled = isBeforeToday || isClosed;
 
               return GestureDetector(
-                onTap: isBeforeToday ? null : () {
+                onTap: isDisabled ? null : () {
                   setState(() {
                     _selectedDate = date;
                     _selectedTime = null; 
@@ -668,7 +862,7 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
                       style: TextStyle(
                         color: isSelected 
                             ? Colors.white 
-                            : (isBeforeToday 
+                            : (isDisabled 
                                 ? Colors.white24 
                                 : (isCurrentMonth ? FlowTheme.textPrimary : Colors.white24)),
                         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
@@ -724,13 +918,29 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
             duration: const Duration(milliseconds: 200),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isSelected ? FlowTheme.accentCyan : const Color(0xFF1E1E1E),
-              borderRadius: BorderRadius.circular(24),
+              gradient: isSelected
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFA855F7), // Roxo do design
+                        Color(0xFF7C3AED), // Roxo mais escuro
+                      ],
+                    )
+                  : null,
+              color: isSelected ? null : Colors.white.withValues(alpha: 0.02),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isSelected
+                    ? Colors.purpleAccent.withValues(alpha: 0.5)
+                    : Colors.white.withValues(alpha: 0.05),
+                width: 1,
+              ),
             ),
             child: Text(
               time,
               style: TextStyle(
-                color: isSelected ? Colors.black : Colors.white60,
+                color: Colors.white,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 fontSize: 14,
               ),
@@ -751,6 +961,120 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
           fontSize: 10,
           fontWeight: FontWeight.w800,
           letterSpacing: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGlassmorphicContainer({required Widget child, double padding = 20.0}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+        child: Container(
+          padding: EdgeInsets.all(padding),
+          decoration: BoxDecoration(
+            color: const Color(0xFF16161C).withValues(alpha: 0.65), // Translúcido escuro
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.06),
+              width: 1.0,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildBottomPanel() {
+    if (_selectedServices.isEmpty) {
+      return null;
+    }
+
+    final totalCents = _selectedServices.fold<int>(0, (sum, s) => sum + s.priceCents);
+    final totalDuration = _selectedServices.fold<int>(0, (sum, s) => sum + (s.durationMinutes ?? 30));
+    final double totalValue = totalCents / 100.0;
+    final formattedPrice = 'R\$ ${totalValue.toStringAsFixed(2).replaceAll('.', ',')}';
+    
+    final servicesText = _selectedServices.length == 1
+        ? _selectedServices.first.name
+        : '${_selectedServices.length} Serviços Selecionados';
+
+    return ClipRRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF121217).withValues(alpha: 0.85),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.08),
+              width: 1.0,
+            ),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(24),
+              topRight: Radius.circular(24),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      servicesText,
+                      style: GoogleFonts.inter(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$totalDuration min · $formattedPrice',
+                      style: GoogleFonts.inter(
+                        color: FlowTheme.accentCyan,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _canConfirm ? _createAppointment : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: FlowTheme.accentCyan,
+                    foregroundColor: Colors.black,
+                    disabledBackgroundColor: Colors.white.withValues(alpha: 0.05),
+                    disabledForegroundColor: Colors.white.withValues(alpha: 0.3),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                    elevation: _canConfirm ? 6 : 0,
+                    shadowColor: FlowTheme.accentCyan.withValues(alpha: 0.4),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                  ),
+                  child: _isLoading 
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                      : Text(
+                          widget.isRetroactive ? 'Salvar' : 'Agendar',
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

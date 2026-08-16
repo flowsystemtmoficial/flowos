@@ -36,7 +36,7 @@ elif [[ "$ENTRYPOINT" == *"main_barber"* ]]; then
   APP_ICON="assets/logos/barbeflow/barberflow.png"
 elif [[ "$ENTRYPOINT" == *"main_tracker"* ]]; then
   APP_TITLE="Sentinela GPS"
-  APP_ICON="assets/logos/barbeflow/sentinelagps.png"
+  APP_ICON="assets/logos/sentinelagps/icon_tracker_final.png"
 elif [[ "$ENTRYPOINT" == *"main_admin"* ]]; then
   APP_TITLE="FGA OS Admin"
   APP_ICON="assets/logos/FGA OS/Logo_slogan.png"
@@ -46,9 +46,23 @@ echo "Definindo titulo do site para: $APP_TITLE"
 sed -i "s/<title>flow_os<\/title>/<title>$APP_TITLE<\/title>/g" web/index.html
 sed -i "s/content=\"flow_os\"/content=\"$APP_TITLE\"/g" web/index.html
 
+# Atualiza também o manifest.json com o nome correto
+if [ -f "web/manifest.json" ]; then
+  echo "Atualizando manifest.json para o app: $APP_TITLE"
+  sed -i "s/\"name\": \"flow_os\"/\"name\": \"$APP_TITLE\"/g" web/manifest.json
+  sed -i "s/\"short_name\": \"flow_os\"/\"short_name\": \"$APP_TITLE\"/g" web/manifest.json
+fi
+
 if [ -n "$APP_ICON" ] && [ -f "$APP_ICON" ]; then
   echo "Definindo favicon dinâmico de $APP_ICON"
   cp "$APP_ICON" "web/favicon.png"
+  
+  # Copia também para os ícones do manifesto (PWA)
+  mkdir -p web/icons
+  cp "$APP_ICON" "web/icons/Icon-192.png"
+  cp "$APP_ICON" "web/icons/Icon-512.png"
+  cp "$APP_ICON" "web/icons/Icon-maskable-192.png"
+  cp "$APP_ICON" "web/icons/Icon-maskable-512.png"
 fi
 
 # Roda a compilação web

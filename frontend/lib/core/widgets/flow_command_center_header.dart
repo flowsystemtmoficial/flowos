@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
+import '../config/app_config.dart';
 import '../auth/auth_service.dart';
 import '../notifications/notifications_provider.dart';
 import '../utils/url_helper.dart';
+import '../config/app_config.dart';
 import 'admin_avatar_button.dart' show profileDataProvider;
 import 'touch_scale_effect.dart';
 import 'status_pulse_led.dart';
@@ -36,6 +38,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
     final primaryColor = glowColor ?? theme.primaryColor;
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
+    final appConfig = ref.watch(appConfigProvider);
 
     // Obtém o estado das notificações
     final notifications = ref.watch(notificationsProvider);
@@ -64,7 +67,12 @@ class FlowCommandCenterHeader extends ConsumerWidget {
     final profileDataAsync = ref.watch(profileDataProvider);
     final profileData = profileDataAsync.value ?? {};
     final userName = profileData['name'] ?? fallbackUserName;
-    final firstName = userName.split(' ').first;
+    final cleanedUserName = userName.contains('@')
+        ? (userName.split('@').first.isNotEmpty
+            ? userName.split('@').first[0].toUpperCase() + userName.split('@').first.substring(1)
+            : 'Abir')
+        : userName;
+    final firstName = cleanedUserName.split(' ').first;
     final imagePath = profileData['imagePath'];
     
     final bool isUrl = imagePath != null && (imagePath.startsWith('http://') || imagePath.startsWith('https://'));
@@ -269,7 +277,12 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                     ),
                     const SizedBox(width: 2),
                     TouchScaleEffect(
-                      onTap: () => context.push('/admin/settings'),
+                      onTap: () {
+                        final settingsRoute = appConfig.flavor == Flavor.grillflow 
+                            ? '/grillflow/configuracoes' 
+                            : (appConfig.flavor == Flavor.flowos ? '/admin/settings' : '/settings');
+                        context.push(settingsRoute);
+                      },
                       child: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: const BoxDecoration(shape: BoxShape.circle),

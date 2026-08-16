@@ -31,7 +31,8 @@ import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS monthly_price NUMERIC DEFAULT 0.0');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS setup_fee NUMERIC DEFAULT 0.0');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS margin_percent NUMERIC DEFAULT 0.0');
-    console.log('[MasterDB] Colunas de cor e finanças verificadas na tabela ecosystem_configs.');
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS agenda_os_features TEXT');
+    console.log('[MasterDB] Colunas de cor, finanças e features verificadas na tabela ecosystem_configs.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar colunas de personalização na tabela ecosystem_configs:', err.message);
   }
@@ -48,6 +49,13 @@ import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
     console.log('[MasterDB] Coluna photo_url verificada na tabela auth_users.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar coluna photo_url na tabela auth_users:', err.message);
+  }
+
+  try {
+    await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS agenda_os_plan VARCHAR(50) DEFAULT \'AgendaOsPlan.allAccess\'');
+    console.log('[MasterDB] Coluna agenda_os_plan verificada na tabela auth_users.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna agenda_os_plan na tabela auth_users:', err.message);
   }
 
   try {

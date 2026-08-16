@@ -55,6 +55,17 @@ class TrackerModel {
     this.simCard,
   });
 
+  // ── Getters de status semântico ──────────────────────────────────────────────
+  // 'online'   → enviando pings ativamente
+  // 'sleeping' → ignição desligada, modo sleep/economia normal
+  // 'offline'  → ignição estava ligada e sumiu (problema real)
+  bool get isOnline   => status == 'online';
+  bool get isSleeping => status == 'sleeping';
+  bool get isOffline  => status == 'offline' || status == 'no_signal' || status == 'inactive';
+
+  /// True quando o rastreador está funcional (online OU em descanso)
+  bool get isFunctional => isOnline || isSleeping;
+
   TrackerModel copyWith({
     double? latitude,
     double? longitude,

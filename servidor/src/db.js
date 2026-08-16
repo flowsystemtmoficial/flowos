@@ -210,12 +210,22 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
 }
 
 /**
- * Marca um tracker como offline quando o socket fecha.
+ * Marca um tracker como inativo quando perde conexão com o Traccar.
+ *
+ * Lógica inteligente:
+ *   • 'sleeping' → ignição estava desligada (modo sleep/economia normal)
+ *   • 'offline'  → ignição estava ligada e sumiu (perda de sinal inesperada)
+ *
+ * Dessa forma o cliente não confunde "modo descanso" com "problema no rastreador".
  */
 export async function setTrackerOfflinePg(imei) {
   try {
     await pool.query(
-      `UPDATE gt_trackers SET status = 'offline', last_ignition = false, last_speed = 0, updated_at = NOW() WHERE imei = $1`,
+      `UPDATE gt_trackers SET
+        status     = CASE WHEN last_ignition = false THEN 'sleeping' ELSE 'offline' END,
+        last_speed = 0,
+        updated_at = NOW()
+       WHERE imei = $1`,
       [imei]
     );
   } catch (err) {

@@ -150,7 +150,6 @@ class _VehicleCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = tracker;
-    final isOnline = t.status != 'offline' && t.status != 'no_signal';
     final imagePath = t.imageUrl ?? 'assets/MOTOS/broz2016.png';
 
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -165,9 +164,21 @@ class _VehicleCard extends ConsumerWidget {
         t.model.toLowerCase().contains('honda cb');
     final vehicleIcon = isMoto ? Icons.motorcycle_rounded : Icons.directions_car_rounded;
 
-    // Definição das cores neon baseadas no status de conexão
-    final Color statusColor = isOnline ? const Color(0xFF10B981) : const Color(0xFFEF4444);
-    final statusText = isOnline ? 'Conectada' : 'Desconectada';
+    // ── Status tri-estado ────────────────────────────────────────────────────────
+    // online   → verde   → Conectada
+    // sleeping → âmbar   → Em Descanso  (ignição off, modo sleep normal)
+    // offline  → vermelho→ Desconectada  (problema real)
+    final Color statusColor = t.isOnline
+        ? const Color(0xFF10B981)   // verde
+        : t.isSleeping
+            ? const Color(0xFFF59E0B) // âmbar
+            : const Color(0xFFEF4444); // vermelho
+    final String statusText = t.isOnline
+        ? 'Conectada'
+        : t.isSleeping
+            ? 'Em Descanso'
+            : 'Desconectada';
+    final IconData? statusIcon = t.isSleeping ? Icons.bedtime_rounded : null;
 
     return Center(
       child: Container(
@@ -287,25 +298,28 @@ class _VehicleCard extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        // Status Conexão
+                        // Status Conexão — tri-estado
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: statusColor,
-                                shape: BoxShape.circle,
+                            if (statusIcon != null)
+                              Icon(statusIcon, size: 10, color: statusColor)
+                            else
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                            ),
                             const SizedBox(width: 6),
                             Text(
                               statusText,
                               style: GoogleFonts.inter(
-                                color: Colors.white.withValues(alpha: 0.7),
+                                color: statusColor.withValues(alpha: 0.9),
                                 fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],

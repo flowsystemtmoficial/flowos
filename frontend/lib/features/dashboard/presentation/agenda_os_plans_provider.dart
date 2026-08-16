@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_provider.dart';
+import '../../../core/network/convex_client.dart';
 
 enum AgendaOsPlan {
   appointmentsOnly, // Plano Agendamentos (apenas tela de Agendamentos)
@@ -24,6 +26,16 @@ class AgendaOsPlanNotifier extends StateNotifier<AgendaOsPlan> {
       final prefs = await SharedPreferences.getInstance();
       
       if (currentUser != null) {
+        final userContext = _ref.read(userContextProvider).value;
+        if (userContext != null && userContext['user'] != null && userContext['user']['agendaOsPlan'] != null) {
+          final planStr = userContext['user']['agendaOsPlan'] as String;
+          state = AgendaOsPlan.values.firstWhere(
+            (e) => e.toString() == planStr,
+            orElse: () => AgendaOsPlan.allAccess,
+          );
+          return;
+        }
+
         final emailKey = getPlanKey(currentUser.email);
         final planStr = prefs.getString(emailKey);
         if (planStr != null) {
@@ -55,6 +67,14 @@ class AgendaOsPlanNotifier extends StateNotifier<AgendaOsPlan> {
       if (currentUser != null) {
         final emailKey = getPlanKey(currentUser.email);
         await prefs.setString(emailKey, plan.toString());
+        
+        final convex = _ref.read(convexClientProvider);
+        await convex.mutation('api:updateUserPlan', {
+          'email': currentUser.email,
+          'plan': plan.toString(),
+        });
+        
+        _ref.invalidate(userContextProvider);
       }
       
       await prefs.setString(_kPlanKey, plan.toString());
@@ -64,7 +84,24 @@ class AgendaOsPlanNotifier extends StateNotifier<AgendaOsPlan> {
 
 final agendaOsPlanProvider = StateNotifierProvider<AgendaOsPlanNotifier, AgendaOsPlan>((ref) {
   ref.watch(currentUserProvider);
-  return AgendaOsPlanNotifier(ref);
+  final userContextAsync = ref.watch(userContextProvider);
+  final notifier = AgendaOsPlanNotifier(ref);
+  
+  if (userContextAsync.valueOrNull != null) {
+    final planStr = userContextAsync.value!['user']?['agendaOsPlan'] as String?;
+    if (planStr != null) {
+      final plan = AgendaOsPlan.values.firstWhere(
+        (e) => e.toString() == planStr,
+        orElse: () => AgendaOsPlan.allAccess,
+      );
+      Future.microtask(() {
+        if (notifier.mounted) {
+          notifier.state = plan;
+        }
+      });
+    }
+  }
+  return notifier;
 });
 
 class AgendaOsPricingNotifier extends StateNotifier<Map<String, double>> {

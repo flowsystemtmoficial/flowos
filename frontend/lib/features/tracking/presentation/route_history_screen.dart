@@ -417,9 +417,17 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                                   ],
                                   ...stopMarkers,
                                 },
+                                scrollGesturesEnabled: true,
+                                zoomGesturesEnabled: true,
+                                rotateGesturesEnabled: true,
+                                tiltGesturesEnabled: true,
                                 zoomControlsEnabled: false,
                                 myLocationButtonEnabled: false,
-                                compassEnabled: false,
+                                trafficEnabled: true,
+                                buildingsEnabled: true,
+                                compassEnabled: true,
+                                indoorViewEnabled: true,
+                                mapToolbarEnabled: true,
                               );
                             }
                           );

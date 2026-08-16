@@ -120,8 +120,17 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
                     target: _points.isNotEmpty ? LatLng(_points.first.latitude, _points.first.longitude) : const LatLng(0,0),
                     zoom: 15,
                   ),
+                  scrollGesturesEnabled: true,
+                  zoomGesturesEnabled: true,
+                  rotateGesturesEnabled: true,
+                  tiltGesturesEnabled: true,
                   myLocationButtonEnabled: false,
                   zoomControlsEnabled: false,
+                  trafficEnabled: true,
+                  buildingsEnabled: true,
+                  compassEnabled: true,
+                  indoorViewEnabled: true,
+                  mapToolbarEnabled: true,
                   polylines: {
                     Polyline(
                       polylineId: const PolylineId('route'),
