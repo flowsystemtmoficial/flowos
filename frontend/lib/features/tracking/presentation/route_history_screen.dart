@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../tracking/domain/tracking_provider.dart';
 import '../../tracking/domain/route_player_provider.dart';
+import '../../../core/widgets/glass_container.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RouteHistoryScreen
@@ -469,38 +470,32 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                       Positioned(
                         right: 16,
                         top: 16,
-                        child: ClipRRect(
+                        child: GlassContainer(
                           borderRadius: BorderRadius.circular(14),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0B0C10).withValues(alpha: 0.6),
-                                border: Border.all(color: Colors.white10),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: IconButton(
-                                icon: Icon(
-                                  Icons.layers_rounded,
-                                  color: _mapType == MapType.satellite
-                                      ? const Color(0xFF00F0FF)
-                                      : Colors.white70,
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    if (_mapType == MapType.normal) {
-                                      _mapType = MapType.satellite;
-                                    } else {
-                                      _mapType = MapType.normal;
-                                      if (_mapController != null) {
-                                        _setDarkMapStyle(_mapController!);
-                                      }
-                                    }
-                                    _saveMapTypePreference(_mapType);
-                                  });
-                                },
-                              ),
+                          blurSigma: 10,
+                          mobileWebBgColor: FlowTheme.surface,
+                          nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.6),
+                          border: Border.all(color: Colors.white10),
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.layers_rounded,
+                              color: _mapType == MapType.satellite
+                                  ? const Color(0xFF00F0FF)
+                                  : Colors.white70,
                             ),
+                            onPressed: () {
+                              setState(() {
+                                if (_mapType == MapType.normal) {
+                                  _mapType = MapType.satellite;
+                                } else {
+                                  _mapType = MapType.normal;
+                                  if (_mapController != null) {
+                                    _setDarkMapStyle(_mapController!);
+                                  }
+                                }
+                                _saveMapTypePreference(_mapType);
+                              });
+                            },
                           ),
                         ),
                       ),
@@ -523,104 +518,100 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
 
   // ─── AppBar glassmorphica ──────────────────────────────────────────────────
   Widget _buildAppBar(BuildContext context, HistoryPeriod period, DateTime? customDate) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: EdgeInsets.only(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 16,
-            right: 16,
-            bottom: 14,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withValues(alpha: 0.85),
-            border: Border(
-              bottom: BorderSide(color: Colors.white.withValues(alpha: 0.07), width: 1),
+    return GlassContainer(
+      borderRadius: BorderRadius.zero,
+      blurSigma: 20,
+      mobileWebBgColor: const Color(0xFF0B0C10),
+      nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.85),
+      border: Border(
+        bottom: BorderSide(color: Colors.white.withValues(alpha: 0.07), width: 1),
+      ),
+      padding: EdgeInsets.only(
+        top: MediaQuery.of(context).padding.top + 8,
+        left: 16,
+        right: 16,
+        bottom: 14,
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              ),
+              child: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 17,
+                color: Colors.white,
+              ),
             ),
           ),
-          child: Row(
-            children: [
-              GestureDetector(
-                onTap: () => Navigator.pop(context),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-                  ),
-                  child: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 17,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'HISTÓRICO DE ROTA',
+                  style: TextStyle(
                     color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.8,
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 2),
+                Row(
                   children: [
-                    const Text(
-                      'HISTÓRICO DE ROTA',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.8,
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0xFF00F0FF),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(0xFF00F0FF),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${widget.tracker.plate}  ·  ${widget.tracker.brand} ${widget.tracker.vehicleModel}',
-                          style: const TextStyle(
-                            color: FlowTheme.textSecondary,
-                            fontSize: 12,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 6),
+                    Text(
+                      '${widget.tracker.plate}  ·  ${widget.tracker.brand} ${widget.tracker.vehicleModel}',
+                      style: const TextStyle(
+                        color: FlowTheme.textSecondary,
+                        fontSize: 12,
+                        letterSpacing: 0.4,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              // Badge de placa
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  widget.tracker.plate,
-                  style: const TextStyle(
-                    color: Color(0xFF00F0FF),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          // Badge de placa
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
+                width: 1,
+              ),
+            ),
+            child: Text(
+              widget.tracker.plate,
+              style: const TextStyle(
+                color: Color(0xFF00F0FF),
+                fontSize: 11,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -802,28 +793,24 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
 
   // ─── Painel de estatísticas ───────────────────────────────────────────────
   Widget _buildStatsPanel(AsyncValue<List<HistoryPoint>> historyAsync) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
-            border: Border(
-              top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
-            ),
-          ),
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 18,
-            bottom: MediaQuery.of(context).padding.bottom + 18,
-          ),
-          child: historyAsync.when(
-            loading: () => _buildStatsLoading(),
-            error: (e, _) => _buildStatsError(e.toString()),
-            data: (points) => _buildStatsData(points),
-          ),
-        ),
+    return GlassContainer(
+      borderRadius: BorderRadius.zero,
+      blurSigma: 20,
+      mobileWebBgColor: const Color(0xFF0B0C10),
+      nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.92),
+      border: Border(
+        top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
+      ),
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 18,
+        bottom: MediaQuery.of(context).padding.bottom + 18,
+      ),
+      child: historyAsync.when(
+        loading: () => _buildStatsLoading(),
+        error: (e, _) => _buildStatsError(e.toString()),
+        data: (points) => _buildStatsData(points),
       ),
     );
   }
@@ -1102,149 +1089,143 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,
       builder: (ctx) {
-        return ClipRRect(
+        return GlassContainer(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 8,
-                bottom: MediaQuery.of(ctx).padding.bottom + 28,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0C10).withValues(alpha: 0.92),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
+          blurSigma: 20,
+          mobileWebBgColor: const Color(0xFF0B0C10),
+          nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.92),
+          border: Border(
+            top: BorderSide(color: Colors.white.withValues(alpha: 0.10), width: 1),
+          ),
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 8,
+            bottom: MediaQuery.of(ctx).padding.bottom + 28,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag indicator
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Drag indicator
-                  Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 24),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
 
-                  // Header icon + title
-                  Row(
+              // Header icon + title
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
+                      border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
+                    ),
+                    child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
+                  ),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFFD32F2F).withValues(alpha: 0.15),
-                          border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.5), width: 1.5),
+                      const Text(
+                        'VEÍCULO PARADO',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.4,
                         ),
-                        child: const Icon(Icons.pause_circle_filled_rounded, color: Color(0xFFFF5722), size: 26),
                       ),
-                      const SizedBox(width: 14),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'VEÍCULO PARADO',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                          Text(
-                            'Parada detectada automaticamente',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.4),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Parada detectada automaticamente',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.4),
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
-
-                  const SizedBox(height: 28),
-
-                  // Duration destaque
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
-                    ),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'DURAÇÃO',
-                          style: TextStyle(
-                            color: FlowTheme.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          stop.durationString,
-                          style: const TextStyle(
-                            color: Color(0xFF00F0FF),
-                            fontSize: 40,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Período
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'PERÍODO',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Das $startStr às $endStr',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
-            ),
+
+              const SizedBox(height: 28),
+
+              // Duration destaque
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.2), width: 1),
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'DURAÇÃO',
+                      style: TextStyle(
+                        color: FlowTheme.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      stop.durationString,
+                      style: const TextStyle(
+                        color: Color(0xFF00F0FF),
+                        fontSize: 40,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Período
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'PERÍODO',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.4),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Das $startStr às $endStr',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -1268,118 +1249,112 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
           alignment: Alignment.bottomCenter,
           child: Container(
             margin: const EdgeInsets.only(left: 16, right: 16, bottom: 20),
-            child: ClipRRect(
+            child: GlassContainer(
               borderRadius: BorderRadius.circular(20),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        spreadRadius: 2,
+              blurSigma: 15,
+              mobileWebBgColor: const Color(0xFF1E222B),
+              nativeBgColor: Colors.black.withValues(alpha: 0.4),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.05),
+                  blurRadius: 10,
+                  spreadRadius: 2,
+                ),
+              ],
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  // Play/Pause Button
+                  GestureDetector(
+                    onTap: notifier.togglePlay,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                        border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.5), width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF00F0FF).withValues(alpha: state.isPlaying ? 0.4 : 0.0),
+                            blurRadius: 12,
+                            spreadRadius: 2,
+                          ),
+                        ],
                       ),
-                    ],
+                      child: Icon(
+                        state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: const Color(0xFF00F0FF),
+                        size: 26,
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      // Play/Pause Button
-                      GestureDetector(
-                        onTap: notifier.togglePlay,
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-                            border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.5), width: 1.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF00F0FF).withValues(alpha: state.isPlaying ? 0.4 : 0.0),
-                                blurRadius: 12,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            state.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: const Color(0xFF00F0FF),
-                            size: 26,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      
-                      // Slider and Time
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                  const SizedBox(width: 14),
+                  
+                  // Slider and Time
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Viagem: $timeString',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () {
-                                    final newSpeed = state.playbackSpeed == 1.0 ? 2.0 : (state.playbackSpeed == 2.0 ? 4.0 : 1.0);
-                                    notifier.setSpeed(newSpeed);
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '${state.playbackSpeed.toInt()}x',
-                                      style: const TextStyle(
-                                        color: Color(0xFF00F0FF),
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            SliderTheme(
-                              data: SliderThemeData(
-                                trackHeight: 4,
-                                activeTrackColor: const Color(0xFF00F0FF),
-                                inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
-                                thumbColor: const Color(0xFFFFC107),
-                                overlayColor: const Color(0xFFFFC107).withValues(alpha: 0.2),
-                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                            Text(
+                              'Viagem: $timeString',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
-                              child: Slider(
-                                value: currentIndex.toDouble(),
-                                min: 0,
-                                max: (points.length - 1).toDouble().clamp(0, double.infinity),
-                                onChanged: (val) {
-                                  notifier.seek(val.toInt());
-                                },
+                            ),
+                            GestureDetector(
+                              onTap: () {
+                                final newSpeed = state.playbackSpeed == 1.0 ? 2.0 : (state.playbackSpeed == 2.0 ? 4.0 : 1.0);
+                                notifier.setSpeed(newSpeed);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${state.playbackSpeed.toInt()}x',
+                                  style: const TextStyle(
+                                    color: Color(0xFF00F0FF),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        SliderTheme(
+                          data: SliderThemeData(
+                            trackHeight: 4,
+                            activeTrackColor: const Color(0xFF00F0FF),
+                            inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
+                            thumbColor: const Color(0xFFFFC107),
+                            overlayColor: const Color(0xFFFFC107).withValues(alpha: 0.2),
+                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                          ),
+                          child: Slider(
+                            value: currentIndex.toDouble(),
+                            min: 0,
+                            max: (points.length - 1).toDouble().clamp(0, double.infinity),
+                            onChanged: (val) {
+                              notifier.seek(val.toInt());
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

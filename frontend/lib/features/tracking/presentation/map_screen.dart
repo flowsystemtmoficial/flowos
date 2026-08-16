@@ -20,6 +20,7 @@ import '../domain/tracking_provider.dart';
 import '../../../core/theme/flow_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/utils/url_helper.dart';
+import '../../../core/widgets/glass_container.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
@@ -440,6 +441,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final picture = recorder.endRecording();
     final imgMarker = await picture.toImage(size.width.toInt(), size.height.toInt());
     final byteData = await imgMarker.toByteData(format: ImageByteFormat.png);
+    picture.dispose();
+    imgMarker.dispose();
     return BitmapDescriptor.fromBytes(byteData!.buffer.asUint8List());
   }
 
@@ -466,6 +469,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       }
       debugPrint('[CustomMarker] Imagem carregada com sucesso: ${image.width}x${image.height}');
       final markerIcon = await _generateVehicleMarker(image, color, stoppedDuration: stoppedDuration);
+      image.dispose();
       debugPrint('[CustomMarker] Marcador tático gerado com sucesso.');
       if (mounted) {
         setState(() {
@@ -525,6 +529,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final picture = recorder.endRecording();
     final img = await picture.toImage(size.toInt(), size.toInt());
     final data = await img.toByteData(format: ImageByteFormat.png);
+    picture.dispose();
+    img.dispose();
     if (mounted && data != null) {
       setState(() {
         _stopMarkerIcon = BitmapDescriptor.fromBytes(data.buffer.asUint8List());
@@ -1912,66 +1918,6 @@ class SignalBars extends StatelessWidget {
           ),
         );
       }),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// GlassContainer - Componente de otimização de renderização PWA para Web.
-// Remove BackdropFilter na Web para evitar sobrecarga de GPU no celular.
-// ─────────────────────────────────────────────────────────────────────────────
-class GlassContainer extends StatelessWidget {
-  final BorderRadiusGeometry borderRadius;
-  final BoxBorder? border;
-  final List<BoxShadow>? boxShadow;
-  final Color mobileWebBgColor;
-  final Color nativeBgColor;
-  final double blurSigma;
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-
-  const GlassContainer({
-    super.key,
-    required this.borderRadius,
-    this.border,
-    this.boxShadow,
-    required this.mobileWebBgColor,
-    required this.nativeBgColor,
-    required this.blurSigma,
-    required this.child,
-    this.padding,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: mobileWebBgColor,
-          borderRadius: borderRadius,
-          border: border,
-          boxShadow: boxShadow,
-        ),
-        child: child,
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: nativeBgColor,
-            borderRadius: borderRadius,
-            border: border,
-            boxShadow: boxShadow,
-          ),
-          child: child,
-        ),
-      ),
     );
   }
 }

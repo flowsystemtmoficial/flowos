@@ -189,7 +189,7 @@ deploy_vercel() {
     fi
 
     # Roda a build
-    flutter build web -t "${target_file}" --release --web-renderer canvaskit
+    flutter build web -t "${target_file}" --release
     local build_status=$?
 
     # Restaura imediatamente os arquivos web originais para não sujar o Git do desenvolvedor

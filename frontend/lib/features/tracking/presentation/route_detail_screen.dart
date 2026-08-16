@@ -7,6 +7,7 @@ import '../../../core/theme/flow_theme.dart';
 import '../../../core/network/convex_client.dart';
 import '../domain/tracking_provider.dart';
 import '../domain/route_player_provider.dart';
+import '../../../core/widgets/glass_container.dart';
 
 class RouteDetailScreen extends ConsumerStatefulWidget {
   final TripModel trip;
@@ -164,38 +165,32 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
             Positioned(
               right: 16,
               top: MediaQuery.of(context).padding.top + 70,
-              child: ClipRRect(
+              child: GlassContainer(
                 borderRadius: BorderRadius.circular(14),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B0C10).withValues(alpha: 0.6),
-                      border: Border.all(color: Colors.white10),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: IconButton(
-                      icon: Icon(
-                        Icons.layers_rounded,
-                        color: _mapType == MapType.satellite
-                            ? const Color(0xFF00F0FF)
-                            : Colors.white70,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          if (_mapType == MapType.normal) {
-                            _mapType = MapType.satellite;
-                          } else {
-                            _mapType = MapType.normal;
-                            if (_mapController != null) {
-                              _setDarkMapStyle(_mapController!);
-                            }
-                          }
-                          _saveMapTypePreference(_mapType);
-                        });
-                      },
-                    ),
+                blurSigma: 10,
+                mobileWebBgColor: FlowTheme.surface,
+                nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.6),
+                border: Border.all(color: Colors.white10),
+                child: IconButton(
+                  icon: Icon(
+                    Icons.layers_rounded,
+                    color: _mapType == MapType.satellite
+                        ? const Color(0xFF00F0FF)
+                        : Colors.white70,
                   ),
+                  onPressed: () {
+                    setState(() {
+                      if (_mapType == MapType.normal) {
+                        _mapType = MapType.satellite;
+                      } else {
+                        _mapType = MapType.normal;
+                        if (_mapController != null) {
+                          _setDarkMapStyle(_mapController!);
+                        }
+                      }
+                      _saveMapTypePreference(_mapType);
+                    });
+                  },
                 ),
               ),
             ),
@@ -240,50 +235,45 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
   }
 
   Widget _buildBottomPanel(RoutePlayerState playerState) {
-    return ClipRRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return GlassContainer(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      blurSigma: 10,
+      mobileWebBgColor: const Color(0xFF0B0C10),
+      nativeBgColor: const Color(0xFF0B0C10).withValues(alpha: 0.8),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Player
+          Row(
             children: [
-              // Player
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(playerState.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled, color: const Color(0xFF00F0FF), size: 48),
-                    onPressed: () => ref.read(routePlayerProvider.notifier).togglePlay(),
-                  ),
-                  Expanded(
-                    child: Slider(
-                      value: playerState.currentIndex.toDouble(),
-                      min: 0, max: (_points.length - 1).toDouble().clamp(0, double.infinity),
-                      activeColor: const Color(0xFF00F0FF),
-                      onChanged: (v) => ref.read(routePlayerProvider.notifier).seek(v.toInt()),
-                    ),
-                  ),
-                ],
+              IconButton(
+                icon: Icon(playerState.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled, color: const Color(0xFF00F0FF), size: 48),
+                onPressed: () => ref.read(routePlayerProvider.notifier).togglePlay(),
               ),
-              const SizedBox(height: 20),
-              // Stats
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStat('DISTÂNCIA', '${(widget.trip.distance / 1000).toStringAsFixed(1)}km'),
-                  _buildStat('VEL. MÁX', '${widget.trip.maxSpeed.toStringAsFixed(0)}km/h'),
-                  _buildStat('DURAÇÃO', '${((widget.trip.endTime ?? DateTime.now().millisecondsSinceEpoch) - widget.trip.startTime) ~/ 60000}min'),
-                ],
+              Expanded(
+                child: Slider(
+                  value: playerState.currentIndex.toDouble(),
+                  min: 0, max: (_points.length - 1).toDouble().clamp(0, double.infinity),
+                  activeColor: const Color(0xFF00F0FF),
+                  onChanged: (v) => ref.read(routePlayerProvider.notifier).seek(v.toInt()),
+                ),
               ),
-              const SizedBox(height: 10),
             ],
           ),
-        ),
+          const SizedBox(height: 20),
+          // Stats
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildStat('DISTÂNCIA', '${(widget.trip.distance / 1000).toStringAsFixed(1)}km'),
+              _buildStat('VEL. MÁX', '${widget.trip.maxSpeed.toStringAsFixed(0)}km/h'),
+              _buildStat('DURAÇÃO', '${((widget.trip.endTime ?? DateTime.now().millisecondsSinceEpoch) - widget.trip.startTime) ~/ 60000}min'),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
       ),
     );
   }

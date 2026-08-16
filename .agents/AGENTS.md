@@ -1,0 +1,169 @@
+# Diretrizes Técnicas do Workspace - FlowOS (Flutter & PWA)
+
+Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para garantir a performance do PWA e a compatibilidade com a versão recente do SDK do Flutter instalada na máquina do desenvolvedor.
+
+---
+
+## 🚀 1. Compilação do Flutter Web e PWA
+* **Remoção da Flag Obsoleta `--web-renderer`**: O SDK do Flutter instalado no ambiente (versão 3.22/3.24+ ou superior) descontinuou e removeu por completo a flag `--web-renderer html/canvaskit` da linha de comando. 
+  - **Regra**: Nunca use a flag `--web-renderer` em comandos de build ou scripts no shell. Deixe que o Flutter determine o renderizador apropriado automaticamente ou use as novas diretrizes do SDK (como `--wasm` quando aplicável).
+
+---
+
+## ⚡ 2. Prevenção de Out Of Memory (OOM) no Flutter Web
+* **Descarte de Imagens e Gravações de Canvas (Marcadores Dinâmicos)**: No Flutter Web, o uso de `PictureRecorder` e desenho em `Canvas` para renderizar marcadores de mapa aloca memória gráfica nativa na GPU do navegador móvel (`ui.Image` e `ui.Picture`).
+  - **Regra**: Sempre chame o método `.dispose()` em todas as instâncias temporárias de `ui.Image` e `ui.Picture` logo após a extração dos bytes com `toByteData()`. A falta desse descarte causa um vazamento severo de memória RAM, provocando o crash e reinicialização automática do PWA no celular.
+  - **Exemplo obrigatório de descarte**:
+    ```dart
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(width, height);
+    final data = await img.toByteData(format: ImageByteFormat.png);
+    
+    // Liberação síncrona obrigatória de memória na GPU do navegador
+    picture.dispose();
+    img.dispose();
+    ```
+
+---
+
+## 🎨 3. Estilização de Safe Areas e Barras de Status PWA
+* **Prevenção de Topo Branco no Celular**: Ao configurar barras de status do celular transparentes (como `black-translucent` no iOS), o navegador do celular pode expor o fundo padrão branco da página web na área de segurança do topo (Safe Area) se o corpo do HTML não tiver uma cor definida.
+  - **Regra**: Sempre garanta que o arquivo `web/index.html` do projeto tenha uma regra CSS definindo explicitamente o background do `html` e do `body` com a cor escura do tema do app (ex: `background-color: #0B0C10 !important`), evitando janks visuais ou flashes brancos durante a inicialização e nas margens do app.
+
+---
+
+## 💎 4. Componentização Visual PWA e Responsividade
+* **Uso do GlassContainer**: Para efeitos visuais de desfoque/vidro (glassmorphism) consistentes entre Web e App, o projeto possui o widget customizado `GlassContainer`.
+  - **Regra**: Sempre prefira o uso do `GlassContainer` ao invés de implementar manualmente a combinação `ClipRRect` + `BackdropFilter` + `ImageFilter.blur`. Lembre-se de configurar cores de fundo distintas para web e nativo para manter a legibilidade.
+
+* **Prevenção de Overflow Horizontal com LayoutBuilder**:
+  - **Regra**: Para widgets compactos e clicáveis (como rótulos de planos ou badges em cabeçalhos) que usam `Row` com `mainAxisSize: MainAxisSize.min`, envolva o componente em um `LayoutBuilder` e o texto dinâmico em um `ConstrainedBox` limitado a `(constraints.maxWidth - delta).clamp(0.0, double.infinity)`. Isso garante que o texto mostre reticências (`TextOverflow.ellipsis`) responsivamente em telas estreitas de forma segura sem crashar o layout do RenderFlex.
+
+* **Dimensionamento de Marcadores Táticos no Mapa**:
+  - **Regra**: Para evitar que marcadores customizados do mapa fiquem gigantes na web, defina a largura lógica de maneira condicional: `(kIsWeb ? 40.0 : 64.0) * pixelRatio`.
+  - **Regra**: Evite rodar animadores de transição de marcadores complexos (`_animators[id]?.animateTo(...)`) na Web, aplicando o reposicionamento direto.
+  - **Regra**: No `GlassContainer`, configure a propriedade `mobileWebBgColor` com uma cor sólida e opaca (sem transparência alpha) e `nativeBgColor` com a opacidade ideal do tema. Isso evita travamentos ou queda de frame rate (janks) ao renderizar filtros de desfoque (blur) no navegador web móvel.
+  - **Regra**: Evite exibir banners dinâmicos ou calcular strings complexas atualizadas constantemente sobre os marcadores (como a duração de paradas) na Web/PWA, limitando-as apenas ao ambiente nativo (`!kIsWeb`).
+
+---
+
+## 🛠️ 5. Higiene do Repositório Git em Build Scripts
+* **Restauração de Arquivos Temporários de Web**:
+  - **Regra**: Ao rodar compilações web dinâmicas que editam títulos e logos em `web/index.html` ou `web/manifest.json`, o script deve realizar o `git checkout` dos arquivos modificados logo após a compilação (independente do sucesso ou erro da build) para manter o repositório do desenvolvedor limpo.
+  - **Regra**: Se houver múltiplos entrypoints no ecossistema (GrillFlow, Agenda OS, Sentinela GPS, etc.), a build web dinâmica deve mapear o arquivo de destino (ex: `main_grillflow.dart`, `main_barber.dart`, etc.) para ajustar dinamicamente a tag `<title>`, os metadados do `manifest.json` e os ícones do aplicativo (`favicon.png`, `Icon-192.png`, etc.) antes da compilação, restaurando-os imediatamente em seguida.
+
+* **Associação de Flavors na Exportação de Builds (APKs e AABs)**:
+  - **Regra**: Em ambientes multiflavor, scripts que automatizam a compilação e a exportação de artefatos (como cópia/renomeação para a Área de Trabalho ou diretórios de deploy) devem obrigatoriamente associar e filtrar os arquivos de saída utilizando o nome do flavor específico (ex: `app-${flavor}-release.apk`). Nunca confie em buscas genéricas como `*.apk` ou arquivos padrão de build sem flavor (`app-release.apk`) quando múltiplos aplicativos compartilham o mesmo diretório de compilação, para evitar que um arquivo obsoleto de outro produto seja copiado por engano.
+
+---
+
+## 📅 6. Práticas do Calendário, Cache e Layouts Resilientes
+* **Normalização Segura de Datas**: As datas armazenadas no banco podem variar entre o formato simplificado `YYYY-MM-DD` e ISO estendido `YYYY-MM-DDTHH:MM:SS.mmm`. Sempre utilize normalização segura (como substring de 10 caracteres ou comparação estrita de ano, mês e dia com `_isSameDay`) no frontend para evitar falhas de filtragem devido a fuso horário ou formato de string.
+* **Pré-seleção Dinâmica pelo Usuário Logado**: Ao inicializar telas com dropdowns ou filtros baseados em membros/barbeiros (ex: Visão Diária do calendário), cruze o email do usuário ativo (`currentUserProvider.email`) com a lista de membros e pré-selecione a agenda do usuário logado por padrão. Isso evita a exibição de agendas vazias ou confusas na inicialização.
+* **Forçar Atualização de Cache em initState**: Em telas críticas de controle de fluxo de dados (como painel de agendamentos ou transações), invalide o provider correspondente usando `ref.invalidate()` dentro de um `WidgetsBinding.instance.addPostFrameCallback` no `initState`. Isso força uma sincronização imediata com os dados mais recentes salvos na VPS.
+* **Prevenção de Overflows em Modais e Diálogos**: Para conjuntos de botões em rodapés de modais ou caixas de diálogo, prefira sempre o uso de `Wrap` com `alignment: WrapAlignment.end` and `spacing` no lugar de `Row` fixos. Isso garante que os botões quebrem linha dinamicamente em telas móveis estreitas sem causar a exceção de `RenderFlex overflowed`.
+* **Suporte a Serviços Compostos (Combos)**: No ecossistema BarberFlow, agendamentos podem conter múltiplos serviços agrupados e divididos pela string ` + ` (ex: 'Cabelo + Barba'). O parser no frontend deve separar esses serviços, somar os tempos de duração individuais, acumular seus preços e obter a primeira imagem de serviço válida disponível para exibição no background do bloco.
+
+---
+
+## 📡 7. Edição e Deploy: VPS vs. Local Frontend (PWA)
+* **Confirmação de Escopo**: Antes de iniciar qualquer alteração ou propor comandos, o agente deve ler a memória do projeto em `.agents/memory/MEMORY.md` para identificar o escopo exato (VPS ou local frontend).
+* **Alterações no Backend (VPS)**: NUNCA use o script `deploy_vps.sh` ou comandos manuais de `rsync`/`ssh` para modificar arquivos no backend. Use exclusivamente as ferramentas do MCP `fgaos-vps` (como `vps_write_file`, `vps_read_file`) e reinicie o serviço correspondente via `vps_restart_service`.
+* **Alterações no Frontend (PWA/Flutter)**: Edite os arquivos localmente no workspace e, após a compilação local via `flutter build web` (sem a flag obsoleta `--web-renderer`), faça o deploy da pasta `/build/web` correspondente.
+* **Atualização de Memória**: Sempre que uma nova regra técnica, correção de bug crítico ou decisão de infraestrutura for estabelecida, ela deve ser integrada à pasta `.agents/memory/` para evitar regressões em futuros chats.
+
+---
+
+## 📡 8. Integração Backend-Frontend & Rotas (FlowOS)
+* **Uso Correto de Pools de Banco de Dados**:
+  - O backend (`servidor/src`) utiliza múltiplos pools de conexão PostgreSQL. 
+  - Use `barberPool` exclusivamente para consultas a tabelas do ecossistema BarberFlow (ex: `organizations`, `members`, `services`, `categories`, `users` locais).
+  - Use `pool` apenas para consultas ao banco global (tabelas como `auth_users`, `gt_clients`). A tabela `organizations` NÃO existe no pool global e seu uso causará erros de relação inexistente.
+
+* **Mapeamento de Schema de Banco para API (Snake_case para camelCase)**:
+  - Ao retornar registros do backend (ex: `barber_routes.js`), garanta que os campos retornados em snake_case do banco de dados sejam convertidos para camelCase (ex: de `photo_url` para `photoUrl`) para casar exatamente com os modelos de dados e parses no frontend Flutter.
+
+* **Navegação Absoluta e Rotas Aninhadas**:
+  - Antes de implementar links de navegação (`context.push` ou `context.go`), sempre confira a definição em `lib/core/router/router.dart`. 
+  - Lembre-se de que rotas declaradas dentro de blocos `routes: [...]` de uma rota pai são aninhadas (ex: `services` dentro de `/members` tem o path absoluto `/members/services`).
+  - **Regra**: Para rotas de configurações e Meu Perfil, componentes compartilhados (como o Header) devem verificar o `Flavor` ativo da conta: se for `Flavor.flowos`, navegue para `/admin/settings`; se for outro flavor (ex: `Flavor.barber`), navegue para `/settings`. Isso impede que o app acabe em uma rota fora de seu próprio navegador raiz, o que causa falhas de Navigator Key Reservation no Flutter (`!keyReservation.contains(key)`).
+
+* **Dados de Perfil Fallback Global (Backend)**:
+  - **Regra**: No backend do BarberFlow (`barber_routes.js`), ao resolver o contexto do usuário logado via `api:getUserContext`, caso a query na tabela de usuários local da barbearia (`users`) retorne nula ou com o campo de nome igual ao e-mail, deve-se consultar a tabela global `auth_users` e usar o campo `username` como fallback antes de recorrer ao e-mail completo do usuário.
+
+* **Prevenção de Colisão de Chaves no Navigator ao fechar diálogos/bottom sheets**:
+  - **Regra**: Ao realizar ações de navegação (como `context.push`) a partir de opções dentro de diálogos modais ou bottom sheets logo após fechá-los (`context.pop()` ou `Navigator.pop(context)`), sempre obtenha o `GoRouter` antes do pop e execute a navegação dentro de um `Future.microtask()`. Isso evita transições concorrentes de rotas que disputam a mesma chave de página na árvore de elementos, prevenindo a exceção fatal `!keyReservation.contains(key)`.
+  - **Exemplo**:
+    ```dart
+    onTap: () {
+      final router = GoRouter.of(context);
+      router.pop();
+      Future.microtask(() {
+        router.push('/target-route');
+      });
+    }
+    ```
+
+* **Padronização de Alias de Navegação**:
+  - **Regra**: Ao definir rotas, utilize nomes de constantes globais em `router.dart` para evitar hardcoding de strings em múltiplos pontos do app, garantindo que qualquer alteração de path seja propagada automaticamente e evite erros de 404 em navegação dinâmica.
+
+* **Restrições de Enum no Banco de Dados para Comandos (`CommandType` / `gt_commands`):**
+  - **Regra**: O banco de dados PostgreSQL possui uma restrição de enum estrita na coluna `command_type` da tabela `gt_commands` (valores válidos: `block_engine`, `unblock_engine`, `request_location`, `reset_device`, `set_interval`, `get_info`, `custom`).
+  - **Regra**: Ao adicionar novos tipos semânticos de comandos ou atalhos de otimização na interface Flutter (como `interval_eco`, `sleep_on`, `sleep_off`, `static_interval`), o frontend **deve obrigatoriamente mapear e traduzir** estes tipos para os enums compatíveis (`set_interval` ou `custom`) antes de invocar a mutation `gt_commands:send`, evitando que o PostgreSQL rejeite a requisição com erro HTTP 500 de conversão de enum.
+  - **Regra**: Os payloads reais dos comandos customizados e otimizações de franquia de dados devem ser enviados associados a estes enums genéricos (`set_interval` / `custom`) e despachados via API de comandos do Traccar.
+
+---
+
+## 🖼️ 9. Robustez Visual e Manipulação de Mídia
+* **Imagens em Base64**:
+  - Ao carregar fotos dinâmicas vindas da base de dados decodificadas a partir de base64 no Flutter (`Image.memory`), sempre envolva a decodificação (`base64Decode(url.split(',').last)`) em um bloco `try-catch`.
+  - Forneça sempre um `errorBuilder` ou um fallback visual seguro (como um ícone padrão estilizado em um container adequado) para evitar crashes visuais em tempo de execução caso a string de dados esteja truncada ou malformada.
+* **Fade e Enquadramento de Imagens de Serviço em Cards**:
+  - **Regra**: Quando renderizar imagens ilustrativas de serviço no background de cartões de agendamento, posicione a imagem à direita utilizando `FractionallySizedBox(widthFactor: 0.45)` (ou proporção similar) e aplique um `ShaderMask` de gradiente linear para transparência à esquerda. Isso preserva a visibilidade e contraste dos textos localizados na parte esquerda do cartão.
+
+* **Sanitização de Nomes de Perfil baseados em E-mail**:
+  - **Regra**: Se o nome retornado pelo banco de dados ou pelos provedores de perfil (`profileDataProvider` / `userContextProvider`) for um endereço de e-mail completo (contendo `@`), o frontend deve limpar a string exibindo apenas a parte local do e-mail (antes do `@`) com a primeira letra em maiúscula (ex: transformando `joao@barberflow.com` em `Joao`). Isso garante que a interface de cabeçalho (headers) e menus de avatar exiba nomes limpos e esteticamente premium, mesmo quando o nome completo do perfil ainda não tiver sido preenchido pelo usuário no banco de dados.
+
+---
+
+## 🧹 10. Higiene do Código e Arquitetura Modular do Servidor
+* **Higiene de Arquivos e Scripts Temporários**:
+  - **Regra**: Evite deixar arquivos órfãos, patches parciais, scripts antigos de teste ou arquivos de migração provisórios soltos na raiz ou em subdiretórios de produção do ecossistema. Faça uma limpeza periódica de código morto e remova dependências ociosas no `pubspec.yaml` e no `package.json` para manter o repositório limpo.
+* **Modulação de Roteamento no Emulador Convex**:
+  - **Regra**: O emulador do Convex (`convex_emu.js`) deve ser mantido como um hub de roteamento ultra-limpo, delegando as requisições (`/query`, `/mutation`, `/action`) para submódulos de domínio dedicados na pasta `servidor/src/routes/` (ex: `grill_routes.js`, `barber_routes.js`, `tracker_routes.js`, `billing_routes.js`).
+  - **Regra**: Utilize mapeamentos baseados em chaves de objetos (ex: `const queryHandlers = { ... }`) e distribua os manipuladores de requisições de forma modularizada, evitando blocos gigantescos de condicionais `if-else` ou loops aninhados dentro do arquivo central.
+
+---
+
+## 🛡️ 11. Normalização de Redirecionamento HTTP/HTTPS no Dart
+* **Prevenção de Perda de Cabeçalhos em Redirecionamentos**:
+  - **Regra**: No Flutter/Dart, ao fazer requisições HTTP que sofrem redirecionamento (ex: HTTP -> HTTPS), a biblioteca `http` remove automaticamente o cabeçalho `Authorization` por razões de segurança.
+  - **Regra**: Para evitar a perda silenciosa de tokens e falha de autenticação ao conectar com APIs de produção, sempre normalize as URLs no cliente (como no `ConvexClient` ou após recuperar configurações dinâmicas do backend) forçando HTTPS (`https://`) antes de disparar as requisições.
+
+---
+
+## 📱 12. Controle de Ciclo de Vida do Aplicativo e Mapeamento de Flavors (Android/ADB)
+* **Identificadores de Pacote (Application IDs)**: Ao rodar comandos ADB ou manipular pacotes nos dispositivos conectados, utilize o mapeamento de IDs de pacote correto correspondente a cada flavor:
+  - **SentinelaGPS** (`tracker`): `com.sentinelagps.tracker`
+  - **GrillFlow** (`grillflow`): `com.example.flow_os.grillflow`
+  - **Agenda OS** (`barberflow`): `com.example.flow_os`
+  - **FGA Group Admin** (`admin`): `com.example.flow_os`
+
+* **Comandos Recomendados para Controle e Simulação de Ciclo de Vida**:
+  - **Listar Dispositivos Conectados**:
+    ```bash
+    adb devices
+    ```
+  - **Forçar Fechamento (Force Stop)**:
+    ```bash
+    adb -s <device_id> shell am force-stop <application_id>
+    ```
+  - **Reabertura Limpa via Launcher (Monkey)**:
+    Como a estrutura de atividades pode variar ou ser empacotada dinamicamente, prefira sempre o uso do gerenciador `monkey` para disparar a Activity de launcher padrão do pacote de forma robusta:
+    ```bash
+    adb -s <device_id> shell monkey -p <application_id> -c android.intent.category.LAUNCHER 1
+    ```
+  - **Simular Reinicialização Rápida (Fechar e Reabrir)**:
+    ```bash
+    adb -s <device_id> shell am force-stop <application_id> && sleep 2 && adb -s <device_id> shell monkey -p <application_id> -c android.intent.category.LAUNCHER 1
+    ```

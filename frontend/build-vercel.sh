@@ -67,6 +67,6 @@ fi
 
 # Roda a compilação web
 echo "Compilando para Web..."
-flutter build web -t "$ENTRYPOINT" --web-renderer html --release
+flutter build web -t "$ENTRYPOINT" --release
 
 echo "Build concluída com sucesso!"
