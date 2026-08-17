@@ -12,6 +12,7 @@ import '../../features/appointments/presentation/new_appointment_screen.dart';
 import '../../features/appointments/presentation/appointments_screen.dart';
 import '../../features/appointments/presentation/appointments_calendar_screen.dart';
 import '../../features/appointments/presentation/barber_client_booking_screen.dart';
+import '../../features/appointments/presentation/appointment_details_screen.dart';
 import '../../features/dashboard/presentation/advanced_dashboard_screen.dart';
 import '../../features/dashboard/presentation/command_center_screen.dart';
 import '../../features/dashboard/presentation/agenda_os_plans_screen.dart';
@@ -346,6 +347,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) {
                   final view = state.uri.queryParameters['view'] ?? 'day';
                   return AppointmentsCalendarScreen(initialView: view);
+                },
+              ),
+              GoRoute(
+                path: 'details',
+                name: 'appointment_details',
+                builder: (context, state) {
+                  final app = state.extra as Map<String, dynamic>;
+                  return AppointmentDetailsScreen(appointment: app);
                 },
               ),
             ],

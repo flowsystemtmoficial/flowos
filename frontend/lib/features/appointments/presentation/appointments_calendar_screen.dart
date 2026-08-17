@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/utils/url_helper.dart';
@@ -28,6 +29,12 @@ class _CalendarData {
   });
 }
 
+class _AppLayoutPosition {
+  final int columnIndex;
+  final int overlapCount;
+  const _AppLayoutPosition({required this.columnIndex, required this.overlapCount});
+}
+
 class AppointmentsCalendarScreen extends ConsumerStatefulWidget {
   final String initialView;
   const AppointmentsCalendarScreen({super.key, this.initialView = 'day'});
@@ -39,7 +46,7 @@ class AppointmentsCalendarScreen extends ConsumerStatefulWidget {
 
 class _AppointmentsCalendarScreenState
     extends ConsumerState<AppointmentsCalendarScreen> {
-  static const int _dayStartHour = 8;
+  static const int _dayStartHour = 9;
   static const int _dayEndHour = 20;
   static const int _slotMinutes = 30;
   static const double _slotHeight = 76.0;
@@ -67,6 +74,7 @@ class _AppointmentsCalendarScreenState
   void initState() {
     super.initState();
     _selectedDate = DateTime.now();
+    _selectedBarberName = 'Todos';
     _viewType = switch (widget.initialView) {
       'week' => CalendarViewType.week,
       'month' => CalendarViewType.month,
@@ -215,6 +223,74 @@ class _AppointmentsCalendarScreenState
     return conflicts;
   }
 
+  Map<String, _AppLayoutPosition> _calculateAppLayoutPositions(
+    List<Map<String, dynamic>> apps,
+    Map<String, int> serviceDurations,
+  ) {
+    final sortedApps = List<Map<String, dynamic>>.from(apps)
+      ..sort((a, b) => _parseTimeToMinutes(a['time'] as String? ?? '00:00')
+          .compareTo(_parseTimeToMinutes(b['time'] as String? ?? '00:00')));
+
+    final appPositions = <String, _AppLayoutPosition>{};
+    final activeApps = <Map<String, dynamic>>[];
+    
+    for (final app in sortedApps) {
+      final start = _parseTimeToMinutes(app['time'] as String? ?? '08:00');
+      
+      activeApps.removeWhere((active) {
+        final activeStart = _parseTimeToMinutes(active['time'] as String? ?? '08:00');
+        final activeDuration = _appointmentDuration(active, serviceDurations);
+        return activeStart + activeDuration <= start;
+      });
+      
+      final occupiedColumns = activeApps.map((active) => appPositions[active['id']]?.columnIndex ?? 0).toSet();
+      int colIndex = 0;
+      while (occupiedColumns.contains(colIndex)) {
+        colIndex++;
+      }
+      
+      activeApps.add(app);
+      appPositions[app['id'] as String? ?? ''] = _AppLayoutPosition(
+        columnIndex: colIndex,
+        overlapCount: 1,
+      );
+    }
+    
+    for (final app in sortedApps) {
+      final start = _parseTimeToMinutes(app['time'] as String? ?? '08:00');
+      final duration = _appointmentDuration(app, serviceDurations);
+      final end = start + duration;
+      final appId = app['id'] as String? ?? '';
+      
+      final overlapping = sortedApps.where((other) {
+        final otherStart = _parseTimeToMinutes(other['time'] as String? ?? '08:00');
+        final otherDuration = _appointmentDuration(other, serviceDurations);
+        final otherEnd = otherStart + otherDuration;
+        
+        return otherStart < end && start < otherEnd;
+      }).toList();
+      
+      int maxColIndex = 0;
+      for (final other in overlapping) {
+        final otherId = other['id'] as String? ?? '';
+        final otherColIndex = appPositions[otherId]?.columnIndex ?? 0;
+        if (otherColIndex > maxColIndex) {
+          maxColIndex = otherColIndex;
+        }
+      }
+      
+      final pos = appPositions[appId];
+      if (pos != null) {
+        appPositions[appId] = _AppLayoutPosition(
+          columnIndex: pos.columnIndex,
+          overlapCount: maxColIndex + 1,
+        );
+      }
+    }
+    
+    return appPositions;
+  }
+
   double _topFromTime(String time) {
     final minutesFromStart =
         _parseTimeToMinutes(time) - _dayStartHour * 60;
@@ -236,7 +312,7 @@ class _AppointmentsCalendarScreenState
     List<Map<String, dynamic>> appointmentsList,
   ) {
     return appointmentsList.where((app) {
-      if (!barberNamesMatch(app['barber'] as String?, barber)) return false;
+      if (barber != 'Todos' && !barberNamesMatch(app['barber'] as String?, barber)) return false;
       final appDate = _getAppointmentDate(app);
 
       return switch (_viewType) {
@@ -409,8 +485,8 @@ class _AppointmentsCalendarScreenState
   void _ensureSelectedBarberFromMembers(List<Member> members) {
     if (members.isEmpty) return;
 
-    final currentIsValid = _selectedBarberName != null &&
-        members.any((m) => barberNamesMatch(m.name, _selectedBarberName));
+    final currentIsValid = _selectedBarberName == 'Todos' || (_selectedBarberName != null &&
+        members.any((m) => barberNamesMatch(m.name, _selectedBarberName)));
 
     if (!currentIsValid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -429,8 +505,8 @@ class _AppointmentsCalendarScreenState
   void _ensureSelectedBarber(List<String> barbers) {
     if (barbers.isEmpty) return;
 
-    final currentIsValid = _selectedBarberName != null &&
-        barbers.any((b) => barberNamesMatch(b, _selectedBarberName));
+    final currentIsValid = _selectedBarberName == 'Todos' || (_selectedBarberName != null &&
+        barbers.any((b) => barberNamesMatch(b, _selectedBarberName)));
 
     if (!currentIsValid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -473,7 +549,7 @@ class _AppointmentsCalendarScreenState
     final dayMonth =
         '${date.day} de ${months[date.month - 1]}';
 
-    if (_isSameDay(date, today)) return 'Hoje, $dayMonth';
+    if (_isSameDay(date, today)) return '$dayMonth';
     if (_isSameDay(date, today.add(const Duration(days: 1)))) {
       return 'Amanhã, $dayMonth';
     }
@@ -484,14 +560,29 @@ class _AppointmentsCalendarScreenState
     return '${_getWeekday(date.weekday)}, $dayMonth';
   }
 
-  void _shiftSelectedDay(int days) {
-    final normalized = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-    );
-    setState(() => _selectedDate = normalized.add(Duration(days: days)));
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrentTime());
+  void _shiftSelectedDay(int delta) {
+    if (_viewType == CalendarViewType.month) {
+      setState(() {
+        var newMonth = _selectedDate.month + delta;
+        var newYear = _selectedDate.year;
+        if (newMonth > 12) {
+          newMonth = 1;
+          newYear++;
+        } else if (newMonth < 1) {
+          newMonth = 12;
+          newYear--;
+        }
+        _selectedDate = DateTime(newYear, newMonth, 1);
+      });
+    } else {
+      final normalized = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+      );
+      setState(() => _selectedDate = normalized.add(Duration(days: delta)));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrentTime());
+    }
   }
 
   Widget _buildCalendarBody(
@@ -549,8 +640,13 @@ class _AppointmentsCalendarScreenState
       final barber = _selectedBarberName ?? data.barbers.first;
 
       return _buildSingleBarberDayTimeline(primaryColor, data, barber);
+    } else if (_viewType == CalendarViewType.week) {
+      _ensureSelectedBarber(data.barbers);
+      final barber = _selectedBarberName ?? data.barbers.first;
+
+      return _buildWeeklyTimeline(primaryColor, data, barber);
     }
-    return _buildWeekMonthGrid(primaryColor, data);
+    return _buildMonthGrid(primaryColor, data);
   }
 
   @override
@@ -567,7 +663,7 @@ class _AppointmentsCalendarScreenState
       orElse: () => <Member>[],
     );
 
-    if (_viewType == CalendarViewType.day && dayStaff.isNotEmpty) {
+    if ((_viewType == CalendarViewType.day || _viewType == CalendarViewType.week) && dayStaff.isNotEmpty) {
       _ensureSelectedBarberFromMembers(dayStaff);
     }
 
@@ -640,7 +736,32 @@ class _AppointmentsCalendarScreenState
   }
 
   Widget _buildDayAndBarberHeader(Color primaryColor, List<Member> staffMembers) {
-    final label = _formatDayLabel(_selectedDate);
+    final String label;
+    if (_viewType == CalendarViewType.week) {
+      final start = _startOfWeek;
+      final end = start.add(const Duration(days: 6));
+      label =
+          '${start.day.toString().padLeft(2, '0')}/${start.month.toString().padLeft(2, '0')} a ${end.day.toString().padLeft(2, '0')}/${end.month.toString().padLeft(2, '0')}';
+    } else if (_viewType == CalendarViewType.month) {
+      const months = [
+        'Janeiro',
+        'Fevereiro',
+        'Março',
+        'Abril',
+        'Maio',
+        'Junho',
+        'Julho',
+        'Agosto',
+        'Setembro',
+        'Outubro',
+        'Novembro',
+        'Dezembro',
+      ];
+      label = '${months[_selectedDate.month - 1]} de ${_selectedDate.year}';
+    } else {
+      label = _formatDayLabel(_selectedDate);
+    }
+    
     final Member? selectedMember = staffMembers.isEmpty
         ? null
         : staffMembers.firstWhere(
@@ -661,7 +782,7 @@ class _AppointmentsCalendarScreenState
         children: [
           IconButton(
             icon: const Icon(Icons.chevron_left, color: Colors.white),
-            onPressed: () => _shiftSelectedDay(-1),
+            onPressed: () => _shiftSelectedDay(_viewType == CalendarViewType.week ? -7 : -1),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           ),
@@ -680,7 +801,7 @@ class _AppointmentsCalendarScreenState
           ),
           IconButton(
             icon: const Icon(Icons.chevron_right, color: Colors.white),
-            onPressed: () => _shiftSelectedDay(1),
+            onPressed: () => _shiftSelectedDay(_viewType == CalendarViewType.week ? 7 : 1),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           ),
@@ -696,7 +817,7 @@ class _AppointmentsCalendarScreenState
               child: _buildBarberDropdown(
                 primaryColor,
                 staffMembers,
-                selectedMember!,
+                _selectedBarberName,
               ),
             ),
           ],
@@ -708,11 +829,79 @@ class _AppointmentsCalendarScreenState
   Widget _buildBarberDropdown(
     Color primaryColor,
     List<Member> staffMembers,
-    Member selectedMember,
+    String? selectedBarberName,
   ) {
+    final dropdownValue = selectedBarberName ?? 'Todos';
+
+    final List<DropdownMenuItem<String>> items = [
+      DropdownMenuItem<String>(
+        value: 'Todos',
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 11,
+              backgroundColor: primaryColor.withValues(alpha: 0.15),
+              child: Icon(Icons.people, color: primaryColor, size: 12),
+            ),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Todos',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+      ...staffMembers.map(
+        (member) => DropdownMenuItem<String>(
+          value: member.name,
+          child: Row(
+            children: [
+              _buildMemberAvatar(member, primaryColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _firstName(member.name),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+
+    final List<Widget> Function(BuildContext) selectedItemBuilder = (context) {
+      return [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 10,
+              backgroundColor: primaryColor.withValues(alpha: 0.15),
+              child: Icon(Icons.people, color: primaryColor, size: 10),
+            ),
+            const SizedBox(width: 6),
+            const Text('Todos'),
+          ],
+        ),
+        ...staffMembers.map(
+          (member) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildMemberAvatar(member, primaryColor, radius: 10),
+              const SizedBox(width: 6),
+              Text(_firstName(member.name)),
+            ],
+          ),
+        ),
+      ];
+    };
+
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: selectedMember.name,
+        value: dropdownValue,
         isExpanded: false,
         isDense: true,
         dropdownColor: const Color(0xFF16161C),
@@ -723,37 +912,8 @@ class _AppointmentsCalendarScreenState
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
-        selectedItemBuilder: (context) => staffMembers
-            .map(
-              (member) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildMemberAvatar(member, primaryColor, radius: 10),
-                  const SizedBox(width: 6),
-                  Text(_firstName(member.name)),
-                ],
-              ),
-            )
-            .toList(),
-        items: staffMembers
-            .map(
-              (member) => DropdownMenuItem<String>(
-                value: member.name,
-                child: Row(
-                  children: [
-                    _buildMemberAvatar(member, primaryColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _firstName(member.name),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-            .toList(),
+        selectedItemBuilder: selectedItemBuilder,
+        items: items,
         onChanged: (value) {
           if (value != null) setState(() => _selectedBarberName = value);
         },
@@ -794,76 +954,90 @@ class _AppointmentsCalendarScreenState
                   children: [
                     _buildTimeLabelsColumn(),
                     Expanded(
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Column(
-                            children: List.generate(
-                              _totalDayMinutes ~/ _slotMinutes,
-                              (index) {
-                                final slotMinutes =
-                                    _dayStartHour * 60 + index * _slotMinutes;
-                                final timeStr =
-                                    _formatTimeLabel(slotMinutes);
-                                return GestureDetector(
-                                  onTap: () => _openNewAppointment(
-                                    barber: barber,
-                                    time: timeStr,
-                                    date: dateStr,
-                                  ),
-                                  behavior: HitTestBehavior.opaque,
-                                  child: Container(
-                                    height: _slotHeight,
-                                    decoration: BoxDecoration(
-                                      color: index.isEven
-                                          ? Colors.white
-                                              .withValues(alpha: 0.015)
-                                          : Colors.transparent,
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color: const Color(0xFF1F2937)
-                                              .withValues(alpha: 0.35),
+                      child: LayoutBuilder(
+                        builder: (context, stackConstraints) {
+                          final double totalWidth = stackConstraints.maxWidth;
+                          final appPositions = _calculateAppLayoutPositions(apps, data.serviceDurations);
+
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Column(
+                                children: List.generate(
+                                  _totalDayMinutes ~/ _slotMinutes,
+                                  (index) {
+                                    final slotMinutes =
+                                        _dayStartHour * 60 + index * _slotMinutes;
+                                    final timeStr =
+                                        _formatTimeLabel(slotMinutes);
+                                    return GestureDetector(
+                                      onTap: () => _openNewAppointment(
+                                        barber: barber,
+                                        time: timeStr,
+                                        date: dateStr,
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      child: Container(
+                                        height: _slotHeight,
+                                        decoration: BoxDecoration(
+                                          color: index.isEven
+                                              ? Colors.white
+                                                  .withValues(alpha: 0.015)
+                                              : Colors.transparent,
+                                          border: Border(
+                                            bottom: BorderSide(
+                                              color: const Color(0xFF1F2937)
+                                                  .withValues(alpha: 0.35),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              ...apps.map((app) {
+                                final duration = _appointmentDuration(
+                                  app,
+                                  data.serviceDurations,
+                                );
+                                final top = _topFromTime(
+                                  app['time'] as String? ?? '08:00',
+                                );
+                                final height = _heightFromDuration(duration);
+                                final hasConflict =
+                                    conflicts.contains(app['id']);
+
+                                if (top + height <= 0 || top >= _dayGridHeight) {
+                                  return const SizedBox.shrink();
+                                }
+
+                                final pos = appPositions[app['id']];
+                                final colIdx = pos?.columnIndex ?? 0;
+                                final overlap = pos?.overlapCount ?? 1;
+
+                                final double cardWidth = (totalWidth - 16) / overlap;
+                                final double leftOffset = 8 + (colIdx * cardWidth);
+
+                                return Positioned(
+                                  top: top + 2,
+                                  left: leftOffset,
+                                  width: cardWidth,
+                                  height: (height - 4)
+                                      .clamp(28.0, _dayGridHeight - top),
+                                  child: _buildAppointmentBlock(
+                                    app,
+                                    primaryColor,
+                                    hasConflict: hasConflict,
+                                    blockHeight: (height - 4)
+                                        .clamp(28.0, _dayGridHeight - top),
                                   ),
                                 );
-                              },
-                            ),
-                          ),
-                          ...apps.map((app) {
-                            final duration = _appointmentDuration(
-                              app,
-                              data.serviceDurations,
-                            );
-                            final top = _topFromTime(
-                              app['time'] as String? ?? '08:00',
-                            );
-                            final height = _heightFromDuration(duration);
-                            final hasConflict =
-                                conflicts.contains(app['id']);
-
-                            if (top + height <= 0 || top >= _dayGridHeight) {
-                              return const SizedBox.shrink();
-                            }
-
-                            return Positioned(
-                              top: top + 2,
-                              left: 8,
-                              right: 8,
-                              height: (height - 4)
-                                  .clamp(28.0, _dayGridHeight - top),
-                              child: _buildAppointmentBlock(
-                                app,
-                                primaryColor,
-                                hasConflict: hasConflict,
-                                blockHeight: (height - 4)
-                                    .clamp(28.0, _dayGridHeight - top),
-                              ),
-                            );
-                          }),
-                          if (isToday) _buildNowIndicator(primaryColor),
-                        ],
+                              }),
+                              if (isToday) _buildNowIndicator(primaryColor),
+                            ],
+                          );
+                        }
                       ),
                     ),
                   ],
@@ -880,99 +1054,7 @@ class _AppointmentsCalendarScreenState
     Color primaryColor, {
     List<Member> staffMembers = const [],
   }) {
-    if (_viewType == CalendarViewType.day) {
-      return _buildDayAndBarberHeader(primaryColor, staffMembers);
-    }
-
-    final String label;
-    if (_viewType == CalendarViewType.week) {
-      final start = _startOfWeek;
-      final end = start.add(const Duration(days: 6));
-      label =
-          'Semana de ${start.day.toString().padLeft(2, '0')}/${start.month.toString().padLeft(2, '0')} a ${end.day.toString().padLeft(2, '0')}/${end.month.toString().padLeft(2, '0')}';
-    } else {
-      const months = [
-        'Janeiro',
-        'Fevereiro',
-        'Março',
-        'Abril',
-        'Maio',
-        'Junho',
-        'Julho',
-        'Agosto',
-        'Setembro',
-        'Outubro',
-        'Novembro',
-        'Dezembro',
-      ];
-      label = '${months[_selectedDate.month - 1]} de ${_selectedDate.year}';
-    }
-
-    return Container(
-      height: 60,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF09090B).withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF1F2937), width: 1.5),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left, color: Colors.white),
-            onPressed: () {
-              setState(() {
-                if (_viewType == CalendarViewType.week) {
-                  _selectedDate =
-                      _selectedDate.subtract(const Duration(days: 7));
-                } else {
-                  var newMonth = _selectedDate.month - 1;
-                  var newYear = _selectedDate.year;
-                  if (newMonth == 0) {
-                    newMonth = 12;
-                    newYear--;
-                  }
-                  _selectedDate = DateTime(newYear, newMonth, 1);
-                }
-              });
-            },
-          ),
-          Expanded(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.chevron_right, color: Colors.white),
-            onPressed: () {
-              setState(() {
-                if (_viewType == CalendarViewType.week) {
-                  _selectedDate = _selectedDate.add(const Duration(days: 7));
-                } else {
-                  var newMonth = _selectedDate.month + 1;
-                  var newYear = _selectedDate.year;
-                  if (newMonth == 13) {
-                    newMonth = 1;
-                    newYear++;
-                  }
-                  _selectedDate = DateTime(newYear, newMonth, 1);
-                }
-              });
-            },
-          ),
-        ],
-      ),
-    );
+    return _buildDayAndBarberHeader(primaryColor, staffMembers);
   }
 
   Widget _buildTimeLabelsColumn() {
@@ -1045,253 +1127,479 @@ class _AppointmentsCalendarScreenState
     );
   }
 
-  Widget _buildWeekMonthGrid(Color primaryColor, _CalendarData data) {
+  Widget _buildWeeklyTimeline(
+    Color primaryColor,
+    _CalendarData data,
+    String barber,
+  ) {
+    final start = _startOfWeek;
+    const double columnWidth = 180.0;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildBarbersColumn(primaryColor, data.barbers),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: _buildTimelineAndGrid(primaryColor, data),
-              ),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B).withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF1F2937)),
             ),
-          ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: SizedBox(
+                    width: _timeColumnWidth + (7 * columnWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const SizedBox(width: _timeColumnWidth),
+                            ...List.generate(7, (index) {
+                              final dayDate = start.add(Duration(days: index));
+                              final isDayToday = _isSameDay(dayDate, DateTime.now());
+                              return Container(
+                                width: columnWidth,
+                                height: 45,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF09090B).withValues(alpha: 0.6),
+                                  border: Border(
+                                    bottom: const BorderSide(color: Color(0xFF1F2937), width: 1.5),
+                                    right: BorderSide(
+                                      color: const Color(0xFF1F2937).withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '${_getWeekday(dayDate.weekday)} ${dayDate.day.toString().padLeft(2, '0')}',
+                                  style: TextStyle(
+                                    color: isDayToday ? primaryColor : Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            physics: const BouncingScrollPhysics(),
+                            child: SizedBox(
+                              height: _dayGridHeight,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildTimeLabelsColumn(),
+                                  ...List.generate(7, (dayIndex) {
+                                    final dayDate = start.add(Duration(days: dayIndex));
+                                    final dateStr = formatAppointmentDate(dayDate);
+                                    final isDayToday = _isSameDay(dayDate, DateTime.now());
+                                    
+                                    final List<Map<String, dynamic>> dayApps = data.appointments.where((app) {
+                                      if (barber != 'Todos' && !barberNamesMatch(app['barber'] as String?, barber)) return false;
+                                      final appDate = _getAppointmentDate(app);
+                                      return _isSameDay(appDate, dayDate);
+                                    }).toList();
+
+                                    final conflicts = _conflictingIds(dayApps, data.serviceDurations);
+                                    final appPositions = _calculateAppLayoutPositions(dayApps, data.serviceDurations);
+
+                                    return Container(
+                                      width: columnWidth,
+                                      height: _dayGridHeight,
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          right: BorderSide(
+                                            color: const Color(0xFF1F2937).withValues(alpha: 0.3),
+                                          ),
+                                        ),
+                                      ),
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Column(
+                                            children: List.generate(
+                                              _totalDayMinutes ~/ _slotMinutes,
+                                              (slotIndex) {
+                                                final slotMinutes = _dayStartHour * 60 + slotIndex * _slotMinutes;
+                                                final timeStr = _formatTimeLabel(slotMinutes);
+                                                return GestureDetector(
+                                                  onTap: () => _openNewAppointment(
+                                                    barber: barber,
+                                                    time: timeStr,
+                                                    date: dateStr,
+                                                  ),
+                                                  behavior: HitTestBehavior.opaque,
+                                                  child: Container(
+                                                    height: _slotHeight,
+                                                    decoration: BoxDecoration(
+                                                      color: slotIndex.isEven
+                                                          ? Colors.white.withValues(alpha: 0.015)
+                                                          : Colors.transparent,
+                                                      border: Border(
+                                                        bottom: BorderSide(
+                                                          color: const Color(0xFF1F2937).withValues(alpha: 0.2),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          ...dayApps.map((app) {
+                                            final duration = _appointmentDuration(app, data.serviceDurations);
+                                            final top = _topFromTime(app['time'] as String? ?? '08:00');
+                                            final height = _heightFromDuration(duration);
+                                            final hasConflict = conflicts.contains(app['id']);
+
+                                            if (top + height <= 0 || top >= _dayGridHeight) {
+                                              return const SizedBox.shrink();
+                                            }
+
+                                            final pos = appPositions[app['id']];
+                                            final colIdx = pos?.columnIndex ?? 0;
+                                            final overlap = pos?.overlapCount ?? 1;
+
+                                            final double cardWidth = (columnWidth - 8) / overlap;
+                                            final double leftOffset = 4 + (colIdx * cardWidth);
+
+                                            return Positioned(
+                                              top: top + 2,
+                                              left: leftOffset,
+                                              width: cardWidth,
+                                              height: (height - 4).clamp(28.0, _dayGridHeight - top),
+                                              child: _buildAppointmentBlock(
+                                                app,
+                                                primaryColor,
+                                                hasConflict: hasConflict,
+                                                blockHeight: (height - 4).clamp(28.0, _dayGridHeight - top),
+                                              ),
+                                            );
+                                          }),
+                                          if (isDayToday) _buildNowIndicator(primaryColor),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBarbersColumn(Color primaryColor, List<String> activeBarbers) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 110,
-          height: 45,
-          decoration: const BoxDecoration(
-            color: Color(0x9909090B),
-            border: Border(
-              bottom: BorderSide(color: Color(0xFF1F2937), width: 1.5),
-              right: BorderSide(color: Color(0xFF1F2937), width: 1.5),
-            ),
-          ),
-          alignment: Alignment.center,
-          child: const Text(
-            'Profissionais',
-            style: TextStyle(
-              color: Colors.white54,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        ...activeBarbers.map((barber) {
-          return Container(
-            width: 110,
-            height: 100,
+  Widget _buildMonthGrid(Color primaryColor, _CalendarData data) {
+    final List<DateTime> daysInMonthGrid = _generateDaysForMonthGrid(_selectedDate);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+          child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF09090B).withValues(alpha: 0.4),
-              border: Border(
-                right: const BorderSide(color: Color(0xFF1F2937), width: 1.5),
-                bottom: BorderSide(
-                  color: const Color(0xFF1F2937).withValues(alpha: 0.5),
-                ),
-              ),
+              color: const Color(0xFF09090B).withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF1F2937)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.all(12),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: primaryColor.withValues(alpha: 0.15),
-                  child: Text(
-                    barber.isNotEmpty ? barber[0] : '?',
-                    style: TextStyle(
-                      color: primaryColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                _buildWeekDaysHeader(),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: GridView.builder(
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 7,
+                      crossAxisSpacing: 6,
+                      mainAxisSpacing: 6,
+                      childAspectRatio: 0.85,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  barber,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          );
-        }),
-      ],
-    );
-  }
+                    itemCount: daysInMonthGrid.length,
+                    itemBuilder: (context, index) {
+                      final dayDate = daysInMonthGrid[index];
+                      final isCurrentMonth = dayDate.month == _selectedDate.month;
+                      final isToday = _isSameDay(dayDate, DateTime.now());
 
-  Widget _buildTimelineAndGrid(Color primaryColor, _CalendarData data) {
-    final activeBarbers = data.barbers;
-    final displayedAppointments = data.appointments;
+                      final dayApps = data.appointments.where((app) {
+                        if (_selectedBarberName != 'Todos' &&
+                            !barberNamesMatch(app['barber'] as String?, _selectedBarberName)) {
+                          return false;
+                        }
+                        final appDate = _getAppointmentDate(app);
+                        return _isSameDay(appDate, dayDate);
+                      }).toList();
 
-    final int numColumns;
-    final double columnWidth;
-    final List<String> headers;
-
-    if (_viewType == CalendarViewType.week) {
-      numColumns = 7;
-      columnWidth = 120.0;
-      final start = _startOfWeek;
-      headers = List.generate(7, (index) {
-        final d = start.add(Duration(days: index));
-        return '${_getWeekday(d.weekday)} ${d.day.toString().padLeft(2, '0')}';
-      });
-    } else {
-      final year = _selectedDate.year;
-      final month = _selectedDate.month;
-      numColumns = DateUtils.getDaysInMonth(year, month);
-      columnWidth = 50.0;
-      headers = List.generate(numColumns, (index) => '${index + 1}');
-    }
-
-    final totalWidth = numColumns * columnWidth;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: List.generate(numColumns, (index) {
-            return Container(
-              width: columnWidth,
-              height: 45,
-              decoration: BoxDecoration(
-                color: const Color(0xFF09090B).withValues(alpha: 0.6),
-                border: Border(
-                  bottom:
-                      const BorderSide(color: Color(0xFF1F2937), width: 1.5),
-                  right: BorderSide(
-                    color: const Color(0xFF1F2937).withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                headers[index],
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            );
-          }),
-        ),
-        ...activeBarbers.map((barber) {
-          final apps = _getAppointmentsForBarberAndPeriod(
-            barber,
-            displayedAppointments,
-          );
-
-          return Container(
-            width: totalWidth,
-            height: 100,
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: const Color(0xFF1F2937).withValues(alpha: 0.5),
-                ),
-              ),
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Row(
-                    children: List.generate(numColumns, (index) {
                       return GestureDetector(
-                        onTap: () {
-                          if (_viewType == CalendarViewType.week) {
-                            final start = _startOfWeek;
-                            final targetDate = start.add(Duration(days: index));
-                            final targetDateStr =
-                                targetDate.toIso8601String().split('T').first;
-                            _openNewAppointment(
-                              barber: barber,
-                              date: targetDateStr,
-                            );
-                          } else {
-                            final targetDateStr = DateTime(
-                              _selectedDate.year,
-                              _selectedDate.month,
-                              index + 1,
-                            ).toIso8601String().split('T').first;
-                            _openNewAppointment(
-                              barber: barber,
-                              date: targetDateStr,
-                            );
-                          }
-                        },
+                        onTap: () => _showDayAppointmentsBottomSheet(dayDate, dayApps, primaryColor),
                         behavior: HitTestBehavior.opaque,
                         child: Container(
-                          width: columnWidth,
                           decoration: BoxDecoration(
-                            border: Border(
-                              right: BorderSide(
-                                color: const Color(0xFF1F2937)
-                                    .withValues(alpha: 0.15),
-                              ),
+                            color: isToday
+                                ? primaryColor.withValues(alpha: 0.08)
+                                : const Color(0xFF16161C).withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isToday
+                                  ? primaryColor.withValues(alpha: 0.5)
+                                  : Colors.white.withValues(alpha: isCurrentMonth ? 0.05 : 0.01),
+                              width: isToday ? 1.5 : 1.0,
                             ),
+                          ),
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                top: 6,
+                                left: 8,
+                                child: Text(
+                                  dayDate.day.toString(),
+                                  style: TextStyle(
+                                    color: isCurrentMonth
+                                        ? (isToday ? primaryColor : Colors.white)
+                                        : Colors.white24,
+                                    fontSize: 12,
+                                    fontWeight: isToday ? FontWeight.bold : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              if (dayApps.isNotEmpty)
+                                Positioned(
+                                  bottom: 8,
+                                  left: 0,
+                                  right: 0,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: primaryColor,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: primaryColor.withValues(alpha: 0.5),
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${dayApps.length}',
+                                        style: TextStyle(
+                                          color: primaryColor.withValues(alpha: 0.85),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       );
-                    }),
+                    },
                   ),
                 ),
-                ...apps.map((app) {
-                  final double left;
-                  final double width;
-                  final Widget card;
-
-                  if (_viewType == CalendarViewType.week) {
-                    final appDate = _getAppointmentDate(app);
-                    final start = _startOfWeek;
-                    final diffDays = appDate
-                        .difference(
-                          DateTime(start.year, start.month, start.day),
-                        )
-                        .inDays;
-                    left = diffDays * columnWidth;
-                    width = columnWidth;
-                    card = _buildAppointmentBlock(app, primaryColor);
-                  } else {
-                    final appDate = _getAppointmentDate(app);
-                    left = (appDate.day - 1) * columnWidth;
-                    width = columnWidth;
-                    card = _buildCompactGanttCard(app, primaryColor);
-                  }
-
-                  return Positioned(
-                    left: left + 4,
-                    width: width - 8,
-                    top: _viewType == CalendarViewType.month ? 25 : 10,
-                    height: _viewType == CalendarViewType.month ? 50 : 80,
-                    child: card,
-                  );
-                }),
               ],
             ),
-          );
-        }),
-      ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeekDaysHeader() {
+    final weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    return Row(
+      children: weekdays.map((label) {
+        return Expanded(
+          child: Container(
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white38,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  List<DateTime> _generateDaysForMonthGrid(DateTime monthDate) {
+    final firstDay = DateTime(monthDate.year, monthDate.month, 1);
+    final int daysBefore = firstDay.weekday % 7;
+    final startDate = firstDay.subtract(Duration(days: daysBefore));
+    return List.generate(42, (index) => startDate.add(Duration(days: index)));
+  }
+
+  void _showDayAppointmentsBottomSheet(
+    DateTime dayDate,
+    List<Map<String, dynamic>> dayApps,
+    Color primaryColor,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16161C),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 10.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Agendamentos - ${dayDate.day.toString().padLeft(2, '0')}/${dayDate.month.toString().padLeft(2, '0')}',
+                      style: GoogleFonts.inter(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white70),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (dayApps.isEmpty)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32.0),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.event_busy, color: Colors.white24, size: 48),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Nenhum agendamento para este dia.',
+                            style: GoogleFonts.inter(
+                              color: Colors.white38,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: dayApps.length,
+                      itemBuilder: (context, index) {
+                        final app = dayApps[index];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          color: const Color(0xFF22222B),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: ListTile(
+                            onTap: () {
+                              Navigator.pop(context);
+                              _showAppointmentDetails(app, primaryColor);
+                            },
+                            leading: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(Icons.access_time, color: primaryColor, size: 20),
+                            ),
+                            title: Text(
+                              app['client'] as String? ?? 'Sem Nome',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${app['time']} · ${app['service']} (${app['barber']})',
+                              style: const TextStyle(
+                                color: Colors.white54,
+                                fontSize: 12,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.arrow_forward_ios,
+                              color: Colors.white30,
+                              size: 14,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      setState(() {
+                        _selectedDate = dayDate;
+                        _viewType = CalendarViewType.day;
+                      });
+                    },
+                    child: const Text(
+                      'Ver na Timeline Diária',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1306,10 +1614,10 @@ class _AppointmentsCalendarScreenState
         ? Colors.redAccent
         : (isConfirmed ? const Color(0xFF00FFB2) : const Color(0xFFFFB200));
     final height = blockHeight ?? 80.0;
-    final isTiny = height < 46;
-    final isCompact = height < 64;
-    final double vertPadding = height < 55 ? 2.0 : 6.0;
-    final double horizPadding = height < 55 ? 4.0 : 8.0;
+    final isTiny = height < 48;
+    final isCompact = height < 80;
+    final double vertPadding = height < 80 ? 2.0 : 6.0;
+    final double horizPadding = height < 80 ? 4.0 : 8.0;
 
     return GestureDetector(
       onTap: () => _showAppointmentDetails(app, primaryColor),
@@ -1407,9 +1715,10 @@ class _AppointmentsCalendarScreenState
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
+                            : ListView(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                padding: EdgeInsets.zero,
                                 children: [
                                   Row(
                                     children: [
@@ -1468,6 +1777,29 @@ class _AppointmentsCalendarScreenState
                                     ],
                                   ),
                                   if (!isCompact) ...[
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.person,
+                                          size: isCompact ? 9 : 10,
+                                          color: Colors.white54,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            app['barber'] as String? ?? '',
+                                            style: TextStyle(
+                                              color: Colors.white54,
+                                              fontSize: isCompact ? 9 : 10,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                     const SizedBox(height: 2),
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1577,173 +1909,6 @@ class _AppointmentsCalendarScreenState
   }
 
   void _showAppointmentDetails(Map<String, dynamic> app, Color primaryColor) {
-    final duration = app['durationMinutes'] as int? ?? 30;
-    showDialog(
-      context: context,
-      builder: (context) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Dialog(
-          backgroundColor: const Color(0xFF09090B).withValues(alpha: 0.85),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: Color(0xFF1F2937), width: 1.5),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        app['client'] as String? ?? '',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white70),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _buildDetailRow(
-                  Icons.content_cut,
-                  'Serviço',
-                  app['service'] as String? ?? '',
-                  primaryColor,
-                ),
-                const SizedBox(height: 12),
-                _buildDetailRow(
-                  Icons.person,
-                  'Profissional',
-                  app['barber'] as String? ?? '',
-                  primaryColor,
-                ),
-                const SizedBox(height: 12),
-                _buildDetailRow(
-                  Icons.access_time,
-                  'Horário',
-                  '${app['time']} (${duration}min)',
-                  primaryColor,
-                ),
-                const SizedBox(height: 12),
-                _buildDetailRow(
-                  Icons.attach_money,
-                  'Valor',
-                  app['price'] as String? ?? '',
-                  primaryColor,
-                ),
-                const SizedBox(height: 12),
-                _buildDetailRow(
-                  Icons.info_outline,
-                  'Status',
-                  app['status'] as String? ?? '',
-                  app['status'] == 'Confirmado'
-                      ? const Color(0xFF00FFB2)
-                      : const Color(0xFFFFB200),
-                ),
-                const SizedBox(height: 24),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        'Fechar',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    ),
-                    if (app['id'] != null) ...[ 
-                      TextButton(
-                        onPressed: () async {
-                          try {
-                            await cancelAppointment(ref, app['id'] as String);
-                            if (context.mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Agendamento cancelado com sucesso.',
-                                  ),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Erro ao cancelar: $e')),
-                              );
-                            }
-                          }
-                        },
-                        child: const Text(
-                          'Cancelar Agendamento',
-                          style: TextStyle(color: Colors.redAccent),
-                        ),
-                      ),
-                    ],
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        'Confirmar Presença',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(
-    IconData icon,
-    String label,
-    String value,
-    Color color,
-  ) {
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(color: Colors.white38, fontSize: 11),
-            ),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+    context.push('/appointments/details', extra: app);
   }
 }
