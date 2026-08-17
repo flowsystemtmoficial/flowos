@@ -66,11 +66,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _loadLocalVideoFallback(AppConfig config) {
     String? videoPath;
     if (config.flavor == Flavor.barber) {
-      videoPath = 'assets/videos/barberflow_login.mp4';
+      videoPath = 'assets/videos/abertura-sentinelagps.mp4';
     } else if (config.flavor == Flavor.grillflow) {
       videoPath = 'assets/videos/grillflow_login.mp4';
     } else if (config.flavor == Flavor.tracker) {
-      videoPath = 'assets/videos/sentinelaGpsLogin.mp4';
+      videoPath = 'assets/videos/abertura-sentinelagps.mp4';
     } else if (config.flavor == Flavor.flowos) {
       videoPath = 'assets/videos/flowos_login.mp4';
     }
@@ -868,7 +868,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text(
                         _isForgotPasswordMode
                             ? 'RECUPERAÇÃO DE SENHA'
-                            : (_isLoginMode ? 'ACESSE SUA CONTA' : 'CRIE SUA CONTA'),
+                            : 'ACESSE SUA CONTA',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -884,7 +884,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ? (_step == 10
                                 ? 'Informe seu e-mail para receber o código'
                                 : 'Digite o código recebido e sua nova senha')
-                            : (_isLoginMode ? 'Informe seu email para continuar' : 'Informe seu email para começar'),
+                            : 'Informe seu email para continuar',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.grey,
@@ -899,7 +899,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 24),
                       
                       // Cadastre-se no site (Oculto para Sentinela GPS no fluxo A e FGA OS)
-                      if (!_isForgotPasswordMode && config.flavor != Flavor.tracker && config.flavor != Flavor.flowos)
+                      if (!_isForgotPasswordMode && config.flavor != Flavor.tracker && config.flavor != Flavor.barber && config.flavor != Flavor.flowos)
                         GestureDetector(
                           onTap: () {
                             setState(() {
@@ -988,7 +988,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
-    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'SENTINELA GPS' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'BARBER FLOW'));
+    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'SENTINELA GPS' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'AGENDA OS'));
     final subtitle = config.flavor == Flavor.grillflow ? 'PDV DO SEU\n RESTAURANTE' : (config.flavor == Flavor.tracker ? 'SISTEMA DE\nMONITORAMENTO' : (config.flavor == Flavor.flowos ? 'FGA OS\n' : 'ÁREA DO\nMEMBRO'));
     final desc = config.flavor == Flavor.grillflow 
       ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'

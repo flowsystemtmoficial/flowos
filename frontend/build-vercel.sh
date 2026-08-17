@@ -33,7 +33,7 @@ if [[ "$ENTRYPOINT" == *"main_grillflow"* ]]; then
   APP_ICON="assets/logos/grillflow/grillflow.png"
 elif [[ "$ENTRYPOINT" == *"main_barber"* ]]; then
   APP_TITLE="Agenda OS"
-  APP_ICON="assets/logos/barbeflow/barberflow.png"
+  APP_ICON="assets/logos/agendaos/logo-agendaos.png"
 elif [[ "$ENTRYPOINT" == *"main_tracker"* ]]; then
   APP_TITLE="Sentinela GPS"
   APP_ICON="assets/logos/sentinelagps/icon_tracker_final.png"

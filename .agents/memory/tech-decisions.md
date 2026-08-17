@@ -26,3 +26,14 @@ updated: 2026-08-04
 
 ## 4. Telemetria e Parser de Comandos (Offline / GPS OFF)
 - **Parser de Comandos SMS/GPRS**: Quando o rastreador (ex: Francisco IMEI `867689065672224`) está com `GPS+BD:OFF` e não envia pacotes regulares GPRS, o servidor TCP (`server.js`) intercepta o texto de resposta ao comando `WHERE#`, extrai a latitude/longitude via Regex e força a atualização no Postgres.
+
+## 5. Configurações Dinâmicas por Ecossistema (`ecosystem_configs`)
+- **Precedência de assets remotos**: A tabela `ecosystem_configs` no PostgreSQL da VPS contém campos `video_url` e `logo_url` que são carregados pelo `dynamicConfigService` ao inicializar o app. Esses valores têm **prioridade absoluta** sobre os assets locais do Flutter declarados em `pubspec.yaml`.
+- **Regra**: Ao trocar o vídeo ou logo de um flavor, sempre verifique e atualize (ou limpe) o campo correspondente em `ecosystem_configs` via `docker exec flowos-postgres psql ...`. Sem isso, a troca do arquivo local não terá efeito no app.
+- **Chaves**: `video_url` → controla o vídeo de login. `logo_url` → controla a logo exibida na tela de login e cabeçalhos.
+
+## 6. Splash de Vídeo (`SplashVideoScreen`) — Padrão Multi-Flavor
+- **Controle de "já exibido"**: O splash de vídeo usa `SharedPreferences` com uma chave por flavor (`tracker_splash_video_shown`, `barber_splash_video_shown`) para exibir apenas na primeira abertura.
+- **Condição no `app.dart`**: O bloco que controla o splash verifica `(config.flavor == Flavor.tracker || config.flavor == Flavor.barber) && !kIsWeb`.
+- **Regra**: Para adicionar splash de vídeo a um novo flavor, adicione a chave de prefs correspondente em `_initApp()` e `_onSplashVideoFinished()`, e inclua o flavor na condição do `build()`.
+- **Web**: O splash de vídeo **nunca** roda na web (`!kIsWeb` é obrigatório). Apenas mobile (Android/iOS).

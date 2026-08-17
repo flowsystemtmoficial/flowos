@@ -26,7 +26,7 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
       'name': 'Agenda OS',
       'description': 'Gestão completa de agendamentos, comissões, e controle financeiro integrado.',
       'icon': Icons.content_cut,
-      'logoAsset': 'assets/logos/barbeflow/barberflow.png',
+      'logoAsset': 'assets/logos/agendaos/logo-agendaos.png',
       'color': Colors.purpleAccent,
       'features': ['Agendamentos', 'Gestão de Comissões', 'Financeiro e Relatórios'],
       'monthly_price': 149.90,

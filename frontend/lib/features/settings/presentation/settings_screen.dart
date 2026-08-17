@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/theme/flow_background.dart';
+import '../../dashboard/presentation/agenda_os_plans_provider.dart';
+
 
 class _ModuleInfo {
   final String title;
@@ -36,6 +38,7 @@ class SettingsScreen extends ConsumerWidget {
     final appConfig = ref.watch(appConfigProvider);
     final isTracker = appConfig.flavor == Flavor.tracker;
     final isWeb = MediaQuery.of(context).size.width >= 800;
+    final activePlan = ref.watch(agendaOsPlanProvider);
     
 
 
@@ -83,7 +86,7 @@ class SettingsScreen extends ConsumerWidget {
               route: '/settings/business_hours',
               glowColor: const Color(0xFF10B981),
             ),
-            if (appConfig.flavor == Flavor.barber) ...[
+            if (appConfig.flavor == Flavor.barber && activePlan != AgendaOsPlan.appointmentsOnly) ...[
               _ModuleInfo(
                 title: 'Comissões',
                 subtitle: 'Porcentagens da equipe',
@@ -106,10 +109,8 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: 'Fale com nossa equipe técnica',
               eyebrow: 'AJUDA',
               coverPath: 'assets/capas/barberflow/cover_portal.jpg',
+              route: '/settings/support',
               glowColor: const Color(0xFFEC4899),
-              onTap: (ctx) {
-                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Abrir chat de suporte')));
-              },
             ),
           ];
 

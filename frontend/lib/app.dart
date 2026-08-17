@@ -33,8 +33,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
 
   Future<void> _initApp() async {
     try {
+      final config = ref.read(appConfigProvider);
+      final prefsKey = config.flavor == Flavor.barber
+          ? 'barber_splash_video_shown'
+          : 'tracker_splash_video_shown';
       final prefs = await SharedPreferences.getInstance();
-      final hasShownVideo = prefs.getBool('tracker_splash_video_shown') ?? false;
+      final hasShownVideo = prefs.getBool(prefsKey) ?? false;
       if (hasShownVideo) {
         _splashVideoFinished = true;
         _shouldShowSplashVideo = false;
@@ -81,8 +85,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   // Chamado pelo SplashVideoScreen quando o vídeo termina ou o usuário pula
   void _onSplashVideoFinished() async {
     try {
+      final config = ref.read(appConfigProvider);
+      final prefsKey = config.flavor == Flavor.barber
+          ? 'barber_splash_video_shown'
+          : 'tracker_splash_video_shown';
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('tracker_splash_video_shown', true);
+      await prefs.setBool(prefsKey, true);
     } catch (_) {}
     if (mounted) {
       setState(() {
@@ -106,7 +114,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
 
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
-    if (config.flavor == Flavor.tracker && !kIsWeb) {
+    if ((config.flavor == Flavor.tracker || config.flavor == Flavor.barber) && !kIsWeb) {
       if (!_prefsLoaded) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -132,7 +140,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
           ),
           home: SplashVideoScreen(
-            videoPath: 'assets/videos/sentinelaGpsLogin.mp4',
+            videoPath: config.flavor == Flavor.barber
+                ? 'assets/videos/abertura-sentinelagps.mp4'
+                : 'assets/videos/abertura-sentinelagps.mp4',
             onFinished: _onSplashVideoFinished,
           ),
         );

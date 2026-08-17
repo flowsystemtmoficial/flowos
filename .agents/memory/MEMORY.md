@@ -16,3 +16,7 @@
 ## Reference
 - [reference] Backend Node.js: editar com vps_write_file → reiniciar com vps_restart_service (sem rsync/ssh local) → tech-decisions.md
 - [reference] Frontend Dart: editar localmente → compilar com flutter build web → fazer deploy do /build/web → tech-decisions.md
+- [reference] SQL na VPS: usar `docker exec flowos-postgres psql` — `psql` não está no PATH do shell → tech-decisions.md
+- [reference] ecosystem_configs.video_url e logo_url têm precedência absoluta sobre assets locais do Flutter → tech-decisions.md
+- [reference] Ao trocar logo de flavor: obrigatório rodar `dart run flutter_launcher_icons -f flutter_launcher_icons-<flavor>.yaml` → tech-decisions.md
+- [reference] Splash de vídeo multi-flavor: chave SharedPreferences por flavor + condição no app.dart → tech-decisions.md

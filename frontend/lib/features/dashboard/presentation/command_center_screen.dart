@@ -226,7 +226,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Inicializando Command Center...',
+                'INICIALIZANDO AGENDA OS...',
                 style: GoogleFonts.inter(
                   color: Colors.white.withValues(alpha: 0.6),
                   fontSize: 12,

@@ -7,6 +7,7 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 ## 🚀 1. Compilação do Flutter Web e PWA
 * **Remoção da Flag Obsoleta `--web-renderer`**: O SDK do Flutter instalado no ambiente (versão 3.22/3.24+ ou superior) descontinuou e removeu por completo a flag `--web-renderer html/canvaskit` da linha de comando. 
   - **Regra**: Nunca use a flag `--web-renderer` em comandos de build ou scripts no shell. Deixe que o Flutter determine o renderizador apropriado automaticamente ou use as novas diretrizes do SDK (como `--wasm` quando aplicável).
+  - **Regra**: Para compilar ou testar a build web localmente de forma manual, especifique sempre o entrypoint do flavor desejado com a flag `-t lib/main_<flavor>.dart` (ex: `flutter build web -t lib/main_barber.dart`), uma vez que o arquivo padrão `lib/main.dart` não é utilizado no ecossistema.
 
 ---
 
@@ -44,6 +45,9 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
   - **Regra**: Evite rodar animadores de transição de marcadores complexos (`_animators[id]?.animateTo(...)`) na Web, aplicando o reposicionamento direto.
   - **Regra**: No `GlassContainer`, configure a propriedade `mobileWebBgColor` com uma cor sólida e opaca (sem transparência alpha) e `nativeBgColor` com a opacidade ideal do tema. Isso evita travamentos ou queda de frame rate (janks) ao renderizar filtros de desfoque (blur) no navegador web móvel.
   - **Regra**: Evite exibir banners dinâmicos ou calcular strings complexas atualizadas constantemente sobre os marcadores (como a duração de paradas) na Web/PWA, limitando-as apenas ao ambiente nativo (`!kIsWeb`).
+
+* **Adaptação Dinâmica de Telas Compartilhadas**:
+  - **Regra**: Telas e fluxos acessados por múltiplos flavors (ex: tela de Suporte/FAQ) devem mapear e alternar dinamicamente os seus dados textuais (ex: perguntas frequentes) e sua paleta de cores Neon (ex: ciano `Color(0xFF00E5FF)` para `Flavor.tracker` / Sentinela GPS e roxo `Color(0xFF8B5CF6)` para `Flavor.barber` / BarberFlow) baseando-se no flavor ativo lido do `appConfigProvider`. Isso garante a coerência contextual e estética do produto sem duplicar código de telas.
 
 ---
 
@@ -175,3 +179,32 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 ## 🔐 13. Sincronização de Estado de Autenticação Local e SharedPreferences (Flutter/Dart)
 * **Sincronização de Flags de Sessão/Segurança**: Toda vez que o aplicativo alterar estados cruciais de segurança ou ciclo de vida do usuário (como a conclusão da troca de senha obrigatória `needs_password_change`), o frontend deve obrigatoriamente persistir essa alteração no armazenamento local (`SharedPreferences`) além do estado em memória (`Riverpod` ou afins).
   - **Regra**: Evite atualizar apenas o estado do provider em memória (`ref.read(...).state = false`). Caso contrário, quando o aplicativo for reiniciado e a sessão restaurada de prefs, o valor desatualizado do armazenamento será recarregado, causando regressão de estados (como redirecionamento incorreto repetitivo para a tela de alteração de senha).
+
+---
+
+## 📦 14. Versionamento de Builds e Códigos de Versão (Play Store / App Store)
+* **Prevenção de Rejeição de AAB/APK por Código de Versão Conflitante ou Inferior**:
+  - **Regra**: O script `run.sh` define o `versionCode` (build-number) do app dinamicamente baseado no total de commits do Git (`git rev-list --count HEAD`). Mudanças de branch ou builds subsequentes sem novos commits podem resultar em um código de versão menor ou igual ao já enviado para a Play Store, gerando rejeições.
+  - **Regra**: Sempre que houver rejeição de build por conflito de versão, o desenvolvedor ou o agente deve:
+    1. Criar um novo commit temporário/definitivo para forçar o incremento no contador de commits.
+    2. Ou sobrescrever manualmente o valor de `build_number` diretamente no [run.sh](file:///home/dass/Desktop/fgaos/run.sh) para um valor estritamente maior.
+    3. Ou rodar a build manual passando o parâmetro explicitamente (ex: `flutter build appbundle --flavor tracker -t lib/main_tracker.dart --build-number=XX`).
+
+
+---
+
+## 📡 15. Execução de SQL na VPS (PostgreSQL)
+* **`psql` não está no PATH do shell da VPS**: O binário `psql` não está acessível diretamente via shell. Para executar queries SQL na VPS, use sempre `docker exec` no container do Postgres:
+  - **Regra**: Execute SQL via: `docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "SQL;"`
+  - **Regra**: Para comandos via MCP `fgaos-vps`, utilize o endpoint `vps_run_command` com o comando acima encapsulado.
+  - Exemplo de UPDATE: `docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "UPDATE ecosystem_configs SET video_url = NULL WHERE ecosystem = 'barber_flow';"`
+
+---
+
+## 🖼️ 16. Troca de Logo de Flavor: Passo Obrigatório de Regeneração de Ícones
+* **Regra**: Sempre que a logo de um flavor for alterada (ex: novo arquivo PNG em `assets/logos/<flavor>/`), é obrigatório regenerar os launcher icons nativos Android com:
+  ```bash
+  dart run flutter_launcher_icons -f flutter_launcher_icons-<flavor>.yaml
+  ```
+  Isso atualiza os arquivos em `android/app/src/<flavor>/res/mipmap-*/` e `drawable-*/`, garantindo que a splash nativa (exibida antes do Flutter inicializar) também reflita a nova logo.
+* **Sem essa etapa**, a splash nativa continuará mostrando a logo antiga mesmo após hot reload/restart.

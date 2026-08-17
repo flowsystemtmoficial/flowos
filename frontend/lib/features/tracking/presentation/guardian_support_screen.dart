@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/config/app_config.dart';
 
 
 
@@ -93,6 +94,39 @@ class _GuardianSupportScreenState
     ),
   ];
 
+  static const _agendaOsFaqItems = [
+    _FaqItem(
+      question: 'Como configurar meus horários de atendimento?',
+      answer:
+          'Acesse Configurações → Horário de Func. Lá você pode definir os dias de funcionamento da barbearia, o horário de abertura e fechamento, além do intervalo de almoço e expediente para cada dia de forma independente.',
+    ),
+    _FaqItem(
+      question: 'Como associar comissões aos meus barbeiros/membros?',
+      answer:
+          'No menu Configurações, acesse a tela "Comissões" (disponível no Plano Completo). Você poderá definir a porcentagem de comissão padrão para cada membro da equipe sobre os serviços realizados.',
+    ),
+    _FaqItem(
+      question: 'Como bloquear horários específicos na agenda?',
+      answer:
+          'Na tela da agenda, toque no botão "+" ou clique em um horário livre e selecione a opção de criar um bloqueio ou ausência temporária (como almoço ou folga). Isso impedirá agendamentos de clientes nesse período.',
+    ),
+    _FaqItem(
+      question: 'Como os meus clientes realizam agendamentos online?',
+      answer:
+          'Cada estabelecimento possui um link único de agendamento online. Você pode copiar este link na tela inicial ou no perfil do estabelecimento e compartilhá-lo no Instagram ou WhatsApp para que os clientes agendem de forma autônoma.',
+    ),
+    _FaqItem(
+      question: 'Posso usar o aplicativo offline?',
+      answer:
+          'O Agenda OS necessita de conexão com a internet (Wi-Fi ou dados móveis) para salvar e sincronizar os agendamentos em tempo real na nuvem, garantindo que toda a sua equipe veja a agenda atualizada instantaneamente.',
+    ),
+    _FaqItem(
+      question: 'Como gerenciar a base de clientes e ver o histórico?',
+      answer:
+          'Acesse o menu de Membros → Clientes. Lá você verá a lista de contatos cadastrados, histórico de atendimentos passados, faturamento total gerado por cliente e informações de fidelidade.',
+    ),
+  ];
+
   static const _attendants = [
     _Attendant(
       name: 'Gabriel',
@@ -135,7 +169,10 @@ class _GuardianSupportScreenState
   // ──────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final primaryColor = const Color(0xFF00E5FF);
+    final flavor = ref.watch(appConfigProvider).flavor;
+    final isBarber = flavor == Flavor.barber;
+    final primaryColor = isBarber ? const Color(0xFF8B5CF6) : const Color(0xFF00E5FF);
+    final faqItems = isBarber ? _agendaOsFaqItems : _faqItems;
 
     return FlowBackground(
       child: Scaffold(
@@ -169,7 +206,7 @@ class _GuardianSupportScreenState
                       const SizedBox(height: 36),
                       _buildSectionLabel('PERGUNTAS FREQUENTES'),
                       const SizedBox(height: 14),
-                      _buildFaq(primaryColor),
+                      _buildFaq(primaryColor, faqItems),
                       const SizedBox(height: 60),
                     ],
                   ),
@@ -503,10 +540,10 @@ class _GuardianSupportScreenState
   // ──────────────────────────────────────────────
   // FAQ
   // ──────────────────────────────────────────────
-  Widget _buildFaq(Color primaryColor) {
+  Widget _buildFaq(Color primaryColor, List<_FaqItem> faqItems) {
     return Column(
-      children: List.generate(_faqItems.length, (i) {
-        final item = _faqItems[i];
+      children: List.generate(faqItems.length, (i) {
+        final item = faqItems[i];
         final isExpanded = _expandedFaqIndex == i;
         return _buildFaqItem(item, i, isExpanded, primaryColor);
       }),
