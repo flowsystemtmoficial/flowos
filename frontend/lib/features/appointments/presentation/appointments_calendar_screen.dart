@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/utils/url_helper.dart';
@@ -56,6 +57,7 @@ class _AppointmentsCalendarScreenState
   late CalendarViewType _viewType;
   String? _selectedBarberName;
   final ScrollController _dayScrollController = ScrollController();
+  final ScrollController _weekScrollController = ScrollController();
   bool _hasActivatedOnce = false;
 
   double get _pixelsPerMinute => _slotHeight / _slotMinutes;
@@ -100,24 +102,43 @@ class _AppointmentsCalendarScreenState
   @override
   void dispose() {
     _dayScrollController.dispose();
+    _weekScrollController.dispose();
     super.dispose();
   }
 
   void _scrollToCurrentTime() {
-    if (_viewType != CalendarViewType.day) return;
-    if (!_isSameDay(_selectedDate, DateTime.now())) return;
-    if (!_dayScrollController.hasClients) return;
-
     final now = DateTime.now();
     final minutesFromStart =
         (now.hour - _dayStartHour) * 60 + now.minute - 60;
     final offset = (minutesFromStart * _pixelsPerMinute)
         .clamp(0.0, _dayGridHeight - 200);
-    _dayScrollController.animateTo(
-      offset,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOut,
-    );
+
+    if (_viewType == CalendarViewType.day) {
+      if (!_isSameDay(_selectedDate, now)) return;
+      if (!_dayScrollController.hasClients) return;
+      _dayScrollController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
+    } else if (_viewType == CalendarViewType.week) {
+      final start = _startOfWeek;
+      final end = start.add(const Duration(days: 6));
+      final todayNormalized = DateTime(now.year, now.month, now.day);
+      final startCompare = DateTime(start.year, start.month, start.day);
+      final endCompare = DateTime(end.year, end.month, end.day);
+      
+      final isCurrentWeek = (todayNormalized.isAfter(startCompare) || _isSameDay(todayNormalized, startCompare)) &&
+          (todayNormalized.isBefore(endCompare) || _isSameDay(todayNormalized, endCompare));
+          
+      if (!isCurrentWeek) return;
+      if (!_weekScrollController.hasClients) return;
+      _weekScrollController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   String _getWeekday(int weekday) {
@@ -716,6 +737,7 @@ class _AppointmentsCalendarScreenState
         ),
         body: SafeArea(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 16),
               _buildPeriodNavigator(primaryColor, staffMembers: dayStaff),
@@ -1133,7 +1155,6 @@ class _AppointmentsCalendarScreenState
     String barber,
   ) {
     final start = _startOfWeek;
-    const double columnWidth = 180.0;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
@@ -1149,6 +1170,12 @@ class _AppointmentsCalendarScreenState
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
+                final double availableWidth = constraints.maxWidth;
+                final double minWidthNeeded = _timeColumnWidth + (7 * 180.0);
+                final double columnWidth = (kIsWeb && availableWidth > minWidthNeeded)
+                    ? (availableWidth - _timeColumnWidth) / 7
+                    : 180.0;
+
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -1190,6 +1217,7 @@ class _AppointmentsCalendarScreenState
                         ),
                         Expanded(
                           child: SingleChildScrollView(
+                            controller: _weekScrollController,
                             physics: const BouncingScrollPhysics(),
                             child: SizedBox(
                               height: _dayGridHeight,
@@ -1328,7 +1356,7 @@ class _AppointmentsCalendarScreenState
                 const SizedBox(height: 8),
                 Expanded(
                   child: GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
+                    physics: const BouncingScrollPhysics(),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 7,
                       crossAxisSpacing: 6,

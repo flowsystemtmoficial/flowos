@@ -314,7 +314,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         route: '/plans',
         isPush: true,
         glowColor: const Color(0xFF00F0FF), // Turquesa Elétrico
-        coverPath: 'assets/capas/barberflow/cover_portal.jpg',
+        coverPath: 'assets/capas/barberflow/membros_admins.jpg',
       ),
     ];
 

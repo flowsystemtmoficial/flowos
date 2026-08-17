@@ -82,6 +82,7 @@ import '../../features/dashboard/presentation/flowos_customize_brand_screen.dart
 import '../../features/dashboard/presentation/flowos_product_finance_pricing_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_tasks_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_users_screen.dart';
+import '../../features/dashboard/presentation/fga_permissions_management_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_detail_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_create_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_edit_screen.dart';
@@ -801,6 +802,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 productId: productId,
                 productData: productData,
               );
+            },
+          ),
+          GoRoute(
+            path: '/admin/fga-permissions',
+            name: 'admin_fga_permissions',
+            builder: (context, state) {
+              return const FgaPermissionsManagementScreen();
             },
           ),
           GoRoute(

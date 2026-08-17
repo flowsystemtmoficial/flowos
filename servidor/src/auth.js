@@ -44,11 +44,11 @@ const upload = multer({
 
 const router = express.Router();
 
-const JWT_SECRET         = process.env.JWT_SECRET         || 'CHANGE_ME_IN_PRODUCTION';
+const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
 const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'CHANGE_ME_REFRESH_IN_PRODUCTION';
-const JWT_EXPIRES_IN     = process.env.JWT_EXPIRES_IN     || '24h';
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 const REFRESH_EXPIRES_IN = '30d';
-const BCRYPT_ROUNDS      = 12;
+const BCRYPT_ROUNDS = 12;
 
 // ── Hierarquia de permissões ──────────────────────────────────────────────────
 //
@@ -59,13 +59,13 @@ const BCRYPT_ROUNDS      = 12;
 // tracker_admin → pode criar: tracker_user
 //
 const CAN_CREATE = {
-  flowos_admin:    ['barber_admin', 'barber', 'barber_receptionist',
-                    'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa',
-                    'tracker_admin', 'tracker_user',
-                    'flowos_admin'],
-  barber_admin:    ['barber', 'barber_receptionist'],
-  grill_admin:     ['grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
-  tracker_admin:   ['tracker_user'],
+  flowos_admin: ['barber_admin', 'barber', 'barber_receptionist',
+    'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa',
+    'tracker_admin', 'tracker_user',
+    'flowos_admin'],
+  barber_admin: ['barber', 'barber_receptionist'],
+  grill_admin: ['grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
+  tracker_admin: ['tracker_user'],
 };
 
 // ── Quais roles podem acessar cada app (flavor) ───────────────────────────────
@@ -74,26 +74,26 @@ const CAN_CREATE = {
 // Cada flavor só aceita seus próprios roles.
 //
 const APP_ROLES = {
-  flowos:     ['flowos_admin'],
+  flowos: ['flowos_admin'],
   barberflow: ['flowos_admin', 'barber_admin', 'barber', 'barber_receptionist'],
-  grillflow:  ['flowos_admin', 'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
-  tracker:    ['flowos_admin', 'tracker_admin', 'tracker_user'],
+  grillflow: ['flowos_admin', 'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
+  tracker: ['flowos_admin', 'tracker_admin', 'tracker_user'],
 };
 
 export { APP_ROLES };
 
 // Role → qual pool/banco de dados usar para salvar o usuário
 const ROLE_APP = {
-  flowos_admin:       'flowos',
-  barber_admin:       'barberflow',
-  barber:             'barberflow',
-  barber_receptionist:'barberflow',
-  grill_admin:        'grillflow',
-  grill_garcom:       'grillflow',
-  grill_cozinheiro:   'grillflow',
-  grill_caixa:        'grillflow',
-  tracker_admin:      'tracker',
-  tracker_user:       'tracker',
+  flowos_admin: 'flowos',
+  barber_admin: 'barberflow',
+  barber: 'barberflow',
+  barber_receptionist: 'barberflow',
+  grill_admin: 'grillflow',
+  grill_garcom: 'grillflow',
+  grill_cozinheiro: 'grillflow',
+  grill_caixa: 'grillflow',
+  tracker_admin: 'tracker',
+  tracker_user: 'tracker',
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -101,10 +101,10 @@ const ROLE_APP = {
 function signAccessToken(user) {
   return jwt.sign(
     {
-      sub:   user.id,
+      sub: user.id,
       email: user.email,
-      role:  user.role,
-      app:   user.app,
+      role: user.role,
+      app: user.app,
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
@@ -139,7 +139,7 @@ export function requireAuth(req, res, next) {
 export function requireApp(flavor) {
   return (req, res, next) => {
     const userRole = req.user?.role;
-    const allowed  = APP_ROLES[flavor] ?? [];
+    const allowed = APP_ROLES[flavor] ?? [];
     if (!userRole || !allowed.includes(userRole)) {
       return res.status(403).json({
         error: `Acesso negado. O perfil '${userRole}' não tem permissão para acessar o app '${flavor}'.`,
@@ -153,7 +153,7 @@ export function requireApp(flavor) {
 // ── POST /auth/login ─────────────────────────────────────────────────────────────
 router.post('/login', async (req, res) => {
   // Aceita tanto 'login' (email ou username) quanto 'email' por compatibilidade
-  const login    = (req.body.login || req.body.email || '').trim().toLowerCase();
+  const login = (req.body.login || req.body.email || '').trim().toLowerCase();
   const password = req.body.password;
 
   if (!login || !password) {
@@ -194,7 +194,7 @@ router.post('/login', async (req, res) => {
         if (extraRes.rows.length === 0) {
           console.warn(`[Auth] Login bloqueado: role '${user.role}' não permitida no app '${requestedFlavor}' (sem acesso extra)`);
           return res.status(403).json({
-            error: `Sua conta (${user.role}) não tem acesso a este app.`,
+            error: `Sua conta não tem acesso a este app.`,
             code: 'ROLE_NOT_ALLOWED',
           });
         }
@@ -203,7 +203,7 @@ router.post('/login', async (req, res) => {
         const extraRole = extraRes.rows[0].role;
         console.log(`[Auth] ✅ Login via acesso extra: ${user.email} (${user.role}) → app '${requestedFlavor}' com role '${extraRole}'`);
 
-        const accessToken  = signAccessToken({ ...user, role: extraRole, app: requestedFlavor });
+        const accessToken = signAccessToken({ ...user, role: extraRole, app: requestedFlavor });
         const refreshToken = signRefreshToken(user.id);
 
         await pool.query(
@@ -216,17 +216,17 @@ router.post('/login', async (req, res) => {
           refreshToken,
           expiresIn: JWT_EXPIRES_IN,
           user: {
-            id:    user.id,
+            id: user.id,
             email: user.email,
-            role:  extraRole,
-            app:   requestedFlavor,
+            role: extraRole,
+            app: requestedFlavor,
             needsPasswordChange: user.needs_password_change,
           }
         });
       }
     }
 
-    const accessToken  = signAccessToken(user);
+    const accessToken = signAccessToken(user);
     const refreshToken = signRefreshToken(user.id);
 
     // Salva o refresh token no banco
@@ -242,10 +242,10 @@ router.post('/login', async (req, res) => {
       refreshToken,
       expiresIn: JWT_EXPIRES_IN,
       user: {
-        id:    user.id,
+        id: user.id,
         email: user.email,
-        role:  user.role,
-        app:   user.app,
+        role: user.role,
+        app: user.app,
         needsPasswordChange: user.needs_password_change,
       }
     });
@@ -389,7 +389,7 @@ router.post('/refresh', async (req, res) => {
     }
 
     const user = result.rows[0];
-    const newAccessToken  = signAccessToken(user);
+    const newAccessToken = signAccessToken(user);
     const newRefreshToken = signRefreshToken(user.id);
 
     // Rotaciona o refresh token
@@ -718,6 +718,76 @@ router.delete('/users/:id/extra-app/:appName', requireAuth, async (req, res) => 
   }
 });
 
+// ── GET /auth/fga-permissions — Retorna todas as permissões FGA (apenas admin) ────
+router.get('/fga-permissions', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  try {
+    const result = await pool.query('SELECT email, allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions');
+    res.json(result.rows);
+  } catch (err) {
+    console.error('[Auth] Erro ao buscar permissões FGA:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
+// ── GET /auth/fga-permissions/my-permissions — Retorna permissões do próprio usuário logado ────
+router.get('/fga-permissions/my-permissions', requireAuth, async (req, res) => {
+  try {
+    const email = req.user.email;
+    const result = await pool.query(
+      'SELECT allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions WHERE email = $1',
+      [email]
+    );
+    if (result.rows.length === 0) {
+      return res.json({
+        allowedProductIds: [],
+        hasVpsMonitor: false,
+        hasMarketing: false,
+        hasFullAdmin: false,
+      });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('[Auth] Erro ao buscar minhas permissões FGA:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
+// ── POST /auth/fga-permissions — Salva ou atualiza permissões de um e-mail (apenas admin) ────
+router.post('/fga-permissions', requireAuth, async (req, res) => {
+  if (req.user.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
+  }
+
+  const { email, allowedProductIds, hasVpsMonitor, hasMarketing, hasFullAdmin } = req.body;
+  if (!email) {
+    return res.status(400).json({ error: 'E-mail é obrigatório.' });
+  }
+
+  const cleanEmail = email.toLowerCase().trim();
+
+  try {
+    await pool.query(
+      `INSERT INTO fga_user_permissions (email, allowed_product_ids, has_vps_monitor, has_marketing, has_full_admin, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
+       ON CONFLICT (email) DO UPDATE SET
+         allowed_product_ids = EXCLUDED.allowed_product_ids,
+         has_vps_monitor = EXCLUDED.has_vps_monitor,
+         has_marketing = EXCLUDED.has_marketing,
+         has_full_admin = EXCLUDED.has_full_admin,
+         updated_at = NOW()`,
+      [cleanEmail, allowedProductIds || [], hasVpsMonitor || false, hasMarketing || false, hasFullAdmin || false]
+    );
+    res.json({ message: 'Permissões FGA atualizadas com sucesso.' });
+  } catch (err) {
+    console.error('[Auth] Erro ao salvar permissões FGA:', err.message);
+    res.status(500).json({ error: 'Erro interno no servidor.' });
+  }
+});
+
 // ── DELETE /auth/users/:id — Exclui um usuário (flowos_admin only) ─────────────
 router.delete('/users/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'flowos_admin') {
@@ -765,7 +835,7 @@ router.post('/upload', requireAuth, upload.single('file'), (req, res) => {
     const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const host = req.get('host');
     const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
-    
+
     console.log(`[Upload] ✅ Arquivo salvo: ${req.file.filename} -> ${fileUrl}`);
     res.json({ url: fileUrl });
   } catch (err) {

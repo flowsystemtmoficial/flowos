@@ -240,12 +240,35 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
       await client.query('COMMIT');
       console.log(`[MercadoPago Webhook] Fatura ${invoice.id} paga e Assinatura renovada com sucesso!`);
 
-      // Gera automaticamente a próxima fatura mensal
-      try {
-        await generateNextMonthlyInvoice(invoice.client_id);
-        console.log(`[MercadoPago Webhook] Próxima mensalidade gerada para cliente ${invoice.client_id}`);
-      } catch (genErr) {
-        console.error('[MercadoPago Webhook] Erro ao gerar próxima fatura mensal:', genErr.message);
+      // Se a fatura pertence ao BarberFlow, ativa o plano correto no auth_users
+      const notes = invoice.notes || '';
+      if (notes.startsWith('barberflow:')) {
+        const plan = notes.replace('barberflow:', '');
+        const PLAN_ENUM = {
+          basic:   'AgendaOsPlan.appointmentsOnly',
+          premium: 'AgendaOsPlan.allAccess',
+        };
+        const planEnum = PLAN_ENUM[plan] || 'AgendaOsPlan.allAccess';
+        try {
+          const clientEmailRes = await pool.query('SELECT email FROM gt_clients WHERE id = $1 LIMIT 1', [invoice.client_id]);
+          if (clientEmailRes.rows.length > 0) {
+            const clientEmail = clientEmailRes.rows[0].email;
+            await pool.query('UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2', [planEnum, clientEmail]);
+            console.log(`[MercadoPago Webhook] Plano BarberFlow '${planEnum}' ativado para ${clientEmail}`);
+          }
+        } catch (planErr) {
+          console.error('[MercadoPago Webhook] Erro ao ativar plano BarberFlow:', planErr.message);
+        }
+      }
+
+      // Gera automaticamente a próxima fatura mensal (apenas para SentinelaGPS, não barberflow)
+      if (!notes.startsWith('barberflow:')) {
+        try {
+          await generateNextMonthlyInvoice(invoice.client_id);
+          console.log(`[MercadoPago Webhook] Próxima mensalidade gerada para cliente ${invoice.client_id}`);
+        } catch (genErr) {
+          console.error('[MercadoPago Webhook] Erro ao gerar próxima fatura mensal:', genErr.message);
+        }
       }
     } catch (e) {
       await client.query('ROLLBACK');

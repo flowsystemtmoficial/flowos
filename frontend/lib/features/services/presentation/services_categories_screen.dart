@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/theme/flow_theme.dart';
@@ -251,6 +252,23 @@ class _ServicesCategoriesScreenState
               if (categories.isEmpty) {
                 return _buildEmptyState(context);
               }
+              if (kIsWeb) {
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 400,
+                    mainAxisExtent: 72,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: categories.length,
+                  itemBuilder: (context, index) {
+                    final cat = categories[index];
+                    return _buildCategoryCard(cat);
+                  },
+                );
+              }
+
               return ListView.separated(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 itemCount: categories.length,

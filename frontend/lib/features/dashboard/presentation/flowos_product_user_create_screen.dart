@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/utils/url_helper.dart';
@@ -68,21 +69,24 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   }
 
   Map<String, String> _getRoleOptions() {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    
+    Map<String, String> baseOptions;
     if (widget.productId == 'barberflow') {
-      return {
+      baseOptions = {
         'barber_admin': 'Administrador',
         'barber': 'Barbeiro',
         'barber_receptionist': 'Recepcionista',
       };
     } else if (widget.productId == 'grillflow') {
-      return {
+      baseOptions = {
         'grill_admin': 'Administrador',
         'grill_garcom': 'Garçom',
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
       };
     } else if (widget.productId == 'all') {
-      return {
+      baseOptions = {
         'flowos_admin': 'Admin FlowOS',
         'barber_admin': 'Admin BarberFlow',
         'barber': 'Barbeiro',
@@ -96,15 +100,40 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
       };
     } else {
       // guardian / tracker
-      return {
+      baseOptions = {
         'tracker_admin': 'Administrador',
         'tracker_user': 'Usuário de Rastreamento',
       };
     }
+
+    if (permissions.hasFullAdmin) return baseOptions;
+
+    // Filter by allowed product IDs
+    final filtered = <String, String>{};
+    baseOptions.forEach((role, label) {
+      bool isAllowed = false;
+      for (final allowedProd in permissions.allowedProductIds) {
+        if (allowedProd == 'barberflow' && role.startsWith('barber')) isAllowed = true;
+        if (allowedProd == 'grillflow' && role.startsWith('grill')) isAllowed = true;
+        if (allowedProd == 'guardian' && role.startsWith('tracker')) isAllowed = true;
+      }
+      if (isAllowed) {
+        filtered[role] = label;
+      }
+    });
+
+    return filtered;
   }
 
   Color _getProductColor() {
-    switch (widget.productId) {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    
+    String effectiveProductId = widget.productId;
+    if (widget.productId == 'all' && !permissions.hasFullAdmin && permissions.allowedProductIds.length == 1) {
+      effectiveProductId = permissions.allowedProductIds.first;
+    }
+
+    switch (effectiveProductId) {
       case 'barberflow':
         return const Color(0xFF3B82F6);
       case 'grillflow':
@@ -144,7 +173,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
       }
 
       // 3. Se for Guardian/Tracker e selecionou cadastrar moto
-      if ((widget.productId == 'guardian' || widget.productId == 'tracker') && _cadastrarMoto) {
+      if ((widget.productId == 'guardian' || widget.productId == 'tracker' || _selectedRole.startsWith('tracker')) && _cadastrarMoto) {
         final convex = ref.read(convexClientProvider);
         
         // Cria o cliente no Convex
@@ -408,7 +437,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
               const SizedBox(height: 24),
 
               // --- CADASTRO DE MOTO (GUARDIAN/TRACKER) ---
-              if (widget.productId == 'guardian' || widget.productId == 'tracker') ...[
+              if (widget.productId == 'guardian' || widget.productId == 'tracker' || _selectedRole.startsWith('tracker')) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(24),
                   child: BackdropFilter(

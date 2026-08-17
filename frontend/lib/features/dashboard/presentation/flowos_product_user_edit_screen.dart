@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
@@ -88,21 +89,24 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
   }
 
   Map<String, String> _getRoleOptions() {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    
+    Map<String, String> baseOptions;
     if (widget.productId == 'barberflow') {
-      return {
+      baseOptions = {
         'barber_admin': 'Administrador',
         'barber': 'Barbeiro',
         'barber_receptionist': 'Recepcionista',
       };
     } else if (widget.productId == 'grillflow') {
-      return {
+      baseOptions = {
         'grill_admin': 'Administrador',
         'grill_garcom': 'Garçom',
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
       };
     } else if (widget.productId == 'all') {
-      return {
+      baseOptions = {
         'flowos_admin': 'Admin FlowOS',
         'barber_admin': 'Admin BarberFlow',
         'barber': 'Barbeiro',
@@ -116,15 +120,40 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
       };
     } else {
       // guardian / tracker
-      return {
+      baseOptions = {
         'tracker_admin': 'Administrador',
         'tracker_user': 'Usuário de Rastreamento',
       };
     }
+
+    if (permissions.hasFullAdmin) return baseOptions;
+
+    // Filter by allowed product IDs
+    final filtered = <String, String>{};
+    baseOptions.forEach((role, label) {
+      bool isAllowed = false;
+      for (final allowedProd in permissions.allowedProductIds) {
+        if (allowedProd == 'barberflow' && role.startsWith('barber')) isAllowed = true;
+        if (allowedProd == 'grillflow' && role.startsWith('grill')) isAllowed = true;
+        if (allowedProd == 'guardian' && role.startsWith('tracker')) isAllowed = true;
+      }
+      if (isAllowed) {
+        filtered[role] = label;
+      }
+    });
+
+    return filtered;
   }
 
   Color _getProductColor() {
-    switch (widget.productId) {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    
+    String effectiveProductId = widget.productId;
+    if (widget.productId == 'all' && !permissions.hasFullAdmin && permissions.allowedProductIds.length == 1) {
+      effectiveProductId = permissions.allowedProductIds.first;
+    }
+
+    switch (effectiveProductId) {
       case 'barberflow':
         return const Color(0xFF3B82F6);
       case 'grillflow':
@@ -233,6 +262,16 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
   Widget build(BuildContext context) {
     final prodColor = _getProductColor();
     final roles = _getRoleOptions();
+    
+    final permissions = getPermissions(ref.watch(currentUserProvider)?.email);
+
+    bool isAppAllowed(String app) {
+      if (permissions.hasFullAdmin) return true;
+      String checkKey = app;
+      if (app == 'tracker') checkKey = 'guardian';
+      if (app == 'flowos') checkKey = 'flowos_admin';
+      return permissions.allowedProductIds.contains(checkKey);
+    }
 
     final extraAppOptions = [
       {'app': 'barberflow', 'label': 'BarberFlow', 'icon': Icons.content_cut_rounded, 'color': const Color(0xFF3B82F6),
@@ -244,6 +283,12 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
       {'app': 'flowos',     'label': 'FGA OS',     'icon': Icons.hub_rounded,           'color': const Color(0xFFA855F7),
        'defaultRole': 'flowos_admin'},
     ];
+
+    final allowedExtraAppOptions = extraAppOptions.where((opt) {
+      final appName = opt['app'] as String;
+      if (appName == widget.productId) return false;
+      return isAppAllowed(appName);
+    }).toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFF06070D),
@@ -496,7 +541,7 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
                           style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
                         ),
                         const SizedBox(height: 16),
-                        ...extraAppOptions.where((opt) => opt['app'] != widget.productId).map((opt) {
+                        ...allowedExtraAppOptions.map((opt) {
                           final appName = opt['app'] as String;
                           final label = opt['label'] as String;
                           final icon = opt['icon'] as IconData;

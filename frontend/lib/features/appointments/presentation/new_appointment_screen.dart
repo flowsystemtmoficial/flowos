@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -263,19 +264,41 @@ class _NewAppointmentScreenState extends ConsumerState<NewAppointmentScreen> {
               // === SEÇÃO 4: DATA ===
               _buildSectionTitle('Data do Agendamento'),
               const SizedBox(height: 12),
-              _buildGlassmorphicContainer(
-                padding: 16,
-                child: _buildDatePicker(),
-              ),
+              kIsWeb
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 450),
+                        child: _buildGlassmorphicContainer(
+                          padding: 16,
+                          child: _buildDatePicker(),
+                        ),
+                      ),
+                    )
+                  : _buildGlassmorphicContainer(
+                      padding: 16,
+                      child: _buildDatePicker(),
+                    ),
               const SizedBox(height: 24),
 
               // === SEÇÃO 5: HORÁRIO ===
               _buildSectionTitle('Horários Disponíveis'),
               const SizedBox(height: 12),
-              _buildGlassmorphicContainer(
-                padding: 16,
-                child: _buildTimesSelector(),
-              ),
+              kIsWeb
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 450),
+                        child: _buildGlassmorphicContainer(
+                          padding: 16,
+                          child: _buildTimesSelector(),
+                        ),
+                      ),
+                    )
+                  : _buildGlassmorphicContainer(
+                      padding: 16,
+                      child: _buildTimesSelector(),
+                    ),
               const SizedBox(height: 100), // Espaço extra para não cobrir com o painel inferior
             ],
           ),

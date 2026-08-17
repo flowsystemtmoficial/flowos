@@ -6,6 +6,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import '../../../core/widgets/holographic_loader.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 import 'fga_monitor_carousel.dart';
 
 class _FgaModuleItem {
@@ -109,6 +111,9 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
     final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
     final double childAspectRatio = cellWidth / cardHeight;
 
+    final currentUser = ref.watch(currentUserProvider);
+    final permissions = getPermissions(currentUser?.email);
+
     final modules = [
       _FgaModuleItem(
         title: 'Planejamento FGA',
@@ -142,22 +147,24 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
         glowColor: const Color(0xFF3B82F6), // Azul Elétrico
         coverPath: 'assets/imagens/fga_kanban_cover.jpg',
       ),
-      _FgaModuleItem(
-        title: 'Monitor VPS',
-        subtitle: 'Status e latência dos servidores',
-        eyebrow: 'DEVOPS & INFRA',
-        route: '/admin/vps',
-        glowColor: const Color(0xFFF59E0B), // Âmbar/Laranja
-        coverPath: 'assets/imagens/fga_vps_cover.jpg',
-      ),
-      _FgaModuleItem(
-        title: 'Marketing',
-        subtitle: 'Central de campanhas e imagens',
-        eyebrow: 'CRESCIMENTO',
-        route: '/admin/marketing',
-        glowColor: const Color(0xFFFF2A55), // Vermelho Neon/Rosa
-        coverPath: 'assets/capas/guardian/marketing_cover.jpg',
-      ),
+      if (permissions.hasVpsMonitor)
+        _FgaModuleItem(
+          title: 'Monitor VPS',
+          subtitle: 'Status e latência dos servidores',
+          eyebrow: 'DEVOPS & INFRA',
+          route: '/admin/vps',
+          glowColor: const Color(0xFFF59E0B), // Âmbar/Laranja
+          coverPath: 'assets/imagens/fga_vps_cover.jpg',
+        ),
+      if (permissions.hasMarketing)
+        _FgaModuleItem(
+          title: 'Marketing',
+          subtitle: 'Central de campanhas e imagens',
+          eyebrow: 'CRESCIMENTO',
+          route: '/admin/marketing',
+          glowColor: const Color(0xFFFF2A55), // Vermelho Neon/Rosa
+          coverPath: 'assets/capas/guardian/marketing_cover.jpg',
+        ),
     ];
 
     return Scaffold(
@@ -176,53 +183,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
             const FgaMonitorCarousel(),
             const SizedBox(height: 32),
 
-            // Quick Actions
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Text(
-                'Ações Rápidas',
-                style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Row(
-                children: [
-                  _buildQuickAction(
-                    context,
-                    icon: Icons.person_add_alt_1_rounded,
-                    label: 'Novo Cliente',
-                    onTap: () => context.push('/admin/new_client'),
-                  ),
-                  const SizedBox(width: 16),
-                  _buildQuickAction(
-                    context,
-                    icon: Icons.post_add_rounded,
-                    label: 'Novo Produto',
-                    onTap: () => context.push('/admin/products/new'),
-                  ),
-                  const SizedBox(width: 16),
-                  _buildQuickAction(
-                    context,
-                    icon: Icons.receipt_long_rounded,
-                    label: 'Custos',
-                    onTap: () => context.push('/admin/costs'),
-                  ),
-                  const SizedBox(width: 16),
-                  _buildQuickAction(
-                    context,
-                    icon: Icons.settings_rounded,
-                    label: 'Ajustes',
-                    onTap: () => context.push('/admin/settings'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
+
 
             // Modules Grid
             Padding(

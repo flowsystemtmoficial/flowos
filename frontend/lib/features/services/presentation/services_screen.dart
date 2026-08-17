@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../../core/config/app_config.dart';
 import '../../../core/theme/flow_background.dart';
@@ -179,6 +180,23 @@ class _ServicesScreenState extends ConsumerState<ServicesScreen> {
 
                   if (filteredServices.isEmpty) {
                     return _buildEmptyState();
+                  }
+
+                  if (kIsWeb) {
+                    return GridView.builder(
+                      padding: const EdgeInsets.only(left: 20, right: 20, top: 8, bottom: 24),
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 500,
+                        mainAxisExtent: 125,
+                        crossAxisSpacing: 16,
+                        mainAxisSpacing: 16,
+                      ),
+                      itemCount: filteredServices.length,
+                      itemBuilder: (context, index) {
+                        final service = filteredServices[index];
+                        return _buildServiceCard(service, primaryColor);
+                      },
+                    );
                   }
 
                   return ListView.separated(

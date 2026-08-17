@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 
 class FlowOSKanbanScreen extends ConsumerStatefulWidget {
   const FlowOSKanbanScreen({super.key});
@@ -18,7 +20,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   String? _errorMsg;
   String? _selectedProductId;
 
-  final List<Map<String, dynamic>> _products = [
+  final List<Map<String, dynamic>> _allProducts = [
     {
       'id': 'barberflow',
       'name': 'Agenda OS',
@@ -39,10 +41,32 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     },
   ];
 
+  List<Map<String, dynamic>> get _products {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    return _allProducts
+        .where((p) => permissions.hasFullAdmin || permissions.allowedProductIds.contains(p['id']))
+        .toList();
+  }
+
+  List<dynamic> get _filteredTasks {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    if (permissions.hasFullAdmin) return _tasks;
+    return _tasks.where((t) => permissions.allowedProductIds.contains(t['productId'])).toList();
+  }
+
   @override
   void initState() {
     super.initState();
     _fetchTasks();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final email = ref.read(currentUserProvider)?.email;
+      final permissions = getPermissions(email);
+      if (!permissions.hasFullAdmin && permissions.allowedProductIds.isNotEmpty) {
+        setState(() {
+          _selectedProductId = permissions.allowedProductIds.first;
+        });
+      }
+    });
   }
 
   Future<void> _fetchTasks() async {
@@ -134,11 +158,11 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
 
     String? parentProductId;
     if (parentId != null) {
-      final parentTask = _tasks.firstWhere((t) => t['_id'] == parentId, orElse: () => null);
+      final parentTask = _filteredTasks.firstWhere((t) => t['_id'] == parentId, orElse: () => null);
       parentProductId = parentTask?['productId'];
     }
 
-    String dialogProductId = parentProductId ?? _selectedProductId ?? 'barberflow';
+    String dialogProductId = parentProductId ?? _selectedProductId ?? (_products.isNotEmpty ? _products.first['id'] : 'barberflow');
 
     showDialog(
       context: context,
@@ -348,18 +372,21 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   }
 
   Widget _buildFilterBar() {
+    final permissions = getPermissions(ref.watch(currentUserProvider)?.email);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          _buildFilterChip(
-            label: 'Todos os Produtos',
-            productId: null,
-            icon: Icons.all_inclusive_rounded,
-            color: Colors.white,
-          ),
-          const SizedBox(width: 8),
+          if (permissions.hasFullAdmin) ...[
+            _buildFilterChip(
+              label: 'Todos os Produtos',
+              productId: null,
+              icon: Icons.all_inclusive_rounded,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 8),
+          ],
           ..._products.map((prod) {
             return Padding(
               padding: const EdgeInsets.only(right: 8.0),
@@ -428,7 +455,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   }
 
   Widget _buildKanbanColumn(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) {
+    final columnTasks = _filteredTasks.where((t) {
       final isMatch = t['status'] == status && t['parent_id'] == null;
       if (!isMatch) return false;
       if (_selectedProductId != null) {
@@ -499,7 +526,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   }
 
   Widget _buildKanbanVerticalSection(String title, String status, Color color) {
-    final columnTasks = _tasks.where((t) {
+    final columnTasks = _filteredTasks.where((t) {
       final isMatch = t['status'] == status && t['parent_id'] == null;
       if (!isMatch) return false;
       if (_selectedProductId != null) {
@@ -545,7 +572,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     final String currentStatus = task['status'] ?? 'todo';
 
     // Subtarefas associadas
-    final subtasks = _tasks.where((t) => t['parent_id'] == id).toList();
+    final subtasks = _filteredTasks.where((t) => t['parent_id'] == id).toList();
 
     Color priorityColor;
     String priorityText;

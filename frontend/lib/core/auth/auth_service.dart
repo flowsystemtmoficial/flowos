@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../network/convex_client.dart';
+import 'fga_permissions.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Chaves do SharedPreferences
@@ -382,6 +383,76 @@ class AuthService {
       throw AuthException(data['error'] ?? 'Erro ao excluir usuário.');
     }
   }
+
+  /// Busca todas as permissões FGA cadastrados no banco (somente admin)
+  Future<List<Map<String, dynamic>>> getFgaPermissions({required String token}) async {
+    final uri = Uri.parse('$_baseUrl/auth/fga-permissions');
+    final response = await http.get(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      final List<dynamic> list = jsonDecode(response.body);
+      return list.map((item) => item as Map<String, dynamic>).toList();
+    } else {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      throw AuthException(data['error'] ?? 'Erro ao carregar permissões FGA.');
+    }
+  }
+
+  /// Busca as permissões do próprio usuário logado
+  Future<Map<String, dynamic>> getMyFgaPermissions({required String token}) async {
+    final uri = Uri.parse('$_baseUrl/auth/fga-permissions/my-permissions');
+    final response = await http.get(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } else {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      throw AuthException(data['error'] ?? 'Erro ao carregar minhas permissões FGA.');
+    }
+  }
+
+  /// Salva ou atualiza as permissões de um e-mail específico (somente admin)
+  Future<void> saveFgaPermissions({
+    required String token,
+    required String email,
+    required List<String> allowedProductIds,
+    required bool hasVpsMonitor,
+    required bool hasMarketing,
+    required bool hasFullAdmin,
+  }) async {
+    final uri = Uri.parse('$_baseUrl/auth/fga-permissions');
+    final response = await http.post(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'email': email,
+        'allowedProductIds': allowedProductIds,
+        'hasVpsMonitor': hasVpsMonitor,
+        'hasMarketing': hasMarketing,
+        'hasFullAdmin': hasFullAdmin,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      throw AuthException(data['error'] ?? 'Erro ao salvar permissões FGA.');
+    }
+  }
 }
 
 class AuthException implements Exception {
@@ -479,6 +550,10 @@ class AuthNotifier extends StateNotifier<bool> {
       AuthNotifier.currentToken = token;
       await _syncTokenWithConvex();
       await _loadUserFromPrefs(prefs);
+      
+      // Carrega permissões FGA do servidor em background
+      _fetchFgaPermissions(token);
+
       state = true;
       debugPrint('[AuthNotifier] Sessão restaurada com sucesso.');
     } catch (e) {
@@ -515,6 +590,10 @@ class AuthNotifier extends StateNotifier<bool> {
       AuthNotifier.currentToken = newToken;
       await _syncTokenWithConvex();
       await _loadUserFromPrefs(prefs);
+      
+      // Carrega permissões FGA do servidor em background
+      _fetchFgaPermissions(newToken);
+
       state = true;
       debugPrint('[AuthNotifier] Token renovado com sucesso.');
     } else {
@@ -572,6 +651,32 @@ class AuthNotifier extends StateNotifier<bool> {
     }
   }
 
+  /// Busca as permissões dinâmicas do FGA
+  Future<void> _fetchFgaPermissions(String token) async {
+    try {
+      final authService = ref.read(authServiceProvider);
+      final user = ref.read(currentUserProvider);
+      if (user == null) return;
+      
+      if (user.role == 'flowos_admin') {
+        final list = await authService.getFgaPermissions(token: token);
+        final permissions = list.map((item) => FgaUserPermissions.fromJson(item)).toList();
+        FgaPermissionsManager.setAllPermissions(permissions);
+        await FgaPermissionsManager.saveToPrefs();
+      } else {
+        final item = await authService.getMyFgaPermissions(token: token);
+        final permissions = FgaUserPermissions.fromJson({
+          'email': user.email,
+          ...item,
+        });
+        FgaPermissionsManager.setPermissions(user.email, permissions);
+        await FgaPermissionsManager.saveToPrefs();
+      }
+    } catch (e) {
+      debugPrint('[AuthNotifier] Erro ao carregar permissões FGA do servidor: $e');
+    }
+  }
+
   // ── Ações públicas ─────────────────────────────────────────────────────────
 
   /// Realiza o login, enviando o flavor do app para validação no backend
@@ -617,6 +722,10 @@ class AuthNotifier extends StateNotifier<bool> {
     ref.read(hasWorkspaceProvider.notifier).state = true;
 
     state = true;
+    
+    // Carrega permissões FGA do servidor em background
+    _fetchFgaPermissions(token);
+
     debugPrint('[AuthNotifier] ✅ Login: ${user.email} (${user.role}) → flavor: ${config.flavor.name}');
   }
 

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
@@ -20,7 +22,7 @@ class FlowOSProductsScreen extends ConsumerStatefulWidget {
 }
 
 class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
-  final List<Map<String, dynamic>> products = [
+  final List<Map<String, dynamic>> _allProducts = [
     {
       'id': 'barberflow',
       'name': 'Agenda OS',
@@ -66,6 +68,11 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = ref.watch(currentUserProvider);
+    final permissions = getPermissions(currentUser?.email);
+    
+    final products = _allProducts.where((p) => permissions.hasFullAdmin || permissions.allowedProductIds.contains(p['id'])).toList();
+
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,

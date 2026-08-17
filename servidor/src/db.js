@@ -19,6 +19,23 @@ const pool = new Pool({
   connectionTimeoutMillis: parseInt(process.env.DB_POOL_CONNECTION_TIMEOUT || '2000'),
 });
 
+// Inicialização automática das tabelas adicionais do FGAOS
+pool.query(`
+  CREATE TABLE IF NOT EXISTS fga_user_permissions (
+      email VARCHAR(255) PRIMARY KEY,
+      allowed_product_ids TEXT[] NOT NULL DEFAULT '{}',
+      has_vps_monitor BOOLEAN NOT NULL DEFAULT false,
+      has_marketing BOOLEAN NOT NULL DEFAULT false,
+      has_full_admin BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+`).then(() => {
+  console.log('[DB] ✅ Tabela fga_user_permissions garantida.');
+}).catch((err) => {
+  console.error('[DB] ❌ Erro ao criar tabela fga_user_permissions:', err.message);
+});
+
 pool.on('error', (err) => {
   console.error('[DB] Unexpected error on idle client:', err.message);
 });

@@ -10,6 +10,7 @@ import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
 import 'core/notifications/ignition_listener.dart';
 import 'core/auth/auth_service.dart';
+import 'core/auth/fga_permissions.dart';
 
 /// Raiz da aplicação independente de Flavor.
 class FlowOSApp extends ConsumerStatefulWidget {
@@ -50,6 +51,10 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       _prefsLoaded = true;
       _shouldShowSplashVideo = true;
     }
+
+    try {
+      await FgaPermissionsManager.loadFromPrefs();
+    } catch (_) {}
 
     try {
       // Timeout de 5 segundos: se a rede demorar, segue com os padrões locais

@@ -2,6 +2,43 @@ import { barberPool } from '../db_barber.js';
 import { pool } from '../db.js';
 import { toConvex, getBarberUserFromRequest, getUserEmailFromRequest, getAppFlavorFromRequest, isTrackerAdmin } from './convex_emu_core.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
+import { createPixPayment } from '../mercadopago.js';
+
+// ─── Helpers de billing para BarberFlow ────────────────────────────────────────
+
+/**
+ * Garante que um gt_client exista para o email do usuário barber.
+ * Faz upsert se necessário e retorna o ID do cliente.
+ */
+async function upsertBarberGtClient(email, displayName) {
+  const existing = await pool.query(
+    'SELECT id, name FROM gt_clients WHERE email = $1 LIMIT 1',
+    [email]
+  );
+  if (existing.rows.length > 0) {
+    return existing.rows[0].id;
+  }
+  const result = await pool.query(
+    `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
+     VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', 'BarberFlow user', NOW(), NOW())
+     RETURNING id`,
+    [displayName || email.split('@')[0], email]
+  );
+  console.log(`[BarberBilling] gt_client criado automaticamente para ${email}`);
+  return result.rows[0].id;
+}
+
+/**
+ * Mapeia nome de plano para string de enum que o Flutter entende.
+ */
+const PLAN_AMOUNT = {
+  basic:   39.90,
+  premium: 79.90,
+};
+const PLAN_ENUM = {
+  basic:   'AgendaOsPlan.appointmentsOnly',
+  premium: 'AgendaOsPlan.allAccess',
+};
 
 export const barberQueries = {
   'api:getUserContext': async (req, args) => {
@@ -381,6 +418,63 @@ export const barberQueries = {
     }
   },
 
+  'barber_billing:getSubscription': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+
+    const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (clientRes.rows.length === 0) {
+      return { _id: null, status: 'inactive', isFirstAccess: true, hasPendingInvoice: false, daysOverdue: 0, hasInstallationInvoice: false, isBlocked: false };
+    }
+    const clientId = clientRes.rows[0].id;
+
+    const subRes = await pool.query(
+      "SELECT * FROM gt_subscriptions WHERE client_id = $1 AND status = 'active' ORDER BY expires_at DESC LIMIT 1",
+      [clientId]
+    );
+    const sub = subRes.rows.length > 0 ? toConvex(subRes.rows[0]) : null;
+
+    const overdueRes = await pool.query(
+      `SELECT due_date FROM gt_invoices WHERE client_id = $1 AND status = 'pending' ORDER BY due_date ASC LIMIT 1`,
+      [clientId]
+    );
+    let isBlocked = false, daysOverdue = 0, hasPendingInvoice = overdueRes.rows.length > 0, pendingDueDate = null;
+    if (hasPendingInvoice && overdueRes.rows[0].due_date) {
+      const dueDate = new Date(overdueRes.rows[0].due_date);
+      const diff = Math.floor((Date.now() - dueDate.getTime()) / 86400000);
+      daysOverdue = diff > 0 ? diff : 0;
+      isBlocked = diff >= 3;
+      pendingDueDate = dueDate.getTime();
+    }
+    const paidRes = await pool.query(
+      "SELECT id FROM gt_invoices WHERE client_id = $1 AND status = 'paid' LIMIT 1", [clientId]
+    );
+    const isFirstAccess = paidRes.rows.length === 0;
+    const firstInvRes = await pool.query(
+      "SELECT id FROM gt_invoices WHERE client_id = $1 AND notes LIKE '%barberflow%' ORDER BY created_at DESC LIMIT 1",
+      [clientId]
+    );
+    const hasInstallationInvoice = firstInvRes.rows.length > 0 || hasPendingInvoice;
+    if (isFirstAccess) isBlocked = true;
+
+    return sub
+      ? { ...sub, isBlocked, daysOverdue, hasPendingInvoice, pendingDueDate, isFirstAccess, hasInstallationInvoice }
+      : { _id: null, status: 'inactive', isBlocked, daysOverdue, hasPendingInvoice, pendingDueDate, isFirstAccess, hasInstallationInvoice };
+  },
+
+  'barber_billing:getInvoices': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+    const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (clientRes.rows.length === 0) return [];
+    const clientId = clientRes.rows[0].id;
+    const invRes = await pool.query(
+      `SELECT * FROM gt_invoices WHERE client_id = $1 ORDER BY due_date DESC NULLS LAST, created_at DESC`,
+      [clientId]
+    );
+    return invRes.rows.map(row => toConvex(row));
+  },
+
   'api:getLibraryImages': async (req, args) => {
     const result = await barberPool.query(
       'SELECT * FROM service_library_images ORDER BY created_at DESC'
@@ -738,6 +832,121 @@ export const barberMutations = {
       [id]
     );
     return { success: true };
+  },
+
+  // ─── Billing BarberFlow ────────────────────────────────────────────────────
+
+  'barber_billing:createPayment': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+
+    const { plan, existingInvoiceId } = args;
+    if (!plan && !existingInvoiceId) throw new Error('Plano ou fatura existente é obrigatório.');
+
+    // Resolve nome do usuário para o PIX
+    let displayName = email.split('@')[0];
+    try {
+      const authRes = await pool.query('SELECT username FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+      if (authRes.rows[0]?.username) displayName = authRes.rows[0].username;
+    } catch (_) {}
+
+    const clientId = await upsertBarberGtClient(email, displayName);
+
+    // Se há uma fatura existente, gera PIX para ela
+    if (existingInvoiceId) {
+      const invoiceRes = await pool.query(
+        "SELECT * FROM gt_invoices WHERE id = $1 AND client_id = $2 LIMIT 1",
+        [existingInvoiceId, clientId]
+      );
+      if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada.');
+      const invoice = invoiceRes.rows[0];
+      // Retorna PIX existente se ainda válido (30 min)
+      if (invoice.qr_code && invoice.qr_code_base64 && invoice.updated_at &&
+          (Date.now() - new Date(invoice.updated_at).getTime() < 30 * 60 * 1000)) {
+        return toConvex(invoice);
+      }
+      const amount = parseFloat(invoice.amount);
+      const planName = amount > 50 ? 'Plano Premium' : 'Plano Básico';
+      const description = `${planName} - Agenda OS / BarberFlow`;
+      const paymentData = await createPixPayment(amount, description, email, displayName);
+      const updateRes = await pool.query(
+        `UPDATE gt_invoices SET payment_id = $1, qr_code = $2, qr_code_base64 = $3, mp_account_used = $4, updated_at = NOW()
+         WHERE id = $5 RETURNING *`,
+        [paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed, invoice.id]
+      );
+      return toConvex(updateRes.rows[0]);
+    }
+
+    // Cria nova fatura para o plano selecionado
+    const amount = PLAN_AMOUNT[plan];
+    if (!amount) throw new Error(`Plano inválido: ${plan}`);
+    const planName = plan === 'premium' ? 'Plano Premium' : 'Plano Básico';
+    const description = `${planName} - Agenda OS / BarberFlow`;
+
+    // Verifica fatura pendente recente (evita duplicatas em 30 min)
+    const existingRes = await pool.query(
+      `SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending'
+       AND notes = $2 AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
+      [clientId, `barberflow:${plan}`]
+    );
+    if (existingRes.rows.length > 0) {
+      const existingInvoice = existingRes.rows[0];
+      // Gera PIX se não tem ainda
+      if (!existingInvoice.qr_code) {
+        const paymentData = await createPixPayment(amount, description, email, displayName);
+        const updateRes = await pool.query(
+          `UPDATE gt_invoices SET payment_id = $1, qr_code = $2, qr_code_base64 = $3, mp_account_used = $4, updated_at = NOW()
+           WHERE id = $5 RETURNING *`,
+          [paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed, existingInvoice.id]
+        );
+        return toConvex(updateRes.rows[0]);
+      }
+      return toConvex(existingInvoice);
+    }
+
+    const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const paymentData = await createPixPayment(amount, description, email, displayName);
+    const insertRes = await pool.query(
+      `INSERT INTO gt_invoices (
+        id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
+        mp_account_used, invoice_type, is_first_invoice, due_date, notes, created_at, updated_at
+      ) VALUES (
+        uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, 'monthly', false, $7, $8, NOW(), NOW()
+      ) RETURNING *`,
+      [
+        clientId, amount,
+        paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
+        dueDate, `barberflow:${plan}`
+      ]
+    );
+    console.log(`[BarberBilling] Fatura PIX criada para ${email} — Plano: ${planName} — R$${amount}`);
+    return toConvex(insertRes.rows[0]);
+  },
+
+  'barber_billing:activatePlan': async (req, args) => {
+    // Chamado internamente ou pelo admin para ativar plano após pagamento confirmado
+    const { invoiceId } = args;
+    if (!invoiceId) throw new Error('invoiceId é obrigatório.');
+
+    const invoiceRes = await pool.query(
+      `SELECT i.*, c.email as client_email FROM gt_invoices i
+       JOIN gt_clients c ON i.client_id = c.id
+       WHERE i.id = $1 LIMIT 1`,
+      [invoiceId]
+    );
+    if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada.');
+    const invoice = invoiceRes.rows[0];
+    const notes = invoice.notes || '';
+    const plan = notes.startsWith('barberflow:') ? notes.replace('barberflow:', '') : 'premium';
+    const planEnum = PLAN_ENUM[plan] || 'AgendaOsPlan.allAccess';
+
+    // Atualiza agenda_os_plan do usuário
+    await pool.query(
+      'UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2',
+      [planEnum, invoice.client_email]
+    );
+    console.log(`[BarberBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);
+    return { success: true, plan: planEnum };
   }
 };
 

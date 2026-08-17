@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/fga_permissions.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/utils/url_helper.dart';
@@ -38,48 +39,76 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     return widget.productId == 'guardian' ? 'tracker' : widget.productId;
   }
 
+  bool _userMatchesProduct(dynamic u, String filter) {
+    final role = (u['role'] ?? '') as String;
+    final extraApps = (u['extra_apps'] as List<dynamic>?) ?? [];
+
+    bool primaryMatches = false;
+    switch (filter) {
+      case 'barberflow':
+        primaryMatches = role.startsWith('barber');
+        break;
+      case 'grillflow':
+        primaryMatches = role.startsWith('grill');
+        break;
+      case 'guardian':
+        primaryMatches = role.startsWith('tracker');
+        break;
+      case 'flowos_admin':
+        primaryMatches = role == 'flowos_admin';
+        break;
+      default:
+        return true;
+    }
+    if (primaryMatches) return true;
+
+    return extraApps.any((ea) {
+      final eaApp = (ea['app'] ?? '') as String;
+      switch (filter) {
+        case 'barberflow': return eaApp == 'barberflow';
+        case 'grillflow':  return eaApp == 'grillflow';
+        case 'guardian':   return eaApp == 'tracker';
+        case 'flowos_admin': return eaApp == 'flowos';
+        default: return false;
+      }
+    });
+  }
+
+  Iterable<dynamic> _getBaseList(FgaUserPermissions permissions) {
+    Iterable<dynamic> baseList = _users;
+    if (!permissions.hasFullAdmin) {
+      baseList = _users.where((u) => permissions.allowedProductIds.any((prodId) => _userMatchesProduct(u, prodId)));
+      
+      // Oculta administradores globais (como o Gabriel) da visualização de admins restritos
+      baseList = baseList.where((u) {
+        final uEmail = (u['email'] ?? '').toString().toLowerCase().trim();
+        final uRole = (u['role'] ?? '').toString().toLowerCase().trim();
+        final isGlobalAdmin = uRole == 'flowos_admin' || 
+                              uEmail == 'gabriel@flowos.com' ||
+                              uEmail == 'admin@flowos.com' ||
+                              uEmail == 'suporte@flowos.com' ||
+                              uEmail.contains('gabriel');
+        return !isGlobalAdmin;
+      });
+    }
+    return baseList;
+  }
+
   // Retorna os usuários filtrados pelo produto selecionado
   // Considera tanto o app primário quanto os acessos extras (extra_apps)
   List<dynamic> get _filteredUsers {
-    if (widget.productId != 'all' || _selectedFilter == 'all') return _users;
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    final baseList = _getBaseList(permissions);
 
-    bool userMatchesFilter(dynamic u, String filter) {
-      final role = (u['role'] ?? '') as String;
-      final extraApps = (u['extra_apps'] as List<dynamic>?) ?? [];
-
-      bool primaryMatches;
-      switch (filter) {
-        case 'barberflow':
-          primaryMatches = role.startsWith('barber');
-          break;
-        case 'grillflow':
-          primaryMatches = role.startsWith('grill');
-          break;
-        case 'guardian':
-          primaryMatches = role.startsWith('tracker');
-          break;
-        case 'flowos_admin':
-          primaryMatches = role == 'flowos_admin';
-          break;
-        default:
-          return true;
-      }
-      if (primaryMatches) return true;
-
-      // Também verifica acessos extras
-      return extraApps.any((ea) {
-        final eaApp = (ea['app'] ?? '') as String;
-        switch (filter) {
-          case 'barberflow': return eaApp == 'barberflow';
-          case 'grillflow':  return eaApp == 'grillflow';
-          case 'guardian':   return eaApp == 'tracker';
-          case 'flowos_admin': return eaApp == 'flowos';
-          default: return false;
-        }
-      });
+    if (widget.productId != 'all') {
+      return baseList.toList();
+    }
+    
+    if (_selectedFilter == 'all') {
+      return baseList.toList();
     }
 
-    return _users.where((u) => userMatchesFilter(u, _selectedFilter)).toList();
+    return baseList.where((u) => _userMatchesProduct(u, _selectedFilter)).toList();
   }
 
   // Definição dos filtros disponíveis
@@ -146,6 +175,17 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
             onPressed: () => context.pop(),
           ),
           actions: [
+            if (ref.watch(currentUserProvider)?.email.toLowerCase().contains('gabriel') == true ||
+                ref.watch(currentUserProvider)?.email == 'admin@flowos.com') ...[
+              IconButton(
+                icon: const Icon(Icons.security_rounded, color: Colors.purpleAccent),
+                onPressed: () {
+                  context.push('/admin/fga-permissions');
+                },
+                tooltip: 'Permissões FGA',
+              ),
+              const SizedBox(width: 8),
+            ],
             IconButton(
               icon: Icon(Icons.person_add, color: color),
               onPressed: () async {
@@ -224,93 +264,96 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                             children: [
                               // Chips de filtro por produto (apenas no modo 'all')
                               if (widget.productId == 'all') ...[
-                                SizedBox(
-                                  height: 42,
-                                  child: ListView.separated(
-                                    scrollDirection: Axis.horizontal,
-                                    itemCount: _filters.length,
-                                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                                    itemBuilder: (context, i) {
-                                      final f = _filters[i];
-                                      final key = f['key'] as String;
-                                      final label = f['label'] as String;
-                                      final fIcon = f['icon'] as IconData;
-                                      final fColor = f['color'] as Color;
-                                      final isSelected = _selectedFilter == key;
+                                () {
+                                  final permissions = getPermissions(ref.watch(currentUserProvider)?.email);
+                                  final allowedFilters = _filters.where((f) {
+                                    final key = f['key'] as String;
+                                    if (key == 'all') return true;
+                                    if (permissions.hasFullAdmin) return true;
+                                    return permissions.allowedProductIds.contains(key);
+                                  }).toList();
 
-                                      // Contagem de usuários por filtro
-                                      int count;
-                                      if (key == 'all') {
-                                        count = _users.length;
-                                      } else {
-                                        count = _users.where((u) {
-                                          final role = (u['role'] ?? '') as String;
-                                          switch (key) {
-                                            case 'barberflow': return role.startsWith('barber');
-                                            case 'grillflow': return role.startsWith('grill');
-                                            case 'guardian': return role.startsWith('tracker');
-                                            case 'flowos_admin': return role == 'flowos_admin';
-                                            default: return false;
-                                          }
-                                        }).length;
-                                      }
+                                  return SizedBox(
+                                    height: 42,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: allowedFilters.length,
+                                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                                      itemBuilder: (context, i) {
+                                        final f = allowedFilters[i];
+                                        final key = f['key'] as String;
+                                        final label = f['label'] as String;
+                                        final fIcon = f['icon'] as IconData;
+                                        final fColor = f['color'] as Color;
+                                        final isSelected = _selectedFilter == key;
 
-                                      return GestureDetector(
-                                        onTap: () => setState(() => _selectedFilter = key),
-                                        child: AnimatedContainer(
-                                          duration: const Duration(milliseconds: 200),
-                                          curve: Curves.easeOut,
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: isSelected
-                                                ? fColor.withValues(alpha: 0.15)
-                                                : Colors.white.withValues(alpha: 0.04),
-                                            borderRadius: BorderRadius.circular(50),
-                                            border: Border.all(
+                                        // Contagem de usuários por filtro
+                                        final baseList = _getBaseList(permissions);
+
+                                        int count;
+                                        if (key == 'all') {
+                                          count = baseList.length;
+                                        } else {
+                                          count = baseList.where((u) => _userMatchesProduct(u, key)).length;
+                                        }
+
+                                        return GestureDetector(
+                                          onTap: () => setState(() => _selectedFilter = key),
+                                          child: AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            curve: Curves.easeOut,
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                            decoration: BoxDecoration(
                                               color: isSelected
-                                                  ? fColor.withValues(alpha: 0.6)
-                                                  : Colors.white.withValues(alpha: 0.08),
-                                              width: isSelected ? 1.5 : 1.0,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(fIcon, size: 14, color: isSelected ? fColor : Colors.white54),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                label,
-                                                style: TextStyle(
-                                                  color: isSelected ? fColor : Colors.white54,
-                                                  fontSize: 12.5,
-                                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
-                                                ),
+                                                  ? fColor.withValues(alpha: 0.15)
+                                                  : Colors.white.withValues(alpha: 0.04),
+                                              borderRadius: BorderRadius.circular(50),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? fColor.withValues(alpha: 0.6)
+                                                    : Colors.white.withValues(alpha: 0.08),
+                                                width: isSelected ? 1.5 : 1.0,
                                               ),
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                                decoration: BoxDecoration(
-                                                  color: isSelected
-                                                      ? fColor.withValues(alpha: 0.25)
-                                                      : Colors.white.withValues(alpha: 0.08),
-                                                  borderRadius: BorderRadius.circular(20),
-                                                ),
-                                                child: Text(
-                                                  '$count',
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(fIcon, size: 14, color: isSelected ? fColor : Colors.white54),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  label,
                                                   style: TextStyle(
-                                                    color: isSelected ? fColor : Colors.white38,
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
+                                                    color: isSelected ? fColor : Colors.white54,
+                                                    fontSize: 12.5,
+                                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
                                                   ),
                                                 ),
-                                              ),
-                                            ],
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                                  decoration: BoxDecoration(
+                                                    color: isSelected
+                                                        ? fColor.withValues(alpha: 0.25)
+                                                        : Colors.white.withValues(alpha: 0.08),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child: Text(
+                                                    '$count',
+                                                    style: TextStyle(
+                                                      color: isSelected ? fColor : Colors.white38,
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
+                                        );
+                                      },
+                                    ),
+                                  );
+                                }(),
                                 const SizedBox(height: 20),
                               ],
                               Container(
