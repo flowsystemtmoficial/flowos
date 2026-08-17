@@ -620,6 +620,28 @@ class AuthNotifier extends StateNotifier<bool> {
     debugPrint('[AuthNotifier] ✅ Login: ${user.email} (${user.role}) → flavor: ${config.flavor.name}');
   }
 
+  /// Marca localmente que a troca de senha obrigatória foi concluída
+  Future<void> completePasswordChange() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kNeedsPwChange, false);
+    ref.read(needsPasswordChangeProvider.notifier).state = false;
+    
+    final user = ref.read(currentUserProvider);
+    if (user != null) {
+      ref.read(currentUserProvider.notifier).state = AuthUser(
+        email: user.email,
+        role: user.role,
+        app: user.app,
+        needsPasswordChange: false,
+        name: user.name,
+        username: user.username,
+        phone: user.phone,
+        photoUrl: user.photoUrl,
+      );
+    }
+    debugPrint('[AuthNotifier] Flag de troca de senha atualizada para false localmente.');
+  }
+
   /// Realiza o logout
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();

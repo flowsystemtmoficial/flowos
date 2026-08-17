@@ -45,7 +45,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         );
         
         // Atualiza o estado para que o Router redirecione automaticamente para o dashboard
-        ref.read(needsPasswordChangeProvider.notifier).state = false;
+        await ref.read(authStateProvider.notifier).completePasswordChange();
         
       } catch (e) {
         if (mounted) {

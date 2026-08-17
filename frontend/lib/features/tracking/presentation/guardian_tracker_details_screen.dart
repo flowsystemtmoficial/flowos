@@ -7,10 +7,11 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/theme/flow_theme.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'guardian_commands_screen.dart' show smsTemplates, SmsTemplate;
+import 'guardian_commands_screen.dart' show smsTemplates, SmsTemplate, RadarProgressIndicator;
 
 class GuardianTrackerDetailsScreen extends ConsumerStatefulWidget {
   final String trackerId;
@@ -46,6 +47,7 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
   bool _isSavingLink = false;
   bool _isUnlinking = false;
   bool _isDeleting = false;
+  bool _isSending = false;
 
   @override
   void initState() {
@@ -823,6 +825,82 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
 
                 const SizedBox(height: 32),
 
+                // OTIMIZAÇÃO DE DADOS (FRANQUIA 20 MB)
+                _buildSectionTitle('Otimização de Dados'),
+                const SizedBox(height: 12),
+                _buildGlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'FRANQUIA DE DADOS (20 MB)',
+                        style: TextStyle(color: accentColor, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.5),
+                      ),
+                      const SizedBox(height: 12),
+                      TouchScaleEffect(
+                        onTap: _isSending ? null : () => _sendEconomyCombo(tracker),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            gradient: LinearGradient(
+                              colors: [
+                                const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                                const Color(0xFF9D4EDD).withValues(alpha: 0.15),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            border: Border.all(
+                              color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF00F0FF).withValues(alpha: 0.08),
+                                blurRadius: 12,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.flash_on_rounded, color: Color(0xFF00F0FF), size: 22),
+                              ),
+                              const SizedBox(width: 14),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'ATIVAR COMBO ULTRA ECONOMIA',
+                                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                                    ),
+                                    SizedBox(height: 3),
+                                    Text(
+                                      'Aplica Modo Eco + Estático + Sleep em 1 clique',
+                                      style: TextStyle(color: Colors.white60, fontSize: 9, fontWeight: FontWeight.w500),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 14),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+
                 // Excluir Equipamento (Só se não estiver vinculado)
                 if (!hasVehicle)
                   TouchScaleEffect(
@@ -1297,6 +1375,380 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
         errorStyle: GoogleFonts.inter(color: Colors.redAccent, fontSize: 10),
       ),
     );
+  }
+
+  String _getPayloadForTracker(Map<String, dynamic> tracker, String type) {
+    final normalizedModel = (tracker['model'] ?? '').toString().toLowerCase();
+    final SmsTemplate template;
+    if (normalizedModel.contains('coban') || normalizedModel.contains('tk303') || normalizedModel.contains('gps103')) {
+      template = smsTemplates[1]; // Coban Modern
+    } else if (normalizedModel.contains('tk103')) {
+      template = smsTemplates[2]; // Coban Old
+    } else {
+      template = smsTemplates[0]; // J16 / GT06 (Padrão)
+    }
+
+    if (type == 'block_engine') return template.blockCommand;
+    if (type == 'unblock_engine') return template.unblockCommand;
+    if (type == 'config_server') return template.configCommand;
+    if (type == 'config_apn') return template.apnCommand;
+    if (type.contains('status') || type == 'custom') return template.statusCommand;
+    if (type == 'reset_device') return template.resetCommand;
+    if (type == 'sleep_on') return template.sleepOnCommand;
+    if (type == 'sleep_off') return template.sleepOffCommand;
+    if (type == 'static_interval') return template.staticCommand;
+    if (type == 'interval_normal') return template.intervalNormalCommand;
+    if (type == 'interval_eco') return template.intervalEcoCommand;
+    if (type == 'interval_fast') return template.intervalFastCommand;
+    return 'RELAY,1#';
+  }
+
+  Future<void> _showGprsComboProgressDialog(
+    Map<String, dynamic> tracker,
+    List<Map<String, String>> commands,
+  ) async {
+    String step = 'sending'; // 'sending' -> 'waiting' -> 'success' | 'failed' | 'timeout'
+    String message = 'Iniciando combo de economia...';
+    String? errorDetail;
+    final List<String> logs = [
+      '> CONECTANDO AO SERVIDOR SENTINELA...',
+      '> PREPARANDO COMBO DE 20 MB...',
+    ];
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          Future<void> executeCombo() async {
+            final convex = ref.read(convexClientProvider);
+            int currentCmdIndex = 0;
+
+            for (final cmd in commands) {
+              final type = cmd['type']!;
+              final label = cmd['label']!;
+              final payload = _getPayloadForTracker(tracker, type);
+
+              // Map type to dbType
+              String dbType = type;
+              if (type == 'interval_eco' || type == 'interval_normal' || type == 'interval_fast') {
+                dbType = 'set_interval';
+              } else if (type == 'sleep_on' || type == 'sleep_off' || type == 'static_interval') {
+                dbType = 'custom';
+              }
+
+              setModalState(() {
+                message = '[${currentCmdIndex + 1}/${commands.length}] Enviando: $label...';
+                logs.add('> ENVIANDO ${label.toUpperCase()}...');
+              });
+
+              try {
+                final dynamic result = await convex.mutation('gt_commands:send', {
+                  'trackerId': widget.trackerId,
+                  'commandType': dbType,
+                  'notes': 'Combo Economia 20 MB',
+                  'payload': payload,
+                });
+
+                if (result == null || result is! String) {
+                  setModalState(() {
+                    step = 'failed';
+                    message = 'Falha ao registrar comando: $label';
+                    logs.add('> ERRO: FALHA AO ENVIAR $label');
+                  });
+                  return;
+                }
+
+                final String commandId = result;
+                setModalState(() {
+                  logs.add('> AGUARDANDO CONFIRMAÇÃO DO APARELHO...');
+                });
+
+                bool finished = false;
+                int seconds = 0;
+
+                while (seconds < 12 && !finished && dialogCtx.mounted) {
+                  await Future.delayed(const Duration(seconds: 1));
+                  seconds++;
+
+                  final cmdData = await convex.query('gt_commands:get', {'id': commandId});
+                  if (cmdData != null && cmdData is Map) {
+                    final status = cmdData['status'] as String? ?? 'pending';
+                    final errorMsg = cmdData['errorMessage'] as String?;
+
+                    if (status == 'confirmed') {
+                      finished = true;
+                      setModalState(() {
+                        logs.add('> CONFIRMADO: $label ✅');
+                      });
+                    } else if (status == 'failed') {
+                      finished = true;
+                      setModalState(() {
+                        step = 'failed';
+                        message = 'Falha no veículo para: $label';
+                        errorDetail = errorMsg ?? 'Aparelho recusou comando.';
+                        logs.add('> FALHA NO VEÍCULO PARA $label');
+                      });
+                      return;
+                    }
+                  }
+                }
+
+                if (!finished) {
+                  setModalState(() {
+                    step = 'timeout';
+                    message = 'Sem resposta do veículo para: $label';
+                    errorDetail = 'O sinal de internet do rastreador pode estar fraco.';
+                    logs.add('> TIMEOUT NO COMANDO $label');
+                  });
+                  return;
+                }
+
+              } catch (e) {
+                setModalState(() {
+                  step = 'failed';
+                  message = 'Erro de rede.';
+                  errorDetail = e.toString();
+                  logs.add('> ERRO DE REDE AO ENVIAR $label');
+                });
+                return;
+              }
+
+              currentCmdIndex++;
+            }
+
+            // Se chegou aqui, todos os comandos foram enviados com sucesso!
+            setModalState(() {
+              step = 'success';
+              message = '✅ Combo de economia ativado!';
+              logs.add('> COMBO CONCLUÍDO COM SUCESSO!');
+            });
+
+            Future.delayed(const Duration(milliseconds: 1800), () {
+              if (dialogCtx.mounted) {
+                Navigator.pop(dialogCtx);
+              }
+            });
+          }
+
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (step == 'sending') {
+              step = 'sending_in_flight';
+              executeCombo();
+            }
+          });
+
+          Color accentColor = const Color(0xFF00F0FF);
+          if (step == 'success') {
+            accentColor = Colors.greenAccent;
+          } else if (step == 'failed') {
+            accentColor = FlowTheme.errorRed;
+          } else if (step == 'timeout') {
+            accentColor = Colors.amberAccent;
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: accentColor.withValues(alpha: 0.25), width: 2),
+            ),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (step == 'sending' || step == 'sending_in_flight' || step == 'waiting')
+                    RadarProgressIndicator(color: accentColor, size: 100)
+                  else if (step == 'success')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.greenAccent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 56),
+                    )
+                  else if (step == 'failed')
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: FlowTheme.errorRed.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.error_outline_rounded, color: FlowTheme.errorRed, size: 56),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.amberAccent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.hourglass_empty_rounded, color: Colors.amberAccent, size: 56),
+                    ),
+                  const SizedBox(height: 20),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  if (errorDetail != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorDetail!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  
+                  // Console de Logs
+                  Container(
+                    width: double.maxFinite,
+                    height: 120,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    ),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: logs.map((log) => Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            log,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              color: log.contains('ERRO') || log.contains('FALHA') 
+                                  ? FlowTheme.errorRed 
+                                  : (log.contains('SUCESSO') || log.contains('CONFIRMADO') ? Colors.greenAccent : const Color(0xFF00F0FF)),
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )).toList(),
+                      ),
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 20),
+                  if (step == 'failed' || step == 'timeout') ...[
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogCtx),
+                      child: const Text('Fechar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _sendEconomyCombo(Map<String, dynamic> tracker) async {
+    final status = tracker['status'] ?? 'inactive';
+    if (status != 'online') {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: const BorderSide(color: Colors.amber, width: 1.5),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.amber),
+              SizedBox(width: 10),
+              Text('Veículo Offline', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: const Text(
+            'O veículo está offline. Para ativar o combo de economia, por favor envie os comandos individualmente usando o botão "Via SMS" de cada função.',
+            style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Entendido', style: TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: const BorderSide(color: Colors.white10, width: 1.5),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.savings_outlined, color: Color(0xFF00F0FF)),
+            SizedBox(width: 10),
+            Text('Ativar Combo Economia', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: const Text(
+          'Deseja enviar a sequência de comandos para otimização de dados via GPRS?\n\n'
+          '1. Modo Eco (GPS a cada 30s)\n'
+          '2. Repouso Estático (10 min parado)\n'
+          '3. Modo Sleep (Desliga parado)',
+          style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
+          ),
+          TouchScaleEffect(
+            onTap: () => Navigator.pop(ctx, true),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF00F0FF),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                    blurRadius: 8,
+                  )
+                ]
+              ),
+              child: const Text(
+                'Enviar Combo GPRS',
+                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (choice != true) return;
+
+    setState(() => _isSending = true);
+    try {
+      await _showGprsComboProgressDialog(tracker, [
+        { 'type': 'interval_eco', 'label': 'Modo Eco (30s)' },
+        { 'type': 'static_interval', 'label': 'Repouso Estático' },
+        { 'type': 'sleep_on', 'label': 'Modo Sleep' },
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
   }
 }
 

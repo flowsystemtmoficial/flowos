@@ -167,3 +167,9 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
     ```bash
     adb -s <device_id> shell am force-stop <application_id> && sleep 2 && adb -s <device_id> shell monkey -p <application_id> -c android.intent.category.LAUNCHER 1
     ```
+
+---
+
+## 🔐 13. Sincronização de Estado de Autenticação Local e SharedPreferences (Flutter/Dart)
+* **Sincronização de Flags de Sessão/Segurança**: Toda vez que o aplicativo alterar estados cruciais de segurança ou ciclo de vida do usuário (como a conclusão da troca de senha obrigatória `needs_password_change`), o frontend deve obrigatoriamente persistir essa alteração no armazenamento local (`SharedPreferences`) além do estado em memória (`Riverpod` ou afins).
+  - **Regra**: Evite atualizar apenas o estado do provider em memória (`ref.read(...).state = false`). Caso contrário, quando o aplicativo for reiniciado e a sessão restaurada de prefs, o valor desatualizado do armazenamento será recarregado, causando regressão de estados (como redirecionamento incorreto repetitivo para a tela de alteração de senha).

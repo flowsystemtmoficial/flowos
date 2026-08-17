@@ -274,7 +274,11 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                             'Erro ao buscar faturas: $err',
                             style: const TextStyle(color: Colors.white30),
                           ),
-                          data: (invoices) => _buildInvoiceList(invoices),
+                          data: (invoices) => _buildInvoiceList(
+                            invoices,
+                            isActive: isActive,
+                            expiresAt: expiresAt,
+                          ),
                         ),
 
                         const SizedBox(height: 28),
@@ -465,20 +469,12 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                     const Icon(Icons.date_range, color: Colors.green, size: 16),
                     const SizedBox(width: 8),
                     Text(
-                      'Assinatura renovada até: $expiresAt',
+                      'Vencimento em $expiresAt',
                       style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
               ],
-              const SizedBox(height: 20),
-              const Divider(color: Colors.white10),
-              const SizedBox(height: 16),
-              _buildPlanFeature(Icons.gps_fixed_rounded, 'Rastreamento 24h em tempo real do veículo'),
-              const SizedBox(height: 8),
-              _buildPlanFeature(Icons.history_rounded, 'Histórico ilimitado de trajetos por 30 dias'),
-              const SizedBox(height: 8),
-              _buildPlanFeature(Icons.power_settings_new_rounded, 'Bloqueio remoto de ignição via comandos'),
             ],
           ),
         ),
@@ -520,22 +516,17 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
     );
   }
 
-  Widget _buildPlanFeature(IconData icon, String text) {
-    return Row(
-      children: [
-        Icon(icon, color: const Color(0xFF00E5FF), size: 16),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 13))),
-      ],
-    );
-  }
+
 
   // ─── Lista de Faturas ──────────────────────────────────────────────────────
-  Widget _buildInvoiceList(List<Map<String, dynamic>> invoices) {
+  Widget _buildInvoiceList(List<Map<String, dynamic>> invoices, {required bool isActive, required String? expiresAt}) {
     // Exibe apenas as faturas que estão com status 'pending'
     final pendingInvoices = invoices.where((inv) => (inv['status'] as String? ?? 'pending') == 'pending').toList();
 
     if (pendingInvoices.isEmpty) {
+      if (isActive && expiresAt != null) {
+        return _buildAdvanceInvoiceItem(expiresAt);
+      }
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(24),
@@ -555,6 +546,111 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
 
     return Column(
       children: pendingInvoices.map((inv) => _buildInvoiceItem(inv)).toList(),
+    );
+  }
+
+  Widget _buildAdvanceInvoiceItem(String expiresAt) {
+    final statusColor = const Color(0xFF00E5FF);
+    final statusIcon = Icons.payments_outlined;
+    final statusLabel = 'Pagar antecipado';
+    final typeLabel = 'Próxima Mensalidade';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: InkWell(
+            onTap: () => _handlePaymentGeneration(
+              invoiceType: 'monthly',
+            ),
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B0C10).withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFF00E5FF).withValues(alpha: 0.25),
+                  width: 1.0,
+                ),
+              ),
+              child: Row(
+                children: [
+                  // Ícone
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.08),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(statusIcon, color: statusColor, size: 20),
+                  ),
+                  const SizedBox(width: 14),
+
+                  // Info central
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          typeLabel,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Vencimento estimado: $expiresAt',
+                          style: const TextStyle(
+                            color: Colors.white38,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Toque para adiantar o pagamento',
+                          style: TextStyle(
+                            color: const Color(0xFF00E5FF).withValues(alpha: 0.7),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Valor e status
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _formatCurrency(40.00),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        statusLabel,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
