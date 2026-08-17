@@ -89,6 +89,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
     List<String> allowedProductIds = List<String>.from(currentPerms?['allowedProductIds'] ?? []);
     bool hasVpsMonitor = currentPerms?['hasVpsMonitor'] ?? false;
     bool hasMarketing = currentPerms?['hasMarketing'] ?? false;
+    bool hasPlanning = currentPerms?['hasPlanning'] ?? true;
     bool hasFullAdmin = currentPerms?['hasFullAdmin'] ?? false;
 
     // Se não tiver permissão configurada, tenta obter o padrão estático para preencher os campos inicialmente
@@ -97,6 +98,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
       allowedProductIds = List<String>.from(staticPerms.allowedProductIds);
       hasVpsMonitor = staticPerms.hasVpsMonitor;
       hasMarketing = staticPerms.hasMarketing;
+      hasPlanning = staticPerms.hasPlanning;
       hasFullAdmin = staticPerms.hasFullAdmin;
     }
 
@@ -206,6 +208,16 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                         },
                       ),
                       SwitchListTile(
+                        title: const Text('Planejamento FGA', style: TextStyle(color: Colors.white, fontSize: 14)),
+                        value: hasPlanning,
+                        activeColor: Colors.purpleAccent,
+                        onChanged: (val) {
+                          setDialogState(() {
+                            hasPlanning = val;
+                          });
+                        },
+                      ),
+                      SwitchListTile(
                         title: const Text('Administrador Geral (FullAdmin)', style: TextStyle(color: Colors.white, fontSize: 14)),
                         value: hasFullAdmin,
                         activeColor: Colors.purpleAccent,
@@ -235,6 +247,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                         allowedProductIds: allowedProductIds,
                         hasVpsMonitor: hasVpsMonitor,
                         hasMarketing: hasMarketing,
+                        hasPlanning: hasPlanning,
                         hasFullAdmin: hasFullAdmin,
                       );
                     },
@@ -254,6 +267,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
     required List<String> allowedProductIds,
     required bool hasVpsMonitor,
     required bool hasMarketing,
+    required bool hasPlanning,
     required bool hasFullAdmin,
   }) async {
     setState(() {
@@ -272,6 +286,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
         allowedProductIds: allowedProductIds,
         hasVpsMonitor: hasVpsMonitor,
         hasMarketing: hasMarketing,
+        hasPlanning: hasPlanning,
         hasFullAdmin: hasFullAdmin,
       );
 
@@ -281,6 +296,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
         allowedProductIds: allowedProductIds,
         hasVpsMonitor: hasVpsMonitor,
         hasMarketing: hasMarketing,
+        hasPlanning: hasPlanning,
         hasFullAdmin: hasFullAdmin,
       );
       FgaPermissionsManager.setPermissions(email, updatedPerm);
@@ -291,7 +307,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Permissões FGA atualizadas com sucesso.'),
+          content: Text('Permissões FGA updated com sucesso.'),
           backgroundColor: Colors.green,
         ),
       );
@@ -395,6 +411,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                               final isConfigured = perms != null;
                               final allowedProducts = List<String>.from(perms?['allowedProductIds'] ?? (isConfigured ? [] : getPermissions(email).allowedProductIds));
                               final isFullAdmin = perms?['hasFullAdmin'] ?? (isConfigured ? false : getPermissions(email).hasFullAdmin);
+                              final hasPlanning = perms?['hasPlanning'] ?? (isConfigured ? true : getPermissions(email).hasPlanning);
 
                               return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 8.0),
@@ -451,6 +468,15 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                                               borderRadius: BorderRadius.circular(20),
                                             ),
                                             child: const Text('Customizado', style: TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.bold)),
+                                          ),
+                                        if (!hasPlanning)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: Colors.redAccent.withOpacity(0.12),
+                                              borderRadius: BorderRadius.circular(20),
+                                            ),
+                                            child: const Text('Sem Planejamento', style: TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold)),
                                           ),
                                       ],
                                     ),

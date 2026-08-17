@@ -26,10 +26,12 @@ pool.query(`
       allowed_product_ids TEXT[] NOT NULL DEFAULT '{}',
       has_vps_monitor BOOLEAN NOT NULL DEFAULT false,
       has_marketing BOOLEAN NOT NULL DEFAULT false,
+      has_planning BOOLEAN NOT NULL DEFAULT true,
       has_full_admin BOOLEAN NOT NULL DEFAULT false,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  ALTER TABLE fga_user_permissions ADD COLUMN IF NOT EXISTS has_planning BOOLEAN NOT NULL DEFAULT true;
 `).then(() => {
   console.log('[DB] ✅ Tabela fga_user_permissions garantida.');
 }).catch((err) => {

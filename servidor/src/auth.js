@@ -725,7 +725,7 @@ router.get('/fga-permissions', requireAuth, async (req, res) => {
   }
 
   try {
-    const result = await pool.query('SELECT email, allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions');
+    const result = await pool.query('SELECT email, allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_planning AS "hasPlanning", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions');
     res.json(result.rows);
   } catch (err) {
     console.error('[Auth] Erro ao buscar permissões FGA:', err.message);
@@ -738,7 +738,7 @@ router.get('/fga-permissions/my-permissions', requireAuth, async (req, res) => {
   try {
     const email = req.user.email;
     const result = await pool.query(
-      'SELECT allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions WHERE email = $1',
+      'SELECT allowed_product_ids AS "allowedProductIds", has_vps_monitor AS "hasVpsMonitor", has_marketing AS "hasMarketing", has_planning AS "hasPlanning", has_full_admin AS "hasFullAdmin" FROM fga_user_permissions WHERE email = $1',
       [email]
     );
     if (result.rows.length === 0) {
@@ -746,6 +746,7 @@ router.get('/fga-permissions/my-permissions', requireAuth, async (req, res) => {
         allowedProductIds: [],
         hasVpsMonitor: false,
         hasMarketing: false,
+        hasPlanning: true,
         hasFullAdmin: false,
       });
     }
@@ -762,7 +763,7 @@ router.post('/fga-permissions', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Acesso restrito ao administrador FlowOS.' });
   }
 
-  const { email, allowedProductIds, hasVpsMonitor, hasMarketing, hasFullAdmin } = req.body;
+  const { email, allowedProductIds, hasVpsMonitor, hasMarketing, hasPlanning, hasFullAdmin } = req.body;
   if (!email) {
     return res.status(400).json({ error: 'E-mail é obrigatório.' });
   }
@@ -771,15 +772,16 @@ router.post('/fga-permissions', requireAuth, async (req, res) => {
 
   try {
     await pool.query(
-      `INSERT INTO fga_user_permissions (email, allowed_product_ids, has_vps_monitor, has_marketing, has_full_admin, updated_at)
-       VALUES ($1, $2, $3, $4, $5, NOW())
+      `INSERT INTO fga_user_permissions (email, allowed_product_ids, has_vps_monitor, has_marketing, has_planning, has_full_admin, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NOW())
        ON CONFLICT (email) DO UPDATE SET
          allowed_product_ids = EXCLUDED.allowed_product_ids,
          has_vps_monitor = EXCLUDED.has_vps_monitor,
          has_marketing = EXCLUDED.has_marketing,
+         has_planning = EXCLUDED.has_planning,
          has_full_admin = EXCLUDED.has_full_admin,
          updated_at = NOW()`,
-      [cleanEmail, allowedProductIds || [], hasVpsMonitor || false, hasMarketing || false, hasFullAdmin || false]
+      [cleanEmail, allowedProductIds || [], hasVpsMonitor || false, hasMarketing || false, hasPlanning !== false, hasFullAdmin || false]
     );
     res.json({ message: 'Permissões FGA atualizadas com sucesso.' });
   } catch (err) {

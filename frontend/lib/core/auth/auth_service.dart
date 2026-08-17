@@ -430,6 +430,7 @@ class AuthService {
     required List<String> allowedProductIds,
     required bool hasVpsMonitor,
     required bool hasMarketing,
+    required bool hasPlanning,
     required bool hasFullAdmin,
   }) async {
     final uri = Uri.parse('$_baseUrl/auth/fga-permissions');
@@ -444,6 +445,7 @@ class AuthService {
         'allowedProductIds': allowedProductIds,
         'hasVpsMonitor': hasVpsMonitor,
         'hasMarketing': hasMarketing,
+        'hasPlanning': hasPlanning,
         'hasFullAdmin': hasFullAdmin,
       }),
     );

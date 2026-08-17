@@ -6,6 +6,7 @@ class FgaUserPermissions {
   final List<String> allowedProductIds; // 'barberflow', 'grillflow', 'guardian'
   final bool hasVpsMonitor;
   final bool hasMarketing;
+  final bool hasPlanning;
   final bool hasFullAdmin;
 
   const FgaUserPermissions({
@@ -13,6 +14,7 @@ class FgaUserPermissions {
     required this.allowedProductIds,
     this.hasVpsMonitor = false,
     this.hasMarketing = false,
+    this.hasPlanning = true,
     this.hasFullAdmin = false,
   });
 
@@ -22,6 +24,7 @@ class FgaUserPermissions {
       allowedProductIds: List<String>.from(json['allowedProductIds'] ?? []),
       hasVpsMonitor: json['hasVpsMonitor'] ?? false,
       hasMarketing: json['hasMarketing'] ?? false,
+      hasPlanning: json['hasPlanning'] ?? true,
       hasFullAdmin: json['hasFullAdmin'] ?? false,
     );
   }
@@ -32,6 +35,7 @@ class FgaUserPermissions {
       'allowedProductIds': allowedProductIds,
       'hasVpsMonitor': hasVpsMonitor,
       'hasMarketing': hasMarketing,
+      'hasPlanning': hasPlanning,
       'hasFullAdmin': hasFullAdmin,
     };
   }
@@ -84,6 +88,7 @@ FgaUserPermissions getPermissions(String? email) {
     return const FgaUserPermissions(
       email: '',
       allowedProductIds: [],
+      hasPlanning: false,
     );
   }
 
@@ -104,6 +109,7 @@ FgaUserPermissions getPermissions(String? email) {
       allowedProductIds: ['barberflow', 'grillflow', 'guardian'],
       hasVpsMonitor: true,
       hasMarketing: true,
+      hasPlanning: true,
       hasFullAdmin: true,
     );
   }
@@ -116,6 +122,7 @@ FgaUserPermissions getPermissions(String? email) {
       allowedProductIds: ['guardian'],
       hasVpsMonitor: false,
       hasMarketing: false,
+      hasPlanning: true,
       hasFullAdmin: false,
     );
   }
@@ -127,6 +134,7 @@ FgaUserPermissions getPermissions(String? email) {
       allowedProductIds: ['barberflow'],
       hasVpsMonitor: false,
       hasMarketing: false,
+      hasPlanning: true,
       hasFullAdmin: false,
     );
   }
@@ -137,6 +145,7 @@ FgaUserPermissions getPermissions(String? email) {
     allowedProductIds: ['barberflow', 'grillflow', 'guardian'],
     hasVpsMonitor: true,
     hasMarketing: true,
+    hasPlanning: true,
     hasFullAdmin: true,
   );
 }

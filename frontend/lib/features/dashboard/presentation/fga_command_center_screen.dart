@@ -115,14 +115,15 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
     final permissions = getPermissions(currentUser?.email);
 
     final modules = [
-      _FgaModuleItem(
-        title: 'Planejamento FGA',
-        subtitle: 'Ciclos estratégicos e metas (OKRs)',
-        eyebrow: 'ESTRATÉGIA',
-        route: '/admin/planning',
-        glowColor: const Color(0xFF00E5FF),
-        coverPath: 'assets/imagens/fga_strategic_cover.jpg',
-      ),
+      if (permissions.hasPlanning)
+        _FgaModuleItem(
+          title: 'Planejamento FGA',
+          subtitle: 'Ciclos estratégicos e metas (OKRs)',
+          eyebrow: 'ESTRATÉGIA',
+          route: '/admin/planning',
+          glowColor: const Color(0xFF00E5FF),
+          coverPath: 'assets/imagens/fga_strategic_cover.jpg',
+        ),
       _FgaModuleItem(
         title: 'Usuários',
         subtitle: 'Gerenciamento de contas e acessos',

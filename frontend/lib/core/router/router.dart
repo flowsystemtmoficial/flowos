@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
+import '../auth/fga_permissions.dart';
 import '../theme/flow_background.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart'; // <--- NEW
@@ -159,10 +160,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isGoingToLogin = state.uri.toString() == '/login';
       final isGoingToOnboarding = state.uri.toString() == '/onboarding';
       final isGoingToChangePassword = state.uri.toString() == '/change-password';
+      final isGoingToPlanning = state.uri.toString().startsWith('/admin/planning');
 
       // 1. Não autenticado → login
       if (!isAuth) {
         return isGoingToLogin ? null : '/login';
+      }
+
+      // Proteção de planejamento FGA
+      if (isAuth && isGoingToPlanning) {
+        final email = ref.read(currentUserProvider)?.email;
+        final perms = getPermissions(email);
+        if (!perms.hasPlanning) {
+          return '/admin/dashboard';
+        }
       }
 
       // 2. Autenticado mas role incompatível com este app → logout + login
