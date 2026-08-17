@@ -84,20 +84,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final dynamic source = member ?? gtClient ?? user;
     if (source == null) return;
     setState(() {
-      if ((source['name'] as String?) != null && _nameController.text.isEmpty) {
+      if ((source['name'] as String?) != null) {
         _nameController.text = source['name'] as String;
       }
-      if ((source['email'] as String?) != null && _emailController.text.isEmpty) {
+      if ((source['email'] as String?) != null) {
         _emailController.text = source['email'] as String;
       }
-      if ((source['phone'] as String?) != null && _phoneController.text.isEmpty) {
+      if ((source['phone'] as String?) != null) {
         _phoneController.text = (source['phone'] as String?) ?? '';
       }
-      if ((source['username'] as String?) != null && _usernameController.text.isEmpty) {
+      if ((source['username'] as String?) != null) {
         _usernameController.text = (source['username'] as String?) ?? '';
       }
       final serverPhoto = source['photoUrl'] as String?;
-      if (serverPhoto != null && serverPhoto.isNotEmpty && _profileImagePath == null) {
+      if (serverPhoto != null && serverPhoto.isNotEmpty) {
         _profileImagePath = serverPhoto;
       }
     });

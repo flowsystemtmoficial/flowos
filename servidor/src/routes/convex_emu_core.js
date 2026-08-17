@@ -92,6 +92,7 @@ export function formatDuration(ms) {
 // Helper: decodifica e verifica o JWT próprio
 export async function getUserEmailFromRequest(req) {
   const authHeader = req.headers['authorization'];
+  console.log(`[Convex Emu Auth Debug] Path: ${req.body?.path}, AuthHeader: ${authHeader ? (authHeader.length > 25 ? authHeader.substring(0, 20) + "..." : authHeader) : "NULL/MISSING"}`);
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return null; // Sem token → não autenticado
   }

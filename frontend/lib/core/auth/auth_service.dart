@@ -32,12 +32,20 @@ class AuthUser {
   final String role;
   final String app;
   final bool needsPasswordChange;
+  final String? name;
+  final String? username;
+  final String? phone;
+  final String? photoUrl;
 
   const AuthUser({
     required this.email,
     required this.role,
     required this.app,
     this.needsPasswordChange = false,
+    this.name,
+    this.username,
+    this.phone,
+    this.photoUrl,
   });
 
   bool get isFlowOsAdmin => role == 'flowos_admin';
@@ -394,19 +402,15 @@ final authServiceProvider = Provider<AuthService>((ref) {
 
 /// Estado de autenticação global: `true` = logado, `false` = deslogado
 final authStateProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
-  final notifier = AuthNotifier(ref);
-
-  // Registra o callback de unauthorized no ConvexClient
-  final convex = ref.read(convexClientProvider);
-  convex.onUnauthorized = () {
-    notifier.logout();
-  };
-
-  return notifier;
+  return AuthNotifier(ref);
 });
 
 // Providers de dados do usuário atual
 final authTokenProvider         = StateProvider<String?>((ref) => null);
+
+/// Flag global: true somente após _initApp() completar (DynamicConfig + session restore).
+/// Previne que 401s de race condition durante o boot disparem logout() indevidamente.
+final appInitializedProvider    = StateProvider<bool>((ref) => false);
 final currentUserProvider       = StateProvider<AuthUser?>((ref) => null);
 final hasWorkspaceProvider      = StateProvider<bool>((ref) => false);
 final needsPasswordChangeProvider = StateProvider<bool>((ref) => false);
@@ -415,12 +419,17 @@ final needsPasswordChangeProvider = StateProvider<bool>((ref) => false);
 /// Retorna true se pode acessar, false se deve ser bloqueado pelo router.
 final isRoleAllowedProvider = Provider<bool>((ref) {
   final user = ref.watch(currentUserProvider);
-  if (user == null) return true; // Ainda não logado — router decide
+  if (user == null) {
+    debugPrint('[isRoleAllowedProvider] Usuário nulo (ainda não logado). Permitindo provisoriamente...');
+    return true;
+  }
 
   final config = ref.watch(appConfigProvider);
   final flavorKey = config.flavor.name; // 'flowos', 'grillflow', etc.
   final allowed = kAppRoles[flavorKey] ?? [];
-  return allowed.isEmpty || allowed.contains(user.role);
+  final isAllowed = allowed.isEmpty || allowed.contains(user.role);
+  debugPrint('[isRoleAllowedProvider] Usuário: ${user.email}, Role: ${user.role}, AppFlavor: $flavorKey, AllowedRoles: $allowed, Resultado: $isAllowed');
+  return isAllowed;
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -428,10 +437,12 @@ final isRoleAllowedProvider = Provider<bool>((ref) {
 // ─────────────────────────────────────────────────────────────────────────────
 class AuthNotifier extends StateNotifier<bool> {
   final Ref ref;
+  late final Future<void> initialization;
+  static String? currentToken;
 
   AuthNotifier(this.ref) : super(false) {
-    // Tenta restaurar sessão ao inicializar
-    _restoreSession();
+    // Tenta restaurar sessão ao inicializar e guarda o Future
+    initialization = _restoreSession();
 
     // Escuta mudanças na URL do banco e re-sincroniza o token
     ref.listen(convexUrlProvider, (prev, next) {
@@ -465,6 +476,7 @@ class AuthNotifier extends StateNotifier<bool> {
 
       // Token ainda válido: sincroniza com Convex e restaura estado
       ref.read(authTokenProvider.notifier).state = token;
+      AuthNotifier.currentToken = token;
       await _syncTokenWithConvex();
       await _loadUserFromPrefs(prefs);
       state = true;
@@ -500,6 +512,7 @@ class AuthNotifier extends StateNotifier<bool> {
       await prefs.setString(_kJwtToken, newToken);
       await prefs.setString(_kRefreshToken, result['refreshToken']);
       ref.read(authTokenProvider.notifier).state = newToken;
+      AuthNotifier.currentToken = newToken;
       await _syncTokenWithConvex();
       await _loadUserFromPrefs(prefs);
       state = true;
@@ -510,18 +523,37 @@ class AuthNotifier extends StateNotifier<bool> {
     }
   }
 
-  /// Lê os dados do usuário do SharedPreferences e popula os providers
   Future<void> _loadUserFromPrefs(SharedPreferences prefs) async {
     final email = prefs.getString(_kUserEmail) ?? '';
     final role  = prefs.getString(_kUserRole)  ?? '';
     final app   = prefs.getString(_kUserApp)   ?? '';
     final needsPw = prefs.getBool(_kNeedsPwChange) ?? false;
+    
+    debugPrint('[AuthNotifier] Lendo SharedPreferences - Email: "$email", Role: "$role", App: "$app", NeedsPw: $needsPw');
+
+    // Resolve o prefixo do flavor para buscar os dados de perfil cacheados
+    String globalPrefix;
+    switch (app) {
+      case 'grillflow':  globalPrefix = 'grill_'; break;
+      case 'tracker':    globalPrefix = 'tracker_'; break;
+      case 'flowos':     globalPrefix = 'admin_'; break;
+      default:           globalPrefix = 'barber_'; break;
+    }
+    final userPrefix = '${globalPrefix}${email}_';
+    final name = prefs.getString('${userPrefix}profile_name');
+    final username = prefs.getString('${userPrefix}profile_username');
+    final phone = prefs.getString('${userPrefix}profile_phone');
+    final photoUrl = prefs.getString('${userPrefix}profile_image_path');
 
     final user = AuthUser(
       email: email,
       role: role,
       app: app,
       needsPasswordChange: needsPw,
+      name: name,
+      username: username,
+      phone: phone,
+      photoUrl: photoUrl,
     );
     ref.read(currentUserProvider.notifier).state = user;
     ref.read(needsPasswordChangeProvider.notifier).state = needsPw;
@@ -567,6 +599,7 @@ class AuthNotifier extends StateNotifier<bool> {
 
     // Atualiza provider do token
     ref.read(authTokenProvider.notifier).state = token;
+    AuthNotifier.currentToken = token;
 
     // Configura o cliente Convex
     final convex = ref.read(convexClientProvider);
@@ -610,6 +643,7 @@ class AuthNotifier extends StateNotifier<bool> {
   }
 
   Future<void> _clearLocalSession(SharedPreferences prefs) async {
+    AuthNotifier.currentToken = null;
     await prefs.remove(_kJwtToken);
     await prefs.remove(_kRefreshToken);
     await prefs.remove(_kUserEmail);

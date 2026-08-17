@@ -10,15 +10,24 @@ class ConvexClient {
   final String url;
   String? _token;
   String? _flavorHeader;
-  Function? onUnauthorized;
+  final String? Function()? _tokenProvider;
+  void Function(String? token)? onUnauthorized;
 
-  ConvexClient(String baseUrl) : url = _normalizeUrl(baseUrl);
+  ConvexClient(
+    String baseUrl, {
+    String? Function()? tokenProvider,
+  })  : url = _normalizeUrl(baseUrl),
+        _tokenProvider = tokenProvider;
 
   static String _normalizeUrl(String baseUrl) {
-    if (baseUrl.startsWith('http://api.fgaos.com.br')) {
-      return baseUrl.replaceFirst('http://', 'https://');
+    String normalized = baseUrl.trim();
+    if (normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
     }
-    return baseUrl;
+    if (normalized.startsWith('http://api.fgaos.com.br')) {
+      return normalized.replaceFirst('http://', 'https://');
+    }
+    return normalized;
   }
 
   void setAuth(String token) {
@@ -48,12 +57,15 @@ class ConvexClient {
       'Content-Type': 'application/json',
     };
     
-    if (_token != null) {
-      headers['Authorization'] = 'Bearer $_token';
+    final requestToken = _tokenProvider?.call() ?? _token;
+    if (requestToken != null && requestToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $requestToken';
     }
     if (_flavorHeader != null) {
       headers['X-App-Flavor'] = _flavorHeader!;
     }
+
+    print('[ConvexClient] Enviando request para "$apiRoute" com token: ${requestToken != null ? (requestToken.length > 15 ? "${requestToken.substring(0, 10)}...${requestToken.substring(requestToken.length - 5)}" : requestToken) : "NULL"}');
 
     final body = jsonEncode({
       'path': apiRoute,
@@ -70,11 +82,11 @@ class ConvexClient {
           return data['value'];
         } else {
           final errorMsg = data['errorMessage'] ?? 'Erro desconhecido do Convex';
-          _handleAuthError(errorMsg, response.statusCode);
+          _handleAuthError(errorMsg, response.statusCode, requestToken);
           throw Exception(errorMsg);
         }
       } else {
-        _handleAuthError(response.body, response.statusCode);
+        _handleAuthError(response.body, response.statusCode, requestToken);
         throw Exception('Erro HTTP: ${response.statusCode} - ${response.body}');
       }
     } catch (e) {
@@ -83,7 +95,7 @@ class ConvexClient {
     }
   }
 
-  void _handleAuthError(String errorBody, int statusCode) {
+  void _handleAuthError(String errorBody, int statusCode, String? requestToken) {
     // Detecta erros de OIDC ou 401
     final isUnauthorized = statusCode == 401 || 
                           errorBody.contains('Unauthenticated') || 
@@ -91,8 +103,8 @@ class ConvexClient {
                           errorBody.contains('Expired');
 
     if (isUnauthorized && onUnauthorized != null) {
-      print('[ConvexClient] Detectado erro de autenticação. Disparando logout automático.');
-      onUnauthorized!();
+      print('[ConvexClient] Detectado erro de autenticação. Disparando callback.');
+      onUnauthorized!(requestToken);
     }
   }
 
@@ -139,12 +151,32 @@ class ConvexClient {
 final convexClientProvider = Provider<ConvexClient>((ref) {
   // Pega a URL do estado dinâmico ou do .env como fallback
   final dynamicUrl = ref.watch(convexUrlProvider);
-  final token = ref.watch(authTokenProvider);
-  final client = ConvexClient(dynamicUrl);
+  final client = ConvexClient(
+    dynamicUrl,
+    tokenProvider: () => AuthNotifier.currentToken ?? ref.read(authTokenProvider),
+  );
   
-  if (token != null && token.isNotEmpty) {
-    client.setAuth(token);
-  }
+  // Garante que o callback de unauthorized esteja configurado para qualquer instância recriada.
+  // IMPORTANTE: Só dispara logout se o usuário tinha um token ativo.
+  // Isso evita que 401s de requisições pré-autenticação (antes do token ser restaurado)
+  // apaguem a sessão em processo de restauração.
+  client.onUnauthorized = (requestToken) {
+    final appInitialized = ref.read(appInitializedProvider);
+    if (!appInitialized) {
+      debugPrint('[ConvexClient] 401 recebido durante a fase de boot/inicialização — ignorando logout automático.');
+      return;
+    }
+    final currentToken = AuthNotifier.currentToken ?? ref.read(authTokenProvider);
+    
+    // Só desloga se o token que deu erro 401 for o token ativo atual.
+    // Ignora erros de requisições órfãs sem token ou com tokens antigos.
+    if (currentToken != null && currentToken.isNotEmpty && requestToken == currentToken) {
+      debugPrint('[ConvexClient] Token atual expirado/inválido detectado após inicialização. Realizando logout automático.');
+      ref.read(authStateProvider.notifier).logout();
+    } else {
+      debugPrint('[ConvexClient] 401 recebido de token antigo/nulo ou inativo — ignorando logout automático.');
+    }
+  };
   
   try {
     final appConfig = ref.read(appConfigProvider);

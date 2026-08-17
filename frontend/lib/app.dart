@@ -9,6 +9,7 @@ import 'core/router/router.dart';
 import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
 import 'core/notifications/ignition_listener.dart';
+import 'core/auth/auth_service.dart';
 
 /// Raiz da aplicação independente de Flavor.
 class FlowOSApp extends ConsumerStatefulWidget {
@@ -55,7 +56,21 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     } catch (_) {
       // Silencia timeout ou erros de rede — o app funciona com valores padrão
     }
+
+    try {
+      // Aguarda a restauração assíncrona da sessão antes de remover a Splash Screen.
+      // Isso impede que o app redirecione para /login antes do token ser carregado.
+      final authNotifier = ref.read(authStateProvider.notifier);
+      await authNotifier.initialization.timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Silencia timeouts ou erros para não travar a inicialização do app
+    }
+
     if (mounted) {
+      // Sinaliza que o boot está completo: a partir de agora, 401s são legítimos.
+      // ANTES desse ponto, 401s de race condition são silenciados para evitar
+      // que o onUnauthorized limpe a sessão enquanto o token ainda está sendo restaurado.
+      ref.read(appInitializedProvider.notifier).state = true;
       setState(() {
         _initialized = true;
       });
@@ -81,8 +96,11 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     final config = ref.watch(appConfigProvider);
 
     // === TRACKER (Sentinela GPS) ===
-    // Inicializa o escutador de ignição se o flavor for tracker
-    if (config.flavor == Flavor.tracker) {
+    // Inicializa o escutador de ignição SOMENTE após a inicialização estar completa.
+    // Se assistido antes (_initialized = false), o trackingStreamProvider dispara
+    // requisições sem token, gerando 401s que chamam logout() e apagam a sessão
+    // que está sendo restaurada — este era o bug raiz do perfil "Visitante".
+    if (_initialized && config.flavor == Flavor.tracker) {
       ref.watch(ignitionListenerProvider);
     }
 

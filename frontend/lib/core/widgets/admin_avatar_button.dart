@@ -66,6 +66,17 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
         dbName = profileSource['name'] as String?;
         dbEmail = profileSource['email'] as String?;
         dbImagePath = profileSource['photoUrl'] as String? ?? profileSource['photo_url'] as String?;
+        
+        // Salva nas SharedPreferences locais para cache e exibição instantânea na reabertura do app
+        if (dbName != null && dbName.isNotEmpty) {
+          await prefs.setString('${userPrefix}profile_name', dbName);
+        }
+        if (dbEmail != null && dbEmail.isNotEmpty) {
+          await prefs.setString('${userPrefix}profile_email', dbEmail);
+        }
+        if (dbImagePath != null && dbImagePath.isNotEmpty) {
+          await prefs.setString('${userPrefix}profile_image_path', dbImagePath);
+        }
       }
     }
   } catch (e) {
