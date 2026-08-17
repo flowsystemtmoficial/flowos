@@ -234,6 +234,7 @@ class _FlowOSCustomizeBrandScreenState extends ConsumerState<FlowOSCustomizeBran
         Flavor.barber    => 'barber_flow',
         Flavor.grillflow => 'grill_flow',
         Flavor.flowos    => 'flowos_admin',
+        Flavor.fitflow   => 'fit_flow',
       };
 
       if (ecosystem == currentEcosystem) {

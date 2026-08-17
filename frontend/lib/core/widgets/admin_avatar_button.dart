@@ -45,6 +45,11 @@ final profileDataProvider = FutureProvider<Map<String, String?>>((ref) async {
       defaultName = "Admin Barber";
       defaultEmail = "admin@barberflow.com";
       break;
+    case Flavor.fitflow:
+      globalPrefix = 'fitflow_';
+      defaultName = "Usuário FitFlow";
+      defaultEmail = "admin@fitflow.com";
+      break;
   }
   
   final userPrefix = '${globalPrefix}${userEmail}_';

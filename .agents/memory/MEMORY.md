@@ -20,3 +20,6 @@
 - [reference] ecosystem_configs.video_url e logo_url têm precedência absoluta sobre assets locais do Flutter → tech-decisions.md
 - [reference] Ao trocar logo de flavor: obrigatório rodar `dart run flutter_launcher_icons -f flutter_launcher_icons-<flavor>.yaml` → tech-decisions.md
 - [reference] Splash de vídeo multi-flavor: chave SharedPreferences por flavor + condição no app.dart → tech-decisions.md
+- [project] Sincronização em tempo real das mutations de trackers com o Traccar e ciclo de vida do equipamento (estoque, configurado, instalado) → tech-decisions.md
+- [reference] Configuração remota do servidor J16 via SMS prioriza IP direto da VPS para evitar falhas silenciosas de DNS → tech-decisions.md
+

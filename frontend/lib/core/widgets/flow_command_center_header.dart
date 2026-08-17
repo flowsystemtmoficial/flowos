@@ -78,7 +78,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
     final bool isUrl = imagePath != null && (imagePath.startsWith('http://') || imagePath.startsWith('https://'));
     final bool hasLocalFile = imagePath != null && !isUrl && !kIsWeb && File(imagePath).existsSync();
     final bool hasImage = imagePath != null && (isUrl || hasLocalFile || (kIsWeb && !isUrl));
-    const fallbackAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';
+
 
     double horizontalPadding = 20.0;
     if (screenWidth >= 900) {
@@ -149,6 +149,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(color: primaryColor.withValues(alpha: 0.5), width: 1.5),
+                  color: primaryColor.withValues(alpha: 0.15),
                   image: hasImage
                       ? DecorationImage(
                           image: isUrl || kIsWeb
@@ -156,11 +157,20 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                               : FileImage(File(imagePath)),
                           fit: BoxFit.cover,
                         )
-                      : DecorationImage(
-                          image: NetworkImage(normalizeUrl(fallbackAvatar)) as ImageProvider,
-                          fit: BoxFit.cover,
-                        ),
+                      : null,
                 ),
+                child: hasImage
+                    ? null
+                    : Center(
+                        child: Text(
+                          firstName.isNotEmpty ? firstName[0].toUpperCase() : 'U',
+                          style: GoogleFonts.inter(
+                            color: primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ),
               ),
               Positioned(
                 bottom: 1,

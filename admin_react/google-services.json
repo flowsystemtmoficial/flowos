@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "656810829516",
+    "project_id": "figthflow-1c0ac",
+    "storage_bucket": "figthflow-1c0ac.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:656810829516:android:b26650baba359c0b5dc469",
+        "android_client_info": {
+          "package_name": "com.fightflowtmx.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJKokXBs06EC3BBDTwkLpmTcvvunhnNxo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

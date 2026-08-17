@@ -42,77 +42,91 @@ class SettingsScreen extends ConsumerWidget {
     
 
 
-    final List<_ModuleInfo> modules = isTracker
-        ? [
-            _ModuleInfo(
-              title: 'Meu Perfil',
-              subtitle: 'Gerencie seus dados e senha',
-              eyebrow: 'CONTA',
-              coverPath: 'assets/capas/guardian/cover_profile.jpg',
-              route: '/settings/profile',
-              glowColor: const Color(0xFF00F0FF),
-            ),
-            _ModuleInfo(
-              title: 'Preferências',
-              subtitle: 'Notificações e ajustes de app',
-              eyebrow: 'SISTEMA',
-              coverPath: 'assets/capas/guardian/cover_preferences.jpg',
-              route: '/settings/preferences',
-              glowColor: const Color(0xFFF59E0B),
-            ),
-            _ModuleInfo(
-              title: 'Suporte',
-              subtitle: 'Fale com nossa equipe técnica',
-              eyebrow: 'AJUDA',
-              coverPath: 'assets/capas/guardian/cover_support.jpg',
-              route: '/settings/support',
-              glowColor: const Color(0xFFEC4899),
-            ),
-          ]
-        : [
-            _ModuleInfo(
-              title: 'Meu Perfil',
-              subtitle: 'Gerencie seus dados e senha',
-              eyebrow: 'CONTA',
-              coverPath: 'assets/capas/barberflow/cover_gerenciar.jpg',
-              route: '/settings/profile',
-              glowColor: const Color(0xFF00F0FF),
-            ),
-            _ModuleInfo(
-              title: 'Horário de Func.',
-              subtitle: 'Dias e horas de abertura',
-              eyebrow: 'NEGÓCIO',
-              coverPath: 'assets/capas/barberflow/cover_agendamentos.jpg',
-              route: '/settings/business_hours',
-              glowColor: const Color(0xFF10B981),
-            ),
-            if (appConfig.flavor == Flavor.barber && activePlan != AgendaOsPlan.appointmentsOnly) ...[
-              _ModuleInfo(
-                title: 'Comissões',
-                subtitle: 'Porcentagens da equipe',
-                eyebrow: 'FINANCEIRO',
-                coverPath: 'assets/capas/barberflow/cover_financeiro.jpg',
-                route: '/settings/commissions',
-                glowColor: const Color(0xFF8B5CF6),
-              ),
-            ],
-            _ModuleInfo(
-              title: 'Preferências',
-              subtitle: 'Notificações e ajustes de app',
-              eyebrow: 'SISTEMA',
-              coverPath: 'assets/capas/barberflow/cover_configuracoes.jpg',
-              route: '/settings/preferences',
-              glowColor: const Color(0xFFF59E0B),
-            ),
-            _ModuleInfo(
-              title: 'Suporte',
-              subtitle: 'Fale com nossa equipe técnica',
-              eyebrow: 'AJUDA',
-              coverPath: 'assets/capas/barberflow/cover_portal.jpg',
-              route: '/settings/support',
-              glowColor: const Color(0xFFEC4899),
-            ),
-          ];
+    final List<_ModuleInfo> modules;
+    if (appConfig.flavor == Flavor.flowos) {
+      modules = [
+        _ModuleInfo(
+          title: 'Meu Perfil',
+          subtitle: 'Gerencie seus dados e senha',
+          eyebrow: 'CONTA',
+          coverPath: 'assets/imagens/fga_clients_cover.jpg',
+          route: '/settings/profile',
+          glowColor: const Color(0xFFA855F7),
+        ),
+      ];
+    } else if (isTracker) {
+      modules = [
+        _ModuleInfo(
+          title: 'Meu Perfil',
+          subtitle: 'Gerencie seus dados e senha',
+          eyebrow: 'CONTA',
+          coverPath: 'assets/capas/guardian/cover_profile.jpg',
+          route: '/settings/profile',
+          glowColor: const Color(0xFF00F0FF),
+        ),
+        _ModuleInfo(
+          title: 'Preferências',
+          subtitle: 'Notificações e ajustes de app',
+          eyebrow: 'SISTEMA',
+          coverPath: 'assets/capas/guardian/cover_preferences.jpg',
+          route: '/settings/preferences',
+          glowColor: const Color(0xFFF59E0B),
+        ),
+        _ModuleInfo(
+          title: 'Suporte',
+          subtitle: 'Fale com nossa equipe técnica',
+          eyebrow: 'AJUDA',
+          coverPath: 'assets/capas/guardian/cover_support.jpg',
+          route: '/settings/support',
+          glowColor: const Color(0xFFEC4899),
+        ),
+      ];
+    } else {
+      modules = [
+        _ModuleInfo(
+          title: 'Meu Perfil',
+          subtitle: 'Gerencie seus dados e senha',
+          eyebrow: 'CONTA',
+          coverPath: 'assets/capas/barberflow/cover_gerenciar.jpg',
+          route: '/settings/profile',
+          glowColor: const Color(0xFF00F0FF),
+        ),
+        _ModuleInfo(
+          title: 'Horário de Func.',
+          subtitle: 'Dias e horas de abertura',
+          eyebrow: 'NEGÓCIO',
+          coverPath: 'assets/capas/barberflow/cover_agendamentos.jpg',
+          route: '/settings/business_hours',
+          glowColor: const Color(0xFF10B981),
+        ),
+        if (appConfig.flavor == Flavor.barber && activePlan != AgendaOsPlan.appointmentsOnly) ...[
+          _ModuleInfo(
+            title: 'Comissões',
+            subtitle: 'Porcentagens da equipe',
+            eyebrow: 'FINANCEIRO',
+            coverPath: 'assets/capas/barberflow/cover_financeiro.jpg',
+            route: '/settings/commissions',
+            glowColor: const Color(0xFF8B5CF6),
+          ),
+        ],
+        _ModuleInfo(
+          title: 'Preferências',
+          subtitle: 'Notificações e ajustes de app',
+          eyebrow: 'SISTEMA',
+          coverPath: 'assets/capas/barberflow/cover_configuracoes.jpg',
+          route: '/settings/preferences',
+          glowColor: const Color(0xFFF59E0B),
+        ),
+        _ModuleInfo(
+          title: 'Suporte',
+          subtitle: 'Fale com nossa equipe técnica',
+          eyebrow: 'AJUDA',
+          coverPath: 'assets/capas/barberflow/cover_portal.jpg',
+          route: '/settings/support',
+          glowColor: const Color(0xFFEC4899),
+        ),
+      ];
+    }
 
     final double padding = isWeb ? 40.0 : 20.0;
     final int crossAxisCount = isWeb ? 2 : 1;
@@ -159,7 +173,7 @@ class SettingsScreen extends ConsumerWidget {
                         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF16161C).withValues(alpha: 0.85),
+                            color: const Color(0xFF0e0f14).withValues(alpha: 0.4),
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.06),

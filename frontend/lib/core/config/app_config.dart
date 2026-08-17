@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum Flavor { barber, tracker, grillflow, flowos }
+enum Flavor { barber, tracker, grillflow, flowos, fitflow }
 
 /// Armazena as configurações visuais e estruturais de cada "Flavor" (Nicho B2B)
 class AppConfig {

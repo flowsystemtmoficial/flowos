@@ -12,6 +12,9 @@ import 'core/notifications/ignition_listener.dart';
 import 'core/auth/auth_service.dart';
 import 'core/auth/fga_permissions.dart';
 
+import 'fitflow/core/router/app_router.dart' as fitflow_router;
+import 'fitflow/core/theme/app_theme.dart' as fitflow_theme;
+
 /// Raiz da aplicação independente de Flavor.
 class FlowOSApp extends ConsumerStatefulWidget {
   const FlowOSApp({super.key});
@@ -183,25 +186,36 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     }
 
     // === APP PRINCIPAL ===
-    final router = ref.watch(routerProvider);
+    final router = config.flavor == Flavor.fitflow
+        ? ref.watch(fitflow_router.routerProvider)
+        : ref.watch(routerProvider);
 
     return MaterialApp.router(
       title: config.appName,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos ? ThemeMode.system : ThemeMode.dark,
-      theme: FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
-      darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+      theme: config.flavor == Flavor.fitflow
+          ? fitflow_theme.AppTheme.darkTheme
+          : FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
+      darkTheme: config.flavor == Flavor.fitflow
+          ? fitflow_theme.AppTheme.darkTheme
+          : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
       routerConfig: router,
       builder: (context, child) {
         final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark ||
             config.flavor != Flavor.flowos;
         final bgColor = isDark ? FlowTheme.backgroundDark : FlowTheme.backgroundLight;
+        
+        final showEcosystemBackground = config.flavor == Flavor.grillflow || 
+            config.flavor == Flavor.barber || 
+            config.flavor == Flavor.tracker;
+
         return Scaffold(
-          backgroundColor: bgColor,
+          backgroundColor: config.flavor == Flavor.fitflow ? const Color(0xFF000000) : bgColor,
           body: Stack(
             children: [
-              if (config.flavor != Flavor.flowos)
+              if (showEcosystemBackground)
                 Positioned.fill(
                   child: Image.asset(
                     config.flavor == Flavor.grillflow
@@ -210,7 +224,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
                     fit: BoxFit.cover,
                   ),
                 ),
-              if (config.flavor != Flavor.flowos)
+              if (showEcosystemBackground)
                 Positioned.fill(
                   child: ColoredBox(
                     color: const Color(0xFF000000).withValues(alpha: 0.4),

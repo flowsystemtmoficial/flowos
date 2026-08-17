@@ -11,6 +11,7 @@ updated: 2026-08-04
 - **Proteção de Memória**: Criação de 2GB de Swap e `swappiness` ajustado para 10 para prevenção de OOM Killer do Postgres.
 - **Emulador Convex (`convex_emu.js`)**: Servidor Express em Node.js rodando no PM2 da VPS (porta 4000) servindo respostas baseadas em consultas Postgres, eliminando Convex Cloud.
 - **Remoção do Clerk**: Autenticação migrada 100% para Firebase Auth nos aplicativos clientes.
+- **Estrutura da gt_invoices**: Adicionada a coluna `notes text` na tabela `gt_invoices` na VPS, usada para persistir o tipo de plano (`barberflow:premium` ou `barberflow:basic`) durante a geração da fatura Pix.
 
 ## 2. Multi-Tenancy e Autorização (Admin vs. Cliente)
 - **Cabeçalho `X-App-Flavor`**: 
@@ -37,3 +38,13 @@ updated: 2026-08-04
 - **Condição no `app.dart`**: O bloco que controla o splash verifica `(config.flavor == Flavor.tracker || config.flavor == Flavor.barber) && !kIsWeb`.
 - **Regra**: Para adicionar splash de vídeo a um novo flavor, adicione a chave de prefs correspondente em `_initApp()` e `_onSplashVideoFinished()`, e inclua o flavor na condição do `build()`.
 - **Web**: O splash de vídeo **nunca** roda na web (`!kIsWeb` é obrigatório). Apenas mobile (Android/iOS).
+
+## 7. Sincronização e Conectividade de Rastreadores (Traccar & J16)
+- **Sincronização de Mutations no Backend**: As mutations `gt_trackers:create` e `gt_trackers:update` no emulador Convex da VPS invocam `registerImeiInTraccar` em background para registrar os novos IMEIs na base do Traccar imediatamente, prevenindo rejeição do hardware por `WARN: Unknown device`.
+- **IP Direto nas Configurações SMS**: Devido a problemas de resolução DNS de domínios raiz na infraestrutura atual (como `fgaos.com.br` sem apontamento `A`), o comando SMS de servidor (`SERVER`) deve ser configurado com o IP direto da VPS (`167.172.136.42`) em vez do domínio, assegurando conexão imediata e evitando timeouts de DNS do chip GSM.
+- **Ciclo de Vida do Rastreador**: Adicionada a coluna `lifecycle_status` no banco de dados (`gt_trackers`) para marcar os equipamentos como `estoque`, `configurado` ou `instalado`, o que permite organizar rastreadores que ainda não foram instalados ou que foram temporariamente desligados.
+
+## 8. Prioridade de Roteamento (GoRouter)
+- **Casamento de Rotas no router.dart**: Para evitar que rotas parametrizadas (ex: `/:userId`) interceptem e capturem requisições de sub-rotas estáticas (ex: `/new`), rotas estáticas e mais específicas devem sempre ser definidas acima e com maior precedência.
+
+

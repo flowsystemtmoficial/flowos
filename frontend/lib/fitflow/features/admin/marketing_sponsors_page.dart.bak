@@ -1,0 +1,1525 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/widgets/animated_background.dart';
+import 'sponsor_edit_page.dart';
+import 'sponsor_plan_edit_page.dart';
+
+class MarketingSponsorsPage extends StatefulWidget {
+  const MarketingSponsorsPage({super.key});
+
+  @override
+  State<MarketingSponsorsPage> createState() => _MarketingSponsorsPageState();
+}
+
+class _MarketingSponsorsPageState extends State<MarketingSponsorsPage> with SingleTickerProviderStateMixin {
+  bool _isLoadingSponsors = true;
+  bool _isLoadingPlans = true;
+  String? _sponsorsError;
+  String? _plansError;
+  List<dynamic> _sponsors = [];
+  List<dynamic> _plans = [];
+
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging) {
+        setState(() {}); // Rebuild to update FloatingActionButton and title/behavior
+      }
+    });
+
+    _loadSponsors();
+    _loadPlans();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSponsors() async {
+    setState(() {
+      _isLoadingSponsors = true;
+      _sponsorsError = null;
+    });
+
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final list = await client.query('sponsors:list', {'token': token});
+
+      if (mounted) {
+        setState(() {
+          _sponsors = list as List<dynamic>? ?? [];
+          _isLoadingSponsors = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _sponsorsError = e.toString().replaceAll('Exception: ', '');
+          _isLoadingSponsors = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadPlans() async {
+    setState(() {
+      _isLoadingPlans = true;
+      _plansError = null;
+    });
+
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final list = await client.query('sponsorPlans:list', {'token': token});
+
+      if (mounted) {
+        setState(() {
+          _plans = list as List<dynamic>? ?? [];
+          _isLoadingPlans = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _plansError = e.toString().replaceAll('Exception: ', '');
+          _isLoadingPlans = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleVisibility(String id, String field, bool value) async {
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('sponsors:update', {
+        'token': token,
+        'id': id,
+        field: value,
+      });
+
+      await _loadSponsors();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao atualizar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteSponsor(String id) async {
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('sponsors:remove', {
+        'token': token,
+        'id': id,
+      });
+
+      await _loadSponsors();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Patrocinador removido.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao deletar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _onReorderItem(int oldIndex, int newIndex) async {
+    if (newIndex > oldIndex) {
+      newIndex -= 1;
+    }
+    final item = _sponsors.removeAt(oldIndex);
+    _sponsors.insert(newIndex, item);
+
+    setState(() {});
+
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final List<Map<String, dynamic>> orders = [];
+      for (int i = 0; i < _sponsors.length; i++) {
+        orders.add({
+          'id': _sponsors[i]['_id'],
+          'order': i,
+        });
+      }
+
+      await client.mutation('sponsors:reorder', {
+        'token': token,
+        'orders': orders,
+      });
+
+      await _loadSponsors();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao reordenar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleActive(String id, bool active) async {
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('sponsorPlans:update', {
+        'token': token,
+        'id': id,
+        'active': !active,
+      });
+
+      await _loadPlans();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao atualizar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deletePlan(String id) async {
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('sponsorPlans:remove', {
+        'token': token,
+        'id': id,
+      });
+
+      await _loadPlans();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Plano excluído.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao excluir: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _onReorderPlanItem(int oldIndex, int newIndex) async {
+    if (newIndex > oldIndex) {
+      newIndex -= 1;
+    }
+    final item = _plans.removeAt(oldIndex);
+    _plans.insert(newIndex, item);
+
+    setState(() {});
+
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final List<Map<String, dynamic>> orders = [];
+      for (int i = 0; i < _plans.length; i++) {
+        orders.add({
+          'id': _plans[i]['_id'],
+          'order': i,
+        });
+      }
+
+      await client.mutation('sponsorPlans:reorder', {
+        'token': token,
+        'orders': orders,
+      });
+
+      await _loadPlans();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao reordenar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _navigateToSponsorEdit([
+    Map<String, dynamic>? sponsor,
+  ]) async {
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SponsorEditPage(sponsor: sponsor),
+      ),
+    );
+    if (result == true) {
+      await _loadSponsors();
+    }
+  }
+
+  Future<void> _navigateToPlanEdit([Map<String, dynamic>? plan]) async {
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SponsorPlanEditPage(plan: plan),
+      ),
+    );
+    if (result == true) {
+      await _loadPlans();
+    }
+  }
+
+  Future<void> _downloadSponsorImage(
+    String imageUrl,
+    String sponsorName,
+  ) async {
+    try {
+      final response = await http.get(Uri.parse(imageUrl));
+      if (response.statusCode != 200) {
+        throw Exception('Falha ao baixar imagem.');
+      }
+
+      if (kIsWeb) {
+        final base64String = base64Encode(response.bodyBytes);
+        final dataUrl = 'data:image/png;base64,$base64String';
+        final Uri uri = Uri.parse(dataUrl);
+        await launchUrl(uri);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFF1E1E1E),
+              content: Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.greenAccent, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Imagem aberta para download no navegador.',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final dir = await getDownloadsDirectory() ??
+          await getApplicationDocumentsDirectory();
+      final sanitized = sponsorName
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]'), '_');
+      final filePath = '${dir.path}/patrocinador_$sanitized.png';
+      await File(filePath).writeAsBytes(response.bodyBytes);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF1E1E1E),
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.greenAccent, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Imagem salva em: $filePath',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Erro ao baixar imagem: ${e.toString().replaceAll('Exception: ', '')}',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        title: const Text(
+          'Patrocinadores e Planos',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+        ),
+      ),
+      body: AnimatedBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                child: Container(
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.03),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                  ),
+                  child: TabBar(
+                    controller: _tabController,
+                    indicator: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: const Color(0xFFFF6D00),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    dividerColor: Colors.transparent,
+                    labelColor: Colors.white,
+                    unselectedLabelColor: Colors.white38,
+                    labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    tabs: const [
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.handshake_outlined, size: 18),
+                            SizedBox(width: 8),
+                            Text('Patrocinadores'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.monetization_on_outlined, size: 18),
+                            SizedBox(width: 8),
+                            Text('Planos de Apoio'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildSponsorsTab(),
+                    _buildPlansTab(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSponsorsTab() {
+    if (_isLoadingSponsors) {
+      return const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00))));
+    }
+    if (_sponsorsError != null) {
+      return Center(child: Text(_sponsorsError!, style: const TextStyle(color: Colors.redAccent)));
+    }
+    if (_sponsors.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.handshake_outlined, size: 48, color: Colors.white24),
+            const SizedBox(height: 16),
+            const Text('Nenhum patrocinador cadastrado', style: TextStyle(color: Colors.white38, fontSize: 14)),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => _navigateToSponsorEdit(),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6D00)),
+              child: const Text('Cadastrar Primeiro', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    const bool isWeb = kIsWeb;
+    final double maxWidth = isWeb ? 760 : double.infinity;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          child: Text(
+            'Arraste os patrocinadores para ordenar a exibição',
+            style: TextStyle(color: Colors.white38, fontSize: 11, fontStyle: FontStyle.italic),
+          ),
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: ReorderableListView.builder(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 90),
+                itemCount: _sponsors.length,
+                onReorderItem: _onReorderItem,
+                itemBuilder: (context, index) {
+                  final s = _sponsors[index];
+                  final id = s['_id'] as String;
+                  final logoUrl = s['logoUrl'] as String?;
+                  final name = s['name'] ?? 'Patrocinador';
+                  final source = s['source'] ?? 'manual';
+                  final isSupporter = source == 'supporter';
+
+                  final showOnSite = s['showOnSite'] as bool? ?? false;
+                  final showOnTv = s['showOnTv'] as bool? ?? false;
+                  final showOnFightCard = s['showOnFightCard'] as bool? ?? false;
+
+                  return Container(
+                    key: ValueKey(id),
+                    margin: isWeb
+                        ? const EdgeInsets.only(bottom: 8)
+                        : const EdgeInsets.only(bottom: 12),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(isWeb ? 16 : 24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.03),
+                            borderRadius: BorderRadius.circular(isWeb ? 16 : 24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(isWeb ? 8.0 : 12.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        width: isWeb ? 38 : 50,
+                                        height: isWeb ? 38 : 50,
+                                        color: Colors.white.withValues(alpha: 0.03),
+                                        child: logoUrl != null
+                                            ? Image.network(logoUrl, fit: BoxFit.contain)
+                                            : const Icon(Icons.business, color: Colors.white30, size: 28),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  name,
+                                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: isWeb ? 12 : 14),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: isSupporter ? Colors.blue.withValues(alpha: 0.1) : Colors.orange.withValues(alpha: 0.1),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  isSupporter ? 'Apoiador' : 'Manual',
+                                                  style: TextStyle(
+                                                    color: isSupporter ? Colors.blueAccent : Colors.orangeAccent,
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (s['website'] != null && (s['website'] as String).isNotEmpty)
+                                            Text(
+                                              s['website'],
+                                              style: const TextStyle(color: Colors.white30, fontSize: 11),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (logoUrl != null)
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.download_outlined,
+                                          color: Colors.white54,
+                                          size: isWeb ? 18 : 20,
+                                        ),
+                                        tooltip: 'Baixar imagem',
+                                        onPressed: () => _downloadSponsorImage(logoUrl, name),
+                                      ),
+                                    IconButton(
+                                      icon: Icon(Icons.edit_outlined, color: Colors.white54, size: isWeb ? 18 : 20),
+                                      onPressed: () => _navigateToSponsorEdit(s),
+                                    ),
+                                    IconButton(
+                                      icon: Icon(Icons.delete_outline, color: Colors.redAccent, size: isWeb ? 18 : 20),
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            backgroundColor: const Color(0xFF161616),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                            title: const Text('Excluir Patrocinador', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                                            content: const Text('Deseja excluir este patrocinador?', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(context),
+                                                child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                                              ),
+                                              ElevatedButton(
+                                                onPressed: () {
+                                                  Navigator.pop(context);
+                                                  _deleteSponsor(id);
+                                                },
+                                                style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                                                child: const Text('Excluir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                const Divider(color: Colors.white10, height: 1),
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    _buildToggleLabel(Icons.language, 'Site', showOnSite, (val) => _toggleVisibility(id, 'showOnSite', val)),
+                                    _buildToggleLabel(Icons.tv, 'TV', showOnTv, (val) => _toggleVisibility(id, 'showOnTv', val)),
+                                    _buildToggleLabel(Icons.card_membership, 'Fight Card', showOnFightCard, (val) => _toggleVisibility(id, 'showOnFightCard', val)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlansTab() {
+    if (_isLoadingPlans) {
+      return const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00))));
+    }
+    if (_plansError != null) {
+      return Center(child: Text(_plansError!, style: const TextStyle(color: Colors.redAccent)));
+    }
+    if (_plans.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.card_membership_outlined, size: 48, color: Colors.white24),
+            const SizedBox(height: 16),
+            const Text('Nenhum plano cadastrado', style: TextStyle(color: Colors.white38, fontSize: 14)),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => _navigateToPlanEdit(),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6D00)),
+              child: const Text('Cadastrar Primeiro', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    const bool isWeb = kIsWeb;
+    final double maxWidth = isWeb ? 760 : double.infinity;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          child: Text(
+            'Arraste os planos para ordenar a exibição',
+            style: TextStyle(color: Colors.white38, fontSize: 11, fontStyle: FontStyle.italic),
+          ),
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: ReorderableListView.builder(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 90),
+                itemCount: _plans.length,
+                onReorderItem: _onReorderPlanItem,
+                itemBuilder: (context, index) {
+                  final p = _plans[index];
+                  final id = p['_id'] as String;
+                  final name = p['name'] ?? 'Plano';
+                  final desc = p['description'] ?? '';
+                  final amount = (p['amount'] as num?)?.toDouble() ?? 0.0;
+                  final active = p['active'] as bool? ?? false;
+                  final benefits = p['benefits'] as List<dynamic>? ?? [];
+
+                  return Container(
+                    key: ValueKey(id),
+                    margin: isWeb
+                        ? const EdgeInsets.only(bottom: 8)
+                        : const EdgeInsets.only(bottom: 16),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(isWeb ? 16 : 24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.03),
+                            borderRadius: BorderRadius.circular(isWeb ? 16 : 24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(isWeb ? 10.0 : 16.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Name & Price row
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            name,
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                          ),
+                                          if (desc.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              desc,
+                                              style: const TextStyle(color: Colors.white54, fontSize: 11),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      'R\$ ${amount.toStringAsFixed(2).replaceAll('.', ',')}',
+                                      style: const TextStyle(color: Color(0xFFFF6D00), fontWeight: FontWeight.bold, fontSize: 16),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                const Divider(color: Colors.white10, height: 1),
+                                const SizedBox(height: 12),
+
+                                // Benefits
+                                if (benefits.isNotEmpty) ...[
+                                  const Text('BENEFÍCIOS E ENTREGAS', style: TextStyle(color: Colors.white38, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.8)),
+                                  const SizedBox(height: 8),
+                                  ...benefits.map((b) => Padding(
+                                        padding: const EdgeInsets.only(bottom: 4.0),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Icon(Icons.check, color: Colors.greenAccent, size: 12),
+                                            const SizedBox(width: 8),
+                                            Expanded(child: Text(b.toString(), style: const TextStyle(color: Colors.white70, fontSize: 11))),
+                                          ],
+                                        ),
+                                      )),
+                                  const SizedBox(height: 12),
+                                ],
+
+                                // Actions Panel
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Text('Ativo', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                                        const SizedBox(width: 8),
+                                        SizedBox(
+                                          height: 30,
+                                          child: Transform.scale(
+                                            scale: 0.8,
+                                            child: Switch(
+                                              value: active,
+                                              onChanged: (_) => _toggleActive(id, active),
+                                              activeThumbColor: const Color(0xFFFF6D00),
+                                              activeTrackColor: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+                                              inactiveThumbColor: Colors.white30,
+                                              inactiveTrackColor: Colors.white10,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Row(
+                                      children: [
+                                        IconButton(
+                                          icon: const Icon(Icons.edit_outlined, color: Colors.white54, size: 20),
+                                          onPressed: () => _navigateToPlanEdit(p),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                                          onPressed: () {
+                                            showDialog(
+                                              context: context,
+                                              builder: (context) => AlertDialog(
+                                                backgroundColor: const Color(0xFF161616),
+                                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                                title: const Text('Excluir Plano', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                                                content: const Text('Deseja excluir este plano de apoio? Apoiadores vinculados impedirão a exclusão.', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.pop(context),
+                                                    child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                                                  ),
+                                                  ElevatedButton(
+                                                    onPressed: () {
+                                                      Navigator.pop(context);
+                                                      _deletePlan(id);
+                                                    },
+                                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                                                    child: const Text('Excluir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildToggleLabel(IconData icon, String label, bool value, Function(bool) onChanged) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: value ? const Color(0xFFFF6D00) : Colors.white30),
+            const SizedBox(width: 4),
+            Text(label, style: TextStyle(color: value ? Colors.white70 : Colors.white30, fontSize: 11)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 30,
+          child: Transform.scale(
+            scale: 0.8,
+            child: Switch(
+              value: value,
+              onChanged: onChanged,
+              activeThumbColor: const Color(0xFFFF6D00),
+              activeTrackColor: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+              inactiveThumbColor: Colors.white30,
+              inactiveTrackColor: Colors.white10,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+}
+
+class SponsorFormDialog extends StatefulWidget {
+  final Map<String, dynamic>? sponsor;
+  final VoidCallback onSaved;
+
+  const SponsorFormDialog({super.key, this.sponsor, required this.onSaved});
+
+  @override
+  State<SponsorFormDialog> createState() => SponsorFormDialogState();
+}
+
+class SponsorFormDialogState extends State<SponsorFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+
+  bool _isSaving = false;
+  bool _isUploadingLogo = false;
+
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _websiteController = TextEditingController();
+
+  String? _logoStorageId;
+  String? _logoUrl;
+
+  bool _showOnSite = true;
+  bool _showOnTv = true;
+  bool _showOnFightCard = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sponsor != null) {
+      final s = widget.sponsor!;
+      _nameController.text = s['name'] ?? '';
+      _emailController.text = s['email'] ?? '';
+      _phoneController.text = s['phone'] ?? '';
+      _websiteController.text = s['website'] ?? '';
+      _logoStorageId = s['logoStorageId'];
+      _logoUrl = s['logoUrl'];
+      _showOnSite = s['showOnSite'] as bool? ?? true;
+      _showOnTv = s['showOnTv'] as bool? ?? true;
+      _showOnFightCard = s['showOnFightCard'] as bool? ?? true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _websiteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickAndUploadLogo() async {
+    final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+    final picker = ImagePicker();
+    final XFile? file = await picker.pickImage(source: ImageSource.gallery, maxWidth: 600, maxHeight: 600);
+    if (file == null) return;
+
+    setState(() {
+      _isUploadingLogo = true;
+    });
+
+    try {
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      // 1. Generate upload URL
+      final postUrl = await client.mutation('auth:generateUploadUrl', {'token': token});
+
+      // 2. Upload photo bytes
+      final bytes = await file.readAsBytes();
+      final uploadResponse = await http.post(
+        Uri.parse(postUrl),
+        headers: {
+          'Content-Type': 'image/jpeg',
+        },
+        body: bytes,
+      );
+
+      if (uploadResponse.statusCode != 200) {
+        throw Exception('Erro ao enviar imagem.');
+      }
+
+      final responseData = jsonDecode(uploadResponse.body);
+      final storageId = responseData['storageId'] as String;
+
+      // Get temporary display url
+      final fileUrl = await client.query('files:getUrl', {'storageId': storageId}, true);
+
+      if (mounted) {
+        setState(() {
+          _logoStorageId = storageId;
+          _logoUrl = fileUrl;
+          _isUploadingLogo = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Logotipo enviado com sucesso!')));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isUploadingLogo = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro no upload: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_logoStorageId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Por favor, faça upload do logotipo do patrocinador.')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    final navigator = Navigator.of(context);
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      if (widget.sponsor == null) {
+        // Create new
+        await client.mutation('sponsors:create', {
+          'token': token,
+          'name': _nameController.text.trim(),
+          'logoStorageId': _logoStorageId,
+          'email': _emailController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'website': _websiteController.text.trim(),
+          'showOnSite': _showOnSite,
+          'showOnTv': _showOnTv,
+          'showOnFightCard': _showOnFightCard,
+        });
+      } else {
+        // Edit existing
+        await client.mutation('sponsors:update', {
+          'token': token,
+          'id': widget.sponsor!['_id'],
+          'name': _nameController.text.trim(),
+          'logoStorageId': _logoStorageId,
+          'email': _emailController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'website': _websiteController.text.trim(),
+          'showOnSite': _showOnSite,
+          'showOnTv': _showOnTv,
+          'showOnFightCard': _showOnFightCard,
+        });
+      }
+
+      widget.onSaved();
+      navigator.pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao salvar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  InputDecoration _inputDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.02),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF161616),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        widget.sponsor == null ? 'Novo Patrocinador' : 'Editar Patrocinador',
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      ),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Logo Selector/Uploader
+              GestureDetector(
+                onTap: _isUploadingLogo ? null : _pickAndUploadLogo,
+                child: Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.02),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                    image: _logoUrl != null
+                        ? DecorationImage(image: NetworkImage(_logoUrl!), fit: BoxFit.contain)
+                        : null,
+                  ),
+                  child: _isUploadingLogo
+                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00))))
+                      : _logoUrl == null
+                          ? const Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.add_photo_alternate, color: Color(0xFFFF6D00), size: 24),
+                                SizedBox(height: 4),
+                                Text('Logo', style: TextStyle(color: Colors.white38, fontSize: 10)),
+                              ],
+                            )
+                          : null,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              TextFormField(
+                controller: _nameController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: _inputDecoration('Nome da Empresa'),
+                validator: (value) => value == null || value.trim().isEmpty ? 'Nome é obrigatório' : null,
+              ),
+              const SizedBox(height: 12),
+
+              TextFormField(
+                controller: _websiteController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: _inputDecoration('Website (opcional)'),
+              ),
+              const SizedBox(height: 12),
+
+              TextFormField(
+                controller: _phoneController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: _inputDecoration('Telefone (opcional)'),
+              ),
+              const SizedBox(height: 12),
+
+              TextFormField(
+                controller: _emailController,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: _inputDecoration('E-mail (opcional)'),
+              ),
+              const SizedBox(height: 16),
+
+              // Visibility switches
+              SwitchListTile(
+                value: _showOnSite,
+                title: const Text('Exibir no Site', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                onChanged: (val) => setState(() => _showOnSite = val),
+                activeThumbColor: const Color(0xFFFF6D00),
+                contentPadding: EdgeInsets.zero,
+              ),
+              SwitchListTile(
+                value: _showOnTv,
+                title: const Text('Exibir no Telão (TV)', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                onChanged: (val) => setState(() => _showOnTv = val),
+                activeThumbColor: const Color(0xFFFF6D00),
+                contentPadding: EdgeInsets.zero,
+              ),
+              SwitchListTile(
+                value: _showOnFightCard,
+                title: const Text('Exibir no Fight Card', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                onChanged: (val) => setState(() => _showOnFightCard = val),
+                activeThumbColor: const Color(0xFFFF6D00),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving || _isUploadingLogo ? null : _save,
+          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6D00)),
+          child: _isSaving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Text('Salvar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
+      ],
+    );
+  }
+}
+
+class PlanFormDialog extends StatefulWidget {
+  final Map<String, dynamic>? plan;
+  final VoidCallback onSaved;
+
+  const PlanFormDialog({super.key, this.plan, required this.onSaved});
+
+  @override
+  State<PlanFormDialog> createState() => PlanFormDialogState();
+}
+
+class PlanFormDialogState extends State<PlanFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+
+  bool _isSaving = false;
+
+  final _nameController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _amountController = TextEditingController();
+  final List<TextEditingController> _benefitControllers = [];
+
+  bool _active = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.plan != null) {
+      final p = widget.plan!;
+      _nameController.text = p['name'] ?? '';
+      _descriptionController.text = p['description'] ?? '';
+      _amountController.text = p['amount']?.toString() ?? '';
+      _active = p['active'] as bool? ?? true;
+
+      final benefits = p['benefits'] as List<dynamic>? ?? [];
+      for (final b in benefits) {
+        _benefitControllers.add(TextEditingController(text: b.toString()));
+      }
+    }
+
+    // Always start with at least one benefit if empty
+    if (_benefitControllers.isEmpty) {
+      _benefitControllers.add(TextEditingController());
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descriptionController.dispose();
+    _amountController.dispose();
+    for (final c in _benefitControllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _addBenefitField() {
+    setState(() {
+      _benefitControllers.add(TextEditingController());
+    });
+  }
+
+  void _removeBenefitField(int index) {
+    if (_benefitControllers.length > 1) {
+      setState(() {
+        final c = _benefitControllers.removeAt(index);
+        c.dispose();
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    final navigator = Navigator.of(context);
+
+    try {
+      final authProvider = Provider.of<AppAuthProvider>(context, listen: false);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final double amount = double.tryParse(_amountController.text.trim()) ?? 0.0;
+      final List<String> benefits = _benefitControllers
+          .map((c) => c.text.trim())
+          .where((text) => text.isNotEmpty)
+          .toList();
+
+      if (widget.plan == null) {
+        // Create
+        await client.mutation('sponsorPlans:create', {
+          'token': token,
+          'name': _nameController.text.trim(),
+          'description': _descriptionController.text.trim(),
+          'amount': amount,
+          'benefits': benefits,
+        });
+      } else {
+        // Update
+        await client.mutation('sponsorPlans:update', {
+          'token': token,
+          'id': widget.plan!['_id'],
+          'name': _nameController.text.trim(),
+          'description': _descriptionController.text.trim(),
+          'amount': amount,
+          'benefits': benefits,
+          'active': _active,
+        });
+      }
+
+      widget.onSaved();
+      navigator.pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao salvar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
+  }
+
+  InputDecoration _inputDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.02),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF161616),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        widget.plan == null ? 'Novo Plano de Apoio' : 'Editar Plano de Apoio',
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      ),
+      content: Form(
+        key: _formKey,
+        child: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: _inputDecoration('Nome do Plano'),
+                  validator: (value) => value == null || value.trim().isEmpty ? 'Nome é obrigatório' : null,
+                ),
+                const SizedBox(height: 12),
+
+                TextFormField(
+                  controller: _descriptionController,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: _inputDecoration('Descrição (opcional)'),
+                ),
+                const SizedBox(height: 12),
+
+                TextFormField(
+                  controller: _amountController,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: _inputDecoration('Valor Mensal (R\$)'),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) return 'Valor é obrigatório';
+                    if (double.tryParse(value) == null) return 'Digite um número válido';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // Benefits Sub-Form
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('BENEFÍCIOS', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFF6D00), size: 20),
+                      onPressed: _addBenefitField,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...List.generate(_benefitControllers.length, (index) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8.0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _benefitControllers[index],
+                            style: const TextStyle(color: Colors.white, fontSize: 13),
+                            decoration: _inputDecoration('Benefício ${index + 1}'),
+                          ),
+                        ),
+                        if (_benefitControllers.length > 1) ...[
+                          const SizedBox(width: 8),
+                          IconButton(
+                            icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent, size: 20),
+                            onPressed: () => _removeBenefitField(index),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+
+                if (widget.plan != null) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Ativo', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                      Switch(
+                        value: _active,
+                        onChanged: (val) => setState(() => _active = val),
+                        activeThumbColor: const Color(0xFFFF6D00),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _save,
+          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF6D00)),
+          child: _isSaving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Text('Salvar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
+      ],
+    );
+  }
+}

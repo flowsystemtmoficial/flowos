@@ -77,7 +77,7 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: FlowHeader(
-          title: 'PRODUTOS FLOWOS',
+          title: 'PRODUTOS',
           icon: Icons.apps_outlined,
           automaticallyImplyLeading: true,
           centerTitle: true,

@@ -1,0 +1,921 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/theme/app_theme.dart';
+import 'widgets/chat_bubble.dart';
+import 'widgets/chat_input_bar.dart';
+import 'package:go_router/go_router.dart';
+
+// ─── Data model ─────────────────────────────────────────────────────────────
+
+const double _kWebBreakpoint = 800.0;
+
+enum _MessageSender { bot, user }
+
+class _ChatMessage {
+  final String text;
+  final _MessageSender sender;
+
+  const _ChatMessage({
+    required this.text,
+    required this.sender,
+  });
+}
+
+enum _RegistrationStep {
+  roleSelection,
+  ctCode,
+  name,
+  phone,
+  ctName,
+  subdomain,
+  email,
+  password,
+  confirmPassword,
+  submitting,
+  done,
+  error,
+}
+
+// ─── Page ───────────────────────────────────────────────────────────────────
+
+class RegisterPage extends ConsumerStatefulWidget {
+  const RegisterPage({super.key});
+
+  @override
+  ConsumerState<RegisterPage> createState() => _RegisterPageState();
+}
+
+class _RegisterPageState extends ConsumerState<RegisterPage> {
+  final _scrollController = ScrollController();
+
+  final List<_ChatMessage> _messages = [];
+  _RegistrationStep _step = _RegistrationStep.roleSelection;
+  bool _showTyping = false;
+
+  // Collected data
+  bool _isOwner = false;
+  String _ctCode = '';
+  String _ctName = '';
+  String _subdomain = '';
+  String _name = '';
+  String _phone = '';
+  String _email = '';
+  bool _isCorrectingEmail = false;
+  String _password = '';
+
+  // Input config for current step
+  bool get _isObscure =>
+      _step == _RegistrationStep.password ||
+      _step == _RegistrationStep.confirmPassword;
+
+  TextInputType get _keyboardType {
+    switch (_step) {
+      case _RegistrationStep.ctCode:
+        return TextInputType.number;
+      case _RegistrationStep.phone:
+        return TextInputType.phone;
+      case _RegistrationStep.email:
+        return TextInputType.emailAddress;
+      default:
+        return TextInputType.text;
+    }
+  }
+
+  String get _hintText {
+    switch (_step) {
+      case _RegistrationStep.ctCode:
+        return 'Código do CT (Ex: 4034)';
+      case _RegistrationStep.name:
+        return 'Seu nome completo';
+      case _RegistrationStep.phone:
+        return '(88) 99999-9999';
+      case _RegistrationStep.ctName:
+        return 'Nome da sua Academia / CT';
+      case _RegistrationStep.subdomain:
+        return 'link-da-academia';
+      case _RegistrationStep.email:
+        return 'seu@email.com';
+      case _RegistrationStep.password:
+        return 'Mínimo 6 caracteres';
+      case _RegistrationStep.confirmPassword:
+        return 'Repita a senha';
+      default:
+        return '';
+    }
+  }
+
+  List<QuickReply> get _quickRepliesForStep {
+    if (_step == _RegistrationStep.roleSelection) {
+      return const [
+        QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
+        QuickReply(label: 'Sou Dono de CT', value: 'owner'),
+      ];
+    }
+    return const [];
+  }
+
+  bool get _inputEnabled =>
+      _step != _RegistrationStep.submitting &&
+      _step != _RegistrationStep.done &&
+      _step != _RegistrationStep.error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Send the first bot message after a short delay
+    Future.delayed(const Duration(milliseconds: 600), _sendFirstMessage);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // ─── Scroll ───────────────────────────────────────────────────────────────
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent + 100,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  // ─── Message helpers ──────────────────────────────────────────────────────
+
+  void _addMessage(_ChatMessage msg) {
+    setState(() => _messages.add(msg));
+    _scrollToBottom();
+  }
+
+  void _userSaid(String text) {
+    _addMessage(_ChatMessage(text: text, sender: _MessageSender.user));
+  }
+
+  Future<void> _botSays(String text, {int delayMs = 800}) async {
+    // Show typing indicator
+    setState(() => _showTyping = true);
+    _scrollToBottom();
+    await Future.delayed(Duration(milliseconds: delayMs));
+    if (!mounted) return;
+    setState(() => _showTyping = false);
+    _addMessage(_ChatMessage(text: text, sender: _MessageSender.bot));
+  }
+
+  // ─── Flow ─────────────────────────────────────────────────────────────────
+
+  Future<bool> _isOffline() async {
+    if (kIsWeb) return false;
+    
+    try {
+      final result = await InternetAddress.lookup('example.com')
+          .timeout(const Duration(seconds: 2));
+      return result.isEmpty || result[0].rawAddress.isEmpty;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  void _sendFirstMessage() async {
+    final offline = await _isOffline();
+    if (offline) {
+      await _botSays(
+        'Parece que você está sem conexão com a internet. 📶\n\nPor favor, verifique sua conexão para podermos realizar o seu cadastro.',
+        delayMs: 400,
+      );
+      return;
+    }
+
+    await _botSays(
+      'Olá! Seja bem-vindo(a) ao Fit Flow. 🥋\n\nVocê é Aluno ou Dono de CT?',
+      delayMs: 400,
+    );
+  }
+
+  Future<void> _handleInput(String input) async {
+    switch (_step) {
+      case _RegistrationStep.roleSelection:
+        await _handleRoleSelection(input);
+        break;
+      case _RegistrationStep.ctCode:
+        await _handleCtCode(input);
+        break;
+      case _RegistrationStep.name:
+        await _handleName(input);
+        break;
+      case _RegistrationStep.phone:
+        await _handlePhone(input);
+        break;
+      case _RegistrationStep.ctName:
+        await _handleCtName(input);
+        break;
+      case _RegistrationStep.subdomain:
+        await _handleSubdomain(input);
+        break;
+      case _RegistrationStep.email:
+        await _handleEmail(input);
+        break;
+      case _RegistrationStep.password:
+        await _handlePassword(input);
+        break;
+      case _RegistrationStep.confirmPassword:
+        await _handleConfirmPassword(input);
+        break;
+      default:
+        break;
+    }
+  }
+
+  Future<void> _handleRoleSelection(String choice) async {
+    _userSaid(choice == 'owner' ? 'Sou Dono de CT' : 'Sou Aluno');
+    if (choice == 'owner') {
+      _isOwner = true;
+      setState(() => _step = _RegistrationStep.name);
+      await _botSays('Sensacional! Vamos criar a conta de administrador para o seu CT. 🚀\n\nQual é o seu nome completo (dono do CT)?');
+    } else {
+      _isOwner = false;
+      setState(() => _step = _RegistrationStep.ctCode);
+      await _botSays('Olá! Vamos iniciar a sua matrícula. 📝\n\nPrimeiro, digite o código do seu Centro de Treinamento (CT):');
+    }
+  }
+
+  Future<void> _handleCtCode(String input) async {
+    final code = input.trim();
+    if (code.isEmpty) {
+      _userSaid(input);
+      await _botSays('Por favor, informe o código do seu CT.');
+      return;
+    }
+
+    _userSaid(code);
+    setState(() => _showTyping = true);
+
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final ct = await authProvider.authService.lookupCtByCode(code);
+
+      if (ct == null) {
+        await _botSays(
+          'Código "$code" não encontrado. 😕\n\nVerifique o código com seu professor e tente novamente.',
+        );
+        return;
+      }
+
+      _ctCode = code;
+      _ctName = (ct['name'] as String? ?? '').trim();
+
+      setState(() => _step = _RegistrationStep.name);
+      await _botSays('Sensacional! Encontramos o CT:\n\n🥋 $_ctName\n\nAgora, qual é o seu nome completo?');
+    } catch (e) {
+      debugPrint('_handleCtCode error: $e');
+      final offline = await _isOffline();
+      if (offline) {
+        await _botSays('Sem conexão com a internet. 📶\n\nVerifique sua conexão e tente novamente.');
+      } else {
+        await _botSays('Ops! Ocorreu um erro ao validar o código. Tente novamente.');
+      }
+    } finally {
+      setState(() => _showTyping = false);
+    }
+  }
+
+  Future<void> _handleName(String input) async {
+    final trimmed = input.trim();
+    if (trimmed.split(' ').length < 2) {
+      _userSaid(trimmed);
+      await _botSays('Por favor, informe seu nome completo (nome e sobrenome).');
+      return;
+    }
+    _name = trimmed;
+    _userSaid(trimmed);
+    setState(() => _step = _RegistrationStep.phone);
+    await _botSays('Oi, $_name! 👋\n\nQual é o seu WhatsApp?');
+  }
+
+  Future<void> _handlePhone(String input) async {
+    final digits = input.replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) {
+      _userSaid(input);
+      await _botSays('Informe um número de telefone válido com DDD.');
+      return;
+    }
+    _phone = input.trim();
+    _userSaid(_phone);
+
+    if (_isOwner) {
+      setState(() => _step = _RegistrationStep.ctName);
+      await _botSays('Qual é o nome da sua academia / CT?');
+    } else {
+      setState(() => _step = _RegistrationStep.email);
+      await _botSays('Qual é o seu e-mail?');
+    }
+  }
+
+  Future<void> _handleCtName(String input) async {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) {
+      _userSaid(input);
+      await _botSays('Por favor, informe o nome da sua academia.');
+      return;
+    }
+    _ctName = trimmed;
+    _userSaid(_ctName);
+
+    // Sugere um subdomínio inicial baseado no nome da academia formatado (minúsculas, sem acentos, sem espaços)
+    final suggestedSubdomain = _ctName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[áàâãä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[íìîï]'), 'i')
+        .replaceAll(RegExp(r'[óòôõö]'), 'o')
+        .replaceAll(RegExp(r'[úùûü]'), 'u')
+        .replaceAll(RegExp(r'[ç]'), 'c')
+        .replaceAll(RegExp(r'[^a-z0-9\s-]'), '')
+        .replaceAll(RegExp(r'\s+'), '-');
+
+    setState(() => _step = _RegistrationStep.subdomain);
+    await _botSays('Qual link você deseja para a página da sua academia?\nExemplo: fightflowtm.com.br/sua-academia\n\nDigite apenas o final (sugerimos: $suggestedSubdomain):');
+  }
+
+  Future<void> _handleSubdomain(String input) async {
+    final trimmed = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-');
+    if (trimmed.isEmpty) {
+      _userSaid(input);
+      await _botSays('Por favor, informe o link/subdomínio desejado.');
+      return;
+    }
+    _userSaid(trimmed);
+    _subdomain = trimmed;
+
+    setState(() => _step = _RegistrationStep.email);
+    await _botSays('Qual é o seu e-mail de acesso administrativo?');
+  }
+
+
+  Future<void> _handleEmail(String input) async {
+    final trimmed = input.trim();
+    final emailRegex = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$');
+    if (!emailRegex.hasMatch(trimmed)) {
+      _userSaid(trimmed);
+      await _botSays('E-mail inválido. Por favor, tente novamente.');
+      return;
+    }
+    _email = trimmed;
+    _userSaid(_email);
+    
+    if (_isCorrectingEmail) {
+      setState(() => _isCorrectingEmail = false);
+      await _submitRegistration();
+    } else {
+      setState(() => _step = _RegistrationStep.password);
+      await _botSays('Quase lá! 🔐\n\nCrie uma senha de acesso para o app.\n(Mínimo 6 caracteres)');
+    }
+  }
+
+  Future<void> _handlePassword(String input) async {
+    if (input.length < 6) {
+      _userSaid('••••••');
+      await _botSays('A senha precisa ter pelo menos 6 caracteres. Tente novamente.');
+      return;
+    }
+    _password = input;
+    _userSaid('••••••');
+    setState(() => _step = _RegistrationStep.confirmPassword);
+    await _botSays('Confirme sua senha:');
+  }
+
+  Future<void> _handleConfirmPassword(String input) async {
+    if (input != _password) {
+      _userSaid('••••••');
+      await _botSays('As senhas não coincidem. Por favor, confirme sua senha novamente.');
+      return;
+    }
+    _userSaid('••••••');
+    await _submitRegistration();
+  }
+
+  Future<void> _submitRegistration() async {
+    final authProvider = ref.read(authNotifierProvider.notifier);
+    setState(() => _step = _RegistrationStep.submitting);
+    await _botSays('Criando sua conta...', delayMs: 600);
+
+    bool success;
+    if (_isOwner) {
+      success = await authProvider.registerCtOwner(
+        name: _name,
+        phone: _phone,
+        email: _email,
+        password: _password,
+        ctName: _ctName,
+        subdomain: _subdomain,
+      );
+    } else {
+      success = await authProvider.register(
+        name: _name,
+        phone: _phone,
+        email: _email,
+        birthDate: null,
+        password: _password,
+        ctCode: _ctCode,
+        categoryId: null,
+        categoryIds: null,
+        planId: null,
+      );
+    }
+
+    if (!mounted) return;
+
+    if (success) {
+      setState(() => _step = _RegistrationStep.done);
+      await _botSays(
+        '✅ Conta criada com sucesso!\n\nBem-vindo(a) ao Fit Flow, $_name! Sua jornada começa agora. 🥋',
+        delayMs: 500,
+      );
+      // Auto navigate after short pause
+      await Future.delayed(const Duration(seconds: 2));
+      if (mounted) context.pop();
+    } else {
+      final errorMsg = authProvider.errorMessage ?? 'Erro desconhecido';
+      final isEmailError = errorMsg.toLowerCase().contains('e-mail') ||
+                           errorMsg.toLowerCase().contains('email');
+      
+      if (isEmailError) {
+        setState(() {
+          _isCorrectingEmail = true;
+          _step = _RegistrationStep.email;
+        });
+        await _botSays(
+          'Ops! Esse e-mail já está cadastrado. 😕\n\nPor favor, digite outro e-mail para continuarmos:',
+          delayMs: 500,
+        );
+      } else {
+        setState(() => _step = _RegistrationStep.error);
+        await _botSays(
+          'Ops! Não conseguimos criar sua conta. 😕\n\n$errorMsg\n\nQuer tentar novamente?',
+          delayMs: 300,
+        );
+      }
+    }
+  }
+
+
+  // ─── Build ────────────────────────────────────────────────────────────────
+
+  Widget _buildMobileLayout() {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          // Background image with gradient
+          Positioned.fill(
+            child: Image.asset('assets/images/imagemdefundo.png', fit: BoxFit.cover),
+          ),
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.black.withValues(alpha: 0.85),
+                    Colors.black.withValues(alpha: 0.6),
+                    Colors.black.withValues(alpha: 0.90),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ),
+
+          // Main content
+          SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(),
+                Expanded(child: _buildChatList()),
+                if (_inputEnabled)
+                  ChatInputBar(
+                    hintText: _hintText,
+                    isLoading: _step == _RegistrationStep.submitting,
+                    obscureText: _isObscure,
+                    keyboardType: _keyboardType,
+                    quickReplies: _quickRepliesForStep,
+                    onSend: _handleInput,
+                    onQuickReply: (r) => _handleInput(r.value),
+                    hideTextField: _step == _RegistrationStep.roleSelection,
+                  ),
+                if (_step == _RegistrationStep.error)
+                  _buildRetryButton(),
+                if (_step == _RegistrationStep.done)
+                  _buildDoneFooter(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWebLeftPanel() {
+    return Expanded(
+      flex: 55,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset('assets/images/imagemdefundo.png', fit: BoxFit.cover),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.black.withValues(alpha: 0.55),
+                  Colors.black.withValues(alpha: 0.25),
+                  Colors.black.withValues(alpha: 0.65),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(48.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: Image.asset(
+                        'assets/images/logo-atualizada-padded.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'FIT FLOW',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2.0,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                const Text(
+                  'CRIE SUA\nCONTA',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 52,
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: 60,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Inicie sua jornada no tatame agora mesmo.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w300,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 48),
+                Text(
+                  'DESENVOLVIDO POR FLOW SYSTEM',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWebRightPanel() {
+    return Expanded(
+      flex: 45,
+      child: Container(
+        color: const Color(0xFF0F0F0F),
+        alignment: Alignment.center,
+        child: Container(
+          width: 440,
+          height: 750,
+          margin: const EdgeInsets.symmetric(vertical: 40),
+          decoration: BoxDecoration(
+            color: const Color(0xFF141414),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.6),
+                blurRadius: 40,
+                offset: const Offset(0, 20),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: Column(
+              children: [
+                _buildHeader(),
+                Expanded(child: _buildChatList()),
+                if (_inputEnabled)
+                  ChatInputBar(
+                    hintText: _hintText,
+                    isLoading: _step == _RegistrationStep.submitting,
+                    obscureText: _isObscure,
+                    keyboardType: _keyboardType,
+                    quickReplies: _quickRepliesForStep,
+                    onSend: _handleInput,
+                    onQuickReply: (r) => _handleInput(r.value),
+                    hideTextField: _step == _RegistrationStep.roleSelection,
+                  ),
+                if (_step == _RegistrationStep.error)
+                  _buildRetryButton(),
+                if (_step == _RegistrationStep.done)
+                  _buildDoneFooter(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isWebLayout = size.width >= _kWebBreakpoint;
+
+    if (isWebLayout) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Row(
+          children: [
+            _buildWebLeftPanel(),
+            _buildWebRightPanel(),
+          ],
+        ),
+      );
+    }
+
+    return _buildMobileLayout();
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.4),
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => context.pop(),
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.arrow_back_ios_new,
+                color: Colors.white70,
+                size: 16,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // Bot avatar
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.sports_martial_arts,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Fit Flow',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF30D158),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Assistente de matrícula',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const Spacer(),
+          _buildStepIndicator(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepIndicator() {
+    final activeSteps = _isOwner
+        ? [
+            _RegistrationStep.roleSelection,
+            _RegistrationStep.name,
+            _RegistrationStep.phone,
+            _RegistrationStep.ctName,
+            _RegistrationStep.subdomain,
+            _RegistrationStep.email,
+            _RegistrationStep.password,
+            _RegistrationStep.confirmPassword,
+          ]
+        : [
+            _RegistrationStep.roleSelection,
+            _RegistrationStep.ctCode,
+            _RegistrationStep.name,
+            _RegistrationStep.phone,
+            _RegistrationStep.email,
+            _RegistrationStep.password,
+            _RegistrationStep.confirmPassword,
+          ];
+
+    final stepIndex = activeSteps.indexOf(_step);
+    final totalSteps = activeSteps.length;
+    final clampedIndex = stepIndex.clamp(0, totalSteps - 1);
+    final progress = (clampedIndex + 1) / totalSteps;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          _step == _RegistrationStep.done
+              ? 'Concluído!'
+              : _step == _RegistrationStep.submitting
+                  ? 'Criando...'
+                  : 'Etapa ${clampedIndex + 1}/$totalSteps',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.5),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: 80,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: _step == _RegistrationStep.done ? 1.0 : progress,
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+              minHeight: 3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+
+  Widget _buildChatList() {
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      itemCount: _messages.length + (_showTyping ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (_showTyping && index == _messages.length) {
+          return const Padding(
+            padding: EdgeInsets.only(bottom: 4),
+            child: TypingIndicator(),
+          );
+        }
+        final msg = _messages[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: ChatBubble(
+            message: msg.text,
+            isBot: msg.sender == _MessageSender.bot,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRetryButton() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: SizedBox(
+        height: 50,
+        child: ElevatedButton.icon(
+          onPressed: () {
+            setState(() {
+              _step = _RegistrationStep.confirmPassword;
+              _messages.removeLast(); // Remove the error message
+            });
+            _botSays('Tudo bem! Confirme sua senha novamente:', delayMs: 300);
+          },
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Tentar novamente'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.primaryColor,
+            foregroundColor: Colors.white,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            elevation: 0,
+            textStyle: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDoneFooter() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor:
+                  AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Redirecionando...',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

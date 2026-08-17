@@ -1,0 +1,5 @@
+node_modules/
+# convex/_generated/ (recomenda-se commitar para builds na Vercel e CI/CD)
+.env.local
+.env
+backups/

@@ -65,6 +65,10 @@ android {
             dimension = "product"
             // Sem applicationIdSuffix, assume o ID base (com.example.flow_os)
         }
+        create("fitflow") {
+            dimension = "product"
+            applicationId = "com.fightflow.fightflow_app"
+        }
     }
 
     buildTypes {

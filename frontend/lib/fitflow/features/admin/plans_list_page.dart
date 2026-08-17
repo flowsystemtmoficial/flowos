@@ -1,0 +1,296 @@
+import 'dart:async';
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/widgets/animated_background.dart';
+import '../../core/widgets/glass_card.dart';
+
+class PlansListPage extends ConsumerStatefulWidget {
+  const PlansListPage({super.key});
+
+  @override
+  ConsumerState<PlansListPage> createState() => _PlansListPageState();
+}
+
+class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProviderStateMixin {
+  bool _isLoadingPlans = true;
+  List<dynamic> _plans = [];
+  String? _errorPlans;
+  late AnimationController _listAnimationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _listAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    );
+    _fetchPlans();
+  }
+
+  @override
+  void dispose() {
+    _listAnimationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchPlans() async {
+    setState(() {
+      _isLoadingPlans = true;
+      _errorPlans = null;
+    });
+
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Token não encontrado.');
+
+      final result = await client.query('plans:getPlans', {
+        'token': token,
+      });
+
+      if (mounted) {
+        setState(() {
+          _plans = result ?? [];
+          _isLoadingPlans = false;
+        });
+        unawaited(_listAnimationController.forward(from: 0.0));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorPlans = e.toString().replaceAll('Exception: ', '');
+          _isLoadingPlans = false;
+        });
+      }
+    }
+  }
+
+  void _navigateToPlanForm([Map<String, dynamic>? plan]) async {
+    final result = await context.push<bool>('/admin/academia/planos/formulario', extra: plan);
+    if (result == true) {
+      unawaited(_fetchPlans());
+    }
+  }
+
+  Widget _buildAnimatedItem({required int index, required Widget child}) {
+    final animation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _listAnimationController,
+        curve: Interval(
+          (index * 50) / 1000 > 0.9 ? 0.9 : (index * 50) / 1000,
+          ((index * 50) + 350) / 1000 > 1.0 ? 1.0 : ((index * 50) + 350) / 1000,
+          curve: Curves.easeOutCubic,
+        ),
+      ),
+    );
+
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, widget) {
+        return Opacity(
+          opacity: animation.value,
+          child: Transform.translate(
+            offset: Offset(0, 20 * (1 - animation.value)),
+            child: widget,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
+  Widget _buildPlansTab() {
+    if (_isLoadingPlans) {
+      return const Center(
+        child: CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+        ),
+      );
+    }
+
+    if (_errorPlans != null) {
+      return Center(
+        child: Text(
+          _errorPlans!,
+          style: const TextStyle(color: Colors.redAccent),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _fetchPlans,
+      color: const Color(0xFF00F0FF),
+      backgroundColor: const Color(0xFF1A1A1A),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16.0),
+        itemCount: _plans.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return _buildAnimatedItem(
+              index: 0,
+              child: const Padding(
+                padding: EdgeInsets.only(bottom: 24, left: 4, right: 4),
+                child: Text(
+                  'Gerencie os planos cadastrados na sua academia. '
+                  'Alunos novos poderão selecionar estes planos no '
+                  'portal de matrículas.',
+                  style: TextStyle(
+                    color: Colors.white60,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final plan = _plans[index - 1];
+          final name = plan['name'] ?? 'Plano Sem Nome';
+          final description = plan['description'] ?? 'Sem descrição';
+          final amount = plan['amount'] ?? 0.0;
+          final type = plan['type'] == 'daily' ? 'DIÁRIO' : 'MENSAL';
+
+          return _buildAnimatedItem(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: GlassCard(
+                borderRadius: 24,
+                blur: 16,
+                child: Material(color: Colors.transparent, child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  onTap: () => _navigateToPlanForm(plan),
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00F0FF).withValues(
+                        alpha: 0.12,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.card_membership_rounded,
+                      color: Color(0xFF00F0FF),
+                      size: 24,
+                    ),
+                  ),
+                  title: Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  subtitle: Text(
+                    description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                    ),
+                  ),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'R\$ ${amount.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          type,
+                          style: const TextStyle(
+                            color: Colors.white38,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 9,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => context.pop(),
+        ),
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Colors.transparent,
+                border: Border(
+                  bottom: BorderSide(
+                    color: Color(0xFF1F2937),
+                    width: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        title: const Text(
+          'Lista de Planos',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.2,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white70),
+            onPressed: _fetchPlans,
+          ),
+        ],
+      ),
+      body: AnimatedBackground(
+        child: SafeArea(
+          child: _buildPlansTab(),
+        ),
+      ),
+    );
+  }
+}

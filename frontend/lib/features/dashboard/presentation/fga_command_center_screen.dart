@@ -36,61 +36,9 @@ class FgaCommandCenterScreen extends ConsumerStatefulWidget {
 }
 
 class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen> {
-  bool _isLoading = true;
-  bool _imagesLoaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_imagesLoaded) {
-      _preloadAssets();
-    }
-  }
-
-  Future<void> _preloadAssets() async {
-    try {
-      await Future.wait([
-        precacheImage(const AssetImage('assets/imagens/fga_strategic_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/imagens/fga_clients_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/imagens/fga_products_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/imagens/fga_kanban_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/imagens/fga_vps_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/capas/guardian/marketing_cover.jpg'), context),
-        precacheImage(const NetworkImage('https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'), context),
-      ]);
-    } catch (e) {
-      // Ignora erro caso o usuário esteja sem internet ou alguma imagem não exista
-    }
-    
-    if (mounted) {
-      setState(() {
-        _imagesLoaded = true;
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    if (_isLoading || !_imagesLoaded) {
-      return Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        body: const HolographicLoader(text: 'INICIALIZANDO FGA GROUP...'),
-      );
-    }
 
     final mediaQuery = MediaQuery.of(context);
     final screenWidth = mediaQuery.size.width;
@@ -133,7 +81,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
         coverPath: 'assets/imagens/fga_clients_cover.jpg',
       ),
       _FgaModuleItem(
-        title: 'Produtos FlowOS',
+        title: 'Produtos',
         subtitle: 'Catálogo de serviços e planos',
         eyebrow: 'SERVIÇOS & PLANOS',
         route: '/admin/products',
@@ -141,7 +89,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
         coverPath: 'assets/imagens/fga_products_cover.jpg',
       ),
       _FgaModuleItem(
-        title: 'Kanban FlowOS',
+        title: 'Kanban de Tarefas',
         subtitle: 'Quadro de tarefas corporativas',
         eyebrow: 'FLUXO DE PROJETOS',
         route: '/admin/kanban',
@@ -169,7 +117,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
     ];
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,9 +128,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
             ),
             const SizedBox(height: 32),
 
-            // Monitor Carousel
-            const FgaMonitorCarousel(),
-            const SizedBox(height: 32),
+
 
 
 
@@ -219,7 +165,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
                         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF16161C).withOpacity(0.85),
+                            color: const Color(0xFF0e0f14).withOpacity(0.4),
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
                               color: Colors.white.withOpacity(0.06),
@@ -256,6 +202,15 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
                                       child: Image.asset(
                                         mod.coverPath,
                                         fit: BoxFit.cover,
+                                        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                                          if (wasSynchronouslyLoaded) return child;
+                                          return AnimatedOpacity(
+                                            opacity: frame == null ? 0.0 : 1.0,
+                                            duration: const Duration(milliseconds: 250),
+                                            curve: Curves.easeOut,
+                                            child: child,
+                                          );
+                                        },
                                         errorBuilder: (context, error, stackTrace) => Container(
                                           color: mod.glowColor.withOpacity(0.2),
                                         ),

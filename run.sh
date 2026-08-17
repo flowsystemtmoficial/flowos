@@ -37,6 +37,7 @@ run_flutter_app() {
     if [[ "$target_file" == *"barber"* ]]; then flavor_arg="--flavor barberflow"; fi
     if [[ "$target_file" == *"tracker"* ]]; then flavor_arg="--flavor tracker"; fi
     if [[ "$target_file" == *"admin"* ]]; then flavor_arg="--flavor admin"; fi
+    if [[ "$target_file" == *"fitflow"* ]]; then flavor_arg="--flavor fitflow"; fi
 
     cd "${ROOT_DIR}/frontend" || return
     
@@ -168,6 +169,9 @@ deploy_vercel() {
     elif [[ "${target_file}" == *"main_admin"* ]]; then
         APP_TITLE="FGA OS Admin"
         APP_ICON="assets/logos/FGA OS/Logo_slogan.png"
+    elif [[ "${target_file}" == *"main_fitflow"* ]]; then
+        APP_TITLE="FitFlow"
+        APP_ICON="assets/images/logo-atualizada.png"
     fi
 
     echo -e "${CYAN}Atualizando títulos e ícones temporários para a build do ${APP_TITLE}...${NC}"
@@ -366,10 +370,11 @@ while true; do
     echo -e "  ${CYAN}[3]${NC} 🍔 GrillFlow"
     echo -e "  ${CYAN}[4]${NC} 🏢 FGA Group"
     echo -e "  ${CYAN}[5]${NC} 🌐 Página de Apresentação (Next.js)"
+    echo -e "  ${CYAN}[6]${NC} 🏋️‍♂️ FitFlow"
     echo -e ""
     echo -e "  ${RED}[0]${NC} ❌ Sair"
     echo -e ""
-    read -p "👉 Opção [0-5]: " APP_OPTION
+    read -p "👉 Opção [0-6]: " APP_OPTION
 
     case $APP_OPTION in
         1)
@@ -534,6 +539,39 @@ while true; do
                     ;;
                 2)
                     deploy_pagina_vercel
+                    ;;
+                0)
+                    echo -e "Voltando..."
+                    ;;
+                *)
+                    echo -e "${RED}Opção inválida.${NC}"
+                    sleep 1
+                    ;;
+            esac
+            ;;
+            
+        6)
+            clear
+            echo -e "\n${BG_CYAN}${BOLD}           🏋️‍♂️ FitFlow           ${NC}\n"
+            echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend"
+            echo -e "  ${CYAN}[2]${NC} 🚀 Fazer Build Web e Enviar para Vercel"
+            echo -e "  ${CYAN}[3]${NC} 📦 Gerar APK (Flutter)"
+            echo -e ""
+            echo -e "  ${RED}[0]${NC} 🔙 Voltar"
+            echo -e ""
+            read -p "👉 Opção [0-3]: " CMD_OPTION
+            
+            case $CMD_OPTION in
+                1)
+                    echo -e "${GREEN}Iniciando Frontend (FitFlow)...${NC}"
+                    run_flutter_app "lib/main_fitflow.dart"
+                    break
+                    ;;
+                2)
+                    deploy_vercel "lib/main_fitflow.dart" "fitflow" ".vercel_fitflow"
+                    ;;
+                3)
+                    build_flutter_apk "fitflow" "lib/main_fitflow.dart" "FitFlow"
                     ;;
                 0)
                     echo -e "Voltando..."

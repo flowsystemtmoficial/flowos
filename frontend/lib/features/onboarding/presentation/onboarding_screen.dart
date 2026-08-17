@@ -86,6 +86,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return Icons.local_shipping_rounded;
         case Flavor.flowos:
           return Icons.admin_panel_settings;
+        case Flavor.fitflow:
+          return Icons.fitness_center_rounded;
       }
     }
 
@@ -99,6 +101,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return 'Ex: Transportadora Rápida';
         case Flavor.flowos:
           return 'Ex: Nome da sua Empresa';
+        case Flavor.fitflow:
+          return 'Ex: Academia FitFlow';
       }
     }
 
@@ -112,6 +116,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           return 'sua frota';
         case Flavor.flowos:
           return 'sua empresa';
+        case Flavor.fitflow:
+          return 'sua academia';
       }
     }
 

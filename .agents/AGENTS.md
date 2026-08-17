@@ -49,6 +49,15 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 * **Adaptação Dinâmica de Telas Compartilhadas**:
   - **Regra**: Telas e fluxos acessados por múltiplos flavors (ex: tela de Suporte/FAQ) devem mapear e alternar dinamicamente os seus dados textuais (ex: perguntas frequentes) e sua paleta de cores Neon (ex: ciano `Color(0xFF00E5FF)` para `Flavor.tracker` / Sentinela GPS e roxo `Color(0xFF8B5CF6)` para `Flavor.barber` / BarberFlow) baseando-se no flavor ativo lido do `appConfigProvider`. Isso garante a coerência contextual e estética do produto sem duplicar código de telas.
 
+* **Transparência de Scaffolds em Telas com FlowBackground**:
+  - **Regra**: Qualquer tela que utilize ou seja envolvida pelo widget `FlowBackground` (como no ShellRoute do FGAOS) deve configurar a propriedade `backgroundColor` do seu `Scaffold` como `Colors.transparent`. Caso contrário, a cor sólida da Scaffold irá cobrir e anular o gradiente e a identidade visual animada de fundo do app.
+
+* **Cor de Fallback Translúcida nos Cards (Glassmorphism)**:
+  - **Regra**: Em blocos de navegação e cards com visual de vidro fosco (glassmorphism), utilize sempre um tom escuro e altamente translúcido como cor de fundo (ex: `const Color(0xFF0e0f14).withOpacity(0.4)` ou `withValues(alpha: 0.4)`) em vez de cinza claro ou cores sólidas. Isso garante que, enquanto as imagens de capa assíncronas carregam nos primeiros milissegundos, a interface já se apresente escura e perfeitamente integrada ao fundo do app, evitando flashes ou manchas cinza na tela.
+
+* **Eliminação de Dependências de Imagens Externas na Inicialização**:
+  - **Regra**: Nunca use URLs externas genéricas (como fotos de banco de imagens do Unsplash) para avatares padrão de usuário ou loaders. Se o usuário ativo não tiver foto de perfil, renderize um avatar dinâmico local baseado em suas iniciais (ex: primeira letra do nome centralizada) estilizado com a cor neon do flavor ativo. Isso previne que a inicialização do app trave ou exiba imagens pixeladas devido a latência ou firewalls em redes corporativas.
+
 ---
 
 ## 🛠️ 5. Higiene do Repositório Git em Build Scripts
@@ -75,6 +84,8 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 ## 📡 7. Edição e Deploy: VPS vs. Local Frontend (PWA)
 * **Confirmação de Escopo**: Antes de iniciar qualquer alteração ou propor comandos, o agente deve ler a memória do projeto em `.agents/memory/MEMORY.md` para identificar o escopo exato (VPS ou local frontend).
 * **Alterações no Backend (VPS)**: NUNCA use o script `deploy_vps.sh` ou comandos manuais de `rsync`/`ssh` para modificar arquivos no backend. Use exclusivamente as ferramentas do MCP `fgaos-vps` (como `vps_write_file`, `vps_read_file`) e reinicie o serviço correspondente via `vps_restart_service`.
+  - **Diretório Remoto**: Os arquivos do backend na VPS estão localizados em `/root/servidor_tcp/` (e não `/root/fgaos/`). Exemplo: `/root/servidor_tcp/src/routes/barber_routes.js`.
+  - **Comportamento de Reinicialização**: O serviço PM2 do backend é nomeado `server` (ID `1`). Ao reiniciar o backend via comando PM2 ou MCP, a conexão HTTP será momentaneamente interrompida causando um erro de `socket hang up`. Aguarde de 5 a 10 segundos antes de realizar novas requisições.
 * **Alterações no Frontend (PWA/Flutter)**: Edite os arquivos localmente no workspace e, após a compilação local via `flutter build web` (sem a flag obsoleta `--web-renderer`), faça o deploy da pasta `/build/web` correspondente.
 * **Atualização de Memória**: Sempre que uma nova regra técnica, correção de bug crítico ou decisão de infraestrutura for estabelecida, ela deve ser integrada à pasta `.agents/memory/` para evitar regressões em futuros chats.
 
@@ -112,6 +123,9 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 
 * **Padronização de Alias de Navegação**:
   - **Regra**: Ao definir rotas, utilize nomes de constantes globais em `router.dart` para evitar hardcoding de strings em múltiplos pontos do app, garantindo que qualquer alteração de path seja propagada automaticamente e evite erros de 404 em navegação dinâmica.
+
+* **Prioridade de Casamento de Rotas no GoRouter**:
+  - **Regra**: Ao registrar caminhos de rotas no `router.dart`, caminhos estáticos ou mais específicos (ex: `/admin/products/:id/users/new`) devem obrigatoriamente ser declarados **antes** de caminhos que contêm parâmetros dinâmicos na mesma posição (ex: `/admin/products/:id/users/:userId`). Caso contrário, o GoRouter fará o casamento com o padrão parametrizado (ex: interpretando "new" como o parâmetro `:userId`), desviando a navegação de forma incorreta.
 
 * **Restrições de Enum no Banco de Dados para Comandos (`CommandType` / `gt_commands`):**
   - **Regra**: O banco de dados PostgreSQL possui uma restrição de enum estrita na coluna `command_type` da tabela `gt_commands` (valores válidos: `block_engine`, `unblock_engine`, `request_location`, `reset_device`, `set_interval`, `get_info`, `custom`).
@@ -197,6 +211,7 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 * **`psql` não está no PATH do shell da VPS**: O binário `psql` não está acessível diretamente via shell. Para executar queries SQL na VPS, use sempre `docker exec` no container do Postgres:
   - **Regra**: Execute SQL via: `docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "SQL;"`
   - **Regra**: Para comandos via MCP `fgaos-vps`, utilize o endpoint `vps_run_command` com o comando acima encapsulado.
+  - **Regra**: Se a máquina local estiver sob rede corporativa que bloqueia a porta 22 (SSH), execute comandos na VPS enviando uma requisição HTTP POST para `https://api.fgaos.com.br/mcp/exec` usando o cabeçalho `Authorization: Bearer <MCP_SECRET_TOKEN>` (obtido do arquivo `.env` local). O JSON do body deve ser `{"tool": "vps_run_command", "arguments": {"command": "<COMANDO_DOCKER>"}}`.
   - Exemplo de UPDATE: `docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "UPDATE ecosystem_configs SET video_url = NULL WHERE ecosystem = 'barber_flow';"`
 
 ---
@@ -208,3 +223,14 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
   ```
   Isso atualiza os arquivos em `android/app/src/<flavor>/res/mipmap-*/` e `drawable-*/`, garantindo que a splash nativa (exibida antes do Flutter inicializar) também reflita a nova logo.
 * **Sem essa etapa**, a splash nativa continuará mostrando a logo antiga mesmo após hot reload/restart.
+
+---
+
+## 📡 17. Sincronização e Conectividade de Rastreadores (Traccar & J16)
+* **Sincronização Obrigatória em Tempo Real (Mutations)**: Toda vez que um novo rastreador for criado (`gt_trackers:create`) ou que seu IMEI for atualizado (`gt_trackers:update`), o backend do Convex deve disparar imediatamente e em background o registro do IMEI na API do Traccar usando `registerImeiInTraccar`. Isso previne que o hardware seja rejeitado pelo Traccar com o aviso de `WARN: Unknown device`.
+* **Configuração de Servidor via SMS (IP Direto)**: A configuração remota do servidor no rastreador (comando SMS `SERVER`) deve priorizar o uso do IP direto da VPS (`167.172.136.42`) ou subdomínios válidos com registro tipo `A` propagados (ex: `api.fgaos.com.br`). Evite o uso de domínios raiz (ex: `fgaos.com.br`) se eles não possuírem um apontamento tipo `A` ativo no DNS do provedor, pois isso causa falha silenciosa de conexão de dados GPRS no hardware.
+* **Limpeza de Cache de Unknown Device**: O Traccar armazena em cache os IMEIs desconhecidos que tentaram se conectar. Se você cadastrar ou atualizar o IMEI na plataforma mas o rastreador continuar sendo rejeitado com `Unknown device` nos logs, execute um reinício forçado no container do Traccar para limpar o cache:
+  ```bash
+  docker compose restart traccar
+  ```
+

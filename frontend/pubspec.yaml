@@ -54,6 +54,23 @@ dependencies:
   firebase_core: any
   firebase_messaging: any
   flutter_colorpicker: ^1.1.0
+  
+  # Fitflow Dependencies
+  clerk_flutter: ^0.0.18-beta
+  clerk_auth: any
+  google_sign_in: ^6.2.1
+  flutter_secure_storage: ^10.0.0
+  local_auth: ^2.3.0
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+  webview_flutter: ^4.8.0
+  camera: ^0.12.0+1
+  add_2_calendar: ^3.0.1
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  pdf: ^3.13.0
+  printing: ^5.15.0
+  barcode: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -64,6 +81,9 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  build_runner: ^2.4.11
+  freezed: ^2.5.2
+  json_serializable: ^6.8.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -94,6 +114,9 @@ flutter:
     - assets/MOTOS/
     - assets/suporte/
     - assets/cortes/
+    - assets/fonts/Outfit-Regular.ttf
+    - assets/fonts/Outfit-Bold.ttf
+    - assets/images/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

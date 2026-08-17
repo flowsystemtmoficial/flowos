@@ -1,0 +1,661 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../auth/auth_provider.dart';
+import '../../features/auth/login_page.dart';
+import '../../features/auth/register_page.dart';
+import '../../features/public/sponsores_telao_page.dart';
+import '../../features/error/not_found_page.dart';
+
+// Admin Imports
+import '../../features/admin/admin_shell.dart';
+import '../../features/admin/dashboard_page.dart';
+import '../../core/notifications/notifications_page.dart';
+import '../../features/admin/admin_invoice_detail_page.dart';
+import '../../features/admin/share_portal_page.dart';
+import '../../features/admin/academy_page.dart';
+import '../../features/admin/financeiro_page.dart';
+import '../../features/admin/admin_profile_page.dart';
+import '../../features/admin/admin_settings_page.dart';
+import '../../features/admin/admin_preferences_page.dart';
+import '../../features/admin/members_page.dart';
+import '../../features/admin/members_list_page.dart';
+import '../../features/admin/classes_page.dart';
+import '../../features/admin/classes_list_page.dart';
+import '../../features/admin/modalities_list_page.dart';
+import '../../features/admin/admin_events_page.dart';
+import '../../features/admin/marketing_tutorials_page.dart';
+import '../../features/admin/marketing_site_page.dart';
+import '../../features/admin/marketing_results_page.dart';
+import '../../features/admin/marketing_site_preview_page.dart';
+import '../../features/admin/marketing_site_config_page.dart';
+import '../../features/admin/whatsapp_automation_page.dart';
+import '../../features/admin/plans_page.dart';
+import '../../features/admin/plans_list_page.dart';
+import '../../features/admin/coupons_list_page.dart';
+import '../../features/admin/marketing_sponsors_page.dart';
+import '../../features/admin/sponsors_list_page.dart';
+import '../../features/admin/sponsor_plans_list_page.dart';
+import '../../features/admin/store_page.dart';
+import '../../features/admin/store_orders_list_page.dart';
+import '../../features/admin/store_products_list_page.dart';
+import '../../features/admin/results_gallery_list_page.dart';
+import '../../features/admin/results_testimonials_list_page.dart';
+import '../../features/admin/store_product_form_page.dart';
+import '../../features/admin/store_order_detail_page.dart';
+import '../../features/admin/integrations_page.dart';
+import '../../features/admin/mercado_pago_integration_page.dart';
+import '../../features/admin/static_pix_integration_page.dart';
+import '../../features/admin/vzaps_integration_page.dart';
+import '../../features/admin/subscription_page.dart';
+import '../../features/admin/admin_onboarding_page.dart';
+import '../../features/student/about_app_page.dart';
+import '../../features/admin/ct_admins_page.dart';
+import '../../features/admin/settings_page.dart';
+import '../../features/admin/member_detail_page.dart';
+import '../../features/admin/member_form_page.dart';
+import '../../features/admin/class_form_page.dart';
+import '../../features/admin/class_detail_page.dart';
+import '../../features/admin/modality_detail_page.dart';
+import '../../features/admin/modality_form_page.dart';
+import '../../features/admin/class_attendance_page.dart';
+import '../../features/admin/photo_attendance_page.dart';
+import '../../features/admin/admin_event_form_page.dart';
+import '../../features/admin/admin_event_detail_page.dart';
+import '../../features/admin/plan_form_page.dart';
+import '../../features/admin/coupon_form_page.dart';
+import '../../features/admin/sponsor_detail_page.dart';
+import '../../features/admin/sponsor_edit_page.dart';
+import '../../features/admin/sponsor_plan_edit_page.dart';
+
+// Student Imports
+import '../../features/student/student_shell.dart';
+import '../../features/student/student_dashboard_page.dart';
+import '../../features/student/student_attendance_page.dart';
+import '../../features/student/student_events_page.dart';
+import '../../features/student/student_store_page.dart';
+import '../../features/student/student_profile_page.dart';
+import '../../features/student/student_invoices_page.dart';
+import '../../features/student/face_registration_page.dart';
+// assuming student uses same or there is a student onboarding
+import '../../features/student/student_onboarding_page.dart';
+import '../../features/student/student_tutorials_page.dart';
+import '../../features/student/graduation_journey_page.dart';
+
+/// Adaptador que converte um [ProviderListenable] do Riverpod em um
+/// [ChangeNotifier] compatível com o [GoRouter.refreshListenable].
+class _RouterNotifier extends ChangeNotifier {
+  _RouterNotifier(this._ref) {
+    _ref.listen(authNotifierProvider, (_, _) => notifyListeners());
+  }
+
+  final Ref _ref;
+
+  AuthState get _authState => _ref.read(authNotifierProvider);
+
+  String? redirect(BuildContext context, GoRouterState state) {
+    final authState = _authState;
+    final status = authState.status;
+    final isLoggingIn = state.matchedLocation == '/login';
+    final isRegistering = state.matchedLocation == '/cadastro';
+
+    // Rota pública do telão — nunca redireciona para login
+    if (state.matchedLocation.startsWith('/tv/')) return null;
+
+    if (status == AuthStatus.uninitialized || status == AuthStatus.loading) {
+      return null;
+    }
+
+    if (status == AuthStatus.unauthenticated) {
+      return (isLoggingIn || isRegistering) ? null : '/login';
+    }
+
+    if (isLoggingIn || isRegistering) return '/';
+
+    // Se estiver na raiz, redireciona para o painel apropriado
+    if (state.matchedLocation == '/') {
+      final role = authState.currentUser?['role'] as String?;
+      final isViewingAsStudent = authState.isViewingAsStudent;
+      if (isViewingAsStudent || role == 'student' || role == 'member') {
+        return '/aluno/painel';
+      } else {
+        return '/admin/painel';
+      }
+    }
+
+    // Impede que um aluno acesse rotas de admin
+    if (state.matchedLocation.startsWith('/admin')) {
+      final role = authState.currentUser?['role'] as String?;
+      final isViewingAsStudent = authState.isViewingAsStudent;
+      if (isViewingAsStudent || role == 'student' || role == 'member') {
+        return '/aluno/painel';
+      }
+    }
+
+    return null;
+  }
+}
+
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Provider do [GoRouter] que observa o estado de autenticação.
+final routerProvider = Provider<GoRouter>((ref) {
+  final notifier = _RouterNotifier(ref);
+
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: '/',
+    errorBuilder: (context, state) => const NotFoundPage(),
+    refreshListenable: notifier,
+    redirect: notifier.redirect,
+    routes: [
+      GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+      GoRoute(
+        path: '/cadastro',
+        builder: (context, state) => const RegisterPage(),
+      ),
+      GoRoute(
+        path: '/tv/:ctId',
+        builder: (context, state) {
+          final ctId = state.pathParameters['ctId']!;
+          return SponsoresTelaoPage(ctId: ctId);
+        },
+      ),
+
+      // Rota dummy para a raiz (necessário para os redirecionamentos não quebrarem)
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const Scaffold(
+          backgroundColor: Color(0xFF000000),
+          body: Center(
+            child: CircularProgressIndicator(color: Color(0xFFE50914)),
+          ),
+        ),
+      ),
+
+      // --- Admin Shell ---
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AdminShell(
+            navigationShell: navigationShell,
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/painel',
+                builder: (context, state) => const DashboardPage(),
+                routes: [
+                  GoRoute(
+                    path: 'notificacoes',
+                    builder: (context, state) => const NotificationsPage(),
+                  ),
+                  GoRoute(
+                    path: 'compartilhar',
+                    builder: (context, state) => const SharePortalPage(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/academia',
+                builder: (context, state) => const AcademyPage(),
+                routes: [
+                  GoRoute(
+                    path: 'membros',
+                    builder: (context, state) => const MembersPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final member = state.extra as Map<String, dynamic>?;
+                          return MemberFormPage(member: member);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'fatura',
+                        builder: (context, state) {
+                          final extra = state.extra as Map<String, dynamic>;
+                          return AdminInvoiceDetailPage(
+                            payment: extra['payment'],
+                            studentName: extra['studentName'],
+                          );
+                        },
+                      ),
+                      GoRoute(
+                        path: 'lista/:role',
+                        builder: (context, state) {
+                          final role = state.pathParameters['role']!;
+                          return MembersListPage(roleFilter: role);
+                        },
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) {
+                          final memberId = state.pathParameters['id']!;
+                          return MemberDetailPage(memberId: memberId);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'turmas',
+                    builder: (context, state) {
+                      final tab =
+                          int.tryParse(
+                            state.uri.queryParameters['tab'] ?? '0',
+                          ) ??
+                          0;
+                      return ClassesPage(initialTab: tab);
+                    },
+                    routes: [
+                      GoRoute(
+                        path: 'lista',
+                        builder: (context, state) => const ClassesListPage(),
+                      ),
+                      GoRoute(
+                        path: 'modalidades_lista',
+                        builder: (context, state) => const ModalitiesListPage(),
+                      ),
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final category =
+                              state.extra as Map<String, dynamic>?;
+                          return ClassFormPage(category: category);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'detalhe',
+                        builder: (context, state) {
+                          final category =
+                              state.extra as Map<String, dynamic>;
+                          return ClassDetailPage(category: category);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'modalidade/detalhe',
+                        builder: (context, state) {
+                          final modalityName = state.extra as String;
+                          return ModalityDetailPage(
+                            modalityName: modalityName,
+                          );
+                        },
+                      ),
+                      GoRoute(
+                        path: 'modalidade/formulario',
+                        builder: (context, state) => const ModalityFormPage(),
+                      ),
+                      GoRoute(
+                        path: 'presenca',
+                        builder: (context, state) {
+                          final category =
+                              state.extra as Map<String, dynamic>;
+                          return ClassAttendancePage(category: category);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'chamada-foto',
+                        builder: (context, state) {
+                          final category = state.extra as Map<String, dynamic>;
+                          return PhotoAttendancePage(category: category);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'eventos',
+                    builder: (context, state) => const AdminEventsPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final event = state.extra as Map<String, dynamic>?;
+                          return AdminEventFormPage(event: event);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'detalhe',
+                        builder: (context, state) {
+                          final eventId = state.extra as String;
+                          return AdminEventDetailPage(eventId: eventId);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'tutoriais',
+                    builder: (context, state) =>
+                        const MarketingTutorialsPage(),
+                  ),
+                  GoRoute(
+                    path: 'site',
+                    builder: (context, state) => const MarketingSitePage(),
+                    routes: [
+                      GoRoute(
+                        path: 'previa',
+                        builder: (context, state) => const MarketingSitePreviewPage(),
+                      ),
+                      GoRoute(
+                        path: 'configuracoes',
+                        builder: (context, state) => const MarketingSiteConfigPage(),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'resultados',
+                    builder: (context, state) => const MarketingResultsPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'galeria',
+                        builder: (context, state) => const ResultsGalleryListPage(),
+                      ),
+                      GoRoute(
+                        path: 'depoimentos',
+                        builder: (context, state) => const ResultsTestimonialsListPage(),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'automacao-whatsapp',
+                    builder: (context, state) =>
+                        const WhatsappAutomationPage(),
+                  ),
+                  GoRoute(
+                    path: 'planos',
+                    builder: (context, state) => const PlansPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'lista',
+                        builder: (context, state) => const PlansListPage(),
+                      ),
+                      GoRoute(
+                        path: 'cupons',
+                        builder: (context, state) => const CouponsListPage(),
+                      ),
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final plan = state.extra as Map<String, dynamic>?;
+                          return PlanFormPage(plan: plan);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'cupons/formulario',
+                        builder: (context, state) {
+                          final coupon =
+                              state.extra as Map<String, dynamic>?;
+                          return CouponFormPage(coupon: coupon);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'patrocinadores',
+                    builder: (context, state) =>
+                        const MarketingSponsorsPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'lista',
+                        builder: (context, state) => const SponsorsListPage(),
+                      ),
+                      GoRoute(
+                        path: 'planos',
+                        builder: (context, state) => const SponsorPlansListPage(),
+                      ),
+                      GoRoute(
+                        path: 'detalhe',
+                        builder: (context, state) {
+                          final sponsor =
+                              state.extra as Map<String, dynamic>;
+                          return SponsorDetailPage(sponsor: sponsor);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final sponsor =
+                              state.extra as Map<String, dynamic>?;
+                          return SponsorEditPage(sponsor: sponsor);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'plano',
+                        builder: (context, state) {
+                          final plan = state.extra as Map<String, dynamic>?;
+                          return SponsorPlanEditPage(plan: plan);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'loja',
+                    builder: (context, state) => const StorePage(),
+                    routes: [
+                      GoRoute(
+                        path: 'pedidos',
+                        builder: (context, state) => const StoreOrdersListPage(),
+                      ),
+                      GoRoute(
+                        path: 'produtos',
+                        builder: (context, state) => const StoreProductsListPage(),
+                      ),
+                      GoRoute(
+                        path: 'formulario',
+                        builder: (context, state) {
+                          final product = state.extra as Map<String, dynamic>?;
+                          return StoreProductFormPage(product: product);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'pedido/detalhe',
+                        builder: (context, state) {
+                          final orderId = state.extra as String;
+                          return StoreOrderDetailPage(orderId: orderId);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/financeiro',
+                builder: (context, state) =>
+                    const FinanceiroPage(storeEnabled: true),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/perfil',
+                builder: (context, state) => const AdminProfilePage(),
+                routes: [
+                  GoRoute(
+                    path: 'assinatura',
+                    builder: (context, state) => const SubscriptionPage(),
+                  ),
+                  GoRoute(
+                    path: 'preferencias',
+                    builder: (context, state) => const AdminPreferencesPage(),
+                  ),
+                  GoRoute(
+                    path: 'configuracoes',
+                    builder: (context, state) {
+                      final extra =
+                          state.extra as Map<String, dynamic>? ?? {};
+                      return AdminSettingsPage(
+                        onShowEditProfile: extra['onShowEditProfile'],
+                        onShowChangePassword: extra['onShowChangePassword'],
+                        onShowDeleteAccount: extra['onShowDeleteAccount'],
+                      );
+                    },
+                    routes: [
+                      GoRoute(
+                        path: 'admins',
+                        builder: (context, state) => const CtAdminsPage(),
+                      ),
+                      GoRoute(
+                        path: 'geral',
+                        builder: (context, state) => const SettingsPage(),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'onboarding',
+                    builder: (context, state) {
+                      final extra =
+                          state.extra as Map<String, dynamic>? ?? {};
+                      return AdminOnboardingPage(
+                        isReplay: extra['isReplay'] ?? true,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'sobre',
+                    builder: (context, state) => const AboutAppPage(),
+                  ),
+                  GoRoute(
+                    path: 'integracoes',
+                    builder: (context, state) => const IntegrationsPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'mercado-pago',
+                        builder: (context, state) =>
+                            const MercadoPagoIntegrationPage(),
+                      ),
+                      GoRoute(
+                        path: 'pix',
+                        builder: (context, state) =>
+                            const StaticPixIntegrationPage(),
+                      ),
+                      GoRoute(
+                        path: 'vzaps',
+                        builder: (context, state) =>
+                            const VzapsIntegrationPage(),
+                        routes: [
+                          GoRoute(
+                            path: 'automacao',
+                            builder: (context, state) =>
+                                const WhatsappAutomationPage(),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+
+      // --- Student Shell ---
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return StudentShell(
+            navigationShell: navigationShell,
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/painel',
+                builder: (context, state) => const StudentDashboardPage(),
+                routes: [
+                  GoRoute(
+                    path: 'notificacoes',
+                    builder: (context, state) => const NotificationsPage(),
+                  ),
+                  GoRoute(
+                    path: 'jornada-graduacao',
+                    builder: (context, state) => const GraduationJourneyPage(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/treinar',
+                builder: (context, state) => const StudentAttendancePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/eventos',
+                builder: (context, state) => const StudentEventsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/loja',
+                builder: (context, state) => const StudentStorePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/aluno/perfil',
+                builder: (context, state) => const StudentProfilePage(),
+                routes: [
+                  GoRoute(
+                    path: 'faturas',
+                    builder: (context, state) => const StudentInvoicesPage(),
+                  ),
+                  GoRoute(
+                    path: 'biometria',
+                    builder: (context, state) {
+                      return FaceRegistrationPage(
+                        onRegisterComplete: () {
+                          // Note: FaceRegistrationPage will pop, caller refreshes if needed, or we use provider.
+                        },
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'onboarding',
+                    builder: (context, state) => const StudentOnboardingPage(isReplay: true),
+                  ),
+                  GoRoute(
+                    path: 'tutoriais',
+                    builder: (context, state) => const StudentTutorialsPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'video',
+                        builder: (context, state) {
+                          final tutorial = state.extra as Map<String, dynamic>;
+                          return VideoPlayerWebViewPage(tutorial: tutorial);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'sobre',
+                    builder: (context, state) => const AboutAppPage(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+});
