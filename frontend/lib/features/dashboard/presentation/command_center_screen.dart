@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/auth/auth_service.dart';
 import 'widgets/barber_promo_carousel.dart';
 import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/network/convex_client.dart';
 // Import do provider do financeiro para mudar a aba caso o usuário pesruise pelas métricas
@@ -202,11 +203,24 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final config = ref.watch(appConfigProvider);
+    final userContextAsync = ref.watch(userContextProvider);
+
+    // Redireciona explicitamente para o Onboarding caso a conta tenha sido resetada
+    if (config.flavor != Flavor.flowos &&
+        userContextAsync.hasValue &&
+        userContextAsync.value?['organization'] == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          context.go('/onboarding');
+        }
+      });
+    }
+
     // Monitora o provedor financeiro para garantir que o card esteja carregado
     final financeAsync = ref.watch(financeSummaryProvider);
     final isFinanceLoading = financeAsync.isLoading;
     final activePlan = ref.watch(agendaOsPlanProvider);
-    final userContextAsync = ref.watch(userContextProvider);
     final userContext = userContextAsync.value;
     final organization = userContext?['organization'] as Map<String, dynamic>?;
     final organizationIsFallback = organization?['isFallback'] as bool? ?? false;
@@ -329,7 +343,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         route: '/plans',
         isPush: true,
         glowColor: const Color(0xFF00F0FF), // Turquesa Elétrico
-        coverPath: 'assets/capas/barberflow/membros_admins.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_plans.jpg' 
+            : 'assets/capas/barberflow/cover_plans.jpg',
       ),
     ];
 

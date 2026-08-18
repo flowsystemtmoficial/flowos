@@ -303,6 +303,37 @@ export const barberQueries = {
     return result.rows[0]?.agenda_os_plan || 'AgendaOsPlan.allAccess';
   },
 
+  'api:getUserOrganizationAdmin': async (req, args) => {
+    const { email } = args;
+    if (!email) throw new Error('E-mail é obrigatório.');
+    const targetEmail = email.toLowerCase().trim();
+    const userRes = await barberPool.query(
+      'SELECT id, organization_id FROM users WHERE email = $1 LIMIT 1',
+      [targetEmail]
+    );
+    if (userRes.rows.length === 0) {
+      return null;
+    }
+    const { organization_id: orgId } = userRes.rows[0];
+    if (!orgId) {
+      return null;
+    }
+    const orgRes = await barberPool.query(
+      'SELECT id, name, slug, business_type FROM organizations WHERE id = $1 LIMIT 1',
+      [orgId]
+    );
+    if (orgRes.rows.length === 0) {
+      return null;
+    }
+    const org = orgRes.rows[0];
+    return {
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      businessType: org.business_type || 'barber'
+    };
+  },
+
   'api:getMembers': async (req, args) => {
     const barberUser = await getBarberUserFromRequest(req);
     if (!barberUser?.orgId) {
@@ -535,6 +566,28 @@ export const barberMutations = {
     // 4. Também removemos os dados da tabela global de membros no BarberFlow
     await barberPool.query('DELETE FROM members WHERE email = $1', [targetEmail]);
 
+    // 5. Limpa a associação de organização na tabela global auth_users
+    await pool.query(
+      'UPDATE auth_users SET organization_slug = NULL WHERE email = $1',
+      [targetEmail]
+    );
+
+    return { success: true };
+  },
+  'api:updateOrganizationBusinessType': async (req, args) => {
+    const { organizationId, businessType } = args;
+    if (!organizationId || !businessType) {
+      throw new Error('ID da organização e tipo de negócio são obrigatórios.');
+    }
+    const validTypes = ['barber', 'tattoo'];
+    if (!validTypes.includes(businessType)) {
+      throw new Error('Tipo de negócio inválido.');
+    }
+    console.log(`[Convex Emu] Updating business type for org ${organizationId} -> ${businessType}`);
+    await barberPool.query(
+      'UPDATE organizations SET business_type = $1 WHERE id = $2',
+      [businessType, organizationId]
+    );
     return { success: true };
   },
   'api:createOrganization': async (req, args) => {

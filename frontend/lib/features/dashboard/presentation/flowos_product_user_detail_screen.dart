@@ -43,12 +43,44 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
   final Set<Marker> _markers = {};
   String? _planStr = 'AgendaOsPlan.allAccess';
   Map<String, dynamic>? _userData;
+  String? _orgId;
+  String? _businessType;
+  String? _orgName;
 
   @override
   void initState() {
     super.initState();
     _userData = widget.userData;
     _loadUserPlan();
+    _loadUserOrganization();
+  }
+
+  Future<void> _loadUserOrganization() async {
+    final email = widget.userData?['email'] as String?;
+    if (email != null) {
+      try {
+        final convex = ref.read(convexClientProvider);
+        final orgVal = await convex.query('api:getUserOrganizationAdmin', {'email': email});
+        if (mounted) {
+          if (orgVal != null) {
+            final orgMap = orgVal as Map<String, dynamic>;
+            setState(() {
+              _orgId = orgMap['id']?.toString();
+              _businessType = orgMap['businessType']?.toString();
+              _orgName = orgMap['name']?.toString();
+            });
+          } else {
+            setState(() {
+              _orgId = null;
+              _businessType = null;
+              _orgName = null;
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint('Erro ao buscar organização do usuário: $e');
+      }
+    }
   }
 
 
@@ -204,6 +236,7 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
 
       // Recarrega o plano e os estados locais
       await _loadUserPlan();
+      await _loadUserOrganization();
       ref.invalidate(userContextProvider);
 
       if (mounted) {
@@ -294,6 +327,135 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
 
     if (confirmed == true && mounted) {
       await _resetUserAccount(email);
+    }
+  }
+
+  Future<void> _updateUserSegment(String orgId, String newSegment) async {
+    setState(() {
+      _isSending = true;
+    });
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('api:updateOrganizationBusinessType', {
+        'organizationId': orgId,
+        'businessType': newSegment,
+      });
+
+      setState(() {
+        _businessType = newSegment;
+      });
+
+      await _loadUserOrganization();
+      ref.invalidate(userContextProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Segmento atualizado com sucesso!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao atualizar segmento: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showChangeSegmentDialog(String orgId, String currentSegment) async {
+    String selectedSegment = currentSegment;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: AlertDialog(
+                backgroundColor: const Color(0xFF16161C),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: Colors.white10),
+                ),
+                title: const Row(
+                  children: [
+                    Icon(Icons.category_rounded, color: Color(0xFF00F0FF), size: 28),
+                    SizedBox(width: 10),
+                    Text(
+                      'Alterar Segmento do Negócio',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                    ),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RadioListTile<String>(
+                      title: const Text('Barbearia (BarberFlow)', style: TextStyle(color: Colors.white)),
+                      value: 'barber',
+                      groupValue: selectedSegment,
+                      activeColor: const Color(0xFF00F0FF),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedSegment = val;
+                          });
+                        }
+                      },
+                    ),
+                    RadioListTile<String>(
+                      title: const Text('Estúdio de Tatuagem (TattooFlow)', style: TextStyle(color: Colors.white)),
+                      value: 'tattoo',
+                      groupValue: selectedSegment,
+                      activeColor: const Color(0xFF00F0FF),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            selectedSegment = val;
+                          });
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF00F0FF),
+                      foregroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text('Confirmar', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed == true && mounted && selectedSegment != currentSegment) {
+      await _updateUserSegment(orgId, selectedSegment);
     }
   }
 
@@ -1256,6 +1418,26 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                           ],
                         ),
                         const SizedBox(height: 16),
+                        if (_orgId != null && _businessType != null) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildDetailRow(
+                                  icon: Icons.category_rounded,
+                                  label: 'Segmento (Agenda OS)',
+                                  value: _businessType == 'tattoo' ? 'Estúdio de Tatuagem (TattooFlow)' : 'Barbearia (BarberFlow)',
+                                  color: const Color(0xFF10B981),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.change_circle_outlined, color: Color(0xFF00F0FF)),
+                                onPressed: () => _showChangeSegmentDialog(_orgId!, _businessType!),
+                                tooltip: 'Alterar Segmento',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                         Row(
                           children: [
                             Expanded(

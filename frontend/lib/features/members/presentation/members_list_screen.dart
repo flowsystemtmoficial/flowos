@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import "../../../core/widgets/flow_app_bar_title.dart";
 
 import '../../../../core/config/app_config.dart';
@@ -13,6 +12,7 @@ import '../data/member_service.dart';
 import '../../../../core/utils/url_helper.dart';
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 import '../../../../core/config/dynamic_config_service.dart';
+import '../../../core/auth/business_localization.dart';
 
 class MembersListScreen extends ConsumerStatefulWidget {
   final String role; // 'all', 'cliente', 'barbeiro', 'admin'
@@ -33,12 +33,12 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
     super.dispose();
   }
 
-  String _getTitle() {
+  String _getTitle(BusinessLocalization loc) {
     switch (widget.role) {
       case 'cliente':
         return 'Clientes';
       case 'barbeiro':
-        return 'Barbeiros';
+        return loc.barbersText;
       case 'admin':
         return 'Administradores';
       case 'all':
@@ -49,6 +49,7 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(businessLocalizationProvider);
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
     final membersAsync = ref.watch(membersProvider);
@@ -116,7 +117,7 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
           onPressed: () => context.pop(),
         ),
         title: FlowAppBarTitle(
-          title: _getTitle(),
+          title: _getTitle(loc),
           icon: Icons.people_outline,
           gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
         ),

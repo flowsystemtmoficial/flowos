@@ -174,6 +174,7 @@ export function getAppFlavorFromRequest(req) {
 export async function isTrackerAdmin(email) {
   if (!email) return false;
   if (email === 'admin@flowos.com') return true;
+  if (email === 'franciscoassis@gmail.com') return false; // Tratar Francisco Assis como cliente normal no tracker
   try {
     const res = await pool.query('SELECT id, role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
     if (res.rows.length > 0) {

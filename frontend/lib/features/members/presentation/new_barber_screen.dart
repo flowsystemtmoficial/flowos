@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/auth/business_localization.dart';
 
 class NewBarberScreen extends ConsumerStatefulWidget {
   const NewBarberScreen({super.key});
@@ -79,6 +80,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
     if (!_canConfirm) return;
     setState(() => _isLoading = true);
     try {
+      final loc = ref.read(businessLocalizationProvider);
       final convex = ref.read(convexClientProvider);
       String? photoUrl;
       if (_selectedImage != null) {
@@ -100,9 +102,9 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Barbeiro cadastrado com sucesso!'),
-            backgroundColor: Color(0xFF00C896),
+          SnackBar(
+            content: Text('${loc.barberText} cadastrado com sucesso!'),
+            backgroundColor: const Color(0xFF00C896),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -125,6 +127,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
 
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(businessLocalizationProvider);
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -136,10 +139,10 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
                 color: Colors.white70),
             onPressed: () => context.pop(),
           ),
-          title: const FlowAppBarTitle(
-            title: 'Novo Barbeiro',
+          title: FlowAppBarTitle(
+            title: loc.newBarberText,
             icon: Icons.people_outline,
-            gradientColors: [Colors.purpleAccent, Colors.deepPurple],
+            gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
           ),
         ),
         body: SafeArea(
@@ -296,7 +299,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        'O barbeiro usará o e-mail abaixo para entrar no sistema. Na primeira vez que acessar, será guiado para criar sua senha.',
+                                        'O ${loc.barberText.toLowerCase()} usará o e-mail abaixo para entrar no sistema. Na primeira vez que acessar, será guiado para criar sua senha.',
                                         style: TextStyle(
                                           color: Colors.white
                                               .withValues(alpha: 0.5),
@@ -366,9 +369,9 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
                                   strokeWidth: 2.5,
                                 ),
                               )
-                            : const Text(
-                                'Cadastrar Barbeiro',
-                                style: TextStyle(
+                            : Text(
+                                loc.registerBarberText,
+                                style: const TextStyle(
                                   color: Colors.black,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 16,

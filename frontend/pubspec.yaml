@@ -106,6 +106,7 @@ flutter:
     - assets/logos/sentinelagps/
     - "assets/logos/FGA OS/"
     - assets/capas/barberflow/
+    - assets/capas/tattooflow/
     - assets/capas/grillflow/
     - assets/capas/guardian/
     - assets/capas/guardiantracker/

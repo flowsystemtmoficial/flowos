@@ -350,6 +350,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final membersAsync = ref.watch(membersProvider);
+    final loc = ref.watch(businessLocalizationProvider);
 
     return FlowBackground(
       child: Scaffold(
@@ -506,7 +507,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
 
                       // ── Barbeiros ────────────────────────────────────
                       _buildSectionHeader(
-                          'Barbeiros Disponíveis', Icons.people_outline),
+                          '${loc.barbersText} Disponíveis', Icons.people_outline),
                       const SizedBox(height: 6),
                       Text(
                         'Selecione quem realiza este serviço (opcional)',
@@ -526,7 +527,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                               .toList();
                           if (barbers.isEmpty) {
                             return Text(
-                              'Nenhum barbeiro cadastrado.',
+                              'Nenhum ${loc.barberText.toLowerCase()} cadastrado.',
                               style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.4),
                                   fontSize: 13),
@@ -600,7 +601,7 @@ class _NewServiceScreenState extends ConsumerState<NewServiceScreen> {
                               color: Color(0xFF00F0FF), strokeWidth: 2),
                         ),
                         error: (_, __) => Text(
-                          'Erro ao carregar barbeiros.',
+                          'Erro ao carregar ${loc.barbersText.toLowerCase()}.',
                           style: TextStyle(
                               color: Colors.red.withValues(alpha: 0.7)),
                         ),

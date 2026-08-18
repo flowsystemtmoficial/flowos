@@ -20,7 +20,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
     final period = ref.watch(historyPeriodProvider);
     final customDate = ref.watch(customHistoryDateProvider);
     final tripsAsync = ref.watch(vehicleTripsProvider);
-    final trackersAsync = ref.watch(trackingStreamProvider);
+    final trackersAsync = ref.watch(installedTrackingStreamProvider);
     final selectedId = ref.watch(selectedTrackerIdProvider);
 
     return Scaffold(

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/utils/url_helper.dart';
+import '../../../core/theme/flow_theme.dart';
 import '../domain/tracking_provider.dart';
 
 class GuardianVehiclesScreen extends ConsumerStatefulWidget {
@@ -168,17 +169,30 @@ class _VehicleCard extends ConsumerWidget {
     // online   → verde   → Conectada
     // sleeping → âmbar   → Em Descanso  (ignição off, modo sleep normal)
     // offline  → vermelho→ Desconectada  (problema real)
-    final Color statusColor = t.isOnline
-        ? const Color(0xFF10B981)   // verde
-        : t.isSleeping
-            ? const Color(0xFFF59E0B) // âmbar
-            : const Color(0xFFEF4444); // vermelho
-    final String statusText = t.isOnline
-        ? 'Conectada'
-        : t.isSleeping
-            ? 'Em Descanso'
-            : 'Desconectada';
-    final IconData? statusIcon = t.isSleeping ? Icons.bedtime_rounded : null;
+    final bool isInstalled = t.lifecycleStatus == 'instalado';
+
+    // ── Status tri-estado (ou quad-estado com Aguardando Instalação) ──────────────
+    final Color statusColor;
+    final String statusText;
+    final IconData? statusIcon;
+
+    if (!isInstalled) {
+      statusColor = const Color(0xFF00E5FF); // ciano neon
+      statusText = 'Aguardando Instalação';
+      statusIcon = Icons.pending_actions_rounded;
+    } else {
+      statusColor = t.isOnline
+          ? const Color(0xFF10B981)   // verde
+          : t.isSleeping
+              ? const Color(0xFFF59E0B) // âmbar
+              : const Color(0xFFEF4444); // vermelho
+      statusText = t.isOnline
+          ? 'Conectada'
+          : t.isSleeping
+              ? 'Em Descanso'
+              : 'Desconectada';
+      statusIcon = t.isSleeping ? Icons.bedtime_rounded : null;
+    }
 
     return Center(
       child: Container(
@@ -210,6 +224,21 @@ class _VehicleCard extends ConsumerWidget {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
+                      if (!isInstalled) {
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text(
+                              'Instalação Pendente. Este veículo ainda não possui um rastreador físico ativo.',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                            ),
+                            backgroundColor: FlowTheme.surface,
+                            behavior: SnackBarBehavior.floating,
+                            duration: const Duration(seconds: 4),
+                          ),
+                        );
+                        return;
+                      }
                       ref.read(selectedTrackerIdProvider.notifier).state = t.id;
                       final router = GoRouter.of(context);
                       WidgetsBinding.instance.addPostFrameCallback((_) {

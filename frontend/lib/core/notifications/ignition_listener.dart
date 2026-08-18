@@ -101,7 +101,7 @@ final ignitionListenerProvider = Provider<void>((ref) {
   final Map<String, bool> previousIgnitionStates = {};
   bool isFirstEmission = true;
 
-  ref.listen<AsyncValue<List<TrackerModel>>>(trackingStreamProvider, (previous, next) {
+  ref.listen<AsyncValue<List<TrackerModel>>>(installedTrackingStreamProvider, (previous, next) {
     final nextList = next.valueOrNull ?? [];
     if (nextList.isEmpty) return;
 

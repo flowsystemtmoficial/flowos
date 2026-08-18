@@ -13,6 +13,7 @@ import '../../../core/auth/auth_service.dart';
 import '../data/appointment_service.dart';
 import '../../members/data/member_service.dart';
 import '../../services/data/service_service.dart';
+import '../../../core/auth/business_localization.dart';
 
 enum CalendarViewType { day, week, month }
 
@@ -612,6 +613,7 @@ class _AppointmentsCalendarScreenState
     AsyncValue<List<ServiceModel>> servicesAsync,
     AsyncValue<List<Appointment>> appointmentsAsync,
   ) {
+    final loc = ref.read(businessLocalizationProvider);
     if (membersAsync.isLoading ||
         servicesAsync.isLoading ||
         appointmentsAsync.isLoading) {
@@ -652,7 +654,9 @@ class _AppointmentsCalendarScreenState
       return _buildEmptyState(
         primaryColor,
         'Nenhum profissional',
-        'Cadastre barbeiros em Membros para ver a agenda.',
+        'Cadastre ${loc.barbersText.toLowerCase()} em Membros para ver a agenda.',
+        onAction: () => context.push('/barbers/new'),
+        actionLabel: loc.newBarberText,
       );
     }
 
@@ -1906,8 +1910,10 @@ class _AppointmentsCalendarScreenState
   Widget _buildEmptyState(
     Color primaryColor,
     String title,
-    String subtitle,
-  ) {
+    String subtitle, {
+    VoidCallback? onAction,
+    String? actionLabel,
+  }) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -1930,6 +1936,43 @@ class _AppointmentsCalendarScreenState
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 13),
             ),
+            if (onAction != null && actionLabel != null) ...[
+              const SizedBox(height: 20),
+              GestureDetector(
+                onTap: onAction,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF00F0FF), Color(0xFF7B2FFF)],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.add, color: Colors.black, size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        actionLabel,
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

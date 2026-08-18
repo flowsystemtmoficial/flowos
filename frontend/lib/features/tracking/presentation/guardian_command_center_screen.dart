@@ -163,6 +163,64 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
                 ),
               ),
               
+              // Banner Neon para testar o novo Command Center Experimental
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: TouchScaleEffect(
+                    onTap: () => context.push('/guardian-center-teste'),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                            const Color(0xFF00F0FF).withValues(alpha: 0.02),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0xFF00F0FF).withValues(alpha: 0.35),
+                          width: 1.2,
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.biotech_outlined, color: Color(0xFF00F0FF), size: 28),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'NOVO COMMAND CENTER EXPERIMENTAL',
+                                  style: TextStyle(
+                                    color: Color(0xFF00F0FF),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Toque para testar o novo visual com o mapa integrado logo de cara.',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF00F0FF), size: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              
               // Seção de Telemetria Principal
               SliverToBoxAdapter(
                 child: Padding(

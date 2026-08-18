@@ -61,6 +61,7 @@ import '../../features/settings/presentation/preferences_screen.dart';
 
 import 'grillflow_shell.dart';
 import '../../features/tracking/presentation/guardian_command_center_screen.dart';
+import '../../features/tracking/presentation/guardian_test_command_center_screen.dart';
 import '../../features/tracking/presentation/map_screen.dart';
 import '../../features/tracking/presentation/guardian_admin_dashboard.dart';
 import '../../features/tracking/presentation/guardian_add_tracker_screen.dart';
@@ -621,6 +622,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/guardian-center',
         name: 'guardian_center',
         builder: (context, state) => const FlowBackground(child: GuardianCommandCenterScreen()),
+      ),
+      GoRoute(
+        path: '/guardian-center-test',
+        name: 'guardian_center_test',
+        builder: (context, state) => const FlowBackground(child: GuardianTestCommandCenterScreen()),
+      ),
+      GoRoute(
+        path: '/guardian-center-teste',
+        name: 'guardian_center_teste',
+        builder: (context, state) => const FlowBackground(child: GuardianTestCommandCenterScreen()),
       ),
       ShellRoute(
         builder: (context, state, child) {

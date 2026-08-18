@@ -685,7 +685,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final trackingAsync = ref.watch(trackingStreamProvider);
+    final trackingAsync = ref.watch(installedTrackingStreamProvider);
 
     return Scaffold(
       backgroundColor: Colors.transparent,

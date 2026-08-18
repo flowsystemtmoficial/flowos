@@ -133,7 +133,7 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
 
   @override
   Widget build(BuildContext context) {
-    final asyncTrackers = ref.watch(trackingStreamProvider);
+    final asyncTrackers = ref.watch(installedTrackingStreamProvider);
     final trackers = asyncTrackers.valueOrNull ?? [];
     final selectedId = ref.watch(selectedTrackerIdProvider);
     

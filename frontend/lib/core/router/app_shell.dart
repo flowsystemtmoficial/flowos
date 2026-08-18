@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../auth/auth_service.dart';
+import '../auth/business_localization.dart';
 import '../config/app_config.dart';
 import '../theme/flow_background.dart';
 import '../widgets/flow_logo.dart';
@@ -19,6 +20,7 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
+    final loc = ref.watch(businessLocalizationProvider);
     
     final currentUser = ref.watch(currentUserProvider);
     final isBarber = currentUser?.role == 'barber';
@@ -112,7 +114,7 @@ class AppShell extends ConsumerWidget {
       ),
       AdminMenuOption(
         icon: Icons.history,
-        title: 'Corte Realizado',
+        title: loc.haircutCompleted,
         color: primaryColor,
         onTap: () {
           Navigator.pop(context);
@@ -130,7 +132,7 @@ class AppShell extends ConsumerWidget {
       ),
       AdminMenuOption(
         icon: Icons.badge,
-        title: 'Novo Barbeiro',
+        title: loc.newBarberText,
         color: primaryColor,
         onTap: () {
           Navigator.pop(context);

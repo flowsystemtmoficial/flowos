@@ -24,7 +24,21 @@ import '../../../core/widgets/glass_container.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
-  const MapScreen({super.key, this.isGlobalMap = false});
+  final bool hideBackButton;
+  final Widget? headerOverlay;
+  final List<TrackerModel>? overrideTrackers;
+  final Set<Polyline>? customPolylines;
+  final LatLng? centerPosition;
+
+  const MapScreen({
+    super.key,
+    this.isGlobalMap = false,
+    this.hideBackButton = false,
+    this.headerOverlay,
+    this.overrideTrackers,
+    this.customPolylines,
+    this.centerPosition,
+  });
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -163,6 +177,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
+  }
+
+  @override
+  void didUpdateWidget(MapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.centerPosition != null && widget.centerPosition != oldWidget.centerPosition) {
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLng(widget.centerPosition!),
+      );
+    }
+    if (widget.overrideTrackers != null && widget.overrideTrackers != oldWidget.overrideTrackers) {
+      final selectedTrackerId = ref.read(selectedTrackerIdProvider);
+      final stopsList = ref.read(vehicleStopsProvider).valueOrNull ?? [];
+      // Agenda a renderização pós-frame para garantir estabilidade da árvore do Flutter
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _updateMarkers(widget.overrideTrackers!, selectedTrackerId, stopsList);
+        }
+      });
+    }
   }
 
   Future<void> _loadMapTypePreference() async {
@@ -1131,7 +1165,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
   @override
   Widget build(BuildContext context) {
-    final trackingStream = ref.watch(trackingStreamProvider);
+    final trackingStream = widget.overrideTrackers != null
+        ? AsyncValue.data(widget.overrideTrackers!)
+        : ref.watch(installedTrackingStreamProvider);
     final selectedTrackerId = ref.watch(selectedTrackerIdProvider);
     final String? profilePhotoPath = null;
     final stopsAsync = ref.watch(vehicleStopsProvider);
@@ -1152,8 +1188,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     // Flutter: pode causar rebuilds aninhados e jank. ref.listen() garante
     // que a lógica de side-effect rode pós-frame, de forma segura.
     ref.listen<AsyncValue<List<TrackerModel>>>(
-      trackingStreamProvider,
+      installedTrackingStreamProvider,
       (_, next) {
+        if (widget.overrideTrackers != null) return;
         next.whenData((trackers) {
           final currentSelectedId = ref.read(selectedTrackerIdProvider);
           final stopsList = ref.read(vehicleStopsProvider).valueOrNull ?? [];
@@ -1167,8 +1204,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     ref.listen<AsyncValue<List<StopEvent>>>(
       vehicleStopsProvider,
       (_, next) {
+        if (widget.overrideTrackers != null) return;
         next.whenData((stopsList) {
-          final trackers = ref.read(trackingStreamProvider).valueOrNull ?? [];
+          final trackers = ref.read(installedTrackingStreamProvider).valueOrNull ?? [];
           final currentSelectedId = ref.read(selectedTrackerIdProvider);
           _updateMarkers(trackers, currentSelectedId, stopsList);
         });
@@ -1264,6 +1302,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 rotateGesturesEnabled: true,
                 tiltGesturesEnabled: true,
                 markers: _markers.values.toSet(),
+                polylines: widget.customPolylines ?? const {},
                 zoomControlsEnabled: false,
                 myLocationButtonEnabled: false,
                 trafficEnabled: _trafficEnabled,
@@ -1285,47 +1324,56 @@ class _MapScreenState extends ConsumerState<MapScreen>
               ),
 
               // Glassmorphic Gradient Top Overlay
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  height: 120,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        FlowTheme.background.withValues(alpha: 0.9),
-                        FlowTheme.background.withValues(alpha: 0.5),
-                        Colors.transparent,
-                      ],
+              if (widget.headerOverlay == null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    height: 120,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          FlowTheme.background.withValues(alpha: 0.9),
+                          FlowTheme.background.withValues(alpha: 0.5),
+                          Colors.transparent,
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               // Back Button (replaces missing app bar)
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 16,
-                left: 16,
-                child: GlassContainer(
-                  borderRadius: BorderRadius.circular(12),
-                  blurSigma: 10,
-                  mobileWebBgColor: FlowTheme.surface,
-                  nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
-                  border: Border.all(color: Colors.white10),
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-                    onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/guardian-center');
-                      }
-                    },
+              if (!widget.hideBackButton)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + (widget.headerOverlay != null ? 120 : 16),
+                  left: 16,
+                  child: GlassContainer(
+                    borderRadius: BorderRadius.circular(12),
+                    blurSigma: 10,
+                    mobileWebBgColor: FlowTheme.surface,
+                    nativeBgColor: FlowTheme.surface.withValues(alpha: 0.6),
+                    border: Border.all(color: Colors.white10),
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/guardian-center');
+                        }
+                      },
+                    ),
                   ),
                 ),
-              ),
+              if (widget.headerOverlay != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: widget.headerOverlay!,
+                ),
 
               // Floating camera controls (recenter, map type, traffic)
               AnimatedPositioned(

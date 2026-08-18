@@ -30,6 +30,7 @@ class TrackerModel {
   final String? color;
   final bool isBlocked;
   final String? simCard;
+  final String lifecycleStatus;
 
   TrackerModel({
     required this.id,
@@ -53,6 +54,7 @@ class TrackerModel {
     this.color,
     this.isBlocked = false,
     this.simCard,
+    this.lifecycleStatus = 'instalado',
   });
 
   // ── Getters de status semântico ──────────────────────────────────────────────
@@ -78,6 +80,7 @@ class TrackerModel {
     String? color,
     bool? isBlocked,
     String? simCard,
+    String? lifecycleStatus,
   }) {
     return TrackerModel(
       id: id,
@@ -101,6 +104,7 @@ class TrackerModel {
       color: color ?? this.color,
       isBlocked: isBlocked ?? this.isBlocked,
       simCard: simCard ?? this.simCard,
+      lifecycleStatus: lifecycleStatus ?? this.lifecycleStatus,
     );
   }
 }
@@ -252,6 +256,10 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
     return;
   }
 
+  final currentUser = ref.watch(currentUserProvider);
+  final userEmail = currentUser?.email.toLowerCase().trim() ?? '';
+  final isAssis = userEmail == 'franciscoassis@gmail.com';
+
   final convex = ref.watch(convexClientProvider);
   
   // Debug para confirmar a URL no momento da consulta
@@ -271,6 +279,10 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
 
           final client = vehicle?['client'] as Map?;
           final clientEmail = client?['email'] as String? ?? '';
+          
+          if (isAssis && clientEmail.toLowerCase().trim() != userEmail) {
+            continue;
+          }
           final plate = vehicle?['plate'] as String? ?? 'Sem Veículo';
           final brand = vehicle?['brand'] as String? ?? 'Desconhecida';
           final vehicleModel = vehicle?['model'] as String? ?? 'Desconhecido';
@@ -330,12 +342,22 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             color: vehicle?['color'] as String?,
             isBlocked: t['isBlocked'] as bool? ?? false,
             simCard: t['simCard'] as String?,
+            lifecycleStatus: t['lifecycleStatus'] as String? ?? t['lifecycle_status'] as String? ?? 'instalado',
           ));
         }
 
         print('[TrackingProvider] Concluído. Total filtrado para o mapa: ${list.length} veículos.');
         return list;
       });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// installedTrackingStreamProvider — stream de rastreadores ativos/instalados
+// ─────────────────────────────────────────────────────────────────────────────
+final installedTrackingStreamProvider = Provider.autoDispose<AsyncValue<List<TrackerModel>>>((ref) {
+  return ref.watch(trackingStreamProvider).whenData(
+    (list) => list.where((t) => t.lifecycleStatus == 'instalado').toList(),
+  );
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

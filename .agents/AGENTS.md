@@ -48,6 +48,9 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 
 * **Adaptação Dinâmica de Telas Compartilhadas**:
   - **Regra**: Telas e fluxos acessados por múltiplos flavors (ex: tela de Suporte/FAQ) devem mapear e alternar dinamicamente os seus dados textuais (ex: perguntas frequentes) e sua paleta de cores Neon (ex: ciano `Color(0xFF00E5FF)` para `Flavor.tracker` / Sentinela GPS e roxo `Color(0xFF8B5CF6)` para `Flavor.barber` / BarberFlow) baseando-se no flavor ativo lido do `appConfigProvider`. Isso garante a coerência contextual e estética do produto sem duplicar código de telas.
+  - **Regra**: Em fluxos e telas que lidam com termos de profissionais e serviços de beleza ou tatuagem (ex: "barbeiro", "tatuador"), use sempre o provider `businessLocalizationProvider` para recuperar os rótulos dinâmicos (ex: `loc.barberText`, `loc.barbersText`, `loc.newBarberText`, `loc.registerBarberText`, `loc.haircutCompleted`). Nunca deixe strings estáticas de termos de negócios fixadas em telas de listagem, cadastro, agendamento ou menus.
+  - **Regra**: Ao exibir telas de estados vazios (empty state) causados por falta de profissionais (ex: na agenda de horários), sempre forneça uma mensagem contextualizada dinamicamente com o provider de localização e ofereça um botão de ação com atalho rápido (ex: direcionando para `/barbers/new` com o label adaptativo `loc.newBarberText`) para simplificar a jornada de inicialização do negócio do usuário.
+  - **Regra**: Em métodos auxiliares ou callbacks assíncronos que ficam fora do método `build` (como ao submeter formulários em `_createBarber` ou renderizar widgets fora da árvore direta em `_buildCalendarBody`), leia a localização do negócio usando `ref.read(businessLocalizationProvider)` para evitar erros de escopo de variáveis e identificadores indefinidos.
 
 * **Transparência de Scaffolds em Telas com FlowBackground**:
   - **Regra**: Qualquer tela que utilize ou seja envolvida pelo widget `FlowBackground` (como no ShellRoute do FGAOS) deve configurar a propriedade `backgroundColor` do seu `Scaffold` como `Colors.transparent`. Caso contrário, a cor sólida da Scaffold irá cobrir e anular o gradiente e a identidade visual animada de fundo do app.
@@ -57,6 +60,22 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 
 * **Eliminação de Dependências de Imagens Externas na Inicialização**:
   - **Regra**: Nunca use URLs externas genéricas (como fotos de banco de imagens do Unsplash) para avatares padrão de usuário ou loaders. Se o usuário ativo não tiver foto de perfil, renderize um avatar dinâmico local baseado em suas iniciais (ex: primeira letra do nome centralizada) estilizado com a cor neon do flavor ativo. Isso previne que a inicialização do app trave ou exiba imagens pixeladas devido a latência ou firewalls em redes corporativas.
+
+* **Estrutura de Layout e Restrição de Altura no Kanban (Flutter Web/Desktop)**:
+  - **Regra**: Para que as colunas de um quadro Kanban utilizem `Expanded(child: ListView.builder(...))` para rolar as tarefas de forma independente mantendo o cabeçalho fixo no topo, a `Row` horizontal que agrupa as colunas deve obrigatoriamente usar `crossAxisAlignment: CrossAxisAlignment.stretch`. Isso garante que a `Row` aplique uma restrição de altura vertical às colunas, prevenindo a exceção `Viewport has unbounded height`.
+
+* **Arrasto Ágil em Desktop vs. Mobile (Drag & Drop)**:
+  - **Regra**: Em quadros Kanban ou componentes interativos para Desktop/Web, priorize o uso de `Draggable` direto ao invés de `LongPressDraggable`. O `LongPressDraggable` exige que o usuário clique e segure por vários milissegundos, o que deixa o Kanban arrastável pesado e truncado no mouse. Use `LongPressDraggable` preferencialmente em celulares para evitar conflito com o scroll vertical da tela, configurando um delay pequeno (ex: `150ms`).
+
+* **Estilo do Feedback em Draggable (Tema e Fontes)**:
+  - **Regra**: O widget de `feedback` de um `Draggable` (o clone visual do card durante o arrasto) é renderizado fora da árvore direta do `MaterialApp`. Para evitar que o texto perca a estilização ou mostre underline duplo amarelo (falha de herança de tema), sempre envolva o widget de `feedback` em um componente `Material` translúcido (ex: `Material(color: Colors.transparent, child: cardWidget)`).
+
+* **Navegação e Botão de Voltar em Headers de Telas Secundárias**:
+  - **Regra**: Toda tela Kanban específica ou tela de detalhes que for aberta a partir de outra deve exibir o botão de voltar no header. Configure o `FlowHeader` com `automaticallyImplyLeading: true` e forneça o `leading` com um `IconButton` chamando `context.pop()`.
+  - **Regra**: Sempre que utilizar `context.pop()` no cabeçalho ou botões de tela, certifique-se de realizar o import obrigatório de `package:go_router/go_router.dart` no topo do arquivo para evitar erros de compilação por método `pop` não definido.
+
+* **Estilização de Polylines no Google Maps**:
+  - **Regra**: Ao desenhar trajetos ou rotas no mapa usando a classe `Polyline` do `google_maps_flutter`, nunca declare a propriedade `strokeCap`. Para obter cantos e extremidades arredondados, utilize obrigatoriamente as propriedades `startCap: Cap.roundCap`, `endCap: Cap.roundCap` e `jointType: JointType.round` para garantir compatibilidade e visual arredondado sem falhas de compilação.
 
 ---
 
@@ -234,4 +253,32 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
   ```bash
   docker compose restart traccar
   ```
+
+---
+
+## 📡 18. Configuração de Uploads de Mídia e Limites no Servidor (Nginx / Express / PWA)
+* **Prevenção de Erros Silenciosos de CORS em Falhas de Upload**: No Flutter Web (PWA), quando o cliente tenta enviar arquivos de mídia (como fotos de perfil ou logotipos) maiores do que o limite do servidor (por padrão `client_max_body_size 1M` no Nginx), o servidor rejeita a requisição imediatamente com o status `413 Request Entity Too Large`.
+  - **Regra**: Como as páginas de erro do Nginx por padrão não incluem cabeçalhos de CORS (`Access-Control-Allow-Origin: *`), o navegador bloqueia a resposta. Isso faz com que o Flutter Web capture apenas uma exceção genérica do tipo `ClientException: Failed to fetch`, mascarando o erro real.
+  - **Regra**: Em caso de erros de rede genéricos no upload do frontend, teste o endpoint externamente (via `curl` ou Postman) para inspecionar os headers e o código HTTP de retorno bruto.
+  - **Regra**: Mantenha o limite do Nginx na VPS configurado em um tamanho confortável (mínimo `15m`) no arquivo `/etc/nginx/sites-available/fgaos-api`.
+  - **Regra**: Mantenha uma cópia do arquivo de configuração do Nginx da VPS atualizada em `servidor/nginx/fgaos-api.conf` no repositório para evitar que a configuração de limite de upload seja sobrescrita ou perdida em execuções de setup completo (`--full-setup`).
+
+---
+
+## 📡 19. Regras Específicas do Sentinela GPS (Rastreadores, Filtros e Restrição de Acesso)
+* **Ocultação de Equipamentos Pendentes no Mapa e Dashboards**:
+  - Rastreadores com `lifecycleStatus != 'instalado'` (como `configurado` ou `estoque`) não devem ser mostrados nas áreas de telemetria e operação ativa do Sentinela GPS (como Mapa, Histórico, envio de Comandos, carrossel de telemetria e notificações de Ignição/FCM).
+  - Esses equipamentos devem aparecer apenas na lista geral de Veículos sob a identificação "Aguardando Instalação" (ciano neon). O clique no card desses veículos deve ser interceptado, exibindo um SnackBar informativo e impedindo o redirecionamento ao mapa.
+
+* **Tratamento do Usuário Assis (franciscoassis@gmail.com) no Rastreamento**:
+  - O e-mail do arquiteto do projeto (`franciscoassis@gmail.com`) deve ser considerado como cliente normal (não-admin) para efeitos de rastreamento no app cliente, de modo a evitar que ele veja motos de outros usuários em sua conta de testes.
+  - No backend (`convex_emu_core.js`), a função `isTrackerAdmin` deve retornar `false` para o e-mail dele.
+  - No frontend, o `trackingStreamProvider` deve conter um filtro local para que se o e-mail logado for `franciscoassis@gmail.com`, apenas os veículos associados ao seu e-mail sejam passados no stream.
+
+* **Desenvolvimento sob Restrição de Rede Corporativa**:
+  - Em ambientes corporativos onde conexões SSH/SFTP diretas para a VPS possam estar bloqueadas por firewall, o agente deve priorizar implementar soluções de contorno temporárias no frontend local (como filtros em tempo de execução) para permitir testes imediatos do desenvolvedor no emulador, sem deixar de atualizar os arquivos correspondentes na estrutura local do servidor no workspace para deploy subsequente.
+
+* **De-duplicação de Logs no Playback de Rotas**:
+  - **Regra**: Para evitar uma experiência de navegação travada ou repetitiva no playback ponto a ponto do mapa, sempre aplique uma filtragem de-duplicadora na lista de posições (`HistoryPoint`). Descarte pontos consecutivos onde a alteração geográfica de latitude/longitude seja menor que **~1.5 metros** (`latDiff < 0.000015` e `lngDiff < 0.000015`), independente da velocidade informada no pacote.
+
 
