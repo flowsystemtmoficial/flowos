@@ -1,10 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:clerk_flutter/clerk_flutter.dart';
-import 'package:clerk_auth/clerk_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/convex_client.dart';
-import '../router/app_router.dart';
 
 class MultipleAccountsException implements Exception {
   final List<dynamic> accounts;
@@ -18,111 +15,16 @@ class AuthService {
 
   AuthService({required this.client});
 
-  Future<String> _syncSessionWithConvex(String clerkToken, {String? subdomain}) async {
-    final args = <String, dynamic>{};
-    if (subdomain != null && subdomain.isNotEmpty) {
-      args['subdomain'] = subdomain;
-    }
-
-    // Set Clerk JWT explicitly so the Authorization header is populated correctly.
-    // useClerkAuth=true ensures the session token is NOT injected as args['token'].
-    client.setClerkJwt(clerkToken);
-
-    try {
-      final result = await client.mutation('auth:syncClerkSession', args, false, true);
-      final convexToken = result['token'] as String;
-
-      // Store the Convex session token for subsequent regular calls.
-      client.setToken(convexToken);
-      client.clearClerkJwt();
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, convexToken);
-
-      return convexToken;
-    } catch (e) {
-      client.setToken(null);
-      client.clearClerkJwt();
-      rethrow;
-    }
-  }
-
   /// Logs in using email, password, and optionally a subdomain.
-  /// On web, uses the legacy Convex email+password flow (Clerk not supported on web).
-  /// On mobile, uses Clerk authentication.
   Future<String> login({
     required String email,
     required String password,
     String? subdomain,
   }) async {
-    // On web, clerk_flutter does not support browser-based auth.
-    // Fall back to the legacy Convex email+password session flow.
-    if (kIsWeb) {
-      return await _loginWithConvexDirect(email: email, password: password, subdomain: subdomain);
-    }
-
-    final args = {'email': email, 'password': password};
-    if (subdomain != null && subdomain.isNotEmpty) {
-      args['subdomain'] = subdomain;
-    }
-
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      try {
-        await clerkAuth.attemptSignIn(
-          strategy: Strategy.password,
-          identifier: email,
-          password: password,
-        );
-      } catch (e) {
-        if (e is ClerkError) {
-          final extErrors = e.errors?.errors;
-          if (extErrors != null && extErrors.isNotEmpty && extErrors.first.code == 'session_exists') {
-            debugPrint('AuthService: Session already exists during login, reusing it.');
-            final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-            final token = tokenObj.jwt;
-            return await _syncSessionWithConvex(token, subdomain: subdomain);
-          }
-        }
-        rethrow;
-      }
-
-      final signIn = clerkAuth.client.signIn;
-      debugPrint('AuthService: attemptSignIn completed.');
-      debugPrint('AuthService: signIn status: ${signIn?.status.name}');
-      
-      if (signIn?.status.name == 'needs_second_factor') {
-        debugPrint('AuthService: needs_second_factor detected. Triggering prepareSignIn via emailCode');
-        await clerkAuth.attemptSignIn(strategy: Strategy.emailCode);
-        return 'needs_second_factor';
-      }
-
-      if (signIn?.status.name == 'complete' && signIn?.createdSessionId != null) {
-        try {
-          final session = clerkAuth.client.sessions.firstWhere(
-            (s) => s.id == signIn!.createdSessionId!,
-          );
-          await clerkAuth.activate(session);
-          debugPrint('AuthService: Session activated successfully!');
-        } catch (e) {
-          debugPrint('AuthService: could not automatically activate session: $e');
-        }
-      }
-
-      final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-      final token = tokenObj.jwt;
-
-      debugPrint('AuthService: Login Clerk successful.');
-
-      return await _syncSessionWithConvex(token, subdomain: subdomain);
-    } catch (e) {
-      debugPrint('AuthService: Clerk login error: $e');
-      rethrow;
-    }
+    return await _loginWithConvexDirect(email: email, password: password, subdomain: subdomain);
   }
 
-  /// Login direto via Convex (email + senha) para plataformas onde o Clerk
-  /// não é suportado (ex: web).
+  /// Login direto via Convex (email + senha) chamando a VPS.
   Future<String> _loginWithConvexDirect({
     required String email,
     required String password,
@@ -139,7 +41,7 @@ class AuthService {
       client.setToken(token);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_tokenKey, token);
-      debugPrint('AuthService: Login Convex direto (web) bem-sucedido.');
+      debugPrint('AuthService: Login Convex direto bem-sucedido.');
       return token;
     } catch (e) {
       debugPrint('AuthService: Erro no login Convex direto: $e');
@@ -148,45 +50,8 @@ class AuthService {
   }
 
   Future<String> completeSecondFactor(String code) async {
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      try {
-        await clerkAuth.attemptSignIn(strategy: Strategy.emailCode, code: code);
-      } catch (e) {
-        if (e is ClerkError) {
-          final extErrors = e.errors?.errors;
-          if (extErrors != null && extErrors.isNotEmpty && extErrors.first.code == 'session_exists') {
-            debugPrint('AuthService: Session already exists during 2FA, reusing it.');
-            final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-            final token = tokenObj.jwt;
-            return await _syncSessionWithConvex(token);
-          }
-        }
-        rethrow;
-      }
-
-      final signIn = clerkAuth.client.signIn;
-      if (signIn?.status.name == 'complete' && signIn?.createdSessionId != null) {
-        try {
-          final session = clerkAuth.client.sessions.firstWhere(
-            (s) => s.id == signIn!.createdSessionId!,
-          );
-          await clerkAuth.activate(session);
-        } catch (e) {
-          debugPrint('AuthService: could not automatically activate session: $e');
-        }
-      }
-
-      final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-      final token = tokenObj.jwt;
-
-      debugPrint('AuthService: Second factor Clerk successful.');
-
-      return await _syncSessionWithConvex(token);
-    } catch (e) {
-      debugPrint('AuthService: Clerk second factor error: $e');
-      rethrow;
-    }
+    // 2FA não implementado localmente sem Clerk.
+    throw UnimplementedError('2FA não suportado nesta versão sem Clerk.');
   }
 
   /// Checks the login status of an email.
@@ -198,111 +63,35 @@ class AuthService {
     if (subdomain != null && subdomain.isNotEmpty) {
       args['subdomain'] = subdomain;
     }
-    // We pass skipToken: true because this is a public query that doesn't expect a token arg.
     final result = await client.query('auth:checkLoginStatus', args, true);
-    return Map<String, dynamic>.from(result);
+    return Map<String, dynamic>.from(result ?? {});
   }
 
-  /// Logs in using Google ID Token.
-  /// Returns the session token on success.
+  /// Logs in using Google ID Token (not supported locally without Clerk).
   Future<String> loginWithGoogle({
     String? subdomain,
   }) async {
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      await clerkAuth.ssoSignIn(
-        rootNavigatorKey.currentContext!,
-        Strategy.oauthGoogle,
-      );
-
-      final clerkUser = clerkAuth.client.user;
-      if (clerkUser != null && subdomain == null) {
-        final email = clerkUser.email;
-        if (email != null) {
-          final status = await checkLoginStatus(email: email);
-          if (status['multiple'] == true) {
-            throw MultipleAccountsException(status['accounts'] as List<dynamic>);
-          }
-        }
-      }
-
-      final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-      final token = tokenObj.jwt;
-
-      debugPrint('AuthService: Google Login successful, saving token.');
-
-      return await _syncSessionWithConvex(token, subdomain: subdomain);
-    } catch (e) {
-      debugPrint('AuthService: Clerk Google login error: $e');
-      rethrow;
-    }
+    throw UnimplementedError('Login Google não suportado nesta versão.');
   }
 
   Future<String> syncGoogleSession(String subdomain) async {
-    final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-    final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-    final token = tokenObj.jwt;
-    return await _syncSessionWithConvex(token, subdomain: subdomain);
+    throw UnimplementedError('Sincronização Google não suportada.');
   }
 
   Future<void> sendPasswordResetCode({required String email}) async {
-    final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-    await clerkAuth.attemptSignIn(
-      strategy: Strategy.resetPasswordEmailCode,
-      identifier: email,
-    );
+    // Não implementado.
   }
 
   Future<String> completePasswordReset({
     required String code,
     required String newPassword,
   }) async {
-    final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-    await clerkAuth.attemptSignIn(
-      strategy: Strategy.resetPasswordEmailCode,
-      code: code,
-      password: newPassword,
-    );
-    
-    final signIn = clerkAuth.client.signIn;
-    if (signIn?.status.name == 'complete' && signIn?.createdSessionId != null) {
-      try {
-        final session = clerkAuth.client.sessions.firstWhere(
-          (s) => s.id == signIn!.createdSessionId!,
-        );
-        await clerkAuth.activate(session);
-      } catch (e) {
-        debugPrint('AuthService: could not automatically activate session in completePasswordReset: $e');
-      }
-    }
-
-    final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-    final token = tokenObj.jwt;
-    
-    client.setToken(token);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
-    
-    return token;
+    throw UnimplementedError('Reset de senha não suportado.');
   }
 
   /// Logs out the current user.
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
-    
-    try {
-      // Try to logout from Clerk
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      final sessionId = clerkAuth.session?.id;
-      if (sessionId != null) {
-        // Just clear the local session since clerk_flutter might not expose a direct revoke method yet on session
-        // Or we can try to sign out:
-        await clerkAuth.signOut();
-      }
-    } catch (e) {
-      debugPrint('AuthService: Clerk logout failed: $e');
-    }
-
     client.setToken(null);
     await prefs.remove(_tokenKey);
     await prefs.remove(_userKey);
@@ -381,7 +170,6 @@ class AuthService {
   }
 
   /// Looks up a Training Center by its unique numeric code.
-  /// Returns a map with {_id, name, subdomain} if found, or null if not found.
   Future<Map<String, dynamic>?> lookupCtByCode(String code) async {
     final result = await client.query('unidades:getCtByCode', {'code': code}, true);
     return result != null ? Map<String, dynamic>.from(result) : null;
@@ -433,40 +221,15 @@ class AuthService {
     if (categoryIds != null) args['categoryIds'] = categoryIds;
     if (planId != null) args['planId'] = planId;
 
-    // AQUI INICIA A INTEGRAÇÃO NATIVA CLERK
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      await clerkAuth.attemptSignUp(
-        emailAddress: email,
-        password: password,
-        firstName: name.split(' ').first,
-        lastName: name.split(' ').length > 1 ? name.split(' ').last : '',
-      );
-    } catch (e) {
-      debugPrint('AuthService: Clerk signUp error: $e');
-      // Depending on rules, we might throw here or continue to create it in Convex only (fallback).
-      // Since it's a full integration, we should probably fail if Clerk fails.
-      rethrow;
-    }
-
     final result = await client.mutation('auth:register', args, true);
     final String token = result['token'];
 
-    // Try to get Clerk token if session exists, else fallback to Convex token
-    String finalToken = token;
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-      final clerkToken = tokenObj.jwt;
-      finalToken = clerkToken;
-    } catch (_) {}
-
     // Set token in client and save
-    client.setToken(finalToken);
+    client.setToken(token);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, finalToken);
+    await prefs.setString(_tokenKey, token);
 
-    return finalToken;
+    return token;
   }
 
   /// Registers a new Unidade Owner (Admin).
@@ -487,34 +250,15 @@ class AuthService {
       'subdomain': subdomain,
     };
 
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      await clerkAuth.attemptSignUp(
-        emailAddress: email,
-        password: password,
-      );
-    } catch (e) {
-      debugPrint('AuthService: Clerk signUp error (CtOwner): $e');
-      rethrow;
-    }
-
     final result = await client.mutation('auth:registerCtOwner', args, true);
     final String token = result['token'];
 
-    String finalToken = token;
-    try {
-      final clerkAuth = ClerkAuth.of(rootNavigatorKey.currentContext!, listen: false);
-      final tokenObj = await clerkAuth.sessionToken(templateName: 'convex');
-      final clerkToken = tokenObj.jwt;
-      finalToken = clerkToken;
-    } catch (_) {}
-
     // Set token in client and save
-    client.setToken(finalToken);
+    client.setToken(token);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, finalToken);
+    await prefs.setString(_tokenKey, token);
 
-    return finalToken;
+    return token;
   }
 
   /// Completes the student profile setup/onboarding.

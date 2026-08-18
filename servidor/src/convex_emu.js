@@ -8,6 +8,7 @@ import { grillQueries, grillMutations, grillActions } from './routes/grill_route
 import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
+import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitflow_routes.js';
 
 // ── Banco de Dados: Migrações de Inicialização (Garante colunas dinâmicas) ───
 (async () => {
@@ -90,18 +91,21 @@ const queryHandlers = {
   ...grillQueries,
   ...barberQueries,
   ...billingQueries,
-  ...trackerQueries
+  ...trackerQueries,
+  ...fitflowQueries
 };
 
 const mutationHandlers = {
   ...grillMutations,
   ...barberMutations,
   ...billingMutations,
-  ...trackerMutations
+  ...trackerMutations,
+  ...fitflowMutations
 };
 
 const actionHandlers = {
-  ...grillActions
+  ...grillActions,
+  ...fitflowActions
 };
 
 // ── 1. ROTA DE QUERIES ────────────────────────────────────────────────────────

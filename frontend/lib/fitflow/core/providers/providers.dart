@@ -1,13 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/network/convex_client.dart' show convexUrlProvider;
 import '../network/convex_client.dart';
 import '../auth/auth_service.dart';
 import '../repositories/member_repository.dart';
 
 /// Provider do cliente HTTP do Convex.
 final convexClientProvider = Provider<ConvexClient>((ref) {
-  return ConvexClient(baseUrl: 'https://zany-cricket-430.convex.cloud');
+  final baseUrl = ref.watch(convexUrlProvider);
+  return ConvexClient(baseUrl: baseUrl);
 });
 
 /// Provider do serviço de autenticação.

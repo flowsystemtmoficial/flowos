@@ -62,10 +62,12 @@ const CAN_CREATE = {
   flowos_admin: ['barber_admin', 'barber', 'barber_receptionist',
     'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa',
     'tracker_admin', 'tracker_user',
+    'fitflow_admin', 'fitflow_manager', 'fitflow_instructor', 'fitflow_user',
     'flowos_admin'],
   barber_admin: ['barber', 'barber_receptionist'],
   grill_admin: ['grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
   tracker_admin: ['tracker_user'],
+  fitflow_admin: ['fitflow_manager', 'fitflow_instructor', 'fitflow_user'],
 };
 
 // ── Quais roles podem acessar cada app (flavor) ───────────────────────────────
@@ -78,6 +80,7 @@ const APP_ROLES = {
   barberflow: ['flowos_admin', 'barber_admin', 'barber', 'barber_receptionist'],
   grillflow: ['flowos_admin', 'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
   tracker: ['flowos_admin', 'tracker_admin', 'tracker_user'],
+  fitflow: ['flowos_admin', 'fitflow_admin', 'fitflow_manager', 'fitflow_instructor', 'fitflow_user'],
 };
 
 export { APP_ROLES };
@@ -94,6 +97,10 @@ const ROLE_APP = {
   grill_caixa: 'grillflow',
   tracker_admin: 'tracker',
   tracker_user: 'tracker',
+  fitflow_admin: 'fitflow',
+  fitflow_manager: 'fitflow',
+  fitflow_instructor: 'fitflow',
+  fitflow_user: 'fitflow',
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
