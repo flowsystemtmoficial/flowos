@@ -31,7 +31,16 @@ final userContextProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
   try {
     final convex = ref.watch(convexClientProvider);
     final contextData = await convex.query("api:getUserContext", <String, dynamic>{});
-    return contextData as Map<String, dynamic>?;
+    final contextMap = contextData as Map<String, dynamic>?;
+
+    if (contextMap != null) {
+      final hasOrg = contextMap['organization'] != null;
+      Future.microtask(() {
+        ref.read(hasWorkspaceProvider.notifier).state = hasOrg;
+      });
+    }
+
+    return contextMap;
   } catch (e) {
     print("Erro ao buscar contexto do usuário: $e");
     return null;

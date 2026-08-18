@@ -192,6 +192,111 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
     }
   }
 
+  Future<void> _resetUserAccount(String email) async {
+    setState(() {
+      _isSending = true;
+    });
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('api:resetUserAccount', {
+        'email': email,
+      });
+
+      // Recarrega o plano e os estados locais
+      await _loadUserPlan();
+      ref.invalidate(userContextProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Conta da Agenda OS resetada com sucesso! O usuário foi redefinido para o Onboarding.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao resetar conta: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showResetAccountConfirmation(String email) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: AlertDialog(
+            backgroundColor: const Color(0xFF16161C),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Colors.white10),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 28),
+                SizedBox(width: 10),
+                Text(
+                  'Confirmar Reset de Conta',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ],
+            ),
+            content: const Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Atenção! Esta ação é definitiva para os dados da Agenda OS.',
+                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600, height: 1.4),
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Será excluída permanentemente a organização, todos os agendamentos, equipe, serviços e dados financeiros vinculados a ela.\n\n'
+                  'O usuário será redefinido para o Onboarding na próxima inicialização do app.',
+                  style: TextStyle(color: FlowTheme.textSecondary, fontSize: 13, height: 1.5),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text('Resetar Conta', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await _resetUserAccount(email);
+    }
+  }
+
   @override
   void dispose() {
     _mapController?.dispose();
@@ -1147,6 +1252,24 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                               icon: const Icon(Icons.change_circle_outlined, color: Color(0xFF00F0FF)),
                               onPressed: () => _showChangePlanDialog(email),
                               tooltip: 'Alterar Plano',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildDetailRow(
+                                icon: Icons.refresh_rounded,
+                                label: 'Resetar Conta (Agenda OS)',
+                                value: 'Limpar organização e redefinir para o Onboarding',
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+                              onPressed: _isSending ? null : () => _showResetAccountConfirmation(email),
+                              tooltip: 'Resetar Workspace',
                             ),
                           ],
                         ),

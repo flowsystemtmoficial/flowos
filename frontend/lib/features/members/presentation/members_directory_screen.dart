@@ -7,6 +7,7 @@ import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/auth/business_localization.dart';
 
 class MembersDirectoryScreen extends ConsumerWidget {
   const MembersDirectoryScreen({super.key});
@@ -34,6 +35,7 @@ class MembersDirectoryScreen extends ConsumerWidget {
     final double childAspectRatio = cellWidth / cardHeight;
 
     final activePlan = ref.watch(agendaOsPlanProvider);
+    final loc = ref.watch(businessLocalizationProvider);
 
     final modules = [
       _DirectoryItem(
@@ -46,12 +48,14 @@ class MembersDirectoryScreen extends ConsumerWidget {
         isPush: true,
       ),
       _DirectoryItem(
-        title: 'Barbeiros',
-        subtitle: 'Escalas, serviços e comissões',
-        eyebrow: 'EQUIPE DA BARBEARIA',
+        title: loc.barbersText,
+        subtitle: loc.teamSubtitle,
+        eyebrow: loc.isTattoo ? 'EQUIPE DO ESTÚDIO' : 'EQUIPE DA BARBEARIA',
         route: '/members/directory/list/barbeiro',
         glowColor: const Color(0xFFA855F7), // Roxo
-        coverPath: 'assets/capas/barberflow/membros_barbeiros.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/membros_barbeiros.jpg'
+            : 'assets/capas/barberflow/membros_barbeiros.jpg',
         isPush: true,
       ),
       _DirectoryItem(
@@ -79,10 +83,10 @@ class MembersDirectoryScreen extends ConsumerWidget {
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          title: const FlowAppBarTitle(
-            title: 'Membros', 
+          title: FlowAppBarTitle(
+            title: loc.isTattoo ? 'Artistas & Equipe' : 'Membros', 
             icon: Icons.people_outline, 
-            gradientColors: [Colors.purpleAccent, Colors.deepPurple],
+            gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
           ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),

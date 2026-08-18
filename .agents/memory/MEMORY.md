@@ -22,4 +22,7 @@
 - [reference] Splash de vídeo multi-flavor: chave SharedPreferences por flavor + condição no app.dart → tech-decisions.md
 - [project] Sincronização em tempo real das mutations de trackers com o Traccar e ciclo de vida do equipamento (estoque, configurado, instalado) → tech-decisions.md
 - [reference] Configuração remota do servidor J16 via SMS prioriza IP direto da VPS para evitar falhas silenciosas de DNS → tech-decisions.md
+- [project] Integração do FitFlow com a VPS e remoção completa do Clerk para login Convex direto → tech-decisions.md
+- [reference] Comandos Prisma na VPS devem ser rodados dentro de /root/servidor_tcp/prisma para usar o pacote local → tech-decisions.md
+- [reference] Diretrizes para execução segura de migrações e scripts locais com túnel SSH e dotenv → tech-decisions.md
 

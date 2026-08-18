@@ -15,6 +15,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/utils/url_helper.dart';
 import '../data/service_service.dart';
 import '../../members/data/member_service.dart';
+import '../../../core/auth/business_localization.dart';
 
 class NewServiceScreen extends ConsumerStatefulWidget {
   final ServiceModel? serviceToEdit;
@@ -863,12 +864,6 @@ class _LibrarySelectionDialogState extends ConsumerState<_LibrarySelectionDialog
   List<dynamic> _images = [];
   bool _isLoading = true;
 
-  final List<String> _localAssets = const [
-    'assets/cortes/Gemini_Generated_Image_1liird1liird1lii.jpeg',
-    'assets/cortes/Gemini_Generated_Image_9gi3de9gi3de9gi3.jpeg',
-    'assets/cortes/Gemini_Generated_Image_hfhghihfhghihfhg.jpeg',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -893,15 +888,28 @@ class _LibrarySelectionDialogState extends ConsumerState<_LibrarySelectionDialog
 
   @override
   Widget build(BuildContext context) {
-    final totalItems = _localAssets.length + _images.length;
+    final loc = ref.watch(businessLocalizationProvider);
+    final localAssets = loc.isTattoo
+        ? const [
+            'assets/cortes/tattoo_flash_1.jpg',
+            'assets/cortes/tattoo_flash_2.jpg',
+            'assets/cortes/tattoo_flash_3.jpg',
+          ]
+        : const [
+            'assets/cortes/Gemini_Generated_Image_1liird1liird1lii.jpeg',
+            'assets/cortes/Gemini_Generated_Image_9gi3de9gi3de9gi3.jpeg',
+            'assets/cortes/Gemini_Generated_Image_hfhghihfhghihfhg.jpeg',
+          ];
+
+    final totalItems = localAssets.length + _images.length;
 
     return AlertDialog(
       backgroundColor: const Color(0xFF13131A),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const FlowAppBarTitle(
-        title: 'Biblioteca de Cortes',
+      title: FlowAppBarTitle(
+        title: loc.libraryOfHaircuts,
         icon: Icons.photo_library_outlined,
-        gradientColors: [Colors.purpleAccent, Colors.deepPurple],
+        gradientColors: const [Colors.purpleAccent, Colors.deepPurple],
       ),
       content: SizedBox(
         width: double.maxFinite,
@@ -917,10 +925,10 @@ class _LibrarySelectionDialogState extends ConsumerState<_LibrarySelectionDialog
                 ),
                 itemCount: totalItems,
                 itemBuilder: (context, index) {
-                  final isLocal = index < _localAssets.length;
+                  final isLocal = index < localAssets.length;
                   final String imgPath = isLocal
-                      ? _localAssets[index]
-                      : _images[index - _localAssets.length]['url'] as String;
+                      ? localAssets[index]
+                      : _images[index - localAssets.length]['url'] as String;
 
                   return GestureDetector(
                     onTap: () {

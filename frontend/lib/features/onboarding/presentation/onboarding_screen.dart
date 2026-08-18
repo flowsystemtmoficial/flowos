@@ -16,6 +16,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _businessNameController = TextEditingController();
   bool _isLoading = false;
+  String _selectedBusinessType = 'barber'; // 'barber' ou 'tattoo'
 
   @override
   void initState() {
@@ -45,11 +46,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     try {
       final slug = _generateSlug(businessName);
       
-      // Chamada REAl para o Banco de Dados Convex via HTTP REST
+      // Chamada REAL para o Banco de Dados Convex via HTTP REST
       final convex = ref.read(convexClientProvider);
       await convex.mutation('api:createOrganization', <String, dynamic>{
         'name': businessName,
         'slug': slug,
+        'businessType': _selectedBusinessType,
       });
       
       // Assim que criado, atualizamos a máquina de estados local.
@@ -71,6 +73,71 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
+  Widget _buildBusinessTypeCard({
+    required String type,
+    required String title,
+    required IconData icon,
+    required String description,
+  }) {
+    final isSelected = _selectedBusinessType == type;
+    final primaryColor = Theme.of(context).primaryColor;
+    
+    return GestureDetector(
+      onTap: () => setState(() => _selectedBusinessType = type),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isSelected 
+              ? primaryColor.withValues(alpha: 0.08) 
+              : FlowTheme.surface.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected 
+                ? primaryColor 
+                : Colors.white.withValues(alpha: 0.05),
+            width: isSelected ? 1.8 : 1.0,
+          ),
+          boxShadow: isSelected ? [
+            BoxShadow(
+              color: primaryColor.withValues(alpha: 0.15),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ] : [],
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 28,
+              color: isSelected ? primaryColor : FlowTheme.textSecondary.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: TextStyle(
+                color: isSelected ? Colors.white : FlowTheme.textSecondary,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              description,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: FlowTheme.textSecondary.withValues(alpha: 0.5),
+                fontSize: 9.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(appConfigProvider);
@@ -79,7 +146,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     IconData getHeaderIcon() {
       switch (config.flavor) {
         case Flavor.barber:
-          return Icons.content_cut_rounded;
+          return _selectedBusinessType == 'tattoo' ? Icons.brush_rounded : Icons.content_cut_rounded;
         case Flavor.grillflow:
           return Icons.restaurant_rounded;
         case Flavor.tracker:
@@ -94,7 +161,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     String getHintText() {
       switch (config.flavor) {
         case Flavor.barber:
-          return 'Ex: Barbearia do João';
+          return _selectedBusinessType == 'tattoo' ? 'Ex: Estúdio Ink Art' : 'Ex: Barbearia do João';
         case Flavor.grillflow:
           return 'Ex: Restaurante Bom Gosto';
         case Flavor.tracker:
@@ -109,7 +176,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     String getBusinessLabel() {
       switch (config.flavor) {
         case Flavor.barber:
-          return 'sua barbearia';
+          return _selectedBusinessType == 'tattoo' ? 'seu estúdio' : 'sua barbearia';
         case Flavor.grillflow:
           return 'seu restaurante';
         case Flavor.tracker:
@@ -124,85 +191,118 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Scaffold(
       backgroundColor: FlowTheme.background,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(
-                getHeaderIcon(),
-                size: 80,
-                color: Theme.of(context).primaryColor,
-              ),
-              const SizedBox(height: 32),
-              
-              Text(
-                'Bem-vindo ao ${config.appName}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.displayMedium,
-              ),
-              const SizedBox(height: 12),
-              
-              Text(
-                'Identificamos que você ainda não possui um ambiente (Workspace) configurado. Como devemos chamar ${getBusinessLabel()}?',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4),
-              ),
-              const SizedBox(height: 48),
-              
-              // Formulário de Criação (Apenas 1 campo obrigatório)
-              Container(
-                decoration: BoxDecoration(
-                  color: FlowTheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.05),
-                  ),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 48),
+                Icon(
+                  getHeaderIcon(),
+                  size: 80,
+                  color: Theme.of(context).primaryColor,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                child: TextField(
-                  controller: _businessNameController,
-                  autofocus: true,
-                  style: const TextStyle(
-                    color: FlowTheme.textPrimary, 
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(height: 32),
+                
+                Text(
+                  'Bem-vindo ao ${config.appName}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.displayMedium,
+                ),
+                const SizedBox(height: 12),
+                
+                Text(
+                  'Identificamos que você ainda não possui um ambiente (Workspace) configurado. Como devemos chamar ${getBusinessLabel()}?',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4),
+                ),
+                const SizedBox(height: 32),
+
+                // Seletor de Tipo de Negócio (Apenas para o flavor de Barber/Agenda OS)
+                if (config.flavor == Flavor.barber) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildBusinessTypeCard(
+                          type: 'barber',
+                          title: 'Barbearia',
+                          icon: Icons.content_cut_rounded,
+                          description: 'Cortes, barbas e comissões',
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: _buildBusinessTypeCard(
+                          type: 'tattoo',
+                          title: 'Estúdio Tattoo',
+                          icon: Icons.brush_rounded,
+                          description: 'Tattoos, flashes e sessões',
+                        ),
+                      ),
+                    ],
                   ),
-                  cursorColor: Theme.of(context).primaryColor,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    hintText: getHintText(),
-                    hintStyle: TextStyle(
-                      color: FlowTheme.textSecondary.withValues(alpha: 0.5),
-                      fontWeight: FontWeight.normal,
+                  const SizedBox(height: 32),
+                ],
+                
+                // Formulário de Criação (Apenas 1 campo obrigatório)
+                Container(
+                  decoration: BoxDecoration(
+                    color: FlowTheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.05),
                     ),
-                    border: InputBorder.none,
-                    icon: Icon(Icons.storefront_rounded, color: Theme.of(context).primaryColor),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: TextField(
+                    controller: _businessNameController,
+                    style: const TextStyle(
+                      color: FlowTheme.textPrimary, 
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    cursorColor: Theme.of(context).primaryColor,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      hintText: getHintText(),
+                      hintStyle: TextStyle(
+                        color: FlowTheme.textSecondary.withValues(alpha: 0.5),
+                        fontWeight: FontWeight.normal,
+                      ),
+                      border: InputBorder.none,
+                      icon: Icon(
+                        _selectedBusinessType == 'tattoo' && config.flavor == Flavor.barber
+                            ? Icons.brush_rounded 
+                            : Icons.storefront_rounded, 
+                        color: Theme.of(context).primaryColor,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 32),
-              
-              ElevatedButton.icon(
-                onPressed: isButtonEnabled ? _createWorkspace : null,
-                icon: _isLoading 
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: FlowTheme.background, strokeWidth: 2))
-                    : const Icon(Icons.rocket_launch_rounded),
-                label: Text(_isLoading ? 'Configurando Nuvem...' : 'Criar Workspace'),
-              ),
-              const SizedBox(height: 16),
-              TextButton.icon(
-                onPressed: _isLoading
-                    ? null
-                    : () => ref.read(authStateProvider.notifier).logout(),
-                icon: const Icon(Icons.logout, color: FlowTheme.textSecondary),
-                label: const Text(
-                  'Sair da conta',
-                  style: TextStyle(color: FlowTheme.textSecondary),
+                const SizedBox(height: 32),
+                
+                ElevatedButton.icon(
+                  onPressed: isButtonEnabled ? _createWorkspace : null,
+                  icon: _isLoading 
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: FlowTheme.background, strokeWidth: 2))
+                      : const Icon(Icons.rocket_launch_rounded),
+                  label: Text(_isLoading ? 'Configurando Nuvem...' : 'Criar Workspace'),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  onPressed: _isLoading
+                      ? null
+                      : () => ref.read(authStateProvider.notifier).logout(),
+                  icon: const Icon(Icons.logout, color: FlowTheme.textSecondary),
+                  label: const Text(
+                    'Sair da conta',
+                    style: TextStyle(color: FlowTheme.textSecondary),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

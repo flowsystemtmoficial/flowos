@@ -1,7 +1,7 @@
 ---
 type: reference
 created: 2026-08-04
-updated: 2026-08-04
+updated: 2026-08-18
 ---
 
 # Tech Decisions - Transição Arquitetural FlowOS
@@ -10,13 +10,13 @@ updated: 2026-08-04
 - **Migração do Convex para PostgreSQL + PostGIS**: Banco de dados centralizado em contêiner Docker (`always-restart`) na VPS `167.172.136.42`.
 - **Proteção de Memória**: Criação de 2GB de Swap e `swappiness` ajustado para 10 para prevenção de OOM Killer do Postgres.
 - **Emulador Convex (`convex_emu.js`)**: Servidor Express em Node.js rodando no PM2 da VPS (porta 4000) servindo respostas baseadas em consultas Postgres, eliminando Convex Cloud.
-- **Remoção do Clerk**: Autenticação migrada 100% para Firebase Auth nos aplicativos clientes.
+- **Remoção do Clerk**: Autenticação migrada 100% para Firebase Auth nos aplicativos clientes (BarberFlow/GrillFlow) e para login Convex/JWT próprio no FitFlow.
 - **Estrutura da gt_invoices**: Adicionada a coluna `notes text` na tabela `gt_invoices` na VPS, usada para persistir o tipo de plano (`barberflow:premium` ou `barberflow:basic`) durante a geração da fatura Pix.
 
 ## 2. Multi-Tenancy e Autorização (Admin vs. Cliente)
 - **Cabeçalho `X-App-Flavor`**: 
-  - O `ConvexClient` no Flutter envia `X-App-Flavor` (`flowos` para painel Admin, `tracker` para App Cliente).
-  - O emulador da VPS checa o cabeçalho: se for `flowos`, libera acesso completo sem filtros (Admin). Se for `tracker`, decodifica o JWT do Firebase no header `Authorization` e filtra veículos/rastreadores apenas para o e-mail do cliente correspondente.
+  - O `ConvexClient` no Flutter envia `X-App-Flavor` (`flowos` para painel Admin, `tracker` para App Cliente, `fitflow` para FitFlow).
+  - O emulador da VPS checa o cabeçalho: se for `flowos`, libera acesso completo sem filtros (Admin). Se for `tracker` ou `fitflow`, decodifica o JWT local no header `Authorization` e filtra dados baseando-se na conta vinculada ao e-mail correspondente.
 
 ## 3. Gestão de Clientes e Segurança
 - **Criação de Clientes com Senha**: 
@@ -36,7 +36,7 @@ updated: 2026-08-04
 ## 6. Splash de Vídeo (`SplashVideoScreen`) — Padrão Multi-Flavor
 - **Controle de "já exibido"**: O splash de vídeo usa `SharedPreferences` com uma chave por flavor (`tracker_splash_video_shown`, `barber_splash_video_shown`) para exibir apenas na primeira abertura.
 - **Condição no `app.dart`**: O bloco que controla o splash verifica `(config.flavor == Flavor.tracker || config.flavor == Flavor.barber) && !kIsWeb`.
-- **Regra**: Para adicionar splash de vídeo a um novo flavor, adicione a chave de prefs correspondente em `_initApp()` e `_onSplashVideoFinished()`, e inclua o flavor na condição do `build()`.
+- **Regra**: Para adicionar splash de vídeo a um novo flavor, adicione a chave de prefs correspondente em `_initApp()` and `_onSplashVideoFinished()`, e inclua o flavor na condição do `build()`.
 - **Web**: O splash de vídeo **nunca** roda na web (`!kIsWeb` é obrigatório). Apenas mobile (Android/iOS).
 
 ## 7. Sincronização e Conectividade de Rastreadores (Traccar & J16)
@@ -46,5 +46,22 @@ updated: 2026-08-04
 
 ## 8. Prioridade de Roteamento (GoRouter)
 - **Casamento de Rotas no router.dart**: Para evitar que rotas parametrizadas (ex: `/:userId`) interceptem e capturem requisições de sub-rotas estáticas (ex: `/new`), rotas estáticas e mais específicas devem sempre ser definidas acima e com maior precedência.
+
+## 9. Integração do FitFlow (PWA & VPS)
+- **Remoção do Clerk e SSO**: A dependência do Clerk foi totalmente removida do frontend do FitFlow. A autenticação foi unificada por login direto via Convex, conectando-se diretamente à VPS.
+- **Banco de Dados do FitFlow**: Criamos um pool separado em `db_fitflow.js` apontando para o banco `db_fitflow` na VPS. Foram estruturadas 14 tabelas (incluindo turmas, faturas, loja, sponsors e membros) via Prisma.
+- **Roteamento de API Emulada**: Criado o submódulo `fitflow_routes.js` que emula as queries, mutations e actions essenciais do Convex no Express, permitindo o funcionamento completo das features do FitFlow.
+- **Configuração de Execução do Prisma na VPS**: Para evitar timeouts de download e falta de memória na VPS, os comandos Prisma (ex: `npx prisma db push`) devem ser executados obrigatoriamente dentro do diretório `/root/servidor_tcp/prisma` (onde a instalação local do Prisma está presente).
+
+## 10. Execução de Migrações e Scripts de Banco de Dados Localmente
+- **Túnel SSH Obrigatório**: Para conectar scripts locais ao PostgreSQL da VPS, certifique-se de que o túnel SSH local está ativo na porta 5432: `ssh -o StrictHostKeyChecking=no -N -L 5432:localhost:5432 root@167.172.136.42`.
+- **Resolução do Caminho do `.env`**: Em scripts contidos em `servidor/scripts/migrations/`, sempre carregue o arquivo de ambiente subindo dois níveis com `path.join(__dirname, '../../.env')` em vez de um único nível para evitar carregamento nulo.
+- **Sanitização de Aspas da URL**: Como strings de conexão do `.env` podem conter aspas literais, limpe-as antes de instanciar o `Pool` para evitar o erro `SCRAM-SERVER-FIRST-MESSAGE: client password must be a string`:
+  ```javascript
+  let connectionString = process.env.GUARDIAN_DATABASE_URL;
+  if (connectionString && connectionString.startsWith('"') && connectionString.endsWith('"')) {
+    connectionString = connectionString.slice(1, -1);
+  }
+  ```
 
 

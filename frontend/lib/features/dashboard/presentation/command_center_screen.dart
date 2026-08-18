@@ -9,10 +9,11 @@ import 'widgets/barber_promo_carousel.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/network/convex_client.dart';
-// Import do provider do financeiro para mudar a aba caso o usuário pesquise pelas métricas
+// Import do provider do financeiro para mudar a aba caso o usuário pesruise pelas métricas
 import '../../finance/data/finance_service.dart';
 import 'agenda_os_plans_provider.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
+import '../../../core/auth/business_localization.dart';
 
 class CommandCenterScreen extends ConsumerStatefulWidget {
   const CommandCenterScreen({super.key});
@@ -24,28 +25,22 @@ class CommandCenterScreen extends ConsumerStatefulWidget {
 class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
   final TextEditingController _searchController = TextEditingController();
   List<_SearchableScreen> _searchResults = [];
-  bool _isLoading = true;
+  bool _isLoading = false;
   bool _imagesLoaded = false;
+  bool _isSearching = false;
+  List<_SearchableScreen> _filteredScreens = [];
 
   @override
   void initState() {
     super.initState();
-    // Atrasar a renderização dos blurs pesados para garantir uma transição de tela suave
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _preloadAssets();
     });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_imagesLoaded) {
-      _preloadAssets();
-    }
   }
 
   Future<void> _preloadAssets() async {
@@ -57,6 +52,13 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         precacheImage(const AssetImage('assets/capas/barberflow/cover_agendamentos.jpg'), context),
         precacheImage(const AssetImage('assets/capas/barberflow/cover_financeiro.jpg'), context),
         precacheImage(const AssetImage('assets/capas/barberflow/cover_configuracoes.jpg'), context),
+        // Capas do Tattoo Studio
+        precacheImage(const AssetImage('assets/capas/tattooflow/cover_gerenciar.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/tattooflow/cover_portal.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/tattooflow/cover_agendamentos.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/tattooflow/cover_financeiro.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/tattooflow/membros_barbeiros.jpg'), context),
+        // Icons
         precacheImage(const AssetImage('assets/icons/agendar.png'), context),
         precacheImage(const AssetImage('assets/icons/corte-realizado.png'), context),
         precacheImage(const AssetImage('assets/icons/nova-despesa.png'), context),
@@ -78,82 +80,84 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
   }
 
   // Mapeamento de telas pesquisáveis do app BarberFlow
-  late final List<_SearchableScreen> _searchableScreens = [
-    _SearchableScreen(
-      title: 'Membros (Equipe)',
-      description: 'Gerenciamento de barbeiros e membros da equipe',
-      route: '/members/directory',
-      icon: CupertinoIcons.group,
-    ),
-    _SearchableScreen(
-      title: 'Serviços',
-      description: 'Catálogo de cortes, preços e tempos de atendimento',
-      route: '/members/services',
-      icon: CupertinoIcons.scissors,
-    ),
-    _SearchableScreen(
-      title: 'Agendamentos',
-      description: 'Calendário e horários de agendamento',
-      route: '/appointments',
-      icon: Icons.event_note_outlined,
-    ),
-    _SearchableScreen(
-      title: 'Financeiro (Resumo)',
-      description: 'Entradas, saídas e saldo do caixa B2B',
-      route: '/finance/summary',
-      icon: Icons.account_balance_wallet_outlined,
-    ),
-    _SearchableScreen(
-      title: 'Financeiro (Métricas)',
-      description: 'Evolução de faturamento, gráficos e ranking',
-      route: '/finance/metrics',
-      icon: Icons.bar_chart_rounded,
-    ),
-    _SearchableScreen(
-      title: 'Configurações',
-      description: 'Parâmetros do sistema e perfil',
-      route: '/settings',
-      icon: Icons.settings_outlined,
-    ),
+  List<_SearchableScreen> _getSearchableScreens(BusinessLocalization loc) {
+    return [
+      _SearchableScreen(
+        title: loc.isTattoo ? 'Artistas (Equipe)' : 'Membros (Equipe)',
+        description: loc.teamDescription,
+        route: '/members/directory',
+        icon: CupertinoIcons.group,
+      ),
+      _SearchableScreen(
+        title: loc.isTattoo ? 'Tatuagens' : 'Serviços',
+        description: loc.isTattoo ? 'Catálogo de designs e preços' : 'Catálogo de cortes, preços e tempos de atendimento',
+        route: '/members/services',
+        icon: CupertinoIcons.scissors,
+      ),
+      _SearchableScreen(
+        title: 'Agendamentos',
+        description: loc.isTattoo ? 'Calendário de sessões' : 'Calendário e horários de agendamento',
+        route: '/appointments',
+        icon: Icons.event_note_outlined,
+      ),
+      _SearchableScreen(
+        title: 'Financeiro (Resumo)',
+        description: 'Entradas, saídas e saldo do caixa B2B',
+        route: '/finance/summary',
+        icon: Icons.account_balance_wallet_outlined,
+      ),
+      _SearchableScreen(
+        title: 'Financeiro (Métricas)',
+        description: 'Evolução de faturamento, gráficos e ranking',
+        route: '/finance/metrics',
+        icon: Icons.bar_chart_rounded,
+      ),
+      _SearchableScreen(
+        title: 'Configurações',
+        description: 'Parâmetros do sistema e perfil',
+        route: '/settings',
+        icon: Icons.settings_outlined,
+      ),
 
-    _SearchableScreen(
-      title: 'Novo Agendamento',
-      description: 'Cadastrar um novo agendamento rápido',
-      route: '/dashboard/new',
-      icon: CupertinoIcons.calendar_badge_plus,
-    ),
-    _SearchableScreen(
-      title: 'Corte Realizado',
-      description: 'Registrar um atendimento retroativo',
-      route: '/dashboard/new?retroactive=true',
-      icon: CupertinoIcons.check_mark_circled,
-    ),
-    _SearchableScreen(
-      title: 'Nova Despesa',
-      description: 'Cadastrar uma saída de caixa',
-      route: '/finance/expense/new',
-      icon: CupertinoIcons.minus_circle,
-    ),
-    _SearchableScreen(
-      title: 'Novo Cliente',
-      description: 'Cadastrar um cliente na barbearia',
-      route: '/members/new?role=cliente',
-      icon: CupertinoIcons.person_add,
-    ),
+      _SearchableScreen(
+        title: loc.isTattoo ? 'Nova Sessão' : 'Novo Agendamento',
+        description: loc.isTattoo ? 'Cadastrar uma nova sessão rápida' : 'Cadastrar um novo agendamento rápido',
+        route: '/dashboard/new',
+        icon: CupertinoIcons.calendar_badge_plus,
+      ),
+      _SearchableScreen(
+        title: loc.haircutCompleted,
+        description: loc.haircutCompletedDescription,
+        route: '/dashboard/new?retroactive=true',
+        icon: CupertinoIcons.check_mark_circled,
+      ),
+      _SearchableScreen(
+        title: 'Nova Despesa',
+        description: 'Cadastrar uma saída de caixa',
+        route: '/finance/expense/new',
+        icon: CupertinoIcons.minus_circle,
+      ),
+      _SearchableScreen(
+        title: 'Novo Cliente',
+        description: loc.isTattoo ? 'Cadastrar um cliente no estúdio' : 'Cadastrar um cliente na barbearia',
+        route: '/members/new?role=cliente',
+        icon: CupertinoIcons.person_add,
+      ),
 
-    _SearchableScreen(
-      title: 'Novo Serviço',
-      description: 'Cadastrar cortes e serviços na tabela',
-      route: '/members/services/new',
-      icon: CupertinoIcons.scissors,
-    ),
-    _SearchableScreen(
-      title: 'Notificações',
-      description: 'Histórico de avisos e notificações',
-      route: '/notifications',
-      icon: CupertinoIcons.bell,
-    ),
-  ];
+      _SearchableScreen(
+        title: loc.newServiceText,
+        description: loc.isTattoo ? 'Cadastrar tatuagens e flashes na tabela' : 'Cadastrar cortes e serviços na tabela',
+        route: '/members/services/new',
+        icon: CupertinoIcons.scissors,
+      ),
+      _SearchableScreen(
+        title: 'Notificações',
+        description: 'Histórico de avisos e notificações',
+        route: '/notifications',
+        icon: CupertinoIcons.bell,
+      ),
+    ];
+  }
 
   void _onSearchChanged(String query) {
     if (query.isEmpty) {
@@ -163,7 +167,8 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       return;
     }
     final activePlan = ref.read(agendaOsPlanProvider);
-    final results = _searchableScreens.where((screen) {
+    final loc = ref.read(businessLocalizationProvider);
+    final results = _getSearchableScreens(loc).where((screen) {
       final titleMatch = screen.title.toLowerCase().contains(query.toLowerCase());
       final descMatch = screen.description.toLowerCase().contains(query.toLowerCase());
       if (!(titleMatch || descMatch)) return false;
@@ -268,34 +273,42 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
     final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
     final double childAspectRatio = cellWidth / cardHeight;
 
+    final loc = ref.watch(businessLocalizationProvider);
+
     // Lista simplificada com atalhos individuais de Membros e Serviços
     final modules = [
       _ModuleItem(
-        title: 'Membros',
-        subtitle: 'Equipe e profissionais',
-        eyebrow: 'GESTÃO DE EQUIPE',
+        title: loc.isTattoo ? 'Artistas' : 'Membros',
+        subtitle: loc.teamSubtitle,
+        eyebrow: loc.isTattoo ? 'GESTÃO DE ARTISTAS' : 'GESTÃO DE EQUIPE',
         route: '/members/directory',
         isPush: true,
         glowColor: const Color(0xFFA855F7), // Roxo Neon
-        coverPath: 'assets/capas/barberflow/cover_gerenciar.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_gerenciar.jpg' 
+            : 'assets/capas/barberflow/cover_gerenciar.jpg',
       ),
       _ModuleItem(
-        title: 'Serviços',
-        subtitle: 'Catálogo de cortes e preços',
-        eyebrow: 'CATÁLOGO DE SERVIÇOS',
+        title: loc.isTattoo ? 'Designs / Flashes' : 'Serviços',
+        subtitle: loc.catalogSubtitle,
+        eyebrow: loc.isTattoo ? 'CATÁLOGO DE FLASHES' : 'CATÁLOGO DE SERVIÇOS',
         route: '/members/services',
         isPush: true,
         glowColor: const Color(0xFFEC4899), // Rosa/Magenta Neon
-        coverPath: 'assets/capas/barberflow/cover_portal.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_portal.jpg' 
+            : 'assets/capas/barberflow/cover_portal.jpg',
       ),
       _ModuleItem(
         title: 'Agendamentos',
-        subtitle: 'Calendário de horários',
-        eyebrow: 'AGENDA E FLUXO',
+        subtitle: loc.calendarSubtitle,
+        eyebrow: loc.isTattoo ? 'SESSÕES E FLUXO' : 'AGENDA E FLUXO',
         route: '/appointments',
         isPush: true,
         glowColor: const Color(0xFF3B82F6), // Azul Elétrico
-        coverPath: 'assets/capas/barberflow/cover_agendamentos.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_agendamentos.jpg' 
+            : 'assets/capas/barberflow/cover_agendamentos.jpg',
       ),
       _ModuleItem(
         title: 'Financeiro',
@@ -304,7 +317,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         route: '/finance',
         isPush: true,
         glowColor: const Color(0xFF10B981), // Verde Esmeralda
-        coverPath: 'assets/capas/barberflow/cover_financeiro.jpg',
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_financeiro.jpg' 
+            : 'assets/capas/barberflow/cover_financeiro.jpg',
       ),
 
       _ModuleItem(
@@ -325,8 +340,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
         route: '/dashboard/new',
       ),
       _QuickActionItem(
-        label: 'Corte Realizado',
-        iconAsset: 'assets/icons/corte-realizado.png',
+        label: loc.haircutCompleted,
+        iconAsset: loc.isTattoo ? null : 'assets/icons/corte-realizado.png',
+        iconData: loc.isTattoo ? Icons.brush_rounded : null,
         route: '/dashboard/new?retroactive=true',
       ),
       _QuickActionItem(
@@ -341,8 +357,9 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
       ),
 
       _QuickActionItem(
-        label: 'Novo Serviço',
-        iconAsset: 'assets/icons/novo-servico.png',
+        label: loc.newServiceText,
+        iconAsset: loc.isTattoo ? null : 'assets/icons/novo-servico.png',
+        iconData: loc.isTattoo ? Icons.palette_outlined : null,
         route: '/members/services/new',
       ),
     ];
@@ -445,12 +462,18 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                       child: Center(
                         child: Opacity(
                           opacity: isActionLocked ? 0.4 : 1.0,
-                          child: Image.asset(
-                            action.iconAsset,
-                            width: 18,
-                            height: 18,
-                            fit: BoxFit.contain,
-                          ),
+                          child: action.iconAsset != null
+                              ? Image.asset(
+                                  action.iconAsset!,
+                                  width: 18,
+                                  height: 18,
+                                  fit: BoxFit.contain,
+                                )
+                              : Icon(
+                                  action.iconData ?? Icons.help_outline,
+                                  size: 18,
+                                  color: const Color(0xFF00F0FF),
+                                ),
                         ),
                       ),
                     ),
@@ -1118,6 +1141,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
   }
 
   Widget _buildCreateWorkspaceBanner(BuildContext context) {
+    final loc = ref.read(businessLocalizationProvider);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -1175,7 +1199,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Você está conectado à barbearia compartilhada de testes. Crie seu próprio espaço de trabalho para gerenciar seus próprios barbeiros, serviços e agendamentos de forma isolada.',
+            'Você está conectado à ${loc.isTattoo ? "página compartilhada" : "barbearia compartilhada"} de testes. Crie seu próprio espaço de trabalho para gerenciar seus próprios ${loc.isTattoo ? "tatuadores" : "barbeiros"}, serviços e agendamentos de forma isolada.',
             style: GoogleFonts.inter(
               color: Colors.white.withValues(alpha: 0.75),
               fontSize: 12,
@@ -1198,7 +1222,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Criar Minha Barbearia',
+                  loc.isTattoo ? 'Criar Meu Estúdio' : 'Criar Minha Barbearia',
                   style: GoogleFonts.inter(
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -1215,6 +1239,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
   }
 
   void _showCreateWorkspaceDialog(BuildContext context) {
+    final loc = ref.read(businessLocalizationProvider);
     final textController = TextEditingController();
     final formKey = GlobalKey<FormState>();
     bool isDialogLoading = false;
@@ -1240,7 +1265,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Criar Nova Barbearia',
+                        loc.isTattoo ? 'Criar Novo Estúdio' : 'Criar Nova Barbearia',
                         style: GoogleFonts.inter(
                           color: Colors.white,
                           fontSize: 18,
@@ -1260,7 +1285,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                         controller: textController,
                         style: const TextStyle(color: Colors.white, fontSize: 14),
                         decoration: InputDecoration(
-                          hintText: 'Ex: Barbearia Imperial',
+                          hintText: loc.isTattoo ? 'Ex: Estúdio Ink Art' : 'Ex: Barbearia Imperial',
                           hintStyle: const TextStyle(color: Colors.white30),
                           filled: true,
                           fillColor: Colors.black26,
@@ -1307,12 +1332,13 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                         final convex = ref.read(convexClientProvider);
                                         await convex.mutation('api:createOrganization', <String, dynamic>{
                                           'name': textController.text.trim(),
+                                          'businessType': loc.businessType,
                                         });
                                         if (context.mounted) {
                                           Navigator.pop(context);
                                           ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(
-                                              content: Text('Barbearia criada com sucesso!'),
+                                            SnackBar(
+                                              content: Text(loc.isTattoo ? 'Estúdio criado com sucesso!' : 'Barbearia criada com sucesso!'),
                                               backgroundColor: Colors.green,
                                             ),
                                           );
@@ -1322,7 +1348,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
-                                              content: Text('Erro ao criar barbearia: $e'),
+                                              content: Text('Erro ao criar ${loc.isTattoo ? "estúdio" : "barbearia"}: $e'),
                                               backgroundColor: Colors.redAccent,
                                             ),
                                           );
@@ -1383,12 +1409,14 @@ class _SearchableScreen {
 
 class _QuickActionItem {
   final String label;
-  final String iconAsset;
+  final String? iconAsset;
+  final IconData? iconData;
   final String route;
 
   _QuickActionItem({
     required this.label,
-    required this.iconAsset,
+    this.iconAsset,
+    this.iconData,
     required this.route,
   });
 }

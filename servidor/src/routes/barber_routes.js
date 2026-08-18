@@ -179,7 +179,7 @@ export const barberQueries = {
         return {
           user: userObj,
           member: memberObj,
-          organization: org ? { _id: org.id, name: org.name, slug: org.slug, isFallback: u === null } : null
+          organization: org ? { _id: org.id, name: org.name, slug: org.slug, businessType: org.business_type || 'barber', isFallback: u === null } : null
         };
       } else {
         const userObj = {
@@ -501,6 +501,42 @@ export const barberMutations = {
     );
     return { success: true };
   },
+  'api:resetUserAccount': async (req, args) => {
+    const { email } = args;
+    if (!email) {
+      throw new Error('E-mail é obrigatório para resetar a conta.');
+    }
+    const targetEmail = email.toLowerCase().trim();
+    console.log(`[Convex Emu] Resetting account for user: ${targetEmail}`);
+
+    // 1. Busca o usuário local no BarberFlow
+    const userRes = await barberPool.query(
+      'SELECT id, organization_id FROM users WHERE email = $1 LIMIT 1',
+      [targetEmail]
+    );
+
+    if (userRes.rows.length > 0) {
+      const { id: userId, organization_id: orgId } = userRes.rows[0];
+
+      // 2. Se possuir organização, deleta ela
+      if (orgId) {
+        await barberPool.query('DELETE FROM appointments WHERE organization_id = $1', [orgId]);
+        await barberPool.query('DELETE FROM transactions WHERE organization_id = $1', [orgId]);
+        await barberPool.query('DELETE FROM services WHERE organization_id = $1', [orgId]);
+        await barberPool.query('DELETE FROM categories WHERE organization_id = $1', [orgId]);
+        await barberPool.query('DELETE FROM members WHERE organization_id = $1', [orgId]);
+        await barberPool.query('DELETE FROM organizations WHERE id = $1', [orgId]);
+      }
+
+      // 3. Deleta o usuário local
+      await barberPool.query('DELETE FROM users WHERE id = $1', [userId]);
+    }
+
+    // 4. Também removemos os dados da tabela global de membros no BarberFlow
+    await barberPool.query('DELETE FROM members WHERE email = $1', [targetEmail]);
+
+    return { success: true };
+  },
   'api:createOrganization': async (req, args) => {
     const appFlavor = getAppFlavorFromRequest(req);
     const email = await getUserEmailFromRequest(req) || args.email;
@@ -509,7 +545,7 @@ export const barberMutations = {
     }
 
     if (appFlavor === 'barberflow') {
-      const { name, slug } = args;
+      const { name, slug, businessType } = args;
       let orgSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
       
       // Previne conflitos de slug gerando um sufixo aleatório se já existir no banco
@@ -519,11 +555,11 @@ export const barberMutations = {
       }
       
       const orgResult = await barberPool.query(
-        `INSERT INTO organizations (id, name, slug, ecosystem, created_at)
-         VALUES (uuid_generate_v4(), $1, $2, 'barber_flow', NOW())
-         ON CONFLICT (slug) DO UPDATE SET name = $1
+        `INSERT INTO organizations (id, name, slug, ecosystem, business_type, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, 'barber_flow', $3, NOW())
+         ON CONFLICT (slug) DO UPDATE SET name = $1, business_type = $3
          RETURNING id`,
-        [name, orgSlug]
+        [name, orgSlug, businessType || 'barber']
       );
       const orgId = orgResult.rows[0].id;
 
