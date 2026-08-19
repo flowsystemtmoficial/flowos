@@ -419,7 +419,7 @@ export const trackerMutations = {
 
     if (args.trackerId) {
       await pool.query(
-        `UPDATE gt_trackers SET vehicle_id = $1, updated_at = NOW() WHERE id = $2`,
+        `UPDATE gt_trackers SET vehicle_id = $1, lifecycle_status = 'instalado', updated_at = NOW() WHERE id = $2`,
         [vehicleId, args.trackerId]
       );
     }
@@ -453,7 +453,7 @@ export const trackerMutations = {
 
   'gt_trackers:unlinkVehicle': async (req, args) => {
     await pool.query(
-      `UPDATE gt_trackers SET vehicle_id = NULL, updated_at = NOW() WHERE id = $1`,
+      `UPDATE gt_trackers SET vehicle_id = NULL, lifecycle_status = 'estoque', updated_at = NOW() WHERE id = $1`,
       [args.id]
     );
     return true;

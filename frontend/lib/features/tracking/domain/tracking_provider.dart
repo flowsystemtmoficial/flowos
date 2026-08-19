@@ -356,7 +356,7 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
 // ─────────────────────────────────────────────────────────────────────────────
 final installedTrackingStreamProvider = Provider.autoDispose<AsyncValue<List<TrackerModel>>>((ref) {
   return ref.watch(trackingStreamProvider).whenData(
-    (list) => list.where((t) => t.lifecycleStatus == 'instalado').toList(),
+    (list) => list.where((t) => t.lifecycleStatus == 'instalado' || (t.plate.isNotEmpty && t.plate != 'Sem Veículo')).toList(),
   );
 });
 
