@@ -427,11 +427,25 @@ export const trackerMutations = {
   },
 
   'gt_vehicles:updateByClient': async (req, args) => {
+    const { plate, id } = args;
+    if (!plate) throw new Error('Placa do veículo é obrigatória.');
+
+    // Validar se a placa já existe em outro veículo
+    const plateCheck = await pool.query(
+      'SELECT id FROM gt_vehicles WHERE plate = $1 AND id <> $2 LIMIT 1',
+      [plate.trim().toUpperCase(), id]
+    );
+    if (plateCheck.rows.length > 0) {
+      const err = new Error('Esta placa de veículo já está cadastrada para outro veículo.');
+      err.statusCode = 400;
+      throw err;
+    }
+
     await pool.query(
       `UPDATE gt_vehicles 
        SET plate = $1, brand = $2, model = $3, year = $4, color = $5, image_url = $6, updated_at = NOW()
        WHERE id = $7`,
-      [args.plate, args.brand, args.model, args.year, args.color, args.imageUrl || null, args.id]
+      [plate.trim().toUpperCase(), args.brand, args.model, args.year, args.color, args.imageUrl || null, id]
     );
     return true;
   },

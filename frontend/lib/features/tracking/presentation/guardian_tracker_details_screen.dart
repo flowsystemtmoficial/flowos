@@ -5,6 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/utils/url_helper.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/theme/flow_theme.dart';
@@ -211,6 +215,260 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
         setState(() => _isUnlinking = false);
       }
     }
+  }
+
+  void _showEditVehicleDialog(Map<dynamic, dynamic> vehicle) {
+    final editFormKey = GlobalKey<FormState>();
+    final plateController = TextEditingController(text: vehicle['plate']?.toString() ?? '');
+    final brandController = TextEditingController(text: vehicle['brand']?.toString() ?? '');
+    final modelController = TextEditingController(text: vehicle['model']?.toString() ?? '');
+    final yearController = TextEditingController(text: (vehicle['year'] ?? DateTime.now().year).toString());
+    final colorController = TextEditingController(text: vehicle['color']?.toString() ?? '');
+    String? currentVehicleImageUrl = vehicle['imageUrl'] as String?;
+    
+    bool isSavingEdit = false;
+    bool isUploadingEditImage = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF1E1E26),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Text('Editar Informações do Veículo', style: TextStyle(color: Colors.white)),
+              content: SizedBox(
+                width: 400,
+                child: SingleChildScrollView(
+                  child: Form(
+                    key: editFormKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Image Upload / Preview section
+                        Center(
+                          child: Stack(
+                            children: [
+                              Container(
+                                width: 100,
+                                height: 100,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.02),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: accentColor.withOpacity(0.3),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: isUploadingEditImage
+                                      ? const Center(
+                                          child: CircularProgressIndicator(color: accentColor),
+                                        )
+                                      : currentVehicleImageUrl != null && currentVehicleImageUrl!.isNotEmpty
+                                          ? Image.network(
+                                              normalizeUrl(currentVehicleImageUrl!),
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, color: FlowTheme.textSecondary),
+                                            )
+                                          : const Center(
+                                              child: Icon(Icons.motorcycle_rounded, color: FlowTheme.textSecondary, size: 36),
+                                            ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: 0,
+                                right: 0,
+                                child: Material(
+                                  color: accentColor,
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    onTap: isUploadingEditImage
+                                        ? null
+                                        : () async {
+                                            setDialogState(() {
+                                              isUploadingEditImage = true;
+                                            });
+                                            try {
+                                              final picker = ImagePicker();
+                                              final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+                                              if (image == null) {
+                                                setDialogState(() {
+                                                  isUploadingEditImage = false;
+                                                });
+                                                return;
+                                              }
+                                              final bytes = await image.readAsBytes();
+                                              final prefs = await SharedPreferences.getInstance();
+                                              final token = prefs.getString('auth_jwt_token') ?? '';
+                                              final authService = ref.read(authServiceProvider);
+                                              final uploadedUrl = await authService.uploadFile(
+                                                token: token,
+                                                fileBytes: bytes,
+                                                filename: image.name,
+                                              );
+                                              setDialogState(() {
+                                                currentVehicleImageUrl = uploadedUrl;
+                                                isUploadingEditImage = false;
+                                              });
+                                            } catch (e) {
+                                              setDialogState(() {
+                                                isUploadingEditImage = false;
+                                              });
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  SnackBar(content: Text('Erro ao carregar imagem: $e'), backgroundColor: Colors.redAccent),
+                                                );
+                                              }
+                                            }
+                                          },
+                                    customBorder: const CircleBorder(),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(6.0),
+                                      child: Icon(Icons.camera_alt_rounded, size: 16, color: Colors.black),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        
+                        // Plate Field
+                        TextFormField(
+                          controller: plateController,
+                          style: const TextStyle(color: Colors.white),
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: _getDialogInputDecoration('Placa', Icons.pin),
+                          validator: (value) => value == null || value.trim().isEmpty ? 'Insira a placa' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        
+                        // Brand Field
+                        TextFormField(
+                          controller: brandController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: _getDialogInputDecoration('Marca', Icons.branding_watermark_rounded),
+                          validator: (value) => value == null || value.trim().isEmpty ? 'Insira a marca' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        
+                        // Model Field
+                        TextFormField(
+                          controller: modelController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: _getDialogInputDecoration('Modelo', Icons.motorcycle_rounded),
+                          validator: (value) => value == null || value.trim().isEmpty ? 'Insira o modelo' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        
+                        // Year Field
+                        TextFormField(
+                          controller: yearController,
+                          style: const TextStyle(color: Colors.white),
+                          keyboardType: TextInputType.number,
+                          decoration: _getDialogInputDecoration('Ano de Fabricação', Icons.calendar_today_rounded),
+                          validator: (value) => value == null || int.tryParse(value) == null ? 'Insira um ano válido' : null,
+                        ),
+                        const SizedBox(height: 12),
+                        
+                        // Color Field
+                        TextFormField(
+                          controller: colorController,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: _getDialogInputDecoration('Cor', Icons.palette_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSavingEdit ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar', style: TextStyle(color: Color(0xFFC5C6C7))),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: accentColor),
+                  onPressed: isSavingEdit || isUploadingEditImage
+                      ? null
+                      : () async {
+                          if (!editFormKey.currentState!.validate()) return;
+                          
+                          setDialogState(() {
+                            isSavingEdit = true;
+                          });
+                          
+                          try {
+                            final convex = ref.read(convexClientProvider);
+                            await convex.mutation('gt_vehicles:updateByClient', {
+                              'id': vehicle['_id'] ?? vehicle['id'],
+                              'plate': plateController.text.trim().toUpperCase(),
+                              'brand': brandController.text.trim(),
+                              'model': modelController.text.trim(),
+                              'year': int.parse(yearController.text.trim()),
+                              'color': colorController.text.trim(),
+                              'imageUrl': currentVehicleImageUrl,
+                            });
+                            
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Veículo atualizado com sucesso!'), backgroundColor: Colors.green),
+                              );
+                            }
+                          } catch (e) {
+                            setDialogState(() {
+                              isSavingEdit = false;
+                            });
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Erro ao atualizar veículo: $e'), backgroundColor: Colors.redAccent),
+                              );
+                            }
+                          }
+                        },
+                  child: isSavingEdit
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                      : const Text('Salvar', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  InputDecoration _getDialogInputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
+      prefixIcon: Icon(icon, color: FlowTheme.textSecondary, size: 18),
+      filled: true,
+      fillColor: Colors.white.withOpacity(0.03),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: accentColor, width: 1.0),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.0),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+      ),
+    );
   }
 
   Future<void> _deleteTracker() async {
@@ -537,7 +795,24 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
 
                 // CARD 2: Veículo Conectado e Cliente
                 if (hasVehicle) ...[
-                  _buildSectionTitle('Veículo Vinculado'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildSectionTitle('Veículo Vinculado'),
+                      TextButton.icon(
+                        onPressed: () => _showEditVehicleDialog(vehicle),
+                        icon: const Icon(Icons.edit_rounded, size: 16, color: accentColor),
+                        label: Text(
+                          'Editar Veículo',
+                          style: GoogleFonts.inter(
+                            color: accentColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   _buildGlassCard(
                     child: Column(
