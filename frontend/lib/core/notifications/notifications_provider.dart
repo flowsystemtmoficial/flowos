@@ -169,6 +169,21 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
       }
     }
   }
+
+  Future<void> markAllAsRead() async {
+    // Atualização otimista local
+    state = state.map((notification) => notification.copyWith(status: 'read')).toList();
+
+    final config = ref.read(appConfigProvider);
+    if (config.flavor == Flavor.tracker) {
+      try {
+        final convex = ref.read(convexClientProvider);
+        await convex.mutation('gt_alerts:acknowledgeAll', {});
+      } catch (e) {
+        print('[NotificationsNotifier] Erro ao marcar todos os alertas como lidos no servidor: $e');
+      }
+    }
+  }
 }
 
 final notificationsProvider = NotifierProvider<NotificationsNotifier, List<AppNotification>>(() {

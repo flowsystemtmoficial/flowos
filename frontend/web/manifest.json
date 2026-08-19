@@ -1,6 +1,6 @@
 {
-    "name": "flow_os",
-    "short_name": "flow_os",
+    "name": "Sentinela GPS",
+    "short_name": "Sentinela GPS",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0B0C10",

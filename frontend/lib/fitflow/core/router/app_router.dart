@@ -53,6 +53,7 @@ import '../../features/admin/admin_onboarding_page.dart';
 import '../../features/student/about_app_page.dart';
 import '../../features/admin/ct_admins_page.dart';
 import '../../features/admin/settings_page.dart';
+import '../../features/admin/change_password_page.dart';
 import '../../features/admin/member_detail_page.dart';
 import '../../features/admin/member_form_page.dart';
 import '../../features/admin/class_form_page.dart';
@@ -495,7 +496,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                           state.extra as Map<String, dynamic>? ?? {};
                       return AdminSettingsPage(
                         onShowEditProfile: extra['onShowEditProfile'],
-                        onShowChangePassword: extra['onShowChangePassword'],
                         onShowDeleteAccount: extra['onShowDeleteAccount'],
                       );
                     },
@@ -507,6 +507,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: 'geral',
                         builder: (context, state) => const SettingsPage(),
+                      ),
+                      GoRoute(
+                        path: 'alterar-senha',
+                        builder: (context, state) => const ChangePasswordPage(),
                       ),
                     ],
                   ),

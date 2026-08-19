@@ -473,6 +473,34 @@ export const trackerMutations = {
     return true;
   },
 
+  'gt_alerts:acknowledgeAll': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+    
+    const isAdmin = await isTrackerAdmin(email);
+    if (isAdmin) {
+      await pool.query(
+        `UPDATE gt_alerts 
+         SET acknowledged = true, acknowledged_at = NOW() 
+         WHERE acknowledged = false`
+      );
+    } else {
+      const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      if (clientRes.rows.length > 0) {
+        const clientId = clientRes.rows[0].id;
+        await pool.query(
+          `UPDATE gt_alerts 
+           SET acknowledged = true, acknowledged_at = NOW()
+           WHERE acknowledged = false AND vehicle_id IN (
+             SELECT id FROM gt_vehicles WHERE client_id = $1
+           )`,
+          [clientId]
+        );
+      }
+    }
+    return true;
+  },
+
   'gt_clients:remove': async (req, args) => {
     await pool.query(
       `UPDATE gt_vehicles SET client_id = NULL, updated_at = NOW() WHERE client_id = $1`,

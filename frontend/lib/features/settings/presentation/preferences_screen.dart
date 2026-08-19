@@ -46,18 +46,6 @@ class PreferencesScreen extends ConsumerWidget {
                 activeThumbColor: primaryColor,
               ),
             ),
-            const SizedBox(height: 12),
-            _buildSettingsCard(
-              context: context,
-              icon: Icons.dark_mode,
-              title: "Modo Escuro",
-              description: "Tema visual escuro ativado por padrão para o máximo conforto dos seus olhos.",
-              primaryColor: primaryColor,
-              trailing: const Text(
-                "Sempre ativo",
-                style: TextStyle(color: Colors.grey),
-              ),
-            ),
             
             if (appConfig.flavor == Flavor.grillflow) ...[
               const SizedBox(height: 24),

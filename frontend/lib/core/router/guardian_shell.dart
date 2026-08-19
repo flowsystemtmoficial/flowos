@@ -38,7 +38,7 @@ class GuardianShell extends ConsumerWidget {
           NavigationTab(
             icon: Icons.account_balance_wallet_outlined,
             activeIcon: Icons.account_balance_wallet,
-            label: 'Faturamento',
+            label: 'Planos',
           ),
           NavigationTab(
             icon: Icons.settings_remote_outlined,

@@ -431,7 +431,7 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
     required bool isLocked,
   }) {
     final statusColor = isLocked ? const Color(0xFFEF4444) : const Color(0xFF10B981);
-    final statusText = isLocked ? 'BLOQUEADO' : 'PRONTO';
+    final statusText = isLocked ? 'BLOQUEADO' : 'DESBLOQUEADA';
     final statusIcon = isLocked ? Icons.lock : Icons.lock_open;
     final isIgnitionOn = tracker?.ignition ?? false;
     
@@ -482,24 +482,6 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFF00F0FF).withValues(alpha: 0.2),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Text(
-                        'TELEMETRIA & MOTOR',
-                        style: GoogleFonts.inter(
-                          color: const Color(0xFF00F0FF),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
                     ),
                     // Motor State Chip
                     Container(
@@ -751,58 +733,6 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // Top Row: Title & GPS Status
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFA855F7).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFA855F7).withValues(alpha: 0.25),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    'LOCALIZAÇÃO INTEGRADA',
-                    style: GoogleFonts.inter(
-                      color: const Color(0xFFD8B4FE),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                ),
-                // GPS Status Chip
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: statusColor.withValues(alpha: 0.25),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(statusIcon, color: statusColor, size: 10),
-                      const SizedBox(width: 4),
-                      Text(
-                        statusText,
-                        style: GoogleFonts.inter(
-                          color: statusColor,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
 
             // Center: Real Address and Metadata
             Column(

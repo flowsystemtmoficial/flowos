@@ -1559,21 +1559,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const SentinelaLogo(size: 24),
-                                      const SizedBox(width: 8),
-                                      const Text(
-                                        'Sentinela GPS',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                   const SizedBox(width: 12),
                                   Flexible(
                                     child: Text(

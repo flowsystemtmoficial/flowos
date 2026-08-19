@@ -4,13 +4,11 @@ import 'package:go_router/go_router.dart';
 
 class AdminSettingsPage extends StatelessWidget {
   final VoidCallback onShowEditProfile;
-  final VoidCallback onShowChangePassword;
   final VoidCallback onShowDeleteAccount;
 
   const AdminSettingsPage({
     super.key,
     required this.onShowEditProfile,
-    required this.onShowChangePassword,
     required this.onShowDeleteAccount,
   });
 
@@ -93,8 +91,7 @@ class AdminSettingsPage extends StatelessWidget {
                       icon: Icons.vpn_key_outlined,
                       iconColor: Colors.blueAccent,
                       onTap: () {
-                        context.pop();
-                        onShowChangePassword();
+                        context.push('/admin/perfil/configuracoes/alterar-senha');
                       },
                     ),
                   ],

@@ -82,6 +82,32 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
           onPressed: () => context.pop(),
         ),
         title: const FlowAppBarTitle(title: 'Notificações', icon: Icons.notifications, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
+        actions: [
+          if (notifications.any((n) => n.status != 'read'))
+            IconButton(
+              icon: const Icon(Icons.done_all_rounded, color: FlowTheme.accentCyan, size: 24),
+              tooltip: 'Marcar todas como lidas',
+              onPressed: () async {
+                await ref.read(notificationsProvider.notifier).markAllAsRead();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: const Text(
+                        'Todas as notificações marcadas como lidas',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                      backgroundColor: const Color(0xFF1E1E24),
+                      behavior: SnackBarBehavior.floating,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+            ),
+        ],
         flexibleSpace: ClipRect(
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),

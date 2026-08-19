@@ -256,7 +256,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                           const SizedBox(height: 16),
                         ],
 
-                        _buildSectionTitle('MINHA ASSINATURA'),
+                        
                         const SizedBox(height: 12),
                         _buildPlanCard(isActive, expiresAt, isBlocked, daysOverdue),
 
@@ -279,17 +279,6 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                             isActive: isActive,
                             expiresAt: expiresAt,
                           ),
-                        ),
-
-                        const SizedBox(height: 28),
-                        _buildSectionTitle('AÇÕES'),
-                        const SizedBox(height: 12),
-                        _buildPaymentActionCard(
-                          isSubscribed: isActive,
-                          isBlocked: isBlocked,
-                          isFirstAccess: isFirstAccess,
-                          hasInstallationInvoice: hasInstallationInvoice,
-                          invoices: invoicesAsync.valueOrNull ?? [],
                         ),
                       ],
                     ),
@@ -434,7 +423,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'PLANO INICIAL PREMIUM',
+                        'PLANO INICIAL',
                         style: TextStyle(
                           color: Color(0xFF00E5FF),
                           fontSize: 12,
@@ -552,7 +541,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
   Widget _buildAdvanceInvoiceItem(String expiresAt) {
     final statusColor = const Color(0xFF00E5FF);
     final statusIcon = Icons.payments_outlined;
-    final statusLabel = 'Pagar antecipado';
+    final statusLabel = '';
     final typeLabel = 'Próxima Mensalidade';
 
     return Container(
@@ -612,7 +601,7 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Toque para adiantar o pagamento',
+                          'Adiantar o pagamento',
                           style: TextStyle(
                             color: const Color(0xFF00E5FF).withValues(alpha: 0.7),
                             fontSize: 11,
