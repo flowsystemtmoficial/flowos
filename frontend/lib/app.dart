@@ -149,8 +149,8 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
           ),
           home: SplashVideoScreen(
             videoPath: config.flavor == Flavor.barber
-                ? 'assets/videos/abertura-sentinelagps.mp4'
-                : 'assets/videos/abertura-sentinelagps.mp4',
+                ? 'assets/videos/abertura-agendaOS.mp4'
+                : 'assets/videos/abertura-sentinelaGPS.mp4',
             onFinished: _onSplashVideoFinished,
           ),
         );

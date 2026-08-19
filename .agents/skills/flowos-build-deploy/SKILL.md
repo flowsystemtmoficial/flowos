@@ -13,6 +13,18 @@ Ao criar novas opções de inicialização, sempre atualize o `run.sh` na raiz (
 ### Flutter (Mobile)
 - Para rodar o app: Deve existir uma opção no `run.sh` que execute `flutter run` apontando para o diretório `frontend`.
 - Para gerar APK: O comando é `cd frontend && flutter build apk --release`. O APK gerado ficará em `build/app/outputs/flutter-apk/app-release.apk`. Forneça caminhos claros ao usuário.
+- Para gerar AAB: O comando de compilação gera o arquivo bundle para a Play Store. O arquivo resultante é copiado para a Área de Trabalho do desenvolvedor.
+
+### 📦 Versionamento Móvel Dinâmico
+- O script [run.sh](file:///home/dass/Desktop/fgaos/run.sh) intercepta os comandos de build do Flutter (`apk` e `appbundle`) e calcula o `versionCode` (`--build-number`) com base no número total de commits do repositório Git:
+  ```bash
+  local build_number=$(git rev-list --count HEAD 2>/dev/null || echo "3")
+  ```
+- Esse valor dinâmico sobrescreve a versão estática do `pubspec.yaml` no comando do Flutter:
+  ```bash
+  flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number"
+  ```
+- Se houver rejeição de build na Play Store por versão conflitante (ex: build gerado na mesma branch sem commits novos), instrua o usuário a fazer um novo commit para incrementar a contagem ou alterar temporariamente o `build_number` direto no `run.sh`.
 
 ### Next.js (Web/Landing Page)
 - A landing page fica no diretório `pagina`.

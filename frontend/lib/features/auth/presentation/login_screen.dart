@@ -66,11 +66,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _loadLocalVideoFallback(AppConfig config) {
     String? videoPath;
     if (config.flavor == Flavor.barber) {
-      videoPath = 'assets/videos/abertura-sentinelagps.mp4';
+      videoPath = 'assets/videos/abertura-agendaOS.mp4';
     } else if (config.flavor == Flavor.grillflow) {
       videoPath = 'assets/videos/grillflow_login.mp4';
     } else if (config.flavor == Flavor.tracker) {
-      videoPath = 'assets/videos/abertura-sentinelagps.mp4';
+      videoPath = 'assets/videos/abertura-sentinelaGPS.mp4';
     } else if (config.flavor == Flavor.flowos) {
       videoPath = 'assets/videos/flowos_login.mp4';
     }
