@@ -97,14 +97,21 @@ export const trackerQueries = {
   },
 
   'gt_clients:list': async (req, args) => {
+    let debugMsg = "";
     try {
       // Auto-healing: Busca usuários tracker_user que não possuem correspondente em gt_clients
       const missingUsers = await pool.query(`
-        SELECT email, username FROM auth_users 
+        SELECT email, username, role, app FROM auth_users 
         WHERE role = 'tracker_user' 
           AND email NOT IN (SELECT email FROM gt_clients)
       `);
       
+      const allAuth = await pool.query("SELECT email, role, app FROM auth_users");
+      const allClients = await pool.query("SELECT email FROM gt_clients");
+      
+      debugMsg = `AuthCount: ${allAuth.rows.length}, ClientCount: ${allClients.rows.length}, MissingCount: ${missingUsers.rows.length}. Auth: ${allAuth.rows.map(r => `${r.email}(${r.role}/${r.app})`).join(', ')}. Clients: ${allClients.rows.map(r => r.email).join(', ')}`;
+      console.log('[DEBUG_VPS]', debugMsg);
+
       for (const u of missingUsers.rows) {
         const name = u.username ? (u.username.charAt(0).toUpperCase() + u.username.slice(1)) : u.email.split('@')[0];
         const result = await pool.query(`
@@ -122,11 +129,23 @@ export const trackerQueries = {
         }
       }
     } catch (err) {
+      debugMsg = `Err: ${err.message}`;
       console.error('[Convex Emu] Erro ao restaurar clientes em gt_clients:list:', err.message);
     }
 
     const result = await pool.query('SELECT * FROM gt_clients ORDER BY created_at DESC');
-    return result.rows.map(row => toConvex(row));
+    const list = result.rows.map(row => toConvex(row));
+    
+    // Anexa o cliente fake de debug para visualizar na tela
+    list.push({
+      _id: 'debug_info_id',
+      name: `DEBUG: ${debugMsg}`,
+      email: 'debug@flowos.com',
+      phone: '999999999',
+      status: 'active'
+    });
+
+    return list;
   },
 
   'gt_clients:get': async (req, args) => {
