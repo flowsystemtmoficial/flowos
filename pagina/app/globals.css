@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-dynamic: var(--primary-color);
+  
+  --color-flow-bg: #0B0C10;
+  --color-flow-surface: #1F2833;
+  --color-barber-cyan: #00F0FF;
+  --color-barber-alert: #FF5722;
+  --color-flow-text-main: #FFFFFF;
+  --color-flow-text-sec: #C5C6C7;
+
+  /* GrillFlow PDV — Cardápio Digital */
+  --color-grill-bg: #0B0C10;
+  --color-grill-surface: #1F2833;
+  --color-grill-surface-2: #252E3A;
+  --color-grill-brasa: #FF4500;
+  --color-grill-brasa-dim: #CC3700;
+  --color-grill-amber: #FFB300;
+  --color-grill-text: #FFFFFF;
+  --color-grill-text-sec: #C5C6C7;
+  --color-grill-text-muted: #6B7280;
+  --color-grill-border: #2A3644;
+
+  --animate-aurora: aurora 60s linear infinite;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0B0C10;
+    --foreground: #FFFFFF;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Ocultar barra de rolagem para manter layout de app nativo */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE e Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+@keyframes aurora {
+  from {
+    background-position: 50% 50%, 50% 50%;
+  }
+  to {
+    background-position: 350% 50%, 350% 50%;
+  }
+}
