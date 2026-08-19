@@ -357,7 +357,7 @@ app.listen(HTTP_PORT, () => {
     try {
       const result = await pool.query(
         `UPDATE gt_trackers SET
-          status     = CASE WHEN last_ignition = false THEN 'sleeping' ELSE 'offline' END,
+          status     = CASE WHEN last_ignition = false THEN 'sleeping'::"TrackerStatus" ELSE 'offline'::"TrackerStatus" END,
           last_speed = 0,
           updated_at = NOW()
          WHERE status = 'online' AND last_seen_at < NOW() - INTERVAL '10 minutes'`

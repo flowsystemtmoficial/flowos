@@ -241,7 +241,7 @@ export async function setTrackerOfflinePg(imei) {
   try {
     await pool.query(
       `UPDATE gt_trackers SET
-        status     = CASE WHEN last_ignition = false THEN 'sleeping' ELSE 'offline' END,
+        status     = CASE WHEN last_ignition = false THEN 'sleeping'::"TrackerStatus" ELSE 'offline'::"TrackerStatus" END,
         last_speed = 0,
         updated_at = NOW()
        WHERE imei = $1`,
