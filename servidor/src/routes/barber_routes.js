@@ -335,14 +335,19 @@ export const barberQueries = {
           }
         };
       } else {
-        const authUserRes = await pool.query('SELECT username, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        const authUserRes = await pool.query('SELECT username, photo_url, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        const username = authUserRes.rows.length > 0 ? authUserRes.rows[0].username : '';
+        const photoUrl = authUserRes.rows.length > 0 ? authUserRes.rows[0].photo_url : null;
         const agendaOsPlan = authUserRes.rows.length > 0 ? authUserRes.rows[0].agenda_os_plan : 'AgendaOsPlan.allAccess';
         return {
           user: {
             _id: "fallback_client_id",
-            name: "Client",
+            name: username ? (username.charAt(0).toUpperCase() + username.slice(1)) : "Client",
             email: email,
+            phone: '',
+            username: username || '',
             role: "Client",
+            photoUrl: photoUrl || null,
             agendaOsPlan: agendaOsPlan || 'AgendaOsPlan.allAccess',
             needsPasswordChange: false
           },
@@ -870,6 +875,15 @@ export const barberMutations = {
           'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, updated_at = NOW() WHERE email = $5',
           [name, newEmail || email, phone || null, photoUrl || null, email]
         );
+      } else {
+        const authUser = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+        if (appFlavor === 'tracker' || (authUser.rows.length > 0 && authUser.rows[0].role.startsWith('tracker'))) {
+          await pool.query(
+            `INSERT INTO gt_clients (id, name, document, email, phone, status, photo_url, created_at, updated_at)
+             VALUES (uuid_generate_v4(), $1, '', $2, $3, 'active', $4, NOW(), NOW())`,
+            [name || email.split('@')[0], newEmail || email, phone || '', photoUrl || null]
+          );
+        }
       }
     } catch (_) {}
 

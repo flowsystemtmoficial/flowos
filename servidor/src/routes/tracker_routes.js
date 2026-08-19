@@ -1,6 +1,7 @@
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, isTrackerAdmin, detectStops, execPromise } from './convex_emu_core.js';
 import { registerImeiInTraccar } from '../traccar_commands.js';
+import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 
 export const trackerQueries = {
   'system:getVpsMetrics': async (req, args) => {
@@ -632,6 +633,33 @@ export const trackerMutations = {
       console.error('[SMS Service] Erro ao disparar SMS pelo gateway:', err.message);
       throw new Error(`Falha ao disparar SMS pelo gateway: ${err.message}`);
     }
+  },
+
+  'gt_clients:create': async (req, args) => {
+    const { name, email, phone, document, notes } = args;
+    if (!email) throw new Error('Email é obrigatório para cadastrar cliente.');
+
+    // Verifica se já existe
+    const exists = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (exists.rows.length > 0) {
+      return exists.rows[0].id;
+    }
+
+    const result = await pool.query(
+      `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, NOW(), NOW())
+       RETURNING id`,
+      [name, document || '', email, phone || '', notes || '']
+    );
+
+    const newClientId = result.rows[0].id;
+    try {
+      await generateFirstInstallationInvoice(newClientId);
+      console.log(`[Billing] Fatura de instalação automática gerada para ${email}`);
+    } catch (genErr) {
+      console.error('[Billing] Erro ao gerar fatura de instalação para gt_clients:create:', genErr.message);
+    }
+    return newClientId;
   },
 
   'system:restartVpsService': async (req, args) => {
