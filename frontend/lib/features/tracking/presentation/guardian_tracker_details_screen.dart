@@ -218,6 +218,7 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
   }
 
   void _showEditVehicleDialog(Map<dynamic, dynamic> vehicle) {
+    const accentColor = Color(0xFF00E5FF);
     final editFormKey = GlobalKey<FormState>();
     final plateController = TextEditingController(text: vehicle['plate']?.toString() ?? '');
     final brandController = TextEditingController(text: vehicle['brand']?.toString() ?? '');
@@ -445,6 +446,7 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
   }
 
   InputDecoration _getDialogInputDecoration(String label, IconData icon) {
+    const accentColor = Color(0xFF00E5FF);
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
