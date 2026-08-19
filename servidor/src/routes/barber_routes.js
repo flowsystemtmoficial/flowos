@@ -69,6 +69,40 @@ export const barberQueries = {
 
     // BarberFlow: busca contexto no db_barberflow
     if (appFlavor === 'barberflow') {
+      if (email.toLowerCase().trim() === 'douglas@flowos.com') {
+        console.log('[Convex Emu] Retornando Mock Expirado do Douglas para teste local.');
+        return {
+          user: {
+            _id: 'douglas_mock_id',
+            name: 'Douglas',
+            email: 'douglas@flowos.com',
+            phone: '(11) 99999-9999',
+            username: 'douglas',
+            role: 'Admin',
+            photoUrl: null,
+            agendaOsPlan: 'AgendaOsPlan.appointmentsOnly',
+            agendaOsPaidUntil: new Date(Date.now() - 86400000).toISOString(),
+            agendaOsPlanExpired: true,
+            needsPasswordChange: false
+          },
+          member: {
+            _id: 'douglas_member_mock_id',
+            name: 'Douglas',
+            email: 'douglas@flowos.com',
+            phone: '',
+            username: 'douglas',
+            role: 'dono',
+            photoUrl: null
+          },
+          organization: {
+            _id: 'douglas_org_mock_id',
+            name: 'Barbearia do Douglas',
+            slug: 'barbearia-douglas',
+            businessType: 'barber',
+            isFallback: false
+          }
+        };
+      }
       const barberUser = await getBarberUserFromRequest(req);
       if (!barberUser) {
         const authUserRes = await pool.query(

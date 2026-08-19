@@ -197,8 +197,8 @@ final convexUrlProvider = StateProvider<String>((ref) {
     if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
       return "";
     }
-    // Aponta para a VPS para que funcione sem precisar rodar o backend local
-    return "https://api.fgaos.com.br";
+    // Aponta para o backend local (localhost) para podermos rodar testes offline localmente
+    return "http://localhost:4000";
   }
   return kDebugMode ? "http://10.0.2.2:4000" : "https://api.fgaos.com.br";
 });

@@ -14,7 +14,6 @@ import '../../features/appointments/presentation/appointments_screen.dart';
 import '../../features/appointments/presentation/appointments_calendar_screen.dart';
 import '../../features/appointments/presentation/barber_client_booking_screen.dart';
 import '../../features/appointments/presentation/appointment_details_screen.dart';
-import '../../features/dashboard/presentation/advanced_dashboard_screen.dart';
 import '../../features/dashboard/presentation/command_center_screen.dart';
 import '../../features/dashboard/presentation/agenda_os_plans_screen.dart';
 import '../../features/members/presentation/members_screen.dart';
@@ -191,7 +190,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToChangePassword ? null : '/change-password';
       }
 
-      final needsWorkspace = config.flavor != Flavor.flowos;
+      final needsWorkspace = config.flavor != Flavor.flowos && config.flavor != Flavor.tracker;
 
       // 4. Sem workspace configurado
       if (isAuth && !hasWorkspace && needsWorkspace) {
@@ -254,27 +253,20 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const NewAdminScreen(),
           ),
           GoRoute(
-            path: '/dashboard',
-            name: 'dashboard',
-            builder: (context, state) => const AdvancedDashboardScreen(),
-            routes: [
-              GoRoute(
-                path: 'new',
-                name: 'new_appointment',
-                builder: (context, state) {
-                  final retroactive = state.uri.queryParameters['retroactive'] == 'true';
-                  final barber = state.uri.queryParameters['barber'];
-                  final time = state.uri.queryParameters['time'];
-                  final date = state.uri.queryParameters['date'];
-                  return NewAppointmentScreen(
-                    isRetroactive: retroactive,
-                    initialBarber: barber,
-                    initialTime: time,
-                    initialDate: date,
-                  );
-                }
-              ),
-            ],
+            path: '/dashboard/new',
+            name: 'new_appointment',
+            builder: (context, state) {
+              final retroactive = state.uri.queryParameters['retroactive'] == 'true';
+              final barber = state.uri.queryParameters['barber'];
+              final time = state.uri.queryParameters['time'];
+              final date = state.uri.queryParameters['date'];
+              return NewAppointmentScreen(
+                isRetroactive: retroactive,
+                initialBarber: barber,
+                initialTime: time,
+                initialDate: date,
+              );
+            }
           ),
           GoRoute(
             path: '/members',
