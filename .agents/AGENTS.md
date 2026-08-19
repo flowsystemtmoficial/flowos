@@ -156,6 +156,7 @@
 * **Invalidação de cache de contexto de usuário**: `FutureProvider`s de perfil/contexto (ex.: `userContextProvider`) devem dar `watch` em um provider de estado do usuário (ex.: `currentUserProvider`), garantindo descarte imediato do cache no logoff e recálculo com o novo token no próximo login — evita vazamento de dados entre usuários (ou fallback indevido para admin no emulador Convex).
 * **Enum de `command_type` (`gt_commands`)**: o Postgres restringe `command_type` a `block_engine`, `unblock_engine`, `request_location`, `reset_device`, `set_interval`, `get_info`, `custom`. Novos tipos semânticos no Flutter (ex.: `interval_eco`, `sleep_on`, `sleep_off`, `static_interval`) **devem** ser mapeados para `set_interval` ou `custom` antes de `gt_commands:send`, senão o Postgres rejeita com HTTP 500. Os payloads reais vão associados a esses enums genéricos, despachados via API de comandos do Traccar.
 * **`last_seen_at` (watchdog de inatividade)**: sempre preencha com o horário de recebimento real no servidor (`now`/`NOW()`). Use `gpsTime`/`pingTime` **apenas** no histórico de posições — evita que divergência de relógio do chip GPS force o tracker para offline erroneamente.
+* **Casting de Tipos ENUM no PostgreSQL**: ao escrever queries SQL de atualização dinâmica (como expressões `CASE WHEN ...` no Javascript) em colunas que usam tipos ENUM (por exemplo, a coluna `status` com tipo customizado `"TrackerStatus"`), o PostgreSQL exige o casting explícito de tipo (ex: `::"TrackerStatus"` ou `CAST(... AS "TrackerStatus")`). Sem isso, o banco rejeitará a escrita com o erro `column is of type <Enum> but expression is of type text`.
 
 ---
 
@@ -269,6 +270,7 @@
   ```
 * **De-duplicação de posições no playback**: descarte pontos consecutivos com variação geográfica menor que **~1,5 m** (`latDiff < 0.000015` e `lngDiff < 0.000015`), independentemente da velocidade informada, para evitar playback travado/repetitivo.
 * **Mapeamento de sinal GSM/RSSI (GT06/J16, porta 5000)**: o protocolo transmite RSSI em escala **0–4** (4 = excelente). Ao converter para a escala de 0–5 barras do app, detecte valores ≤ 4 e mapeie proporcionalmente (4→5, 3→4, 2→3, 1→2, 0→0). **Nunca** aplique a escala CSQ padrão (0–31) ou dBm direto — isso rebaixa permanentemente o sinal para "Fraco" (1 barra).
+* **Sincronização do Estado `sleeping`**: o estado `'sleeping'` (modo descanso de ignição desligada) é suportado no frontend do Sentinela GPS e exibido em banners/dashboard. Certifique-se sempre de que o tipo ENUM `TrackerStatus` no banco do PostgreSQL e no arquivo `schema.prisma` contenha a opção `sleeping`, evitando quebras de validação de dados em heartbeats e rotinas de watchdog.
 
 ---
 
