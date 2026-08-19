@@ -97,6 +97,34 @@ export const trackerQueries = {
   },
 
   'gt_clients:list': async (req, args) => {
+    try {
+      // Auto-healing: Busca usuários tracker_user que não possuem correspondente em gt_clients
+      const missingUsers = await pool.query(`
+        SELECT email, username FROM auth_users 
+        WHERE role = 'tracker_user' 
+          AND email NOT IN (SELECT email FROM gt_clients)
+      `);
+      
+      for (const u of missingUsers.rows) {
+        const name = u.username ? (u.username.charAt(0).toUpperCase() + u.username.slice(1)) : u.email.split('@')[0];
+        const result = await pool.query(`
+          INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
+          VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', 'Auto-restored by system', NOW(), NOW())
+          RETURNING id
+        `, [name, u.email]);
+        
+        const newClientId = result.rows[0].id;
+        try {
+          await generateFirstInstallationInvoice(newClientId);
+          console.log(`[Billing] Fatura de instalação gerada automaticamente para ${u.email} durante o restauro.`);
+        } catch (genErr) {
+          console.error('[Billing] Erro ao gerar fatura para restauro:', genErr.message);
+        }
+      }
+    } catch (err) {
+      console.error('[Convex Emu] Erro ao restaurar clientes em gt_clients:list:', err.message);
+    }
+
     const result = await pool.query('SELECT * FROM gt_clients ORDER BY created_at DESC');
     return result.rows.map(row => toConvex(row));
   },
