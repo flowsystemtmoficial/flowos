@@ -353,17 +353,30 @@ app.listen(HTTP_PORT, () => {
   // A cada 5 minutos, classifica rastreadores sem ping há mais de 10 min:
   //   • 'sleeping' → ignição estava desligada (modo sleep normal do dispositivo)
   //   • 'offline'  → ignição estava ligada e sumiu (perda de sinal inesperada)
+  // E reclassifica dispositivos que estão em 'sleeping' há mais de 12 horas para 'offline' (realmente OFF).
   setInterval(async () => {
     try {
-      const result = await pool.query(
+      // 1. Reclassifica os ativos ('online') há mais de 10 min
+      const onlineTimeoutResult = await pool.query(
         `UPDATE gt_trackers SET
           status     = CASE WHEN last_ignition = false THEN 'sleeping'::"TrackerStatus" ELSE 'offline'::"TrackerStatus" END,
           last_speed = 0,
           updated_at = NOW()
          WHERE status = 'online' AND last_seen_at < NOW() - INTERVAL '10 minutes'`
       );
-      if (result.rowCount > 0) {
-        console.log(`[Watchdog] 🐶 ${result.rowCount} rastreador(es) inativo(s) reclassificado(s) (sleeping/offline).`);
+      if (onlineTimeoutResult.rowCount > 0) {
+        console.log(`[Watchdog] 🐶 ${onlineTimeoutResult.rowCount} rastreador(es) inativo(s) reclassificado(s) (sleeping/offline).`);
+      }
+
+      // 2. Reclassifica os em descanso ('sleeping') há mais de 12 horas para 'offline'
+      const sleepingTimeoutResult = await pool.query(
+        `UPDATE gt_trackers SET
+          status     = 'offline'::"TrackerStatus",
+          updated_at = NOW()
+         WHERE status = 'sleeping' AND last_seen_at < NOW() - INTERVAL '12 hours'`
+      );
+      if (sleepingTimeoutResult.rowCount > 0) {
+        console.log(`[Watchdog] 💤🐶 ${sleepingTimeoutResult.rowCount} rastreador(es) em descanso (sleeping) há mais de 12h reclassificado(s) para offline.`);
       }
     } catch (err) {
       console.error('[Watchdog] Erro ao executar watchdog:', err.message);

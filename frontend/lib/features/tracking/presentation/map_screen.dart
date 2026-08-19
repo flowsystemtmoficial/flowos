@@ -146,6 +146,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _isProgrammaticScroll = false;
   Timer? _programmaticScrollTimer;
 
+  // ── Controle de movimento da câmera para a Web ─────────────────────────────
+  bool _isCameraMoving = false;
+  bool _pendingMarkerUpdate = false;
+  Set<Marker> _frozenMarkers = {};
+
   // ── Throttle de câmera ─────────────────────────────────────────────────────
   // Só recentra o mapa se o rastreador se moveu mais de 15 metros desde o
   // último recentramento, evitando que o animateCamera() fique em loop
@@ -296,6 +301,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final image = await picture.toImage(size.width.toInt(), size.height.toInt());
     final byteData = await image.toByteData(format: ImageByteFormat.png);
     final bytes = byteData!.buffer.asUint8List();
+    picture.dispose();
+    image.dispose();
     return BitmapDescriptor.fromBytes(bytes);
   }
 
@@ -723,6 +730,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       anim.dispose();
     }
     _animators.clear();
+    _frozenMarkers.clear();
     _mapController?.dispose();
     super.dispose();
   }
@@ -920,9 +928,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
             if (!mounted) return;
             final existing = _markers[id];
             if (existing == null) return;
-            setState(() {
-              _markers[id] = existing.copyWith(positionParam: pos);
-            });
+            _markers[id] = existing.copyWith(positionParam: pos);
+            if (_isCameraMoving && kIsWeb) {
+              _pendingMarkerUpdate = true;
+            } else {
+              setState(() {});
+            }
           },
         );
         hasChanges = true;
@@ -1301,7 +1312,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 zoomGesturesEnabled: true,
                 rotateGesturesEnabled: true,
                 tiltGesturesEnabled: true,
-                markers: _markers.values.toSet(),
+                markers: (kIsWeb && _isCameraMoving) 
+                    ? _frozenMarkers 
+                    : _markers.values.toSet(),
                 polylines: widget.customPolylines ?? const {},
                 zoomControlsEnabled: false,
                 myLocationButtonEnabled: false,
@@ -1311,8 +1324,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 indoorViewEnabled: true,
                 mapToolbarEnabled: true,
                 onCameraMoveStarted: () {
+                  _isCameraMoving = true;
+                  if (kIsWeb) {
+                    _frozenMarkers = _markers.values.toSet();
+                  }
                   if (!_isProgrammaticScroll && _isFollowing) {
                     _isFollowing = false;
+                  }
+                },
+                onCameraIdle: () {
+                  _isCameraMoving = false;
+                  if (kIsWeb) {
+                    _frozenMarkers = {};
+                  }
+                  if (_pendingMarkerUpdate) {
+                    _pendingMarkerUpdate = false;
+                    setState(() {});
                   }
                 },
                 onTap: (latLng) {
@@ -1519,7 +1546,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   child: GlassContainer(
                     borderRadius: BorderRadius.circular(20),
                     blurSigma: 15,
-                    mobileWebBgColor: const Color(0xFF1E222B).withValues(alpha: 0.95),
+                    mobileWebBgColor: const Color(0xFF1E222B),
                     nativeBgColor: const Color(0xFF1E222B).withValues(alpha: 0.55),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.08),

@@ -94,6 +94,8 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
     final picture = recorder.endRecording();
     final img = await picture.toImage(size.toInt(), size.toInt());
     final data = await img.toByteData(format: ImageByteFormat.png);
+    picture.dispose();
+    img.dispose();
     if (mounted && data != null) {
       setState(() {
         _stopMarkerIcon = BitmapDescriptor.fromBytes(data.buffer.asUint8List());

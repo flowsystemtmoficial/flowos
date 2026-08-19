@@ -109,6 +109,7 @@
 * **Restauração de arquivos temporários**: builds web que editam `web/index.html`/`web/manifest.json` (título, logo) devem rodar `git checkout` desses arquivos logo após a build — **independente de sucesso ou erro** — mantendo o repositório limpo.
 * **Múltiplos entrypoints**: com vários flavors (GrillFlow, Agenda OS, Sentinela GPS...), a build dinâmica deve mapear o entrypoint alvo (`main_grillflow.dart`, `main_barber.dart` etc.), ajustar `<title>`, `manifest.json` e ícones (`favicon.png`, `Icon-192.png`) e restaurá-los logo depois.
 * **Associação de flavor em artefatos exportados**: scripts de cópia/renomeação de APK/AAB devem filtrar pelo nome do flavor (`app-${flavor}-release.apk`). Nunca use buscas genéricas (`*.apk`, `app-release.apk`) quando múltiplos apps compartilham o diretório de build — risco de copiar artefato obsoleto de outro produto.
+* **Pasta `.git_temp` temporária**: O script `run.sh` renomeia temporariamente a pasta `.git` para `.git_temp` durante o link do projeto na Vercel (evitando associação automática indesejada). Se comandos git falharem com `not a git repository` durante a execução, aguarde a conclusão do script. Em caso de travamento ou interrupção forçada do terminal, restaure a pasta manualmente renomeando `.git_temp` de volta para `.git`.
 
 ---
 
