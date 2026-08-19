@@ -38,6 +38,7 @@ import '../../features/finance/presentation/finance_metrics_screen.dart';
 import '../../features/settings/presentation/profile_screen.dart';
 import '../../features/settings/presentation/business_hours_screen.dart';
 import '../../features/settings/presentation/barber_commissions_screen.dart';
+import '../../features/settings/presentation/booking_site_screen.dart';
 import '../../core/notifications/notifications_screen.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/grillflow/presentation/restaurant_dashboard_screen.dart';
@@ -443,6 +444,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'support',
             name: 'tracker_support',
             builder: (context, state) => const GuardianSupportScreen(),
+          ),
+          GoRoute(
+            path: 'booking-site',
+            name: 'booking_site_settings',
+            builder: (context, state) => const BookingSiteScreen(),
           ),
         ],
       ),

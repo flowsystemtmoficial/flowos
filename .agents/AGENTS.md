@@ -281,4 +281,15 @@ Este arquivo documenta as regras técnicas obrigatórias de desenvolvimento para
 * **De-duplicação de Logs no Playback de Rotas**:
   - **Regra**: Para evitar uma experiência de navegação travada ou repetitiva no playback ponto a ponto do mapa, sempre aplique uma filtragem de-duplicadora na lista de posições (`HistoryPoint`). Descarte pontos consecutivos onde a alteração geográfica de latitude/longitude seja menor que **~1.5 metros** (`latDiff < 0.000015` e `lngDiff < 0.000015`), independente da velocidade informada no pacote.
 
+---
+
+## 💻 20. Resiliência Local, Compatibilidade Web e Tipagem Estrita
+* **Resiliência a Redes Corporativas (Local Demo Mode)**:
+  - **Regra**: Em integrações locais no Next.js (como na pasta `pagina/`) que exijam acesso direto às tabelas do PostgreSQL da VPS via túnel SSH (porta 5432), sempre preveja um tratamento de erro de conexão (`ECONNREFUSED`).
+  - **Regra**: O sistema deve chavear automaticamente para um **Local Demo Mode** utilizando dados mockados de alta fidelidade para os profissionais, serviços e assinaturas. Isso permite que a UI e os formulários continuem funcionando sem falhas visuais.
+* **Compatibilidade de Animações (Framer Motion)**:
+  - **Regra**: Em componentes de cliente Next.js que exijam renderização de animações sofisticadas e transições, utilize sempre a biblioteca `"framer-motion"` importada formalmente (`from "framer-motion"`) em vez do pacote `"motion"`, para evitar falhas de exportação no compilador Turbopack.
+* **Tipagem Flexível em Primitivos do Shadcn**:
+  - **Regra**: Ao lidar com o seletor de calendário (`Calendar` de `react-day-picker` v9), utilize cast flexível (`as any`) no objeto `classNames` para contornar divergências de chaves internas entre a versão original do Shadcn e a versão atualizada da biblioteca no Next.js, impedindo que o linter barre a build.
+
 

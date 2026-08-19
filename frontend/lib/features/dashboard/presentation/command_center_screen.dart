@@ -303,7 +303,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
             : 'assets/capas/barberflow/cover_gerenciar.jpg',
       ),
       _ModuleItem(
-        title: loc.isTattoo ? 'Designs / Flashes' : 'Serviços',
+        title: loc.isTattoo ? 'Designs' : 'Serviços',
         subtitle: loc.catalogSubtitle,
         eyebrow: loc.isTattoo ? 'CATÁLOGO DE FLASHES' : 'CATÁLOGO DE SERVIÇOS',
         route: '/members/services',
@@ -335,7 +335,17 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
             ? 'assets/capas/tattooflow/cover_financeiro.jpg' 
             : 'assets/capas/barberflow/cover_financeiro.jpg',
       ),
-
+      _ModuleItem(
+        title: 'Site de Agendamento',
+        subtitle: 'Portal de agendamento online',
+        eyebrow: 'PORTAL CLIENTE',
+        route: '/settings/booking-site',
+        isPush: true,
+        glowColor: const Color(0xFFF59E0B), // Laranja Neon
+        coverPath: loc.isTattoo 
+            ? 'assets/capas/tattooflow/cover_portal.jpg' 
+            : 'assets/capas/barberflow/cover_portal.jpg',
+      ),
       _ModuleItem(
         title: 'Planos de Assinatura',
         subtitle: 'Gerenciar plano e limites da sua conta',
@@ -657,6 +667,7 @@ class _CommandCenterScreenState extends ConsumerState<CommandCenterScreen> {
                       child: _buildCreateWorkspaceBanner(context),
                     ),
                   ),
+
                 if (activePlan != AgendaOsPlan.appointmentsOnly)
                   SliverToBoxAdapter(
                     child: Padding(
