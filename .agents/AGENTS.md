@@ -67,6 +67,14 @@
   img.dispose();
   ```
 
+* **Estabilização do Zoom/Gestos no Google Maps (Web/PWA):**
+  * **Problema:** Redesenhar marcadores via `setState` ou reconstruir o widget `GoogleMap` enquanto o usuário faz gestos de pinch-zoom ou arraste na Web causa concorrência de ponteiros de toque no DOM e travamento/reinício do PWA (GPU OOM).
+  * **Regra:** Durante movimentos da câmera (pinch-zoom/arraste), congele as atualizações de marcadores.
+    1. No `onCameraMoveStarted`, se for Web (`kIsWeb`), salve os marcadores atuais em um conjunto temporário (ex: `_frozenMarkers = _markers.values.toSet()`) e ative uma flag `_isCameraMoving = true`.
+    2. No `GoogleMap` widget, use `markers: (kIsWeb && _isCameraMoving) ? _frozenMarkers : _markers.values.toSet()`.
+    3. No callback dos animadores ou streams, se `_isCameraMoving && kIsWeb`, atualize o marcador apenas em memória e marque `_pendingMarkerUpdate = true`, evitando chamar `setState`.
+    4. No `onCameraIdle`, defina `_isCameraMoving = false`, limpe `_frozenMarkers` e dispare `setState()` se houver `_pendingMarkerUpdate`.
+
 ---
 
 ## 3. Safe Areas e Barras de Status do PWA
@@ -158,6 +166,9 @@
 * **Enum de `command_type` (`gt_commands`)**: o Postgres restringe `command_type` a `block_engine`, `unblock_engine`, `request_location`, `reset_device`, `set_interval`, `get_info`, `custom`. Novos tipos semânticos no Flutter (ex.: `interval_eco`, `sleep_on`, `sleep_off`, `static_interval`) **devem** ser mapeados para `set_interval` ou `custom` antes de `gt_commands:send`, senão o Postgres rejeita com HTTP 500. Os payloads reais vão associados a esses enums genéricos, despachados via API de comandos do Traccar.
 * **`last_seen_at` (watchdog de inatividade)**: sempre preencha com o horário de recebimento real no servidor (`now`/`NOW()`). Use `gpsTime`/`pingTime` **apenas** no histórico de posições — evita que divergência de relógio do chip GPS force o tracker para offline erroneamente.
 * **Casting de Tipos ENUM no PostgreSQL**: ao escrever queries SQL de atualização dinâmica (como expressões `CASE WHEN ...` no Javascript) em colunas que usam tipos ENUM (por exemplo, a coluna `status` com tipo customizado `"TrackerStatus"`), o PostgreSQL exige o casting explícito de tipo (ex: `::"TrackerStatus"` ou `CAST(... AS "TrackerStatus")`). Sem isso, o banco rejeitará a escrita com o erro `column is of type <Enum> but expression is of type text`.
+* **Watchdog de Inatividade (Status 'sleeping' vs 'offline'):**
+  * **Problema:** O watchdog que move trackers de `online` para `sleeping` (ignição desligada) ou `offline` (ignição ligada) nunca limpava o status `'sleeping'`. Dispositivos inativos há dias permaneciam "em descanso" indefinidamente.
+  * **Regra:** Dispositivos com status `'sleeping'` (em standby/garagem) há mais de 12 horas sem pings devem ser reclassificados como `'offline'` (exibidos como OFF no mapa, limpando o banner de descanso). O loop periódico do watchdog do backend deve rodar essa verificação SQL secundária utilizando o casting explícito de ENUM (`'offline'::"TrackerStatus"`).
 
 ---
 
