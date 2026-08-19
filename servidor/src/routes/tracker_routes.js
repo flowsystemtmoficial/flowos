@@ -398,11 +398,22 @@ export const trackerMutations = {
   },
 
   'gt_vehicles:create': async (req, args) => {
+    const { plate } = args;
+    if (!plate) throw new Error('Placa do veículo é obrigatória.');
+
+    // Validar se a placa já existe
+    const plateCheck = await pool.query('SELECT id FROM gt_vehicles WHERE plate = $1 LIMIT 1', [plate.trim().toUpperCase()]);
+    if (plateCheck.rows.length > 0) {
+      const err = new Error('Esta placa de veículo já está cadastrada.');
+      err.statusCode = 400;
+      throw err;
+    }
+
     const result = await pool.query(
       `INSERT INTO gt_vehicles (id, plate, brand, model, year, vehicle_type, status, tracking_status, client_id, color, image_url, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 'active', 'offline', $6, $7, $8, NOW(), NOW())
        RETURNING id`,
-      [args.plate, args.brand, args.model, args.year, args.vehicleType, args.clientId, args.color || '', args.imageUrl || null]
+      [plate.trim().toUpperCase(), args.brand, args.model, args.year, args.vehicleType, args.clientId, args.color || '', args.imageUrl || null]
     );
     const vehicleId = result.rows[0].id;
 
