@@ -110,6 +110,16 @@ final agendaOsPlanProvider =
   return notifier;
 });
 
+final agendaOsPlanExpiredProvider = Provider<bool>((ref) {
+  final userContextAsync = ref.watch(userContextProvider);
+  if (userContextAsync.valueOrNull != null) {
+    final expired =
+        userContextAsync.value!['user']?['agendaOsPlanExpired'] as bool?;
+    return expired ?? false;
+  }
+  return false;
+});
+
 // ─── Providers de billing BarberFlow (PIX real via Mercado Pago) ─────────────
 
 /// Retorna o status de assinatura real do usuário no servidor

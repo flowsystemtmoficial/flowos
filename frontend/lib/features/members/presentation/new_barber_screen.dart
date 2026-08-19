@@ -12,6 +12,8 @@ import '../../../core/theme/flow_theme.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/business_localization.dart';
+import '../data/member_service.dart';
+import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 
 class NewBarberScreen extends ConsumerStatefulWidget {
   const NewBarberScreen({super.key});
@@ -128,6 +130,134 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
   @override
   Widget build(BuildContext context) {
     final loc = ref.watch(businessLocalizationProvider);
+    final activePlan = ref.watch(agendaOsPlanProvider);
+    final membersAsync = ref.watch(membersProvider);
+
+    return membersAsync.when(
+      loading: () => FlowBackground(
+        child: const Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Center(
+            child: CircularProgressIndicator(color: Colors.white),
+          ),
+        ),
+      ),
+      error: (error, _) => FlowBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Center(
+            child: Text(
+              "Erro ao validar limite do plano:\n$error",
+              style: const TextStyle(color: Colors.red),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+      data: (members) {
+        final barbersCount = members
+            .where((m) => m.role.toLowerCase() == 'barbeiro')
+            .length;
+
+        if (activePlan == AgendaOsPlan.appointmentsOnly && barbersCount >= 2) {
+          return FlowBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white70),
+                  onPressed: () => context.pop(),
+                ),
+              ),
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFF7B2FFF).withValues(alpha: 0.1),
+                          border: Border.all(
+                            color: const Color(0xFF7B2FFF).withValues(alpha: 0.3),
+                            width: 2,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.lock,
+                          size: 64,
+                          color: Color(0xFF7B2FFF),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      const Text(
+                        'Limite de Barbeiros Atingido',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'O plano Básico permite cadastrar no máximo 2 barbeiros.\nFaça upgrade para o plano Completo para cadastrar membros ilimitados.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      GestureDetector(
+                        onTap: () => context.push('/plans'),
+                        child: Container(
+                          height: 50,
+                          width: 200,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF00F0FF), Color(0xFF7B2FFF)],
+                            ),
+                            borderRadius: BorderRadius.circular(25),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text(
+                              "Ver Planos",
+                              style: TextStyle(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return _buildForm(context, loc);
+      },
+    );
+  }
+
+  Widget _buildForm(BuildContext context, BusinessLocalization loc) {
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -355,7 +485,7 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
                                       .withValues(alpha: 0.35),
                                   blurRadius: 20,
                                   offset: const Offset(0, 6),
-                                ),
+                                )
                               ]
                             : null,
                       ),

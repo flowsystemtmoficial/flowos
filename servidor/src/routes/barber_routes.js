@@ -40,6 +40,22 @@ const PLAN_ENUM = {
   premium: 'AgendaOsPlan.allAccess',
 };
 
+async function checkPlanExpiry(email) {
+  if (!email) return;
+  const result = await pool.query(
+    'SELECT agenda_os_paid_until FROM auth_users WHERE email = $1 LIMIT 1',
+    [email.toLowerCase().trim()]
+  );
+  if (result.rows.length > 0 && result.rows[0].agenda_os_paid_until) {
+    const paidUntil = new Date(result.rows[0].agenda_os_paid_until).getTime();
+    if (paidUntil < Date.now()) {
+      const err = new Error('Sua assinatura do AgendaOS expirou. Por favor, acesse a tela de planos para reativar.');
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+}
+
 export const barberQueries = {
   'api:getUserContext': async (req, args) => {
     const appFlavor = getAppFlavorFromRequest(req);
@@ -56,7 +72,7 @@ export const barberQueries = {
       const barberUser = await getBarberUserFromRequest(req);
       if (!barberUser) {
         const authUserRes = await pool.query(
-          'SELECT id, username, photo_url, agenda_os_plan, role FROM auth_users WHERE email = $1 LIMIT 1',
+          'SELECT id, username, photo_url, agenda_os_plan, agenda_os_paid_until, role FROM auth_users WHERE email = $1 LIMIT 1',
           [email]
         );
         if (authUserRes.rows.length > 0) {
@@ -90,7 +106,9 @@ export const barberQueries = {
               username: authRow.username || '',
               role: authRow.role || 'Client',
               photoUrl: gtClient?.photo_url || authRow.photo_url || null,
-              agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+              agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.appointmentsOnly',
+              agendaOsPaidUntil: authRow.agenda_os_paid_until || null,
+              agendaOsPlanExpired: authRow.agenda_os_paid_until ? (new Date(authRow.agenda_os_paid_until).getTime() < Date.now()) : false,
               needsPasswordChange: false
             },
             member: null,
@@ -106,7 +124,7 @@ export const barberQueries = {
       let authRow = {};
       try {
         const authUserRes = await pool.query(
-          'SELECT id, username, photo_url, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
+          'SELECT id, username, photo_url, agenda_os_plan, agenda_os_paid_until FROM auth_users WHERE email = $1 LIMIT 1',
           [barberUser.email]
         );
         if (authUserRes.rows.length > 0) {
@@ -162,7 +180,9 @@ export const barberQueries = {
           username: u?.username || authRow.username || m?.username || '',
           role: u ? u.role : barberUser.role,
           photoUrl: finalPhotoUrl,
-          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.appointmentsOnly',
+          agendaOsPaidUntil: authRow.agenda_os_paid_until || null,
+          agendaOsPlanExpired: authRow.agenda_os_paid_until ? (new Date(authRow.agenda_os_paid_until).getTime() < Date.now()) : false,
           needsPasswordChange: u ? (u.needs_password_change || false) : false
         };
 
@@ -190,7 +210,9 @@ export const barberQueries = {
           username: authRow.username || m?.username || '',
           role: barberUser.role,
           photoUrl: finalPhotoUrl,
-          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.allAccess',
+          agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.appointmentsOnly',
+          agendaOsPaidUntil: authRow.agenda_os_paid_until || null,
+          agendaOsPlanExpired: authRow.agenda_os_paid_until ? (new Date(authRow.agenda_os_paid_until).getTime() < Date.now()) : false,
           needsPasswordChange: false
         };
 
@@ -527,7 +549,13 @@ export const barberMutations = {
     }
     console.log(`[Convex Emu] Updating Agenda OS plan for user: ${email} -> ${plan}`);
     await pool.query(
-      'UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2',
+      `UPDATE auth_users 
+       SET agenda_os_plan = $1, 
+           agenda_os_paid_until = COALESCE(
+             GREATEST(agenda_os_paid_until, NOW()), 
+             NOW()
+           ) + INTERVAL '30 days' 
+       WHERE email = $2`,
       [plan, email.toLowerCase().trim()]
     );
     return { success: true };
@@ -670,14 +698,35 @@ export const barberMutations = {
   'api:createMember': async (req, args) => {
     const barberUser = await getBarberUserFromRequest(req);
     if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
+    await checkPlanExpiry(barberUser.email);
     const { name, email, phone, role, username, photoUrl, commissionPercentage } = args;
+    const targetRole = role || 'barbeiro';
+
+    if (targetRole === 'barbeiro') {
+      const authRowRes = await pool.query(
+        'SELECT agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
+        [barberUser.email.toLowerCase().trim()]
+      );
+      const plan = authRowRes.rows[0]?.agenda_os_plan || 'AgendaOsPlan.allAccess';
+      if (plan === 'AgendaOsPlan.appointmentsOnly') {
+        const countRes = await barberPool.query(
+          "SELECT COUNT(*) FROM members WHERE organization_id = $1 AND role = 'barbeiro'",
+          [barberUser.orgId]
+        );
+        const count = parseInt(countRes.rows[0].count, 10);
+        if (count >= 2) {
+          throw new Error('Limite de barbeiros atingido. O plano básico permite no máximo 2 barbeiros.');
+        }
+      }
+    }
+
     const commission = commissionPercentage !== undefined ? commissionPercentage : 50;
     
     const result = await barberPool.query(
       `INSERT INTO members (id, organization_id, name, email, phone, role, username, photo_url, commission_percentage, needs_password_change, created_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW())
        RETURNING id`,
-      [barberUser.orgId, name, email || null, phone || null, role || 'barbeiro', username || null, photoUrl || null, commission]
+      [barberUser.orgId, name, email || null, phone || null, targetRole, username || null, photoUrl || null, commission]
     );
     const memberId = result.rows[0].id;
     
@@ -722,8 +771,33 @@ export const barberMutations = {
   'api:updateMember': async (req, args) => {
     const barberUser = await getBarberUserFromRequest(req);
     if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
+    await checkPlanExpiry(barberUser.email);
     const { id, name, email, phone, role, photoUrl, commissionPercentage } = args;
     
+    if (role === 'barbeiro') {
+      const currentMemberRes = await barberPool.query(
+        "SELECT role FROM members WHERE id = $1 AND organization_id = $2",
+        [id, barberUser.orgId]
+      );
+      if (currentMemberRes.rows.length > 0 && currentMemberRes.rows[0].role !== 'barbeiro') {
+        const authRowRes = await pool.query(
+          'SELECT agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
+          [barberUser.email.toLowerCase().trim()]
+        );
+        const plan = authRowRes.rows[0]?.agenda_os_plan || 'AgendaOsPlan.allAccess';
+        if (plan === 'AgendaOsPlan.appointmentsOnly') {
+          const countRes = await barberPool.query(
+            "SELECT COUNT(*) FROM members WHERE organization_id = $1 AND role = 'barbeiro'",
+            [barberUser.orgId]
+          );
+          const count = parseInt(countRes.rows[0].count, 10);
+          if (count >= 2) {
+            throw new Error('Limite de barbeiros atingido. O plano básico permite no máximo 2 barbeiros.');
+          }
+        }
+      }
+    }
+
     if (commissionPercentage !== undefined) {
       await barberPool.query(
         `UPDATE members 
@@ -866,6 +940,7 @@ export const barberMutations = {
   'api:createAppointment': async (req, args) => {
     const barberUser = await getBarberUserFromRequest(req);
     if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
+    await checkPlanExpiry(barberUser.email);
     const { customerName, service, time, barber, date } = args;
     const normalizedDate = date ? String(date).substring(0, 10) : null;
     const result = await barberPool.query(
@@ -1029,9 +1104,15 @@ export const barberMutations = {
     const plan = notes.startsWith('barberflow:') ? notes.replace('barberflow:', '') : 'premium';
     const planEnum = PLAN_ENUM[plan] || 'AgendaOsPlan.allAccess';
 
-    // Atualiza agenda_os_plan do usuário
+    // Atualiza agenda_os_plan do usuário e estende a validade
     await pool.query(
-      'UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2',
+      `UPDATE auth_users 
+       SET agenda_os_plan = $1, 
+           agenda_os_paid_until = COALESCE(
+             GREATEST(agenda_os_paid_until, NOW()), 
+             NOW()
+           ) + INTERVAL '30 days' 
+       WHERE email = $2`,
       [planEnum, invoice.client_email]
     );
     console.log(`[BarberBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);

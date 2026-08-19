@@ -126,7 +126,19 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: GestureDetector(
-                onTap: () => context.push('/barbers/new'),
+                onTap: () {
+                  if (activePlan == AgendaOsPlan.appointmentsOnly) {
+                    final barbersCount = membersAsync.value
+                            ?.where((m) => m.role.toLowerCase() == 'barbeiro')
+                            .length ??
+                        0;
+                    if (barbersCount >= 2) {
+                      _showLimitDialog(context);
+                      return;
+                    }
+                  }
+                  context.push('/barbers/new');
+                },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
@@ -426,6 +438,51 @@ class _MembersListScreenState extends ConsumerState<MembersListScreen> {
         }
       }
     }
+  }
+
+  void _showLimitDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF09090B).withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFF7B2FFF), width: 1.5),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.lock_outline, color: Color(0xFF7B2FFF)),
+              SizedBox(width: 8),
+              Text(
+                "Limite Atingido",
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: const Text(
+            "O plano Básico do AgendaOS permite cadastrar no máximo 2 barbeiros.\n\nFaça upgrade para o plano Completo para cadastrar membros ilimitados e desbloquear todos os recursos!",
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Depois", style: TextStyle(color: Colors.white38)),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                context.push('/plans');
+              },
+              child: const Text(
+                "Ver Planos",
+                style: TextStyle(color: Color(0xFF7B2FFF), fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
 

@@ -53,10 +53,24 @@ import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitfl
   }
 
   try {
-    await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS agenda_os_plan VARCHAR(50) DEFAULT \'AgendaOsPlan.allAccess\'');
+    await pool.query("ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS agenda_os_plan VARCHAR(50) DEFAULT 'AgendaOsPlan.appointmentsOnly'");
+    await pool.query("ALTER TABLE auth_users ALTER COLUMN agenda_os_plan SET DEFAULT 'AgendaOsPlan.appointmentsOnly'");
     console.log('[MasterDB] Coluna agenda_os_plan verificada na tabela auth_users.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar coluna agenda_os_plan na tabela auth_users:', err.message);
+  }
+
+  try {
+    await pool.query("ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS agenda_os_paid_until TIMESTAMP DEFAULT (NOW() + INTERVAL '7 days')");
+    console.log('[MasterDB] Coluna agenda_os_paid_until verificada na tabela auth_users.');
+    await pool.query(
+      `UPDATE auth_users 
+       SET agenda_os_paid_until = NOW() - INTERVAL '1 day' 
+       WHERE email = 'douglas@flowos.com'`
+    );
+    console.log('[MasterDB] Expiração de teste para douglas@flowos.com aplicada.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar coluna agenda_os_paid_until na tabela auth_users:', err.message);
   }
 
   try {

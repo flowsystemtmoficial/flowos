@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/auth/auth_service.dart';
 import '../../../../core/config/app_config.dart';
@@ -9,6 +10,7 @@ import 'widgets/financial_distribution_chart.dart';
 import 'widgets/revenue_evolution_chart.dart';
 import 'widgets/barber_ranking_card.dart';
 import '../data/dashboard_service.dart';
+import 'agenda_os_plans_provider.dart';
 
 class AdvancedDashboardScreen extends ConsumerWidget {
   const AdvancedDashboardScreen({super.key});
@@ -26,6 +28,94 @@ class AdvancedDashboardScreen extends ConsumerWidget {
     final primaryColor = appConfig.primaryColor;
     final appName = appConfig.appName;
     
+    final planExpired = ref.watch(agendaOsPlanExpiredProvider);
+    if (planExpired) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: FlowHeader(
+          title: appName,
+          icon: appConfig.isGrill ? Icons.restaurant : Icons.cut,
+          automaticallyImplyLeading: false,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.redAccent.withValues(alpha: 0.1),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.3),
+                      width: 2,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 64,
+                    color: Colors.redAccent,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Sua Assinatura Expirou',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'O período de testes gratuito de 7 dias ou a validade do seu plano acabou.\n\nAssine agora o plano Básico ou Premium para continuar utilizando o AgendaOS!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 32),
+                GestureDetector(
+                  onTap: () => context.push('/plans'),
+                  child: Container(
+                    height: 50,
+                    width: 200,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF00F0FF), Color(0xFF7B2FFF)],
+                      ),
+                      borderRadius: BorderRadius.circular(25),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Center(
+                      child: Text(
+                        "Ver Planos",
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final currentUser = ref.watch(currentUserProvider);
     final String userName = currentUser?.email != null 
         ? currentUser!.email.split('@')[0].replaceFirst(RegExp(r'^[a-z]'), currentUser.email[0].toUpperCase())
