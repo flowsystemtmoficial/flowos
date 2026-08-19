@@ -97,28 +97,22 @@ export const trackerQueries = {
   },
 
   'gt_clients:list': async (req, args) => {
-    let debugMsg = "";
     try {
       // Auto-healing: Busca usuários tracker_user que não possuem correspondente em gt_clients
       const missingUsers = await pool.query(`
-        SELECT email, username, role, app FROM auth_users 
+        SELECT email, username FROM auth_users 
         WHERE role = 'tracker_user' 
           AND email NOT IN (SELECT email FROM gt_clients)
       `);
       
-      const allAuth = await pool.query("SELECT email, role, app FROM auth_users");
-      const allClients = await pool.query("SELECT email FROM gt_clients");
-      
-      debugMsg = `AuthCount: ${allAuth.rows.length}, ClientCount: ${allClients.rows.length}, MissingCount: ${missingUsers.rows.length}. Auth: ${allAuth.rows.map(r => `${r.email}(${r.role}/${r.app})`).join(', ')}. Clients: ${allClients.rows.map(r => r.email).join(', ')}`;
-      console.log('[DEBUG_VPS]', debugMsg);
-
       for (const u of missingUsers.rows) {
         const name = u.username ? (u.username.charAt(0).toUpperCase() + u.username.slice(1)) : u.email.split('@')[0];
+        const tempDoc = `GT_${u.email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
         const result = await pool.query(`
           INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
-          VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', 'Auto-restored by system', NOW(), NOW())
+          VALUES (uuid_generate_v4(), $1, $2, $3, '', 'active', 'Auto-restored by system', NOW(), NOW())
           RETURNING id
-        `, [name, u.email]);
+        `, [name, tempDoc, u.email]);
         
         const newClientId = result.rows[0].id;
         try {
@@ -129,23 +123,11 @@ export const trackerQueries = {
         }
       }
     } catch (err) {
-      debugMsg = `Err: ${err.message}`;
       console.error('[Convex Emu] Erro ao restaurar clientes em gt_clients:list:', err.message);
     }
 
     const result = await pool.query('SELECT * FROM gt_clients ORDER BY created_at DESC');
-    const list = result.rows.map(row => toConvex(row));
-    
-    // Anexa o cliente fake de debug para visualizar na tela
-    list.push({
-      _id: 'debug_info_id',
-      name: `DEBUG: ${debugMsg}`,
-      email: 'debug@flowos.com',
-      phone: '999999999',
-      status: 'active'
-    });
-
-    return list;
+    return result.rows.map(row => toConvex(row));
   },
 
   'gt_clients:get': async (req, args) => {
@@ -692,11 +674,13 @@ export const trackerMutations = {
       return exists.rows[0].id;
     }
 
+    const finalDoc = document && document.trim() !== '' ? document.trim() : `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
+
     const result = await pool.query(
       `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, NOW(), NOW())
        RETURNING id`,
-      [name, document || '', email, phone || '', notes || '']
+      [name, finalDoc, email, phone || '', notes || '']
     );
 
     const newClientId = result.rows[0].id;

@@ -18,11 +18,12 @@ async function upsertBarberGtClient(email, displayName) {
   if (existing.rows.length > 0) {
     return existing.rows[0].id;
   }
+  const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
   const result = await pool.query(
     `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
-     VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', 'BarberFlow user', NOW(), NOW())
+     VALUES (uuid_generate_v4(), $1, $2, $3, '', 'active', 'BarberFlow user', NOW(), NOW())
      RETURNING id`,
-    [displayName || email.split('@')[0], email]
+    [displayName || email.split('@')[0], tempDoc, email]
   );
   console.log(`[BarberBilling] gt_client criado automaticamente para ${email}`);
   return result.rows[0].id;
@@ -716,11 +717,12 @@ export const barberMutations = {
       if (check.rows.length > 0) {
         return check.rows[0].id;
       } else {
+        const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
         const result = await pool.query(
           `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
-           VALUES (uuid_generate_v4(), $1, '', $2, '', 'active', '', NOW(), NOW())
+           VALUES (uuid_generate_v4(), $1, $2, $3, '', 'active', '', NOW(), NOW())
            RETURNING id`,
-          [args.name, email]
+          [args.name, tempDoc, email]
         );
         const newClientId = result.rows[0].id;
         try {
@@ -878,10 +880,11 @@ export const barberMutations = {
       } else {
         const authUser = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
         if (appFlavor === 'tracker' || (authUser.rows.length > 0 && authUser.rows[0].role.startsWith('tracker'))) {
+          const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
           await pool.query(
             `INSERT INTO gt_clients (id, name, document, email, phone, status, photo_url, created_at, updated_at)
-             VALUES (uuid_generate_v4(), $1, '', $2, $3, 'active', $4, NOW(), NOW())`,
-            [name || email.split('@')[0], newEmail || email, phone || '', photoUrl || null]
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, NOW(), NOW())`,
+            [name || email.split('@')[0], tempDoc, newEmail || email, phone || '', photoUrl || null]
           );
         }
       }
