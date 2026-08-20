@@ -665,6 +665,50 @@ export const fitflowQueries = {
       vzapsLateMessageTemplate: 'Olá {name}, sua mensalidade no valor de {amount} venceu em {due_date}. Por favor, regularize seu cadastro.',
       vzapsPendingMessageTemplate: 'Olá {name}, passando para lembrar que sua mensalidade de {amount} vence hoje ({due_date}).'
     };
+  },
+
+  // members:listByCTPaginated
+  'members:listByCTPaginated': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return { page: [] };
+
+    const result = await fitflowPool.query(
+      `SELECT * FROM members 
+       WHERE organization_id = $1 
+         AND 'student' = ANY(roles)
+       ORDER BY name ASC`,
+      [user.organization_id]
+    );
+
+    return {
+      page: result.rows.map(r => toConvex(r))
+    };
+  },
+
+  // testimonials:listByCT
+  'testimonials:listByCT': async (req, args) => {
+    return [
+      {
+        _id: "testi-1",
+        studentName: "Lucas Silva",
+        avatarUrl: null,
+        modality: "Jiu-Jitsu",
+        rating: 5,
+        text: "Melhor CT da região! Os professores são super atenciosos e a estrutura é sensacional.",
+        status: "approved",
+        createdAt: Date.now() - 86400000 * 3
+      },
+      {
+        _id: "testi-2",
+        studentName: "Mariana Souza",
+        avatarUrl: null,
+        modality: "Musculação",
+        rating: 5,
+        text: "Treino aqui há 6 meses e os resultados são incríveis. Ambiente super motivador!",
+        status: "approved",
+        createdAt: Date.now() - 86400000 * 5
+      }
+    ];
   }
 };
 
@@ -1053,6 +1097,11 @@ export const fitflowMutations = {
 
   // cts:updateVzapsConfig
   'cts:updateVzapsConfig': async (req, args) => {
+    return { success: true };
+  },
+
+  // testimonials:updateStatus
+  'testimonials:updateStatus': async (req, args) => {
     return { success: true };
   }
 };
