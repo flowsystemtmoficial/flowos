@@ -1,0 +1,82 @@
+name: Deploy FGA OS Admin to Vercel
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/deploy-admin-vercel.yml'
+
+jobs:
+  deploy:
+    name: Build & Deploy to Vercel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Apply Branding and Title
+        run: |
+          cd frontend
+          # Atualiza título do app no index.html
+          sed -i 's/<title>flow_os<\/title>/<title>FGA OS Admin<\/title>/g' web/index.html
+          sed -i 's/content="flow_os"/content="FGA OS Admin"/g' web/index.html
+          
+          # Atualiza nome do app no manifest.json
+          if [ -f "web/manifest.json" ]; then
+            sed -i 's/"name": "flow_os"/"name": "FGA OS Admin"/g' web/manifest.json
+            sed -i 's/"short_name": "flow_os"/"short_name": "FGA OS Admin"/g' web/manifest.json
+          fi
+          
+          # Sobrescreve logos locais temporárias para a build
+          cp "assets/logos/FGA OS/Logo_slogan.png" web/favicon.png
+          mkdir -p web/icons
+          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-192.png
+          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-512.png
+          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-maskable-192.png
+          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-maskable-512.png
+
+      - name: Build Flutter Web
+        run: |
+          cd frontend
+          flutter pub get
+          flutter build web -t lib/main_admin.dart --release
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          # Instala o Vercel CLI
+          npm install -g vercel
+          
+          cd frontend
+          # Copia vercel.json para a pasta compilada
+          cp vercel.json build/web/
+          
+          # Cria a pasta de configuração .vercel e o project.json para o Vercel CLI
+          mkdir -p build/web/.vercel
+          echo '{"projectId":"prj_oT8kX32jRoTnNtsApAvMa1M0SFmi","orgId":"team_SZO3A6xJmtO9q2QCTS1KNODa"}' > build/web/.vercel/project.json
+          
+          # Executa o deploy em produção sem interação
+          cd build/web
+          vercel --prod --token "$VERCEL_TOKEN" --yes
