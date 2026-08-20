@@ -1,5 +1,4 @@
 import 'dart:ui';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
+import 'widgets/fitflow_command_center_carousel.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -333,8 +333,8 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     final modules = [
       _ModuleItem(
         title: 'Membros da Equipe',
-        subtitle: 'Diretório e controle de alunos, instrutores e administradores',
-        eyebrow: 'RECURSOS HUMANOS',
+        subtitle: 'Controle de alunos, instrutores e administradores',
+        eyebrow: 'CONTROLE DA ACADEMIA',
         route: '/admin/academia/membros',
         glowColor: const Color(0xFF00F0FF), // Cyan Neon
         coverPath: 'assets/capas/fitflow_members.png',
@@ -390,6 +390,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     ];
 
     // Quick Actions (Ações Rápidas)
+    /*
     final quickActions = [
       _QuickActionItem(
         label: 'Novo Membro',
@@ -412,6 +413,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         route: '/admin/academia/loja/formulario',
       ),
     ];
+    */
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -465,6 +467,14 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                   title: 'FitFlow',
                   glowColor: const Color(0xFFFF6D00), // Laranja Neon
                   onPlusTap: () => _showAddMenu(context),
+                ),
+              ),
+
+              // Seção de Telemetria/Métricas Principais (Carrossel Estratégico)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 16.0),
+                  child: FitflowCommandCenterCarousel(),
                 ),
               ),
 
@@ -658,6 +668,7 @@ class _ModuleItem {
   });
 }
 
+/*
 class _QuickActionItem {
   final String label;
   final IconData iconData;
@@ -669,6 +680,7 @@ class _QuickActionItem {
     required this.route,
   });
 }
+*/
 
 class _TechGridPainter extends CustomPainter {
   @override

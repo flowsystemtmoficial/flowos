@@ -1,4 +1,6 @@
 import express from 'express';
+import fs from 'fs';
+import crypto from 'crypto';
 import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
@@ -106,7 +108,15 @@ const queryHandlers = {
   ...barberQueries,
   ...billingQueries,
   ...trackerQueries,
-  ...fitflowQueries
+  ...fitflowQueries,
+
+  'files:getUrl': async (req, args) => {
+    const { storageId } = args;
+    if (!storageId) return null;
+    const protocol = req.protocol;
+    const host = req.get('host');
+    return `${protocol}://${host}/uploads/${storageId}`;
+  }
 };
 
 const mutationHandlers = {
@@ -114,7 +124,13 @@ const mutationHandlers = {
   ...barberMutations,
   ...billingMutations,
   ...trackerMutations,
-  ...fitflowMutations
+  ...fitflowMutations,
+
+  'auth:generateUploadUrl': async (req, args) => {
+    const protocol = req.protocol;
+    const host = req.get('host');
+    return `${protocol}://${host}/api/convex_upload`;
+  }
 };
 
 const actionHandlers = {
@@ -179,6 +195,36 @@ router.post('/action', async (req, res) => {
     const status = err.statusCode || 500;
     console.error(`[Convex Emu Error] Action ${path} (${status}):`, err.message);
     return res.status(status).json({ status: 'error', errorMessage: err.message });
+  }
+});
+
+// Rota de upload emulado para simular o Convex Storage
+router.post('/convex_upload', express.raw({ type: '*/*', limit: '10mb' }), async (req, res) => {
+  try {
+    const bytes = req.body;
+    if (!bytes || bytes.length === 0) {
+      return res.status(400).json({ error: 'Nenhum dado enviado' });
+    }
+
+    const randomHex = crypto.randomBytes(16).toString('hex');
+    const contentType = req.headers['content-type'] || 'image/jpeg';
+    const ext = contentType.split('/')[1] || 'jpg';
+    const sanitizedExt = ext === 'jpeg' ? 'jpg' : ext;
+    const filename = `upload_${Date.now()}_${randomHex}.${sanitizedExt}`;
+
+    const uploadDir = 'public/uploads';
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+
+    const filePath = `${uploadDir}/${filename}`;
+    fs.writeFileSync(filePath, bytes);
+
+    console.log(`[Convex Emu] Arquivo salvo localmente: ${filePath}`);
+    return res.json({ storageId: filename });
+  } catch (err) {
+    console.error('[Convex Emu] Erro no upload:', err.message);
+    return res.status(500).json({ error: err.message });
   }
 });
 

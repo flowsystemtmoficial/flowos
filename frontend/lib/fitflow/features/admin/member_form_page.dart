@@ -44,9 +44,14 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   bool _isUploadingAvatar = false;
   bool _avatarDeleted = false;
 
+  // Stepper state
+  int _currentStep = 0;
+  late final PageController _pageController;
+
   @override
   void initState() {
     super.initState();
+    _pageController = PageController(initialPage: 0);
     
     final m = widget.member;
     _nameController = TextEditingController(text: m?['name'] ?? '');
@@ -80,6 +85,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   @override
   void dispose() {
+    _pageController.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
@@ -204,76 +210,65 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       );
 
       if (selectedCoupon != null) {
-        setState(() {
-          if (selectedCoupon['discountType'] == 'percentage') {
-            final monthlyAmount = double.tryParse(_amountController.text) ?? 0.0;
-            final discountValue = (selectedCoupon['discountValue'] as num).toDouble();
-            final calculatedDiscount = (monthlyAmount * discountValue) / 100;
-            _discountController.text = calculatedDiscount.toStringAsFixed(2);
-          } else {
-            _discountController.text = selectedCoupon['discountValue']?.toString() ?? '0';
-          }
-        });
+        final double currentVal = double.tryParse(_amountController.text) ?? 0.0;
+        final double discountVal = (selectedCoupon['discountValue'] as num).toDouble();
+        double finalVal = currentVal;
         
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Cupom ${selectedCoupon['code']} aplicado!')),
-          );
+        if (selectedCoupon['discountType'] == 'percentage') {
+          finalVal = currentVal - (currentVal * (discountVal / 100));
+        } else {
+          finalVal = currentVal - discountVal;
         }
+
+        setState(() {
+          _amountController.text = finalVal.clamp(0.0, double.infinity).toStringAsFixed(2);
+          _discountController.text = (currentVal - finalVal).clamp(0.0, double.infinity).toStringAsFixed(2);
+        });
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Cupom ${selectedCoupon['code']} aplicado com sucesso!'),
+            backgroundColor: const Color(0xFFC6F432),
+          ),
+        );
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao buscar cupons: $e')),
+      );
     }
   }
 
   Future<void> _pickProfileImage() async {
-    final navigator = Navigator.of(context);
+    final picker = ImagePicker();
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final authProvider = ref.read(authNotifierProvider.notifier);
-    final ImagePicker picker = ImagePicker();
-
-    final ImageSource? source = await showModalBottomSheet<ImageSource>(
+    final source = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: const Color(0xFF161616),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                margin: const EdgeInsets.only(top: 12, bottom: 8),
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Material(color: Colors.transparent, child: const ListTile(
-                title: Text(
-                  'Selecionar Origem da Foto',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              )),
-              Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(Icons.photo_library_outlined, color: Color(0xFFC6F432)),
-                title: const Text('Escolher da Galeria', style: TextStyle(color: Colors.white)),
-                onTap: () => context.pop(ImageSource.gallery),
-              )),
-              Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(Icons.camera_alt_outlined, color: Color(0xFFC6F432)),
-                title: const Text('Tirar Foto', style: TextStyle(color: Colors.white)),
-                onTap: () => context.pop(ImageSource.camera),
-              )),
-              const SizedBox(height: 12),
-            ],
-          ),
-        );
-      },
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined, color: Colors.white70),
+              title: const Text('Câmera', style: TextStyle(color: Colors.white)),
+              onTap: () => context.pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: Colors.white70),
+              title: const Text('Galeria', style: TextStyle(color: Colors.white)),
+              onTap: () => context.pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
     );
 
     if (source == null) return;
@@ -503,18 +498,50 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       setState(() {
         _error = e.toString().replaceAll('Exception: ', '');
         _isLoading = false;
+        _currentStep = 0; // Return to first step to display the error clearly
+        _pageController.jumpToPage(0);
       });
+    }
+  }
+
+  void _nextStep() {
+    if (_currentStep == 0) {
+      // Validate only Step 1 fields (Name, Email, Phone)
+      if (!_formKey.currentState!.validate()) {
+        return; // Validation failed, do not advance
+      }
+    }
+    if (_currentStep < 2) {
+      setState(() {
+        _currentStep++;
+      });
+      _pageController.animateToPage(
+        _currentStep,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  void _prevStep() {
+    if (_currentStep > 0) {
+      setState(() {
+        _currentStep--;
+      });
+      _pageController.animateToPage(
+        _currentStep,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.member != null;
-    final topPadding = MediaQuery.of(context).padding.top + kToolbarHeight + 20.0;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -566,259 +593,441 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   ],
                 ),
               )
-            : SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(20.0, topPadding, 20.0, 40.0),
+            : SafeArea(
                 child: Form(
                   key: _formKey,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_error != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
-
-                      _buildAvatarPicker(),
-                      const SizedBox(height: 24),
-                      _buildSectionHeader('DADOS PESSOAIS'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
+                      // Step Indicator (Stepper)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 8.0),
+                        child: _buildStepper(),
+                      ),
+                      
+                      // Animated Step Content PageView
+                      Expanded(
+                        child: PageView(
+                          controller: _pageController,
+                          physics: const NeverScrollableScrollPhysics(),
                           children: [
-                            TextFormField(
-                              controller: _nameController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Nome Completo', Icons.person_outline),
-                              validator: (v) => v == null || v.trim().isEmpty ? 'Informe o nome' : null,
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _emailController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: _inputDecoration('E-mail', Icons.email_outlined),
-                              validator: (v) {
-                                if (v == null || v.trim().isEmpty) {
-                                  return 'Informe o e-mail';
-                                }
-                                final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-                                if (!emailRegex.hasMatch(v.trim())) {
-                                  return 'E-mail inválido';
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _phoneController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              keyboardType: TextInputType.phone,
-                              decoration: _inputDecoration('Telefone', Icons.phone_outlined),
-                              validator: (v) => v == null || v.trim().isEmpty ? 'Informe o telefone' : null,
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _cpfController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              keyboardType: TextInputType.number,
-                              decoration: _inputDecoration('CPF (Opcional)', Icons.badge_outlined),
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _birthDateController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              readOnly: true,
-                              onTap: _selectBirthDate,
-                              decoration: _inputDecoration('Data de Nascimento', Icons.cake_outlined),
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _instagramController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Instagram (Opcional)', Icons.camera_alt_outlined),
-                            ),
-                            const SizedBox(height: 16),
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedRole,
-                              isExpanded: true,
-                              dropdownColor: const Color(0xFF1C1A17),
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Tipo de Acesso / Função', Icons.admin_panel_settings_outlined),
-                              items: const [
-                                DropdownMenuItem<String>(
-                                  value: 'student',
-                                  child: Text('Aluno / Atleta'),
-                                ),
-                                DropdownMenuItem<String>(
-                                  value: 'instructor',
-                                  child: Text('Instrutor / Professor'),
-                                ),
-                                DropdownMenuItem<String>(
-                                  value: 'admin',
-                                  child: Text('Administrador'),
-                                ),
-                              ],
-                              onChanged: (val) => setState(() => _selectedRole = val),
-                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                            ),
+                            _buildStep1Content(),
+                            _buildStep2Content(),
+                            _buildStep3Content(),
                           ],
                         ),
                       ),
-
-
-                      _buildSectionHeader('ASSINATURA E TURMA'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          children: [
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedPlan,
-                              isExpanded: true,
-                              dropdownColor: const Color(0xFF1C1A17),
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Plano', Icons.card_membership_outlined),
-                              items: _plans.map<DropdownMenuItem<String>>((plan) {
-                                return DropdownMenuItem<String>(
-                                  value: plan['_id'],
-                                  child: Text(
-                                    '${plan['name']} - R\$ ${plan['amount']}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: _onPlanChanged,
-                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                            ),
-                            const SizedBox(height: 16),
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedCategory,
-                              isExpanded: true,
-                              dropdownColor: const Color(0xFF1C1A17),
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Turma (Horário)', Icons.fitness_center_outlined),
-                              items: _categories.map<DropdownMenuItem<String>>((cat) {
-                                return DropdownMenuItem<String>(
-                                  value: cat['_id'],
-                                  child: Text(
-                                    '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: (val) => setState(() => _selectedCategory = val),
-                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      _buildSectionHeader('DETALHES FINANCEIROS'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _amountController,
-                                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                    decoration: _inputDecoration('Valor Mensal', Icons.attach_money),
-                                    validator: (v) => v == null || v.isEmpty ? 'Informe o valor' : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _dueDayController,
-                                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                                    keyboardType: TextInputType.number,
-                                    decoration: _inputDecoration('Dia Venc.', Icons.calendar_today_outlined),
-                                    validator: (v) => v == null || v.isEmpty ? 'Informe o dia' : null,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _discountController,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: _inputDecoration('Desconto (R\$)', Icons.money_off_outlined),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: _showCouponSelector,
-                                icon: const Icon(Icons.confirmation_number_outlined, size: 18),
-                                label: const Text('APLICAR CUPOM'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFFC6F432),
-                                  side: const BorderSide(color: Color(0xFFC6F432)),
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 40),
-
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFC6F432).withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: ElevatedButton(
-                          onPressed: _saveMember,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFC6F432),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            elevation: 0,
-                          ),
-                          child: Text(
-                            isEdit ? 'Salvar Alterações' : 'Cadastrar Aluno',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                      
+                      // Fixed Step Navigation Buttons
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20.0, 8.0, 20.0, 20.0),
+                        child: _buildStepNavigation(),
                       ),
                     ],
                   ),
                 ),
               ),
+      ),
+    );
+  }
+
+  // Neon Glowing Custom Stepper
+  Widget _buildStepper() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.015),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
+      ),
+      child: Row(
+        children: [
+          _buildStepIndicator(0, 'Cadastro', Icons.person_outline),
+          _buildStepConnector(0),
+          _buildStepIndicator(1, 'Matrícula', Icons.fitness_center_outlined),
+          _buildStepConnector(1),
+          _buildStepIndicator(2, 'Financeiro', Icons.monetization_on_outlined),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepIndicator(int index, String label, IconData icon) {
+    final isActive = _currentStep == index;
+    final isCompleted = _currentStep > index;
+    final color = isActive
+        ? const Color(0xFFC6F432)
+        : (isCompleted ? const Color(0xFF10B981) : Colors.white38);
+
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 350),
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive
+                  ? const Color(0xFFC6F432).withValues(alpha: 0.1)
+                  : Colors.transparent,
+              border: Border.all(
+                color: color,
+                width: isActive ? 2.5 : 1.5,
+              ),
+              boxShadow: isActive
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFFC6F432).withValues(alpha: 0.25),
+                        blurRadius: 10,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Icon(
+              isCompleted ? Icons.check_rounded : icon,
+              color: isActive ? const Color(0xFFC6F432) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
+              size: 16,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: isActive ? Colors.white : Colors.white38,
+              fontSize: 10,
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepConnector(int index) {
+    final isCompleted = _currentStep > index;
+    return Container(
+      width: 36,
+      height: 1.5,
+      margin: const EdgeInsets.only(bottom: 16),
+      color: isCompleted ? const Color(0xFF10B981) : Colors.white.withValues(alpha: 0.08),
+    );
+  }
+
+  // STEP 1 CONTENT: Profile picture and personal data
+  Widget _buildStep1Content() {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null) ...[
+            _buildErrorBanner(),
+            const SizedBox(height: 20),
+          ],
+          _buildAvatarPicker(),
+          const SizedBox(height: 24),
+          _buildSectionHeader('DADOS PESSOAIS'),
+          const SizedBox(height: 12),
+          _buildGlassCard(
+            child: Column(
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Nome Completo', Icons.person_outline),
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Informe o nome' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _emailController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: _inputDecoration('E-mail', Icons.email_outlined),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Informe o e-mail';
+                    }
+                    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
+                    if (!emailRegex.hasMatch(v.trim())) {
+                      return 'E-mail inválido';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _phoneController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  keyboardType: TextInputType.phone,
+                  decoration: _inputDecoration('Telefone', Icons.phone_outlined),
+                  validator: (v) => v == null || v.trim().isEmpty ? 'Informe o telefone' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _cpfController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  keyboardType: TextInputType.number,
+                  decoration: _inputDecoration('CPF (Opcional)', Icons.badge_outlined),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _birthDateController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  readOnly: true,
+                  onTap: _selectBirthDate,
+                  decoration: _inputDecoration('Data de Nascimento', Icons.cake_outlined),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _instagramController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Instagram (Opcional)', Icons.camera_alt_outlined),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedRole,
+                  isExpanded: true,
+                  dropdownColor: const Color(0xFF1C1A17),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Tipo de Acesso / Função', Icons.admin_panel_settings_outlined),
+                  items: const [
+                    DropdownMenuItem<String>(
+                      value: 'student',
+                      child: Text('Aluno / Atleta'),
+                    ),
+                    DropdownMenuItem<String>(
+                      value: 'instructor',
+                      child: Text('Instrutor / Professor'),
+                    ),
+                    DropdownMenuItem<String>(
+                      value: 'admin',
+                      child: Text('Administrador'),
+                    ),
+                  ],
+                  onChanged: (val) => setState(() => _selectedRole = val),
+                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  // STEP 2 CONTENT: Plan and Class (Category)
+  Widget _buildStep2Content() {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSectionHeader('ASSINATURA E TURMA'),
+          const SizedBox(height: 12),
+          _buildGlassCard(
+            child: Column(
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedPlan,
+                  isExpanded: true,
+                  dropdownColor: const Color(0xFF1C1A17),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Plano', Icons.card_membership_outlined),
+                  items: _plans.map<DropdownMenuItem<String>>((plan) {
+                    return DropdownMenuItem<String>(
+                      value: plan['_id'],
+                      child: Text(
+                        '${plan['name']} - R\$ ${plan['amount']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: _onPlanChanged,
+                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedCategory,
+                  isExpanded: true,
+                  dropdownColor: const Color(0xFF1C1A17),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Turma (Horário)', Icons.fitness_center_outlined),
+                  items: _categories.map<DropdownMenuItem<String>>((cat) {
+                    return DropdownMenuItem<String>(
+                      value: cat['_id'],
+                      child: Text(
+                        '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) => setState(() => _selectedCategory = val),
+                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  // STEP 3 CONTENT: Monthly value, due day, coupon
+  Widget _buildStep3Content() {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSectionHeader('DETALHES FINANCEIROS'),
+          const SizedBox(height: 12),
+          _buildGlassCard(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _amountController,
+                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: _inputDecoration('Valor Mensal', Icons.attach_money),
+                        validator: (v) => v == null || v.isEmpty ? 'Informe o valor' : null,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _dueDayController,
+                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                        keyboardType: TextInputType.number,
+                        decoration: _inputDecoration('Dia Venc.', Icons.calendar_today_outlined),
+                        validator: (v) => v == null || v.isEmpty ? 'Informe o dia' : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _discountController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: _inputDecoration('Desconto (R\$)', Icons.money_off_outlined),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _showCouponSelector,
+                    icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                    label: const Text('APLICAR CUPOM'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFC6F432),
+                      side: const BorderSide(color: Color(0xFFC6F432)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  // Navigation button row
+  Widget _buildStepNavigation() {
+    final isFirst = _currentStep == 0;
+    final isLast = _currentStep == 2;
+    final isEdit = widget.member != null;
+
+    return Row(
+      children: [
+        if (!isFirst) ...[
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _prevStep,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white70,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text('Voltar', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          flex: isFirst ? 1 : 2,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFC6F432).withValues(alpha: 0.25),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: ElevatedButton(
+              onPressed: isLast ? _saveMember : _nextStep,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC6F432),
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 0,
+              ),
+              child: Text(
+                isLast
+                    ? (isEdit ? 'Salvar Alterações' : 'Cadastrar Aluno')
+                    : 'Avançar',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorBanner() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _error!,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
+          ),
+        ],
       ),
     );
   }
