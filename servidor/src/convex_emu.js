@@ -102,6 +102,14 @@ import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitfl
 
 const router = express.Router();
 
+// Helper to resolve base URL with correct HTTP/HTTPS protocol
+function getBaseUrl(req) {
+  const host = req.get('host') || 'localhost:5000';
+  const isLocal = host.includes('localhost') || host.includes('127.0.0.1') || host.includes('192.168.');
+  const protocol = isLocal ? req.protocol : 'https';
+  return `${protocol}://${host}`;
+}
+
 // Combine all queries, mutations, and actions
 const queryHandlers = {
   ...grillQueries,
@@ -113,9 +121,8 @@ const queryHandlers = {
   'files:getUrl': async (req, args) => {
     const { storageId } = args;
     if (!storageId) return null;
-    const protocol = req.protocol;
-    const host = req.get('host');
-    return `${protocol}://${host}/uploads/${storageId}`;
+    const baseUrl = getBaseUrl(req);
+    return `${baseUrl}/uploads/${storageId}`;
   }
 };
 
@@ -127,9 +134,8 @@ const mutationHandlers = {
   ...fitflowMutations,
 
   'auth:generateUploadUrl': async (req, args) => {
-    const protocol = req.protocol;
-    const host = req.get('host');
-    return `${protocol}://${host}/api/convex_upload`;
+    const baseUrl = getBaseUrl(req);
+    return `${baseUrl}/api/convex_upload`;
   }
 };
 
