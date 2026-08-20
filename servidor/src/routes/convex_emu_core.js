@@ -91,12 +91,20 @@ export function formatDuration(ms) {
 
 // Helper: decodifica e verifica o JWT próprio
 export async function getUserEmailFromRequest(req) {
+  let token = null;
   const authHeader = req.headers['authorization'];
-  console.log(`[Convex Emu Auth Debug] Path: ${req.body?.path}, AuthHeader: ${authHeader ? (authHeader.length > 25 ? authHeader.substring(0, 20) + "..." : authHeader) : "NULL/MISSING"}`);
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.substring(7);
+  } else if (req.body?.args?.token) {
+    token = req.body.args.token;
+  } else if (req.body?.token) {
+    token = req.body.token;
+  }
+
+  console.log(`[Convex Emu Auth Debug] Path: ${req.body?.path}, AuthHeader: ${authHeader ? "Present" : "Missing"}, Token Found: ${token ? "Yes" : "No"}`);
+  if (!token) {
     return null; // Sem token → não autenticado
   }
-  const token = authHeader.substring(7);
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     // Lê email diretamente do payload (mais eficiente)
