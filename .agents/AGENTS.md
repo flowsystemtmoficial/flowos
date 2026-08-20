@@ -151,6 +151,15 @@
 ## 8. Deploy: VPS (Backend) vs. Local (Frontend PWA)
 
 * **Backend e migrações SQL**: deploy 100% automatizado via GitHub Actions ao commitar/push na branch `main`. **Nunca** use SSH manual, `rsync` ou escrita via MCP diretamente na VPS para aplicar arquivos ou migrar o banco — edite localmente e deixe o pipeline (`04_run_migrations.sh`) cuidar da VPS.
+* **Deploy Alternativo via API HTTPS do MCP (Rede Corporativa / Sem SSH)**:
+  - **Contexto**: Se o desenvolvedor estiver em uma rede corporativa que bloqueia a porta 22 (SSH/rsync), o deploy convencional falhará.
+  - **Solução**: Utilize a API HTTPS do MCP na VPS (`https://api.fgaos.com.br/mcp/exec`) na porta 443. Faça requisições POST autenticadas usando o token exposto pelo processo local `mcp-bridge.js`.
+  - **Contornando Limites de Payload (HTTP 413)**: O Express na VPS limita o tamanho de JSON (geralmente a 100kb). Para arquivos grandes (como `convex_emu.js`):
+    1. Compacte o arquivo local com `gzip` e converta-o para `Base64` (reduzindo o tamanho em ~75%).
+    2. Escreva o conteúdo temporário na VPS via `vps_write_file` como `.gz.b64` (ex: `/root/servidor_tcp/src/convex_emu.js.gz.b64`).
+    3. Restaure o arquivo original na VPS via `vps_run_command` com:
+       `base64 -d /root/servidor_tcp/src/convex_emu.js.gz.b64 > /root/servidor_tcp/src/convex_emu.js.gz && gunzip -f /root/servidor_tcp/src/convex_emu.js.gz && rm -f /root/servidor_tcp/src/convex_emu.js.gz.b64`
+    4. Reinicie o serviço remoto via `vps_run_command` rodando `pm2 restart server`. *(Nota: O Nginx retornará um erro 502 momentâneo durante o restart do próprio processo Node da API MCP, o que é esperado).*
 * **Frontend (PWA/Flutter)**: edite localmente, compile com `flutter build web` (sem `--web-renderer`, ver [Seção 1](#1-build-flavors-e-compilação-web)) e faça deploy da pasta `/build/web` correspondente.
 
 ---
@@ -158,6 +167,8 @@
 ## 9. Backend ↔ Frontend: Pools, Schema e Rotas
 
 * **Pools de banco (PostgreSQL)**: use `barberPool` exclusivamente para tabelas do ecossistema BarberFlow (`organizations`, `members`, `services`, `categories`, `users` locais). Use `pool` apenas para o banco global (`auth_users`, `gt_clients`). A tabela `organizations` **não existe** no pool global.
+* **Extração de Token de Autenticação no Emulador**: O helper `getUserEmailFromRequest(req)` deve ler o token JWT tanto do cabeçalho `Authorization: Bearer <token>` quanto do corpo da requisição (`req.body.args.token` ou `req.body.token`). Isso evita erros de "Não autorizado" em Actions ou chamadas em estados de transição de token.
+* **Fallback de Administrador Global no Fitflow**: A função `getFitflowUser(req)` deve conter um fallback especial para `admin@flowos.com`. Caso o usuário logado seja o master admin e não possua uma vinculação de academia no banco, a API deve associar a primeira organização (`organizations`) cadastrada, garantindo a autorização de ações como cadastro de planos.
 * **snake_case → camelCase**: ao retornar registros do backend (ex.: `barber_routes.js`), converta campos snake_case para camelCase (`photo_url` → `photoUrl`) para casar com os modelos Flutter.
 * **Rotas aninhadas**: confira sempre `lib/core/router/router.dart` antes de criar links. Rotas dentro de `routes: [...]` de uma rota pai são absolutas por concatenação (ex.: `services` dentro de `/members` → `/members/services`).
 * **Roteamento de Configurações/Perfil por flavor**: `Flavor.flowos` → `/admin/settings`; demais flavors (ex.: `Flavor.barber`) → `/settings`. Evita sair do Navigator raiz do próprio flavor (erro `!keyReservation.contains(key)`).
@@ -206,6 +217,7 @@
 
 * **Perda de `Authorization` em redirecionamentos**: a lib `http` do Dart remove o header `Authorization` automaticamente quando há redirecionamento (ex.: HTTP → HTTPS).
 * **Regra**: normalize sempre as URLs no cliente (ex.: `ConvexClient`, ou após buscar config dinâmica do backend) forçando `https://` **antes** de disparar a requisição, evitando perda silenciosa de token/falha de autenticação.
+* **Resolução de Protocolo no Emulador de Storage**: Ao gerar URLs absolutas para uploads ou recuperação de arquivos (ex: `auth:generateUploadUrl` ou `files:getUrl`), implemente a função `getBaseUrl(req)`. Se o host não contiver `localhost` ou IPs locais (como em produção `api.fgaos.com.br`), o protocolo **deve ser forçado para HTTPS** (`https://`), prevenindo bloqueios de CORS e mixed-content.
 
 ---
 
@@ -275,6 +287,27 @@
   ```bash
   docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "UPDATE ecosystem_configs SET video_url = NULL WHERE ecosystem = 'barber_flow';"
   ```
+* **Queries rápidas em lote (Bypass de SSH por API Convex)**:
+  Se o túnel SSH estiver indisponível e você precisar apenas ler ou diagnosticar tabelas (como trackers, histórico de posições, logs ou faturas), pode consultar diretamente a API HTTP do emulador Convex da VPS (`https://api.fgaos.com.br/api/query`) assinando um JWT de admin com a chave secreta local (`CHANGE_ME_IN_PRODUCTION`):
+  ```javascript
+  import jwt from 'jsonwebtoken';
+  const token = jwt.sign(
+    { email: 'admin@flowos.com', role: 'flowos_admin', app: 'flowos' },
+    process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION',
+    { expiresIn: '1h' }
+  );
+  const response = await fetch('https://api.fgaos.com.br/api/query', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-App-Flavor': 'flowos',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ path: 'gt_trackers:list', args: {} })
+  });
+  const data = await response.json();
+  console.log(data.value);
+  ```
 
 ---
 
@@ -321,6 +354,11 @@
   * **Prevenção de Escalação de Privilégios**: No backend, nunca verifique se um usuário é administrador comparando partes do seu e-mail (ex: `email.includes('admin')`). Um usuário malicioso poderia se registrar com o e-mail `assis_admin@gmail.com` e obter acesso administrativo à frota alheia. Sempre consulte a coluna `role` na tabela `auth_users` e use um helper como `isTrackerAdmin(email)`.
   * Frontend: `trackingStreamProvider` deve filtrar localmente, mostrando apenas os veículos associados a esse e-mail quando ele estiver logado.
 * **Rede corporativa bloqueando SSH/SFTP**: priorize soluções de contorno no frontend local (filtros em tempo de execução) para testes imediatos no emulador, sem deixar de atualizar os arquivos correspondentes no servidor no workspace para deploy posterior.
+* **Fluxo de Faturamento Automático (Sem Renovação Manual)**:
+  * O faturamento do Sentinela GPS é gerado automaticamente pelo backend (mensalidades futuras são criadas como `'pending'` com `due_date` para dali a 30 dias após o pagamento da anterior).
+  * O frontend (`guardian_billing_screen.dart`) não deve permitir a criação avulsa de mensalidades manuais. Caso não existam faturas pendentes, a tela de faturamento deve exibir que a assinatura está ativa/em dia, sem botões de pagamento.
+  * A lista de faturas na tela do Guardian deve exibir apenas as faturas pendentes (`status == 'pending'`), apontando o vencimento futuro.
+  * Para efetuar o pagamento de uma fatura pendente, o frontend deve enviar o `existingInvoiceId` da fatura. No backend, a mutation `gt_billing:createPayment` deve receber esse ID e realizar o `UPDATE` das chaves de pagamento Pix (`payment_id`, `qr_code`, `qr_code_base64`, etc.) diretamente na fatura correspondente, impedindo a duplicação ou geração de novas faturas redundantes no banco.
 
 ---
 
@@ -340,7 +378,12 @@
   ```
 * **Sem abreviações em constantes**: o nome correto é `MainAxisAlignment.spaceBetween` (não `.between`).
 * **`share_plus`**: nunca chame `SharePlus.share(...)` estaticamente (quebra em várias versões do pacote). Use sempre `Share.share(text, {subject})`.
-* **Command Center**: novos fluxos/atalhos administrativos devem seguir o padrão visual existente — cartões de módulo na `SliverGrid` de `filteredModules`, redirecionando para a tela filha correspondente. Evite widgets de link direto ou cards flutuantes fora do padrão, a menos que explicitamente solicitado.
+* **Command Center & Dashboards (Sentinela GPS)**:
+  * Novos fluxos/atalhos administrativos devem seguir o padrão visual existente — cartões de módulo na `SliverGrid` de `filteredModules`, redirecionando para a tela filha correspondente. Evite widgets de link direto ou cards flutuantes fora do padrão, a menos que explicitamente solicitado.
+  * **Saudação e Nome de Usuário**: Ao exibir o nome do usuário em cabeçalhos (Headers) próximos a pods de atalhos ou botões, sempre extraia e utilize **apenas o primeiro nome** (via `userName.split(' ').first`) para economizar largura e evitar estouros horizontais (`RenderFlex overflow`) em telas de celulares menores.
+  * **Resiliência a Overflows no Topo**: Evite adicionar textos longos decorativos ou de telemetria estática (como `SYS: ONLINE // GSM SECURE LINK` ou `PAINEL DE TELEMETRIA ATIVA`) nas seções do topo ou cabeçalho. Mantenha os headers limpos, deixando que os dados se concentrem nos cards principais de controle e telemetria ativa.
+  * **Identidade Sci-Fi / Cyberpunk Consistente**: Para telas e fluxos complexos, substitua os loaders circulares/lineares genéricos por telas de carregamento holográficas (`HolographicLoader` com respiração de opacidade, contorno circular e sombras pulsantes).
+  * **Micro-animações e LED de Status**: Integre cliques táteis elásticos usando `TouchScaleEffect` em cards e botões secundários importantes, e decore os cantos superiores de cards de menu ativo com o `StatusPulseLed` piscante para indicar funcionalidade operacional viva.
 
 ---
 

@@ -1288,6 +1288,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
           final showCard = !widget.isGlobalMap || selectedTrackerId != null;
 
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          final isSignalLost = selectedTracker.lastSeenAt != null &&
+              (nowMs - selectedTracker.lastSeenAt! > 180000) &&
+              selectedTracker.ignition;
+
           final stopsList = stopsAsync.valueOrNull ?? [];
           final lastStop = stopsList.isNotEmpty ? stopsList.last : null;
 
@@ -1486,6 +1491,54 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
               ),
 
+              // Banner: Rastreador sem sinal celular (isSignalLost)
+              if (isSignalLost && !selectedTracker.isSleeping)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: showCard ? 230 : 32,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                    builder: (ctx, val, child) => Opacity(
+                      opacity: val,
+                      child: Transform.translate(
+                        offset: Offset(0, 12 * (1 - val)),
+                        child: child,
+                      ),
+                    ),
+                    child: GlassContainer(
+                      borderRadius: BorderRadius.circular(14),
+                      blurSigma: 10,
+                      mobileWebBgColor: const Color(0xFF3B1E1E),
+                      nativeBgColor: const Color(0xFFEF4444).withValues(alpha: 0.15),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.35),
+                        width: 1.0,
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.wifi_off_rounded, size: 15, color: Color(0xFFEF4444)),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Rastreador sem sinal de dados celular — aguardando reconexão',
+                              style: TextStyle(
+                                color: Color(0xFFEF4444),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
               // Banner: Rastreador em modo descanso (sleeping)
               if (selectedTracker.isSleeping)
                 Positioned(
@@ -1637,14 +1690,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                             TextSpan(
                                               children: [
                                                 TextSpan(
-                                                  text: '${selectedTracker.speed.toInt()}',
+                                                  text: isSignalLost ? '--' : '${selectedTracker.speed.toInt()}',
                                                   style: TextStyle(
                                                     fontSize: 38,
                                                     fontWeight: FontWeight.bold,
-                                                    color: const Color(0xFF2DE078),
+                                                    color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
                                                     shadows: [
                                                       Shadow(
-                                                        color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                        color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.4),
                                                         blurRadius: 10,
                                                       ),
                                                     ],
@@ -1655,10 +1708,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                   style: TextStyle(
                                                     fontSize: 22,
                                                     fontWeight: FontWeight.bold,
-                                                    color: const Color(0xFF2DE078),
+                                                    color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
                                                     shadows: [
                                                       Shadow(
-                                                        color: const Color(0xFF2DE078).withValues(alpha: 0.4),
+                                                        color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.4),
                                                         blurRadius: 10,
                                                       ),
                                                     ],
@@ -1747,17 +1800,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                           child: Row(
                                             crossAxisAlignment: CrossAxisAlignment.end,
                                             children: [
-                                              SignalBars(signalStrength: selectedTracker.signalStrength ?? 4),
+                                              SignalBars(signalStrength: isSignalLost ? 0 : (selectedTracker.signalStrength ?? 4)),
                                               const SizedBox(width: 8),
                                               Text(
-                                                (selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal')),
+                                                isSignalLost ? 'Sem Sinal' : ((selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal'))),
                                                 style: TextStyle(
                                                   fontSize: 22,
                                                   fontWeight: FontWeight.bold,
-                                                  color: const Color(0xFF00F0FF),
+                                                  color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
                                                   shadows: [
                                                     Shadow(
-                                                      color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
+                                                      color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF)).withValues(alpha: 0.4),
                                                       blurRadius: 10,
                                                     ),
                                                   ],
