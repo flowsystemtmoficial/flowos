@@ -163,7 +163,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                     const Icon(Icons.analytics_outlined, color: Color(0xFFFF6D00), size: 16),
                     const SizedBox(width: 8),
                     Text(
-                      'DIAGNÓSTICO OPERACIONAL',
+                      'DIAGNÓSTICO DA ACADEMIA',
                       style: GoogleFonts.inter(
                         color: Colors.white70,
                         fontSize: 10,
