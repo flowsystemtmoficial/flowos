@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/auth/auth_service.dart' show authStateProvider, authTokenProvider, currentUserProvider;
 import '../network/error_handler.dart';
 import 'auth_service.dart';
 import '../providers/providers.dart';
@@ -45,8 +46,20 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
-    Future.microtask(checkAuth);
-    return const AuthState();
+    // Escuta reativamente as credenciais unificadas globais do FlowOS
+    final globalAuthenticated = ref.watch(authStateProvider);
+    final globalToken = ref.watch(authTokenProvider);
+
+    if (globalAuthenticated && globalToken != null && globalToken.isNotEmpty) {
+      // Injeta reativamente o token no ConvexClient
+      ref.read(convexClientProvider).setToken(globalToken);
+      // Carrega os dados de perfil específicos da academia local (FitFlow) em background
+      Future.microtask(checkAuth);
+      return const AuthState(status: AuthStatus.loading);
+    } else {
+      // Se deslogou globalmente, desloga localmente também
+      return const AuthState(status: AuthStatus.unauthenticated);
+    }
   }
 
   AuthService get _authService => ref.read(authServiceProvider);
@@ -266,7 +279,7 @@ class AuthNotifier extends Notifier<AuthState> {
       status: AuthStatus.loading,
       isViewingAsStudent: false,
     );
-    await _authService.logout();
+    await ref.read(authStateProvider.notifier).logout();
     state = state.copyWith(
       status: AuthStatus.unauthenticated,
       clearUser: true,
@@ -291,7 +304,7 @@ class AuthNotifier extends Notifier<AuthState> {
       isViewingAsStudent: false,
     );
     try {
-      await _authService.register(
+      final token = await _authService.register(
         name: name,
         phone: phone,
         email: email,
@@ -303,6 +316,15 @@ class AuthNotifier extends Notifier<AuthState> {
         categoryIds: categoryIds,
         planId: planId,
       );
+      
+      // Sincroniza o login no sistema global
+      await ref.read(authStateProvider.notifier).loginWithToken(
+        token,
+        email.toLowerCase().trim(),
+        'fitflow_user',
+        'fitflow',
+      );
+
       await checkAuth();
       return state.status == AuthStatus.authenticated;
     } catch (e) {
@@ -329,7 +351,7 @@ class AuthNotifier extends Notifier<AuthState> {
       isViewingAsStudent: false,
     );
     try {
-      await _authService.registerCtOwner(
+      final token = await _authService.registerCtOwner(
         name: name,
         phone: phone,
         email: email,
@@ -337,6 +359,15 @@ class AuthNotifier extends Notifier<AuthState> {
         ctName: ctName,
         subdomain: subdomain,
       );
+
+      // Sincroniza o login no sistema global
+      await ref.read(authStateProvider.notifier).loginWithToken(
+        token,
+        email.toLowerCase().trim(),
+        'fitflow_admin',
+        'fitflow',
+      );
+
       await checkAuth();
       return state.status == AuthStatus.authenticated;
     } catch (e) {

@@ -54,6 +54,9 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
       case 'guardian':
         primaryMatches = role.startsWith('tracker');
         break;
+      case 'fitflow':
+        primaryMatches = role.startsWith('fitflow');
+        break;
       case 'flowos_admin':
         primaryMatches = role == 'flowos_admin';
         break;
@@ -68,6 +71,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
         case 'barberflow': return eaApp == 'barberflow';
         case 'grillflow':  return eaApp == 'grillflow';
         case 'guardian':   return eaApp == 'tracker';
+        case 'fitflow':    return eaApp == 'fitflow';
         case 'flowos_admin': return eaApp == 'flowos';
         default: return false;
       }
@@ -117,6 +121,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     {'key': 'barberflow', 'label': 'BarberFlow', 'icon': Icons.content_cut_rounded, 'color': Color(0xFF3B82F6)},
     {'key': 'grillflow', 'label': 'GrillFlow', 'icon': Icons.restaurant_rounded, 'color': Color(0xFFEC4899)},
     {'key': 'guardian', 'label': 'Guardian', 'icon': Icons.gps_fixed_rounded, 'color': Color(0xFF10B981)},
+    {'key': 'fitflow', 'label': 'FitFlow', 'icon': Icons.fitness_center_rounded, 'color': Color(0xFF00F0FF)},
     {'key': 'flowos_admin', 'label': 'Admin', 'icon': Icons.admin_panel_settings_rounded, 'color': Color(0xFFF59E0B)},
   ];
 

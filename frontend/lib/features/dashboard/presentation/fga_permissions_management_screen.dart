@@ -181,6 +181,20 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                           });
                         },
                       ),
+                      CheckboxListTile(
+                        title: const Text('FitFlow', style: TextStyle(color: Colors.white, fontSize: 14)),
+                        value: allowedProductIds.contains('fitflow'),
+                        activeColor: const Color(0xFF00F0FF),
+                        onChanged: (val) {
+                          setDialogState(() {
+                            if (val == true) {
+                              allowedProductIds.add('fitflow');
+                            } else {
+                              allowedProductIds.remove('fitflow');
+                            }
+                          });
+                        },
+                      ),
                       const Divider(color: Colors.white12, height: 24),
                       const Text(
                         'Acessos do CommandCenter',
@@ -451,6 +465,7 @@ class _FgaPermissionsManagementScreenState extends ConsumerState<FgaPermissionsM
                                             if (prod == 'barberflow') { pCol = const Color(0xFF3B82F6); pLab = 'Barber'; }
                                             if (prod == 'grillflow') { pCol = const Color(0xFFEC4899); pLab = 'Grill'; }
                                             if (prod == 'guardian') { pCol = const Color(0xFF10B981); pLab = 'Guardian'; }
+                                            if (prod == 'fitflow') { pCol = const Color(0xFF00F0FF); pLab = 'FitFlow'; }
                                             return Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                               decoration: BoxDecoration(

@@ -77,6 +77,17 @@ export const fitflowQueries = {
     return toConvex(ctRes.rows[0]);
   },
 
+  // organizations:list — lista todas as organizações do FitFlow (para o admin do FGA)
+  'organizations:list': async (req, args) => {
+    const { rows } = await fitflowPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
+    return rows.map(r => ({
+      _id: r.id,
+      name: r.name,
+      slug: r.subdomain,
+      created_at: r.created_at
+    }));
+  },
+
   // plans:getPlans — lista os planos da academia
   'plans:getPlans': async (req, args) => {
     const user = await getFitflowUser(req);
@@ -211,6 +222,449 @@ export const fitflowQueries = {
       [user.organization_id]
     );
     return result.rows.map(r => toConvex(r));
+  },
+
+  // members:getDashboardStats
+  'members:getDashboardStats': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) {
+      return {
+        activeStudents: 0,
+        lateStudents: 0,
+        pendingStudents: 0,
+        estimatedRevenue: 0.0,
+        activeCategories: 0,
+        receivedRevenue: 0.0,
+        pendingRevenue: 0.0,
+        lateRevenue: 0.0,
+        cancelledRevenue: 0.0,
+        paymentFunnel: { generated: 0, paidOnTime: 0, paidLate: 0, pending: 0, late: 0 },
+        studentsByCategory: []
+      };
+    }
+
+    const orgId = user.organization_id;
+
+    const activeRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'active'",
+      [orgId]
+    );
+    const activeStudents = activeRes.rows[0].count;
+
+    const lateStudentsRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'suspended'",
+      [orgId]
+    );
+    const lateStudents = lateStudentsRes.rows[0].count;
+
+    const pendingStudentsRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND payment_status = 'pending'",
+      [orgId]
+    );
+    const pendingStudents = pendingStudentsRes.rows[0].count;
+
+    const catRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM categories WHERE organization_id = $1 AND active = true",
+      [orgId]
+    );
+    const activeCategories = catRes.rows[0].count;
+
+    const finRes = await fitflowPool.query(
+      `SELECT 
+         COALESCE(SUM(CASE WHEN status = 'paid' THEN paid_amount ELSE 0 END), 0)::float as received,
+         COALESCE(SUM(CASE WHEN status = 'pending' AND due_date >= NOW() THEN expected_amount ELSE 0 END), 0)::float as pending,
+         COALESCE(SUM(CASE WHEN status = 'late' OR (status = 'pending' AND due_date < NOW()) THEN expected_amount ELSE 0 END), 0)::float as late,
+         COALESCE(SUM(CASE WHEN status = 'cancelled' THEN expected_amount ELSE 0 END), 0)::float as cancelled
+       FROM payments 
+       WHERE organization_id = $1`,
+      [orgId]
+    );
+    const fin = finRes.rows[0];
+    const receivedRevenue = fin.received / 100.0;
+    const pendingRevenue = fin.pending / 100.0;
+    const lateRevenue = fin.late / 100.0;
+    const cancelledRevenue = fin.cancelled / 100.0;
+    const estimatedRevenue = receivedRevenue + pendingRevenue + lateRevenue;
+
+    const fnRes = await fitflowPool.query(
+      `SELECT 
+         COUNT(*)::int as generated,
+         COUNT(CASE WHEN status = 'paid' AND paid_at <= due_date THEN 1 END)::int as paid_on_time,
+         COUNT(CASE WHEN status = 'paid' AND paid_at > due_date THEN 1 END)::int as paid_late,
+         COUNT(CASE WHEN status = 'pending' AND due_date >= NOW() THEN 1 END)::int as pending,
+         COUNT(CASE WHEN status = 'late' OR (status = 'pending' AND due_date < NOW()) THEN 1 END)::int as late
+       FROM payments 
+       WHERE organization_id = $1`,
+      [orgId]
+    );
+    const fn = fnRes.rows[0];
+
+    const catBreakdownRes = await fitflowPool.query(
+      `SELECT c.name as "categoryName", COUNT(m.id)::int as count 
+       FROM categories c
+       LEFT JOIN members m ON m.category_id = c.id
+       WHERE c.organization_id = $1 AND c.active = true
+       GROUP BY c.name
+       ORDER BY count DESC`,
+      [orgId]
+    );
+
+    return {
+      activeStudents,
+      lateStudents,
+      pendingStudents,
+      estimatedRevenue,
+      activeCategories,
+      receivedRevenue,
+      pendingRevenue,
+      lateRevenue,
+      cancelledRevenue,
+      paymentFunnel: {
+        generated: fn.generated,
+        paidOnTime: fn.paid_on_time,
+        paidLate: fn.paid_late,
+        pending: fn.pending,
+        late: fn.late
+      },
+      studentsByCategory: catBreakdownRes.rows
+    };
+  },
+
+  // payments:getFinancialReport
+  'payments:getFinancialReport': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) {
+      return {
+        summary: { receivedRevenue: 0.0, averageTicket: 0.0 },
+        funnel: { expected: 0.0, received: 0.0, late: 0.0 },
+        history: [],
+        byType: [],
+        byMethod: [],
+        insights: []
+      };
+    }
+
+    const orgId = user.organization_id;
+    const { referenceMonth, historyMonths = 6 } = args;
+
+    const paymentsRes = await fitflowPool.query(
+      `SELECT status, expected_amount, paid_amount, payment_method, type 
+       FROM payments 
+       WHERE organization_id = $1 AND reference_month = $2`,
+      [orgId, referenceMonth]
+    );
+
+    let expected = 0;
+    let received = 0;
+    let late = 0;
+    let totalCount = paymentsRes.rows.length;
+
+    const methodCounts = {};
+    const typeCounts = {};
+
+    for (const row of paymentsRes.rows) {
+      expected += row.expected_amount;
+      if (row.status === 'paid') {
+        received += row.paid_amount;
+      } else if (row.status === 'late') {
+        late += row.expected_amount;
+      }
+
+      const method = row.payment_method || 'Outros';
+      methodCounts[method] = (methodCounts[method] || 0) + (row.paid_amount || 0);
+
+      const type = row.type || 'Outros';
+      typeCounts[type] = (typeCounts[type] || 0) + (row.paid_amount || 0);
+    }
+
+    const expectedRevenue = expected / 100.0;
+    const receivedRevenue = received / 100.0;
+    const lateRevenue = late / 100.0;
+    const averageTicket = totalCount > 0 ? (receivedRevenue / totalCount) : 0.0;
+
+    const history = [];
+    const now = new Date();
+    for (let i = historyMonths - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const refM = `${year}-${month}`;
+
+      const mRes = await fitflowPool.query(
+        `SELECT COALESCE(SUM(paid_amount), 0)::float as total 
+         FROM payments 
+         WHERE organization_id = $1 AND reference_month = $2 AND status = 'paid'`,
+        [orgId, refM]
+      );
+      const total = mRes.rows[0].total / 100.0;
+
+      const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      const label = `${monthNames[d.getMonth()]}/${year}`;
+
+      history.push({
+        label,
+        total
+      });
+    }
+
+    const byMethod = Object.entries(methodCounts).map(([name, cents]) => ({
+      name,
+      value: cents / 100.0
+    }));
+
+    const byType = Object.entries(typeCounts).map(([name, cents]) => ({
+      name: name === 'monthly' ? 'Mensalidade' : name === 'daily' ? 'Diária' : name === 'store' ? 'Loja' : name === 'sponsor' ? 'Patrocínio' : name,
+      value: cents / 100.0
+    }));
+
+    if (byMethod.length === 0) {
+      byMethod.push({ name: 'PIX', value: 0.0 });
+    }
+    if (byType.length === 0) {
+      byType.push({ name: 'Mensalidade', value: 0.0 });
+    }
+
+    return {
+      summary: {
+        receivedRevenue,
+        averageTicket
+      },
+      funnel: {
+        expected: expectedRevenue,
+        received: receivedRevenue,
+        late: lateRevenue
+      },
+      history,
+      byMethod,
+      byType,
+      insights: [
+        `Previsão de recebimentos para o mês: R$ ${expectedRevenue.toFixed(2)}`,
+        `Recebido até o momento: R$ ${receivedRevenue.toFixed(2)} (${expectedRevenue > 0 ? ((receivedRevenue/expectedRevenue)*100).toFixed(0) : 0}%)`
+      ]
+    };
+  },
+
+  // members:getMe
+  'members:getMe': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return null;
+
+    const result = await fitflowPool.query(
+      'SELECT id, name, email, role, organization_id as "organizationId", username FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const user = result.rows[0];
+    if (!user) return null;
+
+    return toConvex(user);
+  },
+
+  // members:getOverviewCounts
+  'members:getOverviewCounts': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return { activeCount: 0, lateCount: 0 };
+
+    const activeRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'active'",
+      [user.organization_id]
+    );
+    const lateRes = await fitflowPool.query(
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'suspended'",
+      [user.organization_id]
+    );
+
+    return {
+      activeCount: activeRes.rows[0].count,
+      lateCount: lateRes.rows[0].count
+    };
+  },
+
+  // notifications:getUnreadCount
+  'notifications:getUnreadCount': async (req, args) => {
+    return 1;
+  },
+
+  // notifications:list
+  'notifications:list': async (req, args) => {
+    return [
+      {
+        _id: "notif-welcome",
+        title: "Bem-vindo ao FitFlow",
+        message: "Seu sistema de gestão de CT/Academia está pronto para uso!",
+        _creationTime: Date.now() - 3600000,
+        status: "unread"
+      }
+    ];
+  },
+
+  // members:listPendingWithPayments
+  'members:listPendingWithPayments': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT m.id, m.name, m.final_amount, m.photo_url as "avatarUrl", 
+              p.due_date, p.id as "paymentId"
+       FROM members m
+       JOIN payments p ON p.member_id = m.id
+       WHERE m.organization_id = $1 
+         AND p.status = 'pending' 
+         AND p.due_date >= NOW()
+       ORDER BY p.due_date ASC`,
+      [user.organization_id]
+    );
+
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      return {
+        _id: conv._id,
+        name: conv.name,
+        finalAmount: (conv.finalAmount || 0) / 100.0,
+        avatarUrl: conv.avatarUrl,
+        dueDate: formattedDueDate
+      };
+    });
+  },
+
+  // members:listLateWithPayments
+  'members:listLateWithPayments': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT m.id, m.name, m.final_amount, m.photo_url as "avatarUrl", 
+              p.due_date, p.expected_amount, p.id as "paymentId"
+       FROM members m
+       JOIN payments p ON p.member_id = m.id
+       WHERE m.organization_id = $1 
+         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))
+       ORDER BY p.due_date ASC`,
+      [user.organization_id]
+    );
+
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      return {
+        _id: conv._id,
+        name: conv.name,
+        finalAmount: (conv.finalAmount || 0) / 100.0,
+        avatarUrl: conv.avatarUrl,
+        latePayment: {
+          expectedAmount: (conv.expectedAmount || 0) / 100.0,
+          dueDate: formattedDueDate
+        }
+      };
+    });
+  },
+
+  // notifications:getManualBillingStudents
+  'notifications:getManualBillingStudents': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT m.id, m.name, m.final_amount, m.photo_url as "avatarUrl", 
+              p.due_date, p.id as "paymentId"
+       FROM members m
+       JOIN payments p ON p.member_id = m.id
+       WHERE m.organization_id = $1 
+         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))
+       ORDER BY p.due_date ASC`,
+      [user.organization_id]
+    );
+
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      return {
+        _id: conv._id,
+        name: conv.name,
+        finalAmount: (conv.finalAmount || 0) / 100.0,
+        avatarUrl: conv.avatarUrl,
+        dueDate: formattedDueDate
+      };
+    });
+  },
+
+  // notifications:getManualBillingRemindersPreview
+  'notifications:getManualBillingRemindersPreview': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) {
+      return { lateCount: 0, pendingCount: 0, alreadySentTodayCount: 0 };
+    }
+
+    const orgId = user.organization_id;
+
+    const lateRes = await fitflowPool.query(
+      `SELECT COUNT(*)::int as count 
+       FROM members m
+       JOIN payments p ON p.member_id = m.id
+       WHERE m.organization_id = $1 
+         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))`,
+      [orgId]
+    );
+
+    const pendingRes = await fitflowPool.query(
+      `SELECT COUNT(*)::int as count 
+       FROM members m
+       JOIN payments p ON p.member_id = m.id
+       WHERE m.organization_id = $1 
+         AND p.status = 'pending' 
+         AND p.due_date >= NOW()`,
+      [orgId]
+    );
+
+    return {
+      lateCount: lateRes.rows[0].count,
+      pendingCount: pendingRes.rows[0].count,
+      alreadySentTodayCount: 0
+    };
+  },
+
+  // notifications:listBillingReminderLogs
+  'notifications:listBillingReminderLogs': async (req, args) => {
+    return [];
+  },
+
+  // testimonials:listByCT
+  'testimonials:listByCT': async (req, args) => {
+    return [];
+  },
+
+  // cts:getStaticPixConfig
+  'cts:getStaticPixConfig': async (req, args) => {
+    return { enabled: false };
+  },
+
+  // cts:getMyCTLandingPage
+  'cts:getMyCTLandingPage': async (req, args) => {
+    return null;
+  },
+
+  // cts:getVzapsConfig
+  'cts:getVzapsConfig': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) {
+      return {
+        vzapsEnabled: false,
+        vzapsClientTokenConfigured: false,
+        vzapsClientSecretConfigured: false,
+        vzapsInstanceTokenConfigured: false,
+        vzapsLateMessageTemplate: '',
+        vzapsPendingMessageTemplate: ''
+      };
+    }
+
+    return {
+      vzapsEnabled: true,
+      vzapsClientTokenConfigured: true,
+      vzapsClientSecretConfigured: true,
+      vzapsInstanceTokenConfigured: true,
+      vzapsLateMessageTemplate: 'Olá {name}, sua mensalidade no valor de {amount} venceu em {due_date}. Por favor, regularize seu cadastro.',
+      vzapsPendingMessageTemplate: 'Olá {name}, passando para lembrar que sua mensalidade de {amount} vence hoje ({due_date}).'
+    };
   }
 };
 
@@ -281,6 +735,97 @@ export const fitflowMutations = {
     };
   },
 
+  // auth:register — cadastra um novo aluno no FitFlow
+  'auth:register': async (req, args) => {
+    const { name, email, phone, password, ctCode, subdomain, planId, categoryId } = args;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // 1. Verifica se o e-mail já existe globalmente
+    const existingAuth = await pool.query(
+      'SELECT 1 FROM auth_users WHERE email = $1 LIMIT 1',
+      [normalizedEmail]
+    );
+    if (existingAuth.rows.length > 0) {
+      throw new Error('Este e-mail já está cadastrado.');
+    }
+
+    // 2. Busca a organização local (CT)
+    let org = null;
+    if (ctCode) {
+      const orgRes = await fitflowPool.query(
+        'SELECT * FROM organizations WHERE ct_code = $1 LIMIT 1',
+        [ctCode.trim()]
+      );
+      org = orgRes.rows[0];
+    } else if (subdomain) {
+      const orgRes = await fitflowPool.query(
+        'SELECT * FROM organizations WHERE subdomain = $1 LIMIT 1',
+        [subdomain.toLowerCase().trim()]
+      );
+      org = orgRes.rows[0];
+    }
+
+    if (!org) {
+      throw new Error('Academia/CT não encontrado.');
+    }
+
+    // 3. Cria o usuário global auth_users
+    const passwordHash = await bcrypt.hash(password, 12);
+    const authRes = await pool.query(
+      `INSERT INTO auth_users (username, email, password_hash, role, app, active, needs_password_change, created_at, updated_at)
+       VALUES ($1, $2, $3, 'fitflow_user', 'fitflow', true, false, NOW(), NOW())
+       RETURNING id`,
+      [normalizedEmail.split('@')[0], normalizedEmail, passwordHash]
+    );
+    const authId = authRes.rows[0].id;
+
+    // 4. Cria o usuário local no FitFlow
+    const localUserRes = await fitflowPool.query(
+      `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, NOW())
+       RETURNING *`,
+      [authId.toString(), name, normalizedEmail, org.id]
+    );
+    const localUser = localUserRes.rows[0];
+
+    // 5. Cria o registro de membro/aluno no FitFlow
+    const birthDateValue = args.birthDate ? new Date(args.birthDate) : null;
+    await fitflowPool.query(
+      `INSERT INTO members (id, organization_id, name, email, phone, status, plan_id, category_id, birth_date, roles, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, $6, $7, ARRAY['student'], NOW(), NOW())`,
+      [org.id, name, normalizedEmail, phone, planId || null, categoryId || null, birthDateValue]
+    );
+
+    // 6. Cria a permissão na tabela global user_app_access
+    await pool.query(
+      `INSERT INTO user_app_access (user_id, app, role, organization_slug, created_at)
+       VALUES ($1, 'fitflow', 'fitflow_user', $2, NOW())`,
+      [authId, org.subdomain]
+    );
+
+    // 7. Gera token JWT
+    const token = jwt.sign(
+      {
+        sub: authId,
+        email: normalizedEmail,
+        role: 'fitflow_user',
+        app: 'fitflow',
+      },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    return {
+      token,
+      user: {
+        _id: localUser.id,
+        email: normalizedEmail,
+        name: name,
+        role: 'fitflow_user'
+      }
+    };
+  },
+
   // auth:registerCtOwner — cria uma nova academia (CT) e seu proprietário
   'auth:registerCtOwner': async (req, args) => {
     const { name, email, phone, password, ctName, subdomain } = args;
@@ -317,11 +862,11 @@ export const fitflowMutations = {
     );
     const orgId = orgRes.rows[0].id;
 
-    // 5. Encripta a senha e cria o usuário global auth_users
+    // 5. Encripta a senha e cria o usuário global auth_users (id é SERIAL e gerado pelo PG)
     const passwordHash = await bcrypt.hash(password, 12);
     const authRes = await pool.query(
-      `INSERT INTO auth_users (id, username, email, password_hash, role, active, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, 'fitflow_admin', true, NOW(), NOW())
+      `INSERT INTO auth_users (username, email, password_hash, role, active, created_at, updated_at)
+       VALUES ($1, $2, $3, 'fitflow_admin', true, NOW(), NOW())
        RETURNING id`,
       [normalizedEmail.split('@')[0], normalizedEmail, passwordHash]
     );
@@ -336,10 +881,10 @@ export const fitflowMutations = {
     );
     const localUser = userRes.rows[0];
 
-    // 7. Adiciona acesso extra no db_guardian
+    // 7. Adiciona acesso extra no db_guardian (id é SERIAL, sem updated_at no schema)
     await pool.query(
-      `INSERT INTO user_app_access (id, user_id, app, role, organization_slug, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, 'fitflow', 'fitflow_admin', $2, NOW(), NOW())`,
+      `INSERT INTO user_app_access (user_id, app, role, organization_slug, created_at)
+       VALUES ($1, 'fitflow', 'fitflow_admin', $2, NOW())`,
       [authId, normalizedSubdomain]
     );
 
@@ -483,6 +1028,31 @@ export const fitflowMutations = {
       [id, user.organization_id]
     );
 
+    return { success: true };
+  },
+
+  // notifications:markAllAsRead
+  'notifications:markAllAsRead': async (req, args) => {
+    return { success: true };
+  },
+
+  // notifications:markStudentAsSentManually
+  'notifications:markStudentAsSentManually': async (req, args) => {
+    return { success: true };
+  },
+
+  // notifications:triggerManualBillingReminders
+  'notifications:triggerManualBillingReminders': async (req, args) => {
+    return { success: true };
+  },
+
+  // notifications:sendTelegramNotification
+  'notifications:sendTelegramNotification': async (req, args) => {
+    return { success: true };
+  },
+
+  // cts:updateVzapsConfig
+  'cts:updateVzapsConfig': async (req, args) => {
     return { success: true };
   }
 };

@@ -1495,6 +1495,11 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                                 chipIcon = Icons.gps_fixed_rounded;
                                 chipLabel = 'Guardian';
                                 break;
+                              case 'fitflow':
+                                chipColor = const Color(0xFF00F0FF);
+                                chipIcon = Icons.fitness_center_rounded;
+                                chipLabel = 'FitFlow';
+                                break;
                               case 'flowos':
                                 chipColor = const Color(0xFFA855F7);
                                 chipIcon = Icons.hub_rounded;

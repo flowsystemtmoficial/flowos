@@ -73,6 +73,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       videoPath = 'assets/videos/abertura-sentinelaGPS.mp4';
     } else if (config.flavor == Flavor.flowos) {
       videoPath = 'assets/videos/flowos_login.mp4';
+    } else if (config.flavor == Flavor.fitflow) {
+      videoPath = 'assets/images/video_login.mp4';
     }
 
     if (videoPath != null) {
@@ -988,13 +990,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
-    final title = config.flavor == Flavor.grillflow ? 'GRILL FLOW' : (config.flavor == Flavor.tracker ? 'SENTINELA GPS' : (config.flavor == Flavor.flowos ? 'FGA OS' : 'AGENDA OS'));
-    final subtitle = config.flavor == Flavor.grillflow ? 'PDV DO SEU\n RESTAURANTE' : (config.flavor == Flavor.tracker ? 'SISTEMA DE\nMONITORAMENTO' : (config.flavor == Flavor.flowos ? 'FGA OS\n' : 'ÁREA DO\nMEMBRO'));
+    final title = config.flavor == Flavor.grillflow 
+      ? 'GRILL FLOW' 
+      : (config.flavor == Flavor.tracker 
+          ? 'SENTINELA GPS' 
+          : (config.flavor == Flavor.flowos 
+              ? 'FGA OS' 
+              : (config.flavor == Flavor.fitflow 
+                  ? 'FITFLOW' 
+                  : 'AGENDA OS')));
+    final subtitle = config.flavor == Flavor.grillflow 
+      ? 'PDV DO SEU\n RESTAURANTE' 
+      : (config.flavor == Flavor.tracker 
+          ? 'SISTEMA DE\nMONITORAMENTO' 
+          : (config.flavor == Flavor.flowos 
+              ? 'FGA OS\n' 
+              : (config.flavor == Flavor.fitflow 
+                  ? 'SEU CENTRO de\nTREINAMENTO' 
+                  : 'ÁREA DO\nMEMBRO')));
     final desc = config.flavor == Flavor.grillflow 
       ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'
       : (config.flavor == Flavor.tracker 
           ? 'Monitore e proteja seu veículo\nem tempo real.'
-          : (config.flavor == Flavor.flowos ? 'Gestão completa do ecossistema.' : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.'));
+          : (config.flavor == Flavor.flowos 
+              ? 'Gestão completa do ecossistema.' 
+              : (config.flavor == Flavor.fitflow 
+                  ? 'Acompanhe seus treinos e evolução na palma da mão.' 
+                  : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.')));
 
     return GestureDetector(
       onTap: () => setState(() => _showForm = true),

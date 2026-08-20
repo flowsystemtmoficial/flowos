@@ -85,6 +85,11 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
       };
+    } else if (widget.productId == 'fitflow') {
+      baseOptions = {
+        'fitflow_admin': 'Administrador',
+        'fitflow_user': 'Aluno/Usuário',
+      };
     } else if (widget.productId == 'all') {
       baseOptions = {
         'flowos_admin': 'Admin FlowOS',
@@ -95,6 +100,8 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
         'grill_garcom': 'Garçom',
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
+        'fitflow_admin': 'Admin FitFlow',
+        'fitflow_user': 'Aluno/Usuário FitFlow',
         'tracker_admin': 'Admin Guardian',
         'tracker_user': 'Usuário Guardian',
       };
@@ -115,6 +122,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
       for (final allowedProd in permissions.allowedProductIds) {
         if (allowedProd == 'barberflow' && role.startsWith('barber')) isAllowed = true;
         if (allowedProd == 'grillflow' && role.startsWith('grill')) isAllowed = true;
+        if (allowedProd == 'fitflow' && role.startsWith('fitflow')) isAllowed = true;
         if (allowedProd == 'guardian' && role.startsWith('tracker')) isAllowed = true;
       }
       if (isAllowed) {
@@ -138,6 +146,8 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
         return const Color(0xFF3B82F6);
       case 'grillflow':
         return const Color(0xFFEC4899);
+      case 'fitflow':
+        return const Color(0xFF00F0FF);
       case 'guardian':
       case 'tracker':
         return const Color(0xFF10B981);

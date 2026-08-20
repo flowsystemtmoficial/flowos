@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/network/convex_client.dart' show convexUrlProvider;
+import '../../../core/auth/auth_service.dart' show authTokenProvider;
 import '../network/convex_client.dart';
 import '../auth/auth_service.dart';
 import '../repositories/member_repository.dart';
@@ -9,7 +10,10 @@ import '../repositories/member_repository.dart';
 /// Provider do cliente HTTP do Convex.
 final convexClientProvider = Provider<ConvexClient>((ref) {
   final baseUrl = ref.watch(convexUrlProvider);
-  return ConvexClient(baseUrl: baseUrl);
+  final client = ConvexClient(baseUrl: baseUrl);
+  final token = ref.watch(authTokenProvider);
+  client.setToken(token);
+  return client;
 });
 
 /// Provider do serviço de autenticação.

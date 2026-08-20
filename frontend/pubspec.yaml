@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -56,8 +58,6 @@ dependencies:
   flutter_colorpicker: ^1.1.0
   
   # Fitflow Dependencies
-  clerk_flutter: ^0.0.18-beta
-  clerk_auth: any
   google_sign_in: ^6.2.1
   flutter_secure_storage: ^10.0.0
   local_auth: ^2.3.0
@@ -106,6 +106,7 @@ flutter:
     - assets/logos/agendaos/
     - assets/logos/sentinelagps/
     - "assets/logos/FGA OS/"
+    - assets/capas/
     - assets/capas/barberflow/
     - assets/capas/tattooflow/
     - assets/capas/grillflow/

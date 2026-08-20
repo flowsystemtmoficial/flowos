@@ -1,5 +1,3 @@
-import 'package:clerk_auth/clerk_auth.dart';
-
 class ErrorHandler {
   static bool isNetworkError(dynamic error) {
     final errorStr = error.toString().toLowerCase();
@@ -18,32 +16,6 @@ class ErrorHandler {
   static String getFriendlyMessage(dynamic error) {
     if (isNetworkError(error)) {
       return 'Sem conexão com a internet. Verifique sua conexão e tente novamente.';
-    }
-    
-    if (error is ClerkError) {
-      if (error.code == ClerkErrorCode.serverErrorResponse) {
-        final extErrors = error.errors?.errors;
-        if (extErrors != null && extErrors.isNotEmpty) {
-          final clerkErrCode = extErrors.first.code;
-          switch (clerkErrCode) {
-            case 'form_identifier_not_found':
-              return 'E-mail não encontrado. Verifique e tente novamente.';
-            case 'form_password_incorrect':
-              return 'Senha incorreta. Por favor, tente novamente.';
-            case 'form_identifier_exists':
-              return 'Este e-mail já está em uso.';
-            case 'form_code_incorrect':
-              return 'Código de verificação incorreto.';
-            case 'form_password_pwned':
-              return 'Esta senha é muito fraca ou foi comprometida em vazamentos públicos.';
-            case 'session_exists':
-              return 'Você já está conectado.';
-            default:
-              return extErrors.first.message;
-          }
-        }
-      }
-      return error.message;
     }
 
     final rawError = error.toString().replaceAll('Exception: ', '').trim();

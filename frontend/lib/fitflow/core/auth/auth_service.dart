@@ -10,7 +10,7 @@ class MultipleAccountsException implements Exception {
 
 class AuthService {
   final ConvexClient client;
-  static const _tokenKey = 'fightflow_token';
+  static const _tokenKey = 'auth_jwt_token';
   static const _userKey = 'fightflow_cached_user';
 
   AuthService({required this.client});

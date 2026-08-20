@@ -733,6 +733,40 @@ class AuthNotifier extends StateNotifier<bool> {
     debugPrint('[AuthNotifier] ✅ Login: ${user.email} (${user.role}) → flavor: ${config.flavor.name}');
   }
 
+  /// Força o estado de login bem-sucedido a partir de dados externos (ex: registro no FitFlow)
+  Future<void> loginWithToken(String token, String email, String role, String app) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kJwtToken, token);
+    await prefs.setString(_kUserEmail, email);
+    await prefs.setString(_kUserRole, role);
+    await prefs.setString(_kUserApp, app);
+    await prefs.setBool(_kNeedsPwChange, false);
+
+    // Atualiza provider do token
+    ref.read(authTokenProvider.notifier).state = token;
+    AuthNotifier.currentToken = token;
+
+    // Configura o cliente Convex
+    final convex = ref.read(convexClientProvider);
+    convex.setAuth(token);
+
+    // Atualiza providers
+    final user = AuthUser(
+      email: email,
+      role: role,
+      app: app,
+      needsPasswordChange: false,
+    );
+    ref.read(currentUserProvider.notifier).state = user;
+    ref.read(needsPasswordChangeProvider.notifier).state = false;
+    ref.read(hasWorkspaceProvider.notifier).state = true;
+
+    state = true;
+    _fetchFgaPermissions(token);
+
+    debugPrint('[AuthNotifier] ✅ Login via token: $email ($role) → app: $app');
+  }
+
   /// Marca localmente que a troca de senha obrigatória foi concluída
   Future<void> completePasswordChange() async {
     final prefs = await SharedPreferences.getInstance();
@@ -793,7 +827,7 @@ class AuthNotifier extends StateNotifier<bool> {
       'profile_name', 'profile_username', 'profile_email',
       'profile_phone', 'profile_image_path',
     ];
-    const flavorPrefixes = ['tracker_', 'grill_', 'barber_', 'admin_'];
+    const flavorPrefixes = ['tracker_', 'grill_', 'barber_', 'admin_', 'fitflow_'];
 
     for (final key in allKeys) {
       final isPrefixed = flavorPrefixes.any((p) => key.startsWith(p));

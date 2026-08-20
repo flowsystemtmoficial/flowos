@@ -105,6 +105,11 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
       };
+    } else if (widget.productId == 'fitflow') {
+      baseOptions = {
+        'fitflow_admin': 'Administrador',
+        'fitflow_user': 'Aluno/Usuário',
+      };
     } else if (widget.productId == 'all') {
       baseOptions = {
         'flowos_admin': 'Admin FlowOS',
@@ -115,6 +120,8 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
         'grill_garcom': 'Garçom',
         'grill_cozinheiro': 'Cozinheiro',
         'grill_caixa': 'Caixa',
+        'fitflow_admin': 'Admin FitFlow',
+        'fitflow_user': 'Aluno/Usuário FitFlow',
         'tracker_admin': 'Admin Guardian',
         'tracker_user': 'Usuário Guardian',
       };
@@ -135,6 +142,7 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
       for (final allowedProd in permissions.allowedProductIds) {
         if (allowedProd == 'barberflow' && role.startsWith('barber')) isAllowed = true;
         if (allowedProd == 'grillflow' && role.startsWith('grill')) isAllowed = true;
+        if (allowedProd == 'fitflow' && role.startsWith('fitflow')) isAllowed = true;
         if (allowedProd == 'guardian' && role.startsWith('tracker')) isAllowed = true;
       }
       if (isAllowed) {
@@ -158,6 +166,8 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
         return const Color(0xFF3B82F6);
       case 'grillflow':
         return const Color(0xFFEC4899);
+      case 'fitflow':
+        return const Color(0xFF00F0FF);
       case 'guardian':
       case 'tracker':
         return const Color(0xFF10B981);
@@ -280,6 +290,8 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
        'defaultRole': 'grill_admin'},
       {'app': 'tracker',    'label': 'Guardian',   'icon': Icons.gps_fixed_rounded,     'color': const Color(0xFF10B981),
        'defaultRole': 'tracker_admin'},
+      {'app': 'fitflow',    'label': 'FitFlow',    'icon': Icons.fitness_center_rounded,'color': const Color(0xFF00F0FF),
+       'defaultRole': 'fitflow_admin'},
       {'app': 'flowos',     'label': 'FGA OS',     'icon': Icons.hub_rounded,           'color': const Color(0xFFA855F7),
        'defaultRole': 'flowos_admin'},
     ];

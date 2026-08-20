@@ -39,6 +39,12 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
       'color': const Color(0xFF00E5FF),
       'icon': Icons.shield,
     },
+    {
+      'id': 'fitflow',
+      'name': 'FitFlow',
+      'color': const Color(0xFF00F0FF),
+      'icon': Icons.fitness_center,
+    },
   ];
 
   List<Map<String, dynamic>> get _products {

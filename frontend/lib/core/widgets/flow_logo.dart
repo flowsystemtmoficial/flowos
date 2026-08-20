@@ -56,6 +56,8 @@ class FlowLogo extends ConsumerWidget {
       return Image.asset('assets/logos/sentinelagps/sentinelagps.png', height: size);
     } else if (config.flavor == Flavor.flowos) {
       return Image.asset('assets/logos/FGA OS/Logo_slogan(branco).png', height: size);
+    } else if (config.flavor == Flavor.fitflow) {
+      return Image.asset('assets/images/logo-atualizada.png', height: size);
     } else {
       return Image.asset('assets/logos/agendaos/logo-agendaos.png', height: size);
     }

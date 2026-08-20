@@ -281,6 +281,7 @@
   docker compose restart traccar
   ```
 * **De-duplicação de posições no playback**: descarte pontos consecutivos com variação geográfica menor que **~1,5 m** (`latDiff < 0.000015` e `lngDiff < 0.000015`), independentemente da velocidade informada, para evitar playback travado/repetitivo.
+* **Comandos de Bloqueio/Desbloqueio (J16)**: o rastreador J16 não responde aos comandos padrão `engineStop` e `engineResume` do Traccar (que utilizam `DYD,000000#`). Os comandos físicos corretos para o bloqueio e desbloqueio do motor no J16 são `RELAY,1#` e `RELAY,0#`, respectivamente. No `traccar_commands.js`, mapeie sempre `block_engine` e `unblock_engine` para o tipo de comando `'custom'` do Traccar, passando o comando de texto no atributo `data` (ex: `attributes: { data: 'RELAY,1#' }`).
 * **Mapeamento de sinal GSM/RSSI (GT06/J16, porta 5000)**: o protocolo transmite RSSI em escala **0–4** (4 = excelente). Ao converter para a escala de 0–5 barras do app, detecte valores ≤ 4 e mapeie proporcionalmente (4→5, 3→4, 2→3, 1→2, 0→0). **Nunca** aplique a escala CSQ padrão (0–31) ou dBm direto — isso rebaixa permanentemente o sinal para "Fraco" (1 barra).
 * **Sincronização do Estado `sleeping`**: o estado `'sleeping'` (modo descanso de ignição desligada) é suportado no frontend do Sentinela GPS e exibido em banners/dashboard. Certifique-se sempre de que o tipo ENUM `TrackerStatus` no banco do PostgreSQL e no arquivo `schema.prisma` contenha a opção `sleeping`, evitando quebras de validação de dados em heartbeats e rotinas de watchdog.
 

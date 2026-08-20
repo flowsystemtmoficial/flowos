@@ -12,7 +12,7 @@ const Color accentColor = Color(0xFF007788); // Verde Neon/Cyber para FlowOS Adm
 const Color textPrimary = Colors.white;
 const Color textSecondary = Color(0xFFC5C6C7);
 
-enum AppFilter { all, barber, grill, guardian }
+enum AppFilter { all, barber, grill, guardian, fitflow }
 
 class FlowOSAdminDashboard extends ConsumerStatefulWidget {
   const FlowOSAdminDashboard({super.key});
@@ -26,12 +26,14 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
 
   // Data
   List<dynamic> _organizations = []; // Usado para Barber e Grill (ou todos)
+  List<dynamic> _fitOrganizations = []; // Usado para FitFlow
   List<dynamic> _gtClients = []; // Usado para Sentinela GPS
   
   bool _isLoading = true;
   String? _error;
 
   StreamSubscription? _orgSubscription;
+  StreamSubscription? _fitSubscription;
   StreamSubscription? _gtSubscription;
 
   @override
@@ -43,6 +45,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
   @override
   void dispose() {
     _orgSubscription?.cancel();
+    _fitSubscription?.cancel();
     _gtSubscription?.cancel();
     super.dispose();
   }
@@ -59,6 +62,25 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
         if (mounted) {
           setState(() {
             _organizations = result as List<dynamic>? ?? [];
+            _checkLoadingComplete();
+          });
+        }
+      },
+      onError: (e) {
+        if (mounted) {
+          setState(() {
+            _error = e.toString();
+            _checkLoadingComplete();
+          });
+        }
+      },
+    );
+
+    _fitSubscription = convex.watchQuery('organizations:list', {}).listen(
+      (result) {
+        if (mounted) {
+          setState(() {
+            _fitOrganizations = result as List<dynamic>? ?? [];
             _checkLoadingComplete();
           });
         }
@@ -95,8 +117,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
 
   void _checkLoadingComplete() {
     // Para simplificar, assumimos que quando qualquer um terminar, já podemos exibir algo.
-    // Idealmente, poderíamos checar se ambos carregaram.
-    if (_organizations.isNotEmpty || _gtClients.isNotEmpty || _error != null) {
+    if (_organizations.isNotEmpty || _fitOrganizations.isNotEmpty || _gtClients.isNotEmpty || _error != null) {
       _isLoading = false;
     } else {
       // Se ambos vazios, aguarda um pouco. (Placeholder)
@@ -117,10 +138,7 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
   List<Map<String, dynamic>> _getFilteredUsers() {
     List<Map<String, dynamic>> combined = [];
 
-    // Adiciona Organizations (Barber e Grill)
-    // No momento, se não tivermos como diferenciar Barber de Grill na org,
-    // colocaremos ambos em Barber/Grill para demonstração, 
-    // ou deixamos todos juntos e usamos um ícone padrão.
+    // Adiciona GrillFlow Organizations
     for (var org in _organizations) {
       combined.add({
         'id': org['_id'],
@@ -129,6 +147,19 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
         'appType': 'GrillFlow',
         'icon': Icons.local_fire_department,
         'color': Colors.orangeAccent,
+        'raw': org,
+      });
+    }
+
+    // Adiciona FitFlow Organizations
+    for (var org in _fitOrganizations) {
+      combined.add({
+        'id': org['_id'],
+        'name': org['name'],
+        'email': org['email'] ?? 'Sem email',
+        'appType': 'FitFlow',
+        'icon': Icons.fitness_center,
+        'color': const Color(0xFF00F0FF),
         'raw': org,
       });
     }
@@ -154,6 +185,8 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
       return combined.where((u) => (u['appType'] as String) == 'Agenda OS').toList();
     } else if (_currentFilter == AppFilter.grill) {
       return combined.where((u) => (u['appType'] as String) == 'GrillFlow').toList();
+    } else if (_currentFilter == AppFilter.fitflow) {
+      return combined.where((u) => (u['appType'] as String) == 'FitFlow').toList();
     } else if (_currentFilter == AppFilter.guardian) {
       return combined.where((u) => (u['appType'] as String) == 'Sentinela GPS').toList();
     }
@@ -195,6 +228,8 @@ class _FlowOSAdminDashboardState extends ConsumerState<FlowOSAdminDashboard> {
           _buildFilterChip('Agenda OS', AppFilter.barber, Icons.content_cut, Colors.purpleAccent),
           const SizedBox(width: 8),
           _buildFilterChip('GrillFlow', AppFilter.grill, Icons.local_fire_department, Colors.orangeAccent),
+          const SizedBox(width: 8),
+          _buildFilterChip('FitFlow', AppFilter.fitflow, Icons.fitness_center, const Color(0xFF00F0FF)),
           const SizedBox(width: 8),
           _buildFilterChip('Sentinela GPS', AppFilter.guardian, Icons.shield, const Color(0xFF00E5FF)),
         ],

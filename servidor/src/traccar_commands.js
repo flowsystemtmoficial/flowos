@@ -113,9 +113,9 @@ function mapCommandType(commandType, payload) {
   switch (commandType) {
     case 'block_engine':
     case 'block_engine_force':
-      return { type: 'engineStop', attributes: {} };
+      return { type: 'custom', attributes: { data: 'RELAY,1#' } };
     case 'unblock_engine':
-      return { type: 'engineResume', attributes: {} };
+      return { type: 'custom', attributes: { data: 'RELAY,0#' } };
     case 'request_location':
       return { type: 'positionSingle', attributes: {} };
     case 'reset_device':

@@ -64,6 +64,20 @@ class _FlowOSProductsScreenState extends ConsumerState<FlowOSProductsScreen> {
       'eyebrow': 'RASTREAMENTO VEICULAR',
       'coverPath': 'assets/capas/guardian/cover_map.jpg',
     },
+    {
+      'id': 'fitflow',
+      'name': 'FitFlow',
+      'description': 'Gestão completa de academias, check-ins de alunos, planos de mensalidade e controle de acesso.',
+      'icon': Icons.fitness_center,
+      'logoAsset': 'assets/images/logo-atualizada.png',
+      'color': const Color(0xFF00F0FF),
+      'features': ['Check-ins & Frequência', 'Planos de Mensalidade', 'Gestão de Alunos/Matrículas'],
+      'monthly_price': 129.90,
+      'setup_fee': 0.0,
+      'margin_percent': 0.80,
+      'eyebrow': 'GESTÃO FITNESS & ACADEMIAS',
+      'coverPath': 'assets/images/Login.jpeg',
+    },
   ];
 
   @override

@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
-import 'fitflow/core/auth/clerk_web_cache.dart';
 import 'fitflow/core/services/cache_service.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
@@ -43,8 +41,10 @@ void main() async {
     }
   }
 
-  const clerkPubKey = String.fromEnvironment('CLERK_PUBLISHABLE_KEY');
+  // 1. Inicializa o gerenciador de variáveis de ambiente
+  await AppConfig.initEnv(Flavor.fitflow);
 
+  // 2. Configura a estrutura do App (cores, rotas)
   final fitflowConfig = const AppConfig(
     flavor: Flavor.fitflow,
     appName: 'FitFlow',
@@ -53,18 +53,11 @@ void main() async {
   );
 
   runApp(
-    ClerkAuth(
-      config: ClerkAuthConfig(
-        publishableKey: clerkPubKey.isNotEmpty ? clerkPubKey : 'pk_test_aHVtYW5lLXdvbGYtOTIuY2xlcmsuYWNjb3VudHMuZGV2JA',
-        persistor: kIsWeb ? WebClerkPersistor() : null,
-        fileCache: kIsWeb ? WebClerkFileCache() : null,
-      ),
-      child: ProviderScope(
-        overrides: [
-          appConfigProvider.overrideWith((ref) => fitflowConfig),
-        ],
-        child: const FlowOSApp(),
-      ),
+    ProviderScope(
+      overrides: [
+        appConfigProvider.overrideWith((ref) => fitflowConfig),
+      ],
+      child: const FlowOSApp(),
     ),
   );
 }

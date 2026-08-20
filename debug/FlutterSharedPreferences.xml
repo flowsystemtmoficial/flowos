@@ -1,9 +1,0 @@
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map>
-    <string name="flutter.auth_jwt_token">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjMsImVtYWlsIjoiZnJhbmNpc2NvYXNzaXNAZ21haWwuY29tIiwicm9sZSI6InRyYWNrZXJfdXNlciIsImFwcCI6InRyYWNrZXIiLCJpYXQiOjE3ODY5MjkwMjAsImV4cCI6MTc4NzAxNTQyMH0.5nw6dV8Lo8X4A3F3kFlJDnjoMACFiYCG6W3eKMiHAYI</string>
-    <string name="flutter.auth_refresh_token">refresh_token_fake</string>
-    <string name="flutter.auth_user_email">franciscoassis@gmail.com</string>
-    <string name="flutter.auth_user_role">tracker_user</string>
-    <string name="flutter.auth_user_app">tracker</string>
-    <boolean name="flutter.auth_needs_password_change" value="false" />
-</map>
