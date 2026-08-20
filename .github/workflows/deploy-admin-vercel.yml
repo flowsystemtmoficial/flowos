@@ -49,12 +49,12 @@ jobs:
           fi
           
           # Sobrescreve logos locais temporárias para a build
-          cp "assets/logos/FGA OS/Logo_slogan.png" web/favicon.png
+          cp "assets/logos/FGA OS/Logo_slogan(branco).png" web/favicon.png
           mkdir -p web/icons
-          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-192.png
-          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-512.png
-          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-maskable-192.png
-          cp "assets/logos/FGA OS/Logo_slogan.png" web/icons/Icon-maskable-512.png
+          cp "assets/logos/FGA OS/Logo_slogan(branco).png" web/icons/Icon-192.png
+          cp "assets/logos/FGA OS/Logo_slogan(branco).png" web/icons/Icon-512.png
+          cp "assets/logos/FGA OS/Logo_slogan(branco).png" web/icons/Icon-maskable-192.png
+          cp "assets/logos/FGA OS/Logo_slogan(branco).png" web/icons/Icon-maskable-512.png
 
       - name: Build Flutter Web
         run: |
