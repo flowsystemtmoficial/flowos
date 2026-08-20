@@ -227,6 +227,7 @@
 
 * **Sincronização de flags de segurança**: sempre que o app alterar estados críticos (ex.: conclusão da troca obrigatória de senha, `needs_password_change`), persista a mudança em `SharedPreferences`, **além** do estado em memória (Riverpod).
 * **Regra**: nunca atualize apenas `ref.read(...).state = false`. Sem persistir localmente, um restart recarrega o valor antigo do storage e causa regressão (ex.: redirecionamento repetido para a tela de troca de senha).
+* **Unificação de Chave de Sessão (Token)**: Todos os sabores de aplicativos do ecossistema que utilizam autenticação compartilhada (como `fitflow`) devem utilizar obrigatoriamente a chave de token `'auth_jwt_token'` em seus respectivos serviços de autenticação local (ex: `AuthService`), garantindo que o estado de login seja compartilhado perfeitamente com o painel FGA Group Admin.
 
 ---
 
@@ -346,3 +347,10 @@
   2. Rodar `flutter clean` dentro da pasta `frontend/`.
   3. Rodar `flutter pub get`.
   4. Reiniciar a aplicação com `./run.sh` a partir da raiz.
+
+---
+
+## 25. Diretrizes Específicas do FitFlow
+
+* **Registro de Assets**: Imagens de fundo genéricas ou específicas (como `assets/capas/background.png`) devem ter seu diretório pai registrado explicitamente na lista de `assets` do `pubspec.yaml` (ex: `- assets/capas/`). Sem essa declaração, o Flutter Web/Mobile falhará ao carregar o asset com um erro `Unable to load asset`.
+* **Handlers de Queries/Mutações no Backend**: Sempre que novas telas ou componentes forem adicionados ao FitFlow que consultam o backend, as queries correspondentes devem ser registradas nos objetos `fitflowQueries` e `fitflowMutations` em `servidor/src/routes/fitflow_routes.js` para evitar erros 404 em tempo de execução no cliente.

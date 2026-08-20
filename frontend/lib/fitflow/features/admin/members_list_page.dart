@@ -213,98 +213,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
     await _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
-  Future<void> _repairStatuses() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        title: const Text(
-          'Sincronizar Status',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: const Text(
-          'Isso vai re-calcular o status financeiro de todos os '
-          'membros com base nas faturas atuais.\n\n'
-          'Use quando um status estiver desatualizado (ex: aluno '
-          'aparecendo como atrasado após fatura ser cancelada).',
-          style: TextStyle(color: Colors.white70, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => context.pop(false),
-            child: const Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => context.pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00F0FF),
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Sincronizar',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
 
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _isLoading = true);
-
-    try {
-      final authProvider =
-          ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-
-      if (token == null) throw Exception('Sessão expirada.');
-
-      final result = await client.mutation(
-        'payments:repairStudentPaymentStatuses',
-        {'token': token},
-      );
-
-      if (!mounted) return;
-
-      final repaired = result?['repaired'] ?? 0;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Status sincronizado para $repaired membros!',
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
-      await _fetchMembers(
-        searchQuery: _searchController.text.trim(),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Erro: ${e.toString().replaceAll('Exception: ', '')}',
-          ),
-          backgroundColor: Colors.red,
-        ),
-      );
-      setState(() => _isLoading = false);
-    }
-  }
 
   Widget _buildAnimatedItem({required int index, required Widget child}) {
     // Na web, 150 AnimatedBuilders simultâneos causam lentidão.
@@ -430,68 +339,17 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
         actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: Colors.white70),
-            color: const Color(0xFF1A1A1A),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(
-                color: Colors.white.withValues(alpha: 0.08),
-              ),
-            ),
-            onSelected: (value) {
-              if (value == 'refresh') {
-                _fetchMembers(
-                  searchQuery: _searchController.text.trim(),
-                );
-              } else if (value == 'repair') {
-                _repairStatuses();
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+            onPressed: () async {
+              final role = widget.roleFilter == 'instrutor'
+                  ? 'instructor'
+                  : (widget.roleFilter == 'admin' ? 'admin' : 'student');
+              final result = await context.push('/admin/academia/membros/formulario?role=$role');
+              if (result == true) {
+                _fetchMembers(searchQuery: _searchController.text.trim());
               }
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'refresh',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.refresh,
-                      color: Colors.white70,
-                      size: 18,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Atualizar lista',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'repair',
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.sync_problem_rounded,
-                      color: Color(0xFF00F0FF),
-                      size: 18,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Sincronizar Status',
-                      style: TextStyle(
-                        color: Color(0xFF00F0FF),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -544,62 +402,75 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
                   
                   // List of members
                   Expanded(
-                    child: _isLoading
-                        ? const Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 48,
-                                  height: 48,
-                                  child: CircularProgressIndicator(
-                                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-                                    strokeWidth: 3,
-                                  ),
-                                ),
-                                SizedBox(height: 16),
-                                Text(
-                                  'Carregando membros...',
-                                  style: TextStyle(color: Colors.white54, fontSize: 14),
-                                ),
-                              ],
-                            ),
-                          )
-                        : _error != null
-                            ? Center(
-                                child: Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF09090B),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: const Color(0xFF1F2937)),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        _error!,
-                                        style: const TextStyle(color: Colors.white70),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            : filteredList.isEmpty
-                                ? const Center(
-                                    child: Text(
-                                      'Nenhum membro encontrado',
-                                      style: TextStyle(color: Colors.white54),
+                    child: RefreshIndicator(
+                      onRefresh: () => _fetchMembers(searchQuery: _searchController.text.trim()),
+                      color: const Color(0xFF00F0FF),
+                      backgroundColor: const Color(0xFF09090B),
+                      child: _isLoading
+                          ? const Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: CircularProgressIndicator(
+                                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                                      strokeWidth: 3,
                                     ),
-                                  )
-                                : RefreshIndicator(
-                                    onRefresh: () => _fetchMembers(searchQuery: _searchController.text.trim()),
-                                    color: const Color(0xFF00F0FF),
-                                    backgroundColor: const Color(0xFF09090B),
-                                    child: ListView.builder(
+                                  ),
+                                  SizedBox(height: 16),
+                                  Text(
+                                    'Carregando membros...',
+                                    style: TextStyle(color: Colors.white54, fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : _error != null
+                              ? ListView(
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  children: [
+                                    SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                                    Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.all(20),
+                                        margin: const EdgeInsets.symmetric(horizontal: 20),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF09090B),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(color: const Color(0xFF1F2937)),
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              _error!,
+                                              style: const TextStyle(color: Colors.white70),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : filteredList.isEmpty
+                                  ? ListView(
+                                      physics: const AlwaysScrollableScrollPhysics(),
+                                      children: [
+                                        SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                                        const Center(
+                                          child: Text(
+                                            'Nenhum membro encontrado',
+                                            style: TextStyle(color: Colors.white54),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : ListView.builder(
                                       controller: _scrollController,
                                       physics: const AlwaysScrollableScrollPhysics(),
                                       itemCount: filteredList.length + (_isLoadingMore ? 1 : 0),

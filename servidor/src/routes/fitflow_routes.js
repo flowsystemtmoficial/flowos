@@ -672,17 +672,36 @@ export const fitflowQueries = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) return { page: [] };
 
+    const role = args.roleFilter || 'student';
+
     const result = await fitflowPool.query(
       `SELECT * FROM members 
        WHERE organization_id = $1 
-         AND 'student' = ANY(roles)
+         AND $2 = ANY(roles)
        ORDER BY name ASC`,
-      [user.organization_id]
+      [user.organization_id, role]
     );
 
     return {
       page: result.rows.map(r => toConvex(r))
     };
+  },
+
+  // members:listActiveByCT
+  'members:listActiveByCT': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT * FROM members 
+       WHERE organization_id = $1 
+         AND 'instructor' = ANY(roles)
+         AND status = 'active'
+       ORDER BY name ASC`,
+      [user.organization_id]
+    );
+
+    return result.rows.map(r => toConvex(r));
   },
 
   // testimonials:listByCT

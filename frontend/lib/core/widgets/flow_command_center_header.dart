@@ -290,7 +290,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                       onTap: () {
                         final settingsRoute = appConfig.flavor == Flavor.grillflow 
                             ? '/grillflow/configuracoes' 
-                            : (appConfig.flavor == Flavor.flowos ? '/admin/settings' : '/settings');
+                            : (appConfig.flavor == Flavor.flowos ? '/admin/perfil' : '/settings');
                         context.push(settingsRoute);
                       },
                       child: Container(

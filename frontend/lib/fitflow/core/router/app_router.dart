@@ -11,6 +11,7 @@ import '../../features/error/not_found_page.dart';
 // Admin Imports
 import '../../features/admin/admin_shell.dart';
 import '../../features/admin/dashboard_page.dart';
+import '../../features/admin/fitflow_command_center_screen.dart';
 import '../../core/notifications/notifications_page.dart';
 import '../../features/admin/admin_invoice_detail_page.dart';
 import '../../features/admin/share_portal_page.dart';
@@ -187,7 +188,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/admin/painel',
-                builder: (context, state) => const DashboardPage(),
+                builder: (context, state) => const FitflowCommandCenterScreen(),
                 routes: [
                   GoRoute(
                     path: 'notificacoes',
@@ -196,6 +197,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'compartilhar',
                     builder: (context, state) => const SharePortalPage(),
+                  ),
+                  GoRoute(
+                    path: 'metricas',
+                    builder: (context, state) => const DashboardPage(),
                   ),
                 ],
               ),
@@ -215,7 +220,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                         path: 'formulario',
                         builder: (context, state) {
                           final member = state.extra as Map<String, dynamic>?;
-                          return MemberFormPage(member: member);
+                          final initialRole = state.uri.queryParameters['role'];
+                          return MemberFormPage(member: member, initialRole: initialRole);
                         },
                       ),
                       GoRoute(

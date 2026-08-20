@@ -10,8 +10,9 @@ import 'package:go_router/go_router.dart';
 
 class MemberFormPage extends ConsumerStatefulWidget {
   final Map<String, dynamic>? member; // Null if registering a new member
+  final String? initialRole; // 'student', 'instructor', 'admin'
 
-  const MemberFormPage({super.key, this.member});
+  const MemberFormPage({super.key, this.member, this.initialRole});
 
   @override
   ConsumerState<MemberFormPage> createState() => _MemberFormPageState();
@@ -32,6 +33,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   String? _selectedCategory;
   String? _selectedPlan;
+  String? _selectedRole = 'student';
   bool _isLoading = false;
   List<dynamic> _categories = [];
   List<dynamic> _plans = [];
@@ -60,6 +62,18 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _selectedPlan = m?['planId'];
     _imageStorageId = m?['imageStorageId'];
     _avatarUrl = m?['avatarUrl'];
+
+    _selectedRole = widget.initialRole ?? 'student';
+    if (m != null) {
+      final rawRoles = (m['roles'] as List?)?.map((r) => r.toString().toLowerCase()).toList() ?? [];
+      if (rawRoles.contains('admin')) {
+        _selectedRole = 'admin';
+      } else if (rawRoles.contains('instructor') || rawRoles.contains('instrutor') || rawRoles.contains('professor')) {
+        _selectedRole = 'instructor';
+      } else {
+        _selectedRole = 'student';
+      }
+    }
 
     _fetchMetadata();
   }
@@ -464,6 +478,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       if (_cpfController.text.trim().isNotEmpty) args['cpf'] = _cpfController.text.trim();
       if (_birthDateController.text.trim().isNotEmpty) args['birthDate'] = _birthDateController.text.trim();
       if (_instagramController.text.trim().isNotEmpty) args['instagram'] = _instagramController.text.trim();
+      
+      args['roles'] = [_selectedRole ?? 'student'];
+
       if (_imageStorageId != null) {
         args['imageStorageId'] = _imageStorageId;
       } else if (_avatarDeleted) {
@@ -638,6 +655,30 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                               controller: _instagramController,
                               style: const TextStyle(color: Colors.white, fontSize: 15),
                               decoration: _inputDecoration('Instagram (Opcional)', Icons.camera_alt_outlined),
+                            ),
+                            const SizedBox(height: 16),
+                            DropdownButtonFormField<String>(
+                              initialValue: _selectedRole,
+                              isExpanded: true,
+                              dropdownColor: const Color(0xFF1C1A17),
+                              style: const TextStyle(color: Colors.white, fontSize: 15),
+                              decoration: _inputDecoration('Tipo de Acesso / Função', Icons.admin_panel_settings_outlined),
+                              items: const [
+                                DropdownMenuItem<String>(
+                                  value: 'student',
+                                  child: Text('Aluno / Atleta'),
+                                ),
+                                DropdownMenuItem<String>(
+                                  value: 'instructor',
+                                  child: Text('Instrutor / Professor'),
+                                ),
+                                DropdownMenuItem<String>(
+                                  value: 'admin',
+                                  child: Text('Administrador'),
+                                ),
+                              ],
+                              onChanged: (val) => setState(() => _selectedRole = val),
+                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
                             ),
                           ],
                         ),

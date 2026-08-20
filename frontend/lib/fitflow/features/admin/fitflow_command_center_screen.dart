@@ -1,0 +1,580 @@
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/widgets/animated_background.dart';
+import '../../../core/widgets/flow_command_center_header.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
+
+class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
+  const FitflowCommandCenterScreen({super.key});
+
+  @override
+  ConsumerState<FitflowCommandCenterScreen> createState() => _FitflowCommandCenterScreenState();
+}
+
+class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCenterScreen> {
+  bool _isLoading = true;
+  bool _imagesLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_imagesLoaded) {
+      _preloadAssets();
+    }
+  }
+
+  Future<void> _preloadAssets() async {
+    try {
+      await Future.wait([
+        precacheImage(const AssetImage('assets/capas/fitflow_members.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_students.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_instructors.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_admins.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_dashboard.png'), context),
+        precacheImage(const AssetImage('assets/capas/Turmas e Horários.png'), context),
+        precacheImage(const AssetImage('assets/capas/tutoriais.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_plans.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_whatsapp.png'), context),
+      ]);
+    } catch (e) {
+      // Ignora falha de precache caso algum asset não carregue temporariamente
+    }
+    if (mounted) {
+      setState(() {
+        _imagesLoaded = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading || !_imagesLoaded) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF000000),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 180,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                  child: LinearProgressIndicator(
+                    minHeight: 5,
+                    backgroundColor: Color(0xFF16161C),
+                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)), // Laranja Neon
+                  ),
+                ),
+              ),
+              SizedBox(height: 16),
+              Text(
+                'INICIALIZANDO CENTRAL DE COMANDO...',
+                style: TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final mediaQuery = MediaQuery.of(context);
+    final screenWidth = mediaQuery.size.width;
+
+    double padding = 20.0;
+    if (screenWidth >= 900) {
+      padding = 40.0;
+    } else if (screenWidth >= 600) {
+      padding = 30.0;
+    }
+
+    final bool isWeb = screenWidth >= 900;
+    final int crossAxisCount = isWeb ? 2 : 1;
+    final double cardHeight = isWeb ? 210.0 : 150.0;
+
+    final double gridWidth = screenWidth - (padding * 2);
+    final double totalSpacing = (crossAxisCount - 1) * 16.0;
+    final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
+    final double childAspectRatio = cellWidth / cardHeight;
+
+    // Lista de Módulos Principais do Fitflow
+    final modules = [
+      _ModuleItem(
+        title: 'Membros da Equipe',
+        subtitle: 'Diretório e controle de alunos, instrutores e administradores',
+        eyebrow: 'RECURSOS HUMANOS',
+        route: '/admin/academia/membros',
+        glowColor: const Color(0xFF00F0FF), // Cyan Neon
+        coverPath: 'assets/capas/fitflow_members.png',
+      ),
+      _ModuleItem(
+        title: 'Turmas e Horários',
+        subtitle: 'Grade de aulas, modalidades e controle de presença',
+        eyebrow: 'GRADE E AULAS',
+        route: '/admin/academia/turmas',
+        glowColor: const Color(0xFF10B981), // Verde Neon
+        coverPath: 'assets/capas/Turmas e Horários.png',
+      ),
+      _ModuleItem(
+        title: 'Planos e Cupons',
+        subtitle: 'Configurar planos de mensalidade e cupons de desconto',
+        eyebrow: 'COMERCIAL & MARKETING',
+        route: '/admin/academia/planos',
+        glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
+        coverPath: 'assets/capas/fitflow_plans.png',
+      ),
+      _ModuleItem(
+        title: 'Automação WhatsApp',
+        subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
+        eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
+        route: '/admin/academia/automacao-whatsapp',
+        glowColor: const Color(0xFF25D366), // Verde Neon (WhatsApp)
+        coverPath: 'assets/capas/fitflow_whatsapp.png',
+      ),
+      _ModuleItem(
+        title: 'Financeiro',
+        subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
+        eyebrow: 'MÉTRICAS & CAIXA',
+        route: '/admin/financeiro',
+        glowColor: const Color(0xFFEC4899), // Rosa Neon
+        coverPath: 'assets/capas/fitflow_admins.png',
+      ),
+      _ModuleItem(
+        title: 'Tutoriais e Treinamento',
+        subtitle: 'Vídeos educativos e dicas de marketing para a academia',
+        eyebrow: 'SUPORTE E APRENDIZADO',
+        route: '/admin/academia/tutoriais',
+        glowColor: const Color(0xFFA855F7), // Roxo Neon
+        coverPath: 'assets/capas/tutoriais.png',
+      ),
+      _ModuleItem(
+        title: 'Visão Geral & BI',
+        subtitle: 'Indicadores de faturamento, novos alunos e gráficos estratégicos',
+        eyebrow: 'CENTRAL DE INTELIGÊNCIA',
+        route: '/admin/painel/metricas',
+        glowColor: const Color(0xFFFF6D00), // Laranja Neon
+        coverPath: 'assets/capas/fitflow_dashboard.png',
+      ),
+    ];
+
+    // Quick Actions (Ações Rápidas)
+    final quickActions = [
+      _QuickActionItem(
+        label: 'Novo Membro',
+        iconData: CupertinoIcons.person_add,
+        route: '/admin/academia/membros/formulario',
+      ),
+      _QuickActionItem(
+        label: 'Nova Turma',
+        iconData: Icons.fitness_center_outlined,
+        route: '/admin/academia/turmas/formulario',
+      ),
+      _QuickActionItem(
+        label: 'Novo Evento',
+        iconData: Icons.event_note_outlined,
+        route: '/admin/academia/eventos/formulario',
+      ),
+      _QuickActionItem(
+        label: 'Novo Produto',
+        iconData: CupertinoIcons.bag,
+        route: '/admin/academia/loja/formulario',
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      body: AnimatedBackground(
+        child: Stack(
+          children: [
+            // Grade digital sutil
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _TechGridPainter(),
+              ),
+            ),
+          // Luzes de profundidade
+          Positioned(
+            top: -100,
+            left: screenWidth * 0.1,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 90, sigmaY: 90),
+              child: Container(
+                width: 300,
+                height: 300,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFFF6D00).withValues(alpha: 0.10), // Luz Laranja
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -100,
+            right: screenWidth * 0.1,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 100, sigmaY: 100),
+              child: Container(
+                width: 400,
+                height: 400,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.08), // Luz Cyan
+                ),
+              ),
+            ),
+          ),
+          // Scroll principal
+          CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              // Header
+              const SliverToBoxAdapter(
+                child: FlowCommandCenterHeader(
+                  title: 'FitFlow',
+                  glowColor: Color(0xFFFF6D00), // Laranja Neon
+                ),
+              ),
+
+              // Ações Rápidas (Horizontal Scroll)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(padding, 24, padding, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4.0, bottom: 12.0),
+                        child: Text(
+                          'AÇÕES RÁPIDAS',
+                          style: GoogleFonts.outfit(
+                            color: const Color(0xFFFF6D00),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 58,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: quickActions.length,
+                          itemBuilder: (context, index) {
+                            final action = quickActions[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 12.0),
+                              child: TouchScaleEffect(
+                                onTap: () => context.push(action.route),
+                                child: Container(
+                                  width: 145,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        const Color(0xFF1A1A22).withValues(alpha: 0.8),
+                                        const Color(0xFF101014).withValues(alpha: 0.95),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFFF6D00).withValues(alpha: 0.18),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: BackdropFilter(
+                                      filter: ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 32,
+                                              height: 32,
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFF6D00).withValues(alpha: 0.08),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: const Color(0xFFFF6D00).withValues(alpha: 0.2),
+                                                  width: 1,
+                                                ),
+                                              ),
+                                              child: Icon(
+                                                action.iconData,
+                                                size: 16,
+                                                color: const Color(0xFFFF6D00),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                action.label,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.inter(
+                                                  color: Colors.white.withValues(alpha: 0.9),
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  height: 1.1,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Grid de Módulos (Central de Comando)
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  left: padding,
+                  right: padding,
+                  top: 28.0,
+                  bottom: 50.0,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    crossAxisSpacing: 16.0,
+                    mainAxisSpacing: 16.0,
+                    childAspectRatio: childAspectRatio,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final mod = modules[index];
+                      return TouchScaleEffect(
+                        onTap: () => context.push(mod.route),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF16161C).withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.2),
+                                    blurRadius: 15,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              child: Stack(
+                                children: [
+                                  // Imagem de capa à direita com fade
+                                  Positioned.fill(
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: FractionallySizedBox(
+                                        widthFactor: 0.7,
+                                        child: ShaderMask(
+                                          shaderCallback: (rect) {
+                                            return LinearGradient(
+                                              begin: Alignment.centerRight,
+                                              end: Alignment.centerLeft,
+                                              colors: [
+                                                Colors.black.withValues(alpha: 0.55),
+                                                Colors.transparent,
+                                              ],
+                                            ).createShader(rect);
+                                          },
+                                          blendMode: BlendMode.dstIn,
+                                          child: Image.asset(
+                                            mod.coverPath,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context, error, stackTrace) {
+                                              return const SizedBox.shrink();
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  // InkWell interativo
+                                  Positioned.fill(
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        onTap: () => context.push(mod.route),
+                                        borderRadius: BorderRadius.circular(24),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                                          child: Row(
+                                            children: [
+                                              // Conteúdo de Textos
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    // Eyebrow neon superior
+                                                    Text(
+                                                      mod.eyebrow,
+                                                      style: GoogleFonts.inter(
+                                                        color: mod.glowColor,
+                                                        fontSize: 9.5,
+                                                        fontWeight: FontWeight.w800,
+                                                        letterSpacing: 1.5,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                    // Título Principal
+                                                    Text(
+                                                      mod.title,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: GoogleFonts.outfit(
+                                                        color: Colors.white,
+                                                        fontSize: isWeb ? 22 : 20,
+                                                        fontWeight: FontWeight.bold,
+                                                        letterSpacing: -0.2,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 6),
+                                                    // Descrição do Módulo
+                                                    Text(
+                                                      mod.subtitle,
+                                                      maxLines: 2,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: GoogleFonts.inter(
+                                                        color: Colors.white.withValues(alpha: 0.6),
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w400,
+                                                        height: 1.3,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              // Chevron à direita iluminado na cor do glow
+                                              Container(
+                                                padding: const EdgeInsets.all(8),
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: mod.glowColor.withValues(alpha: 0.1),
+                                                  border: Border.all(
+                                                    color: mod.glowColor.withValues(alpha: 0.15),
+                                                    width: 1,
+                                                  ),
+                                                ),
+                                                child: Icon(
+                                                  Icons.chevron_right_rounded,
+                                                  color: mod.glowColor,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    childCount: modules.length,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+}
+
+class _ModuleItem {
+  final String title;
+  final String subtitle;
+  final String eyebrow;
+  final String route;
+  final Color glowColor;
+  final String coverPath;
+
+  const _ModuleItem({
+    required this.title,
+    required this.subtitle,
+    required this.eyebrow,
+    required this.route,
+    required this.glowColor,
+    required this.coverPath,
+  });
+}
+
+class _QuickActionItem {
+  final String label;
+  final IconData iconData;
+  final String route;
+
+  const _QuickActionItem({
+    required this.label,
+    required this.iconData,
+    required this.route,
+  });
+}
+
+class _TechGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFFF6D00).withValues(alpha: 0.035) // Laranja sutil
+      ..strokeWidth = 0.8;
+
+    const double step = 42.0;
+
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
