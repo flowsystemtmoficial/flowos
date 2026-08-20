@@ -114,19 +114,22 @@ class _CouponsListPageState extends ConsumerState<CouponsListPage> with TickerPr
     }
 
     if (_errorCoupons != null) {
-      return Center(
-        child: Text(
-          _errorCoupons!,
-          style: const TextStyle(color: Colors.redAccent),
-        ),
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+          Center(
+            child: Text(
+              _errorCoupons!,
+              style: const TextStyle(color: Colors.redAccent),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _fetchCoupons,
-      color: const Color(0xFF00F0FF),
-      backgroundColor: const Color(0xFF1A1A1A),
-      child: ListView.builder(
+    return ListView.builder(
         padding: const EdgeInsets.all(16.0),
         itemCount: _coupons.length + 1,
         itemBuilder: (context, index) {
@@ -243,8 +246,7 @@ class _CouponsListPageState extends ConsumerState<CouponsListPage> with TickerPr
             ),
           );
         },
-      ),
-    );
+      );
   }
 
   @override
@@ -286,14 +288,19 @@ class _CouponsListPageState extends ConsumerState<CouponsListPage> with TickerPr
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _fetchCoupons,
+            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+            onPressed: () => _navigateToCouponForm(),
           ),
         ],
       ),
       body: AnimatedBackground(
         child: SafeArea(
-          child: _buildCouponsTab(),
+          child: RefreshIndicator(
+            onRefresh: _fetchCoupons,
+            color: const Color(0xFF00F0FF),
+            backgroundColor: const Color(0xFF09090B),
+            child: _buildCouponsTab(),
+          ),
         ),
       ),
     );

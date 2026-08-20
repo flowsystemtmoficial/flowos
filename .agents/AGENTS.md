@@ -32,6 +32,9 @@
 21. [Resiliência Local, Web (Next.js) e Tipagem Estrita](#21-resiliência-local-web-nextjs-e-tipagem-estrita)
 22. [Invariantes de Layout Flutter, Share e Command Center](#22-invariantes-de-layout-flutter-share-e-command-center)
 23. [Push Notifications (FCM Topics)](#23-push-notifications-fcm-topics)
+24. [Gerenciamento de Vídeos e Assets de Abertura (Splash/Login)](#24-gerenciamento-de-vídeos-e-assets-de-abertura-splashlogin)
+25. [Diretrizes Específicas do FitFlow](#25-diretrizes-específicas-do-fitflow)
+26. [Configuração de Novos Flavors no Android (Google Services & AAPT)](#26-configuração-de-novos-flavors-no-android-google-services--aapt)
 
 ---
 
@@ -39,6 +42,8 @@
 
 * **Confirmação de escopo obrigatória**: antes de propor qualquer alteração ou comando, leia `.agents/memory/MEMORY.md` para identificar se a tarefa pertence ao **backend/VPS** ou ao **frontend local**. As regras de deploy são diferentes para cada um (ver [Seção 8](#8-deploy-vps-backend-vs-local-frontend-pwa)).
 * **Atualização de memória**: toda nova regra técnica, correção de bug crítico ou decisão de infraestrutura deve ser integrada a `.agents/memory/` para evitar regressões em chats futuros.
+* **Higiene em Comentários**: Ao desativar ou comentar blocos de layout e navegação legados (`/* ... */`), garanta que as chaves de fechamento (`}`) das classes ativas sejam declaradas e fechadas síncronas antes do bloco de comentário para evitar erros de compilação léxica (`Can't find '}'`).
+* **Estabilidade Vertical (Sem Overflows)**: Ao migrar e simplificar barras de navegação globais, centralize atalhos dinâmicos em modais acionados pelo header (`onPlusTap`). Evite componentes de carrossel de altura rígida em telas de fluxos densos, prevenindo overflows de RenderFlex de poucos pixels na base de telas menores.
 
 ---
 
@@ -90,8 +95,17 @@
 * **Overflow horizontal em badges/rótulos**: para `Row` com `mainAxisSize: MainAxisSize.min` contendo texto dinâmico (ex.: badges de plano em headers), envolva em `LayoutBuilder` e limite o texto com `ConstrainedBox` a `(constraints.maxWidth - delta).clamp(0.0, double.infinity)`, com `TextOverflow.ellipsis`.
 * **Marcadores de mapa (tamanho e animação)**:
   * Largura lógica condicional: `(kIsWeb ? 40.0 : 64.0) * pixelRatio`.
+  * Para marcadores de veículos/moto, reduza o tamanho para cerca de `48.0 * pixelRatio` e utilize `FilterQuality.high` no `Paint` do Canvas para garantir a nitidez do ícone reduzido.
   * Evite animadores de transição de marcadores (`_animators[id]?.animateTo(...)`) na Web — use reposicionamento direto.
   * Evite banners dinâmicos ou strings complexas recalculadas sobre marcadores (ex.: duração de parada) na Web — restrinja ao nativo com `!kIsWeb`.
+  * **Cache e Pre-carregamento**:
+    * Salve os ícones gerados em um mapa estático (`static final Map<String, BitmapDescriptor>`) no estado do widget para que persistam em memória durante a sessão, evitando flashes visuais e downloads repetidos ao abrir/fechar o mapa.
+    * Pré-carregue a imagem padrão do veículo (`assets/MOTOS/broz2016.png`) em `initState` para torná-la disponível imediatamente na primeira build.
+    * Utilize a própria imagem padrão pré-carregada como fallback enquanto a imagem customizada (de rede) de um veículo carrega, eliminando por completo a exibição temporária de pontos neon (como o ponto laranja e vermelho).
+  * **Cache de Disco e Web-Safe**:
+    * Para imagens de rede, utilize cache local em disco no mobile (via `path_provider` + `HttpClient`) e use requisições diretas web-safe (via `package:http/http.dart`) na web para aproveitar o cache automático do navegador.
+  * **Reatividade com Riverpod no Widget**:
+    * `WidgetRef.listen` (chamado dentro do método `build`) **não** suporta a propriedade `fireImmediately: true` (restrita ao `ProviderRef`). Se precisar processar dados já carregados no primeiro build, verifique o estado e agende uma chamada pós-frame de forma segura usando `WidgetsBinding.instance.addPostFrameCallback`.
 * **Telas compartilhadas entre flavors** (ex.: Suporte/FAQ): alterne dados textuais e paleta Neon dinamicamente pelo flavor ativo (`appConfigProvider`) — ciano `Color(0xFF00E5FF)` para `Flavor.tracker`/Sentinela GPS, roxo `Color(0xFF8B5CF6)` para `Flavor.barber`/BarberFlow.
 * **Termos de negócio (beleza/tatuagem)**: use sempre `businessLocalizationProvider` para rótulos dinâmicos (`loc.barberText`, `loc.barbersText`, `loc.newBarberText`, `loc.registerBarberText`, `loc.haircutCompleted`). Nunca fixe strings estáticas de termos de negócio em listagens, cadastro, agendamento ou menus.
   * Em callbacks/métodos fora do `build` (ex.: `_createBarber`, `_buildCalendarBody`), leia a localização com `ref.read(businessLocalizationProvider)` para evitar erros de escopo.
@@ -99,6 +113,7 @@
 * **`FlowBackground`**: qualquer tela dentro de `FlowBackground` (ex.: ShellRoute do FGAOS) deve ter `Scaffold(backgroundColor: Colors.transparent)`, senão o Scaffold cobre o gradiente animado de fundo.
 * **Cards com glassmorphism**: use fundo escuro translúcido (ex.: `const Color(0xFF0e0f14).withOpacity(0.4)`) em vez de cinza claro/sólido, para que a UI já apareça escura enquanto imagens assíncronas carregam.
 * **Avatares padrão**: nunca use URLs externas genéricas (ex.: Unsplash) para avatar/loader padrão. Sem foto de perfil, renderize avatar local com iniciais do nome, estilizado na cor neon do flavor ativo — evita travamento por latência/firewall corporativo.
+* **Inicialização de Formulários com Riverpod**: Para formulários de edição de dados (como Perfil), nunca use `ref.listen` direto no método `build` para popular controllers de texto. Isso gera race conditions que apagam o input em andamento do usuário a cada rebuild. Inicialize os controllers uma única vez no `didChangeDependencies` utilizando `WidgetsBinding.instance.addPostFrameCallback`.
 
 ---
 
@@ -228,6 +243,7 @@
 * **Sincronização de flags de segurança**: sempre que o app alterar estados críticos (ex.: conclusão da troca obrigatória de senha, `needs_password_change`), persista a mudança em `SharedPreferences`, **além** do estado em memória (Riverpod).
 * **Regra**: nunca atualize apenas `ref.read(...).state = false`. Sem persistir localmente, um restart recarrega o valor antigo do storage e causa regressão (ex.: redirecionamento repetido para a tela de troca de senha).
 * **Unificação de Chave de Sessão (Token)**: Todos os sabores de aplicativos do ecossistema que utilizam autenticação compartilhada (como `fitflow`) devem utilizar obrigatoriamente a chave de token `'auth_jwt_token'` em seus respectivos serviços de autenticação local (ex: `AuthService`), garantindo que o estado de login seja compartilhado perfeitamente com o painel FGA Group Admin.
+* **Higiene de Sessão no Logout**: A limpeza de sessão local (`_clearLocalSession`) deve varrer e remover ativamente todas as chaves de perfil salvas em `SharedPreferences` que terminam com sufixos de dados pessoais (ex: `profile_name`, `profile_username`, `profile_email`, `profile_phone`, `profile_image_path`) para todos os flavors do ecossistema. Isso evita que dados sensíveis de uma conta vazem para a próxima sessão de login no mesmo aparelho físico.
 
 ---
 
@@ -302,6 +318,7 @@
 * **Ocultação de equipamentos pendentes**: rastreadores com `lifecycleStatus != 'instalado'` (`configurado`, `estoque`) não aparecem em telemetria/operação ativa (Mapa, Histórico, Comandos, carrossel, notificações de ignição/FCM). Aparecem apenas na lista geral de Veículos como "Aguardando Instalação" (ciano neon); o clique deve ser interceptado com um `SnackBar` informativo, sem redirecionar ao mapa.
 * **Conta de teste do arquiteto (`franciscoassis@gmail.com`)**: deve ser tratada como cliente normal (não-admin) para rastreamento — evita ver veículos de outros usuários.
   * Backend (`convex_emu_core.js`): `isTrackerAdmin` deve retornar `false` para esse e-mail.
+  * **Prevenção de Escalação de Privilégios**: No backend, nunca verifique se um usuário é administrador comparando partes do seu e-mail (ex: `email.includes('admin')`). Um usuário malicioso poderia se registrar com o e-mail `assis_admin@gmail.com` e obter acesso administrativo à frota alheia. Sempre consulte a coluna `role` na tabela `auth_users` e use um helper como `isTrackerAdmin(email)`.
   * Frontend: `trackingStreamProvider` deve filtrar localmente, mostrando apenas os veículos associados a esse e-mail quando ele estiver logado.
 * **Rede corporativa bloqueando SSH/SFTP**: priorize soluções de contorno no frontend local (filtros em tempo de execução) para testes imediatos no emulador, sem deixar de atualizar os arquivos correspondentes no servidor no workspace para deploy posterior.
 
@@ -354,3 +371,19 @@
 
 * **Registro de Assets**: Imagens de fundo genéricas ou específicas (como `assets/capas/background.png`) devem ter seu diretório pai registrado explicitamente na lista de `assets` do `pubspec.yaml` (ex: `- assets/capas/`). Sem essa declaração, o Flutter Web/Mobile falhará ao carregar o asset com um erro `Unable to load asset`.
 * **Handlers de Queries/Mutações no Backend**: Sempre que novas telas ou componentes forem adicionados ao FitFlow que consultam o backend, as queries correspondentes devem ser registradas nos objetos `fitflowQueries` e `fitflowMutations` em `servidor/src/routes/fitflow_routes.js` para evitar erros 404 em tempo de execução no cliente.
+
+---
+
+## 26. Configuração de Novos Flavors no Android (Google Services & AAPT)
+
+* **Regra do `google-services.json`**: Ao adicionar ou executar um novo flavor do Android no Flutter (como `fitflow` ou futuros apps), você deve obrigatoriamente garantir que o `applicationId` configurado em `build.gradle.kts` possua um cliente correspondente registrado no array `client` do arquivo `google-services.json` (localizado em `frontend/android/app/google-services.json`).
+  * Caso não haja integração real do Firebase ainda, crie um bloco de cliente fictício no JSON reutilizando as chaves existentes e apenas ajustando o `package_name` e o hash do `mobilesdk_app_id` (com 22 caracteres hexadecimais únicos no final). Isso evita o erro: `No matching client found for package name '...' in google-services.json`.
+* **Recurso `app_name` obrigatório (AAPT)**: Como o `AndroidManifest.xml` principal (`frontend/android/app/src/main/AndroidManifest.xml`) usa a propriedade `android:label="@string/app_name"`, todo flavor Android deve possuir sua respectiva pasta de recursos contendo a string de definição.
+  * Crie o arquivo `frontend/android/app/src/<flavor_name>/res/values/strings.xml` contendo:
+    ```xml
+    <?xml version="1.0" encoding="utf-8"?>
+    <resources>
+        <string name="app_name">NomeDoApp</string>
+    </resources>
+    ```
+  * Sem isso, a build falhará na etapa de empacotamento com o erro: `AAPT: error: resource string/app_name not found`.

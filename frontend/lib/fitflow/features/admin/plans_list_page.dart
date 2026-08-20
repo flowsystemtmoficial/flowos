@@ -114,19 +114,22 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
     }
 
     if (_errorPlans != null) {
-      return Center(
-        child: Text(
-          _errorPlans!,
-          style: const TextStyle(color: Colors.redAccent),
-        ),
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+          Center(
+            child: Text(
+              _errorPlans!,
+              style: const TextStyle(color: Colors.redAccent),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _fetchPlans,
-      color: const Color(0xFF00F0FF),
-      backgroundColor: const Color(0xFF1A1A1A),
-      child: ListView.builder(
+    return ListView.builder(
         padding: const EdgeInsets.all(16.0),
         itemCount: _plans.length + 1,
         itemBuilder: (context, index) {
@@ -238,8 +241,7 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
             ),
           );
         },
-      ),
-    );
+      );
   }
 
   @override
@@ -281,14 +283,19 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _fetchPlans,
+            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+            onPressed: () => _navigateToPlanForm(),
           ),
         ],
       ),
       body: AnimatedBackground(
         child: SafeArea(
-          child: _buildPlansTab(),
+          child: RefreshIndicator(
+            onRefresh: _fetchPlans,
+            color: const Color(0xFF00F0FF),
+            backgroundColor: const Color(0xFF09090B),
+            child: _buildPlansTab(),
+          ),
         ),
       ),
     );

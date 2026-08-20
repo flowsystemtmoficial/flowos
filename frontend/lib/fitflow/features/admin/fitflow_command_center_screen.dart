@@ -62,6 +62,219 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     }
   }
 
+  void _showAddMenu(BuildContext context) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (context) {
+        final options = [
+          _DialogOption(
+            label: 'Compartilhar Portal',
+            subtitle: 'Divulgar autoatendimento',
+            icon: Icons.share_outlined,
+            color: const Color(0xFF00F0FF),
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/painel/compartilhar');
+            },
+          ),
+          _DialogOption(
+            label: 'Chamada por Foto',
+            subtitle: 'Fazer chamada facial',
+            icon: Icons.face_retouching_natural,
+            color: Colors.pinkAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/chamada-foto');
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Aluno',
+            subtitle: 'Cadastrar membro',
+            icon: Icons.person_add_alt_1_outlined,
+            color: const Color(0xFFFF6D00),
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/membros/formulario', extra: null);
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Admin',
+            subtitle: 'Adicionar administrador',
+            icon: Icons.admin_panel_settings_outlined,
+            color: Colors.deepOrangeAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/perfil/configuracoes/admins');
+            },
+          ),
+          _DialogOption(
+            label: 'Nova Turma',
+            subtitle: 'Gerenciar horários',
+            icon: Icons.fitness_center_outlined,
+            color: Colors.greenAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/turmas/formulario', extra: null);
+            },
+          ),
+          _DialogOption(
+            label: 'Nova Modalidade',
+            subtitle: 'Criar estilo luta',
+            icon: Icons.sports_martial_arts_outlined,
+            color: Colors.amberAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/turmas/modalidade/formulario');
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Plano',
+            subtitle: 'Configurar mensalidade',
+            icon: Icons.card_membership_outlined,
+            color: Colors.blueAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/planos/formulario', extra: null);
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Cupom',
+            subtitle: 'Criar código desconto',
+            icon: Icons.confirmation_number_outlined,
+            color: Colors.purpleAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/planos/cupons/formulario', extra: null);
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Produto',
+            subtitle: 'Adicionar à loja',
+            icon: Icons.shopping_bag_outlined,
+            color: Colors.tealAccent,
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/loja/formulario', extra: null);
+            },
+          ),
+          _DialogOption(
+            label: 'Novo Evento',
+            subtitle: 'Criar graduação/torneio',
+            icon: Icons.event_outlined,
+            color: const Color(0xFFFF6D00),
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/admin/academia/eventos/formulario', extra: null);
+            },
+          ),
+        ];
+
+        return Dialog(
+          backgroundColor: const Color(0xFF09090B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: Color(0xFF1F2937), width: 1.0),
+          ),
+          child: Container(
+            width: 480,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Criação Rápida',
+                      style: GoogleFonts.outfit(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Flexible(
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      mainAxisExtent: 72,
+                    ),
+                    itemCount: options.length,
+                    itemBuilder: (context, index) {
+                      final opt = options[index];
+                      return TouchScaleEffect(
+                        onTap: opt.onTap,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.03),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: opt.color.withValues(alpha: 0.15),
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: opt.color.withValues(alpha: 0.08),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(opt.icon, color: opt.color, size: 20),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      opt.label,
+                                      style: GoogleFonts.inter(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt.subtitle,
+                                      style: GoogleFonts.inter(
+                                        color: Colors.white38,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading || !_imagesLoaded) {
@@ -247,115 +460,14 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             physics: const BouncingScrollPhysics(),
             slivers: [
               // Header
-              const SliverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: FlowCommandCenterHeader(
                   title: 'FitFlow',
-                  glowColor: Color(0xFFFF6D00), // Laranja Neon
+                  glowColor: const Color(0xFFFF6D00), // Laranja Neon
+                  onPlusTap: () => _showAddMenu(context),
                 ),
               ),
 
-              // Ações Rápidas (Horizontal Scroll)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(padding, 24, padding, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4.0, bottom: 12.0),
-                        child: Text(
-                          'AÇÕES RÁPIDAS',
-                          style: GoogleFonts.outfit(
-                            color: const Color(0xFFFF6D00),
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 58,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: quickActions.length,
-                          itemBuilder: (context, index) {
-                            final action = quickActions[index];
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 12.0),
-                              child: TouchScaleEffect(
-                                onTap: () => context.push(action.route),
-                                child: Container(
-                                  width: 145,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        const Color(0xFF1A1A22).withValues(alpha: 0.8),
-                                        const Color(0xFF101014).withValues(alpha: 0.95),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: const Color(0xFFFF6D00).withValues(alpha: 0.18),
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: BackdropFilter(
-                                      filter: ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10.0),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              width: 32,
-                                              height: 32,
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFFF6D00).withValues(alpha: 0.08),
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: const Color(0xFFFF6D00).withValues(alpha: 0.2),
-                                                  width: 1,
-                                                ),
-                                              ),
-                                              child: Icon(
-                                                action.iconData,
-                                                size: 16,
-                                                color: const Color(0xFFFF6D00),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                action.label,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: GoogleFonts.inter(
-                                                  color: Colors.white.withValues(alpha: 0.9),
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  height: 1.1,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
 
               // Grid de Módulos (Central de Comando)
               SliverPadding(
@@ -577,4 +689,19 @@ class _TechGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _DialogOption {
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  const _DialogOption({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
 }

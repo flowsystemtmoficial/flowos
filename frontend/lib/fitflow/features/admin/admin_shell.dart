@@ -120,108 +120,14 @@ class _AdminShellState extends ConsumerState<AdminShell> {
       );
     }
 
-    final List<_AdminTab> tabs = [
-      const _AdminTab(
-        icon: Icons.dashboard_outlined,
-        activeIcon: Icons.dashboard,
-        label: 'Painel',
-      ),
-      const _AdminTab(
-        icon: Icons.storefront_outlined,
-        activeIcon: Icons.storefront,
-        label: 'Academia',
-      ),
-      const _AdminTab(
-        icon: Icons.attach_money_outlined,
-        activeIcon: Icons.attach_money,
-        label: 'Financeiro',
-      ),
-      const _AdminTab(
-        icon: Icons.person_outlined,
-        activeIcon: Icons.person,
-        label: 'Perfil',
-      ),
-    ];
-
-    final int currentIndex = widget.navigationShell.currentIndex;
-    final int half = tabs.length ~/ 2;
-    final List<_AdminTab> leftTabs = tabs.sublist(0, half);
-    final List<_AdminTab> rightTabs = tabs.sublist(half);
-
-    final leftNavItems = leftTabs.asMap().entries.map((entry) {
-      final tabIndex = entry.key;
-      final tab = entry.value;
-      return _buildNavItem(tabIndex, tab.icon, tab.activeIcon, tab.label, currentIndex);
-    }).toList();
-
-    final rightNavItems = rightTabs.asMap().entries.map((entry) {
-      final tabIndex = entry.key;
-      final actualIndex = half + tabIndex;
-      final tab = entry.value;
-      return _buildNavItem(actualIndex, tab.icon, tab.activeIcon, tab.label, currentIndex);
-    }).toList();
-
-    final isWebLayout = MediaQuery.of(context).size.width >= 800;
-
-    if (isWebLayout) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF000000),
-        body: Row(
-          children: [
-            _buildWebRail(tabs, currentIndex),
-            Expanded(
-              child: widget.navigationShell,
-            ),
-          ],
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      extendBody: true,
       body: widget.navigationShell,
-      bottomNavigationBar: Theme(
-        data: Theme.of(context).copyWith(canvasColor: Colors.transparent),
-        child: SafeArea(
-          child: Container(
-            height: 72,
-            margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF09090B).withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: const Color(0xFF1F2937),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    ...leftNavItems,
-                    _buildPlusActionItem(),
-                    ...rightNavItems,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
+}
 
+  /*
   /// Sidebar de navegação para web/desktop.
   Widget _buildWebRail(List<_AdminTab> tabs, int currentIndex) {
     return Container(
@@ -1153,4 +1059,5 @@ class _AddMenuItemData {
     required this.onTap,
   });
 }
+  */
 

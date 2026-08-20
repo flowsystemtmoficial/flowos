@@ -154,27 +154,35 @@ class _ClassesPageState extends ConsumerState<ClassesPage> {
             letterSpacing: 0.2,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _loadAllData,
-          ),
-        ],
+        actions: const [],
       ),
       body: AnimatedBackground(
         child: SafeArea(
-          child: (_isLoading || !_imagesLoaded)
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-                  ),
-                )
-              : _error != null
-                  ? Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent)))
-                  : RefreshIndicator(
-                      onRefresh: _loadAllData,
-                      color: const Color(0xFF00F0FF),
-                      child: GridView.count(
+          child: RefreshIndicator(
+            onRefresh: _loadAllData,
+            color: const Color(0xFF00F0FF),
+            backgroundColor: const Color(0xFF09090B),
+            child: (_isLoading || !_imagesLoaded)
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                    ),
+                  )
+                : _error != null
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                          Center(
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(color: Colors.redAccent),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      )
+                    : GridView.count(
                         padding: EdgeInsets.symmetric(horizontal: padding, vertical: 20),
                         crossAxisCount: crossAxisCount,
                         crossAxisSpacing: 16,

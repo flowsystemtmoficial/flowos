@@ -71,6 +71,13 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
     await context.push('/admin/academia/turmas/modalidade/detalhe', extra: modalityName);
   }
 
+  void _navigateToModalityForm() async {
+    final result = await context.push<bool>('/admin/academia/turmas/modalidade/formulario');
+    if (result == true) {
+      _loadAllData();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -110,22 +117,39 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _loadAllData,
+            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+            onPressed: () => _navigateToModalityForm(),
           ),
         ],
       ),
       body: AnimatedBackground(
         child: SafeArea(
-          child: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-                  ),
-                )
-              : _error != null
-                  ? Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent)))
-                  : _buildModalitiesList(),
+          child: RefreshIndicator(
+            onRefresh: _loadAllData,
+            color: const Color(0xFF00F0FF),
+            backgroundColor: const Color(0xFF09090B),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                    ),
+                  )
+                : _error != null
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                          Center(
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(color: Colors.redAccent),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      )
+                    : _buildModalitiesList(),
+          ),
         ),
       ),
     );
@@ -133,12 +157,20 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
 
   Widget _buildModalitiesList() {
     if (_modalities.isEmpty) {
-      return const Center(child: Text('Nenhuma modalidade cadastrada', style: TextStyle(color: Colors.white54)));
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+          const Center(
+            child: Text(
+              'Nenhuma modalidade cadastrada',
+              style: TextStyle(color: Colors.white54),
+            ),
+          ),
+        ],
+      );
     }
-    return RefreshIndicator(
-      onRefresh: _loadAllData,
-      color: const Color(0xFF00F0FF),
-      child: GridView.builder(
+    return GridView.builder(
         padding: const EdgeInsets.all(16),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 4 : (MediaQuery.of(context).size.width >= 800 ? 3 : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
@@ -163,8 +195,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
             onTap: () => _navigateToModalityDetail(mod),
           );
         },
-      ),
-    );
+      );
   }
 
   Widget _buildListItem({

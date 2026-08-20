@@ -21,6 +21,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
   final Widget? subtitleWidget;
   final Color? glowColor;
   final List<Widget>? customActions;
+  final VoidCallback? onPlusTap;
 
   const FlowCommandCenterHeader({
     super.key,
@@ -30,6 +31,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
     this.subtitleWidget,
     this.glowColor,
     this.customActions,
+    this.onPlusTap,
   });
 
   @override
@@ -262,6 +264,21 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: customActions ?? [
+                    if (onPlusTap != null) ...[
+                      TouchScaleEffect(
+                        onTap: onPlusTap!,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: const BoxDecoration(shape: BoxShape.circle),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                    ],
                     TouchScaleEffect(
                       onTap: () => context.push('/notifications'),
                       child: Stack(

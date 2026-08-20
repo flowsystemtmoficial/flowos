@@ -36,6 +36,63 @@ class FgaCommandCenterScreen extends ConsumerStatefulWidget {
 }
 
 class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen> {
+  void _showAdminMenu(BuildContext context) {
+    final primaryColor = Theme.of(context).primaryColor;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1F2833),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: Color(0xFF1F2937), width: 1.0),
+      ),
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 24),
+              ListTile(
+                leading: Icon(Icons.person_add_alt_1_rounded, color: primaryColor),
+                title: const Text('Novo Cliente', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.push('/admin/new_client');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.info_outline, color: Colors.white),
+                title: const Text('Sobre o App', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.push('/about_app');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                title: const Text('Sair do Painel', style: TextStyle(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(context);
+                  ref.read(authStateProvider.notifier).logout();
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -123,8 +180,9 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header estilo Guardian CommandCenter, mas adaptado para FGA
-            const FlowCommandCenterHeader(
+            FlowCommandCenterHeader(
               title: 'FGA Group',
+              onPlusTap: () => _showAdminMenu(context),
             ),
             const SizedBox(height: 32),
 
