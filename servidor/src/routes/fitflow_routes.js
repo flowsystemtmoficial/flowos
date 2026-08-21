@@ -156,6 +156,78 @@ export const fitflowQueries = {
     };
   },
 
+  // members:getStudentById — retorna os detalhes de um aluno pelo ID
+  'members:getStudentById': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do membro não fornecido.');
+
+    // Busca o membro
+    const memberRes = await fitflowPool.query(
+      'SELECT * FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+
+    if (memberRes.rows.length === 0) {
+      return null;
+    }
+
+    const member = memberRes.rows[0];
+
+    // Busca o nome do plano se houver
+    let planName = null;
+    if (member.plan_id) {
+      const planRes = await fitflowPool.query(
+        'SELECT name FROM fit_plans WHERE id = $1 LIMIT 1',
+        [member.plan_id]
+      );
+      if (planRes.rows.length > 0) {
+        planName = planRes.rows[0].name;
+      }
+    }
+
+    // Busca o nome da categoria se houver
+    let categoryName = null;
+    let modalities = [];
+    if (member.category_id) {
+      const catRes = await fitflowPool.query(
+        'SELECT name, modalities FROM categories WHERE id = $1 LIMIT 1',
+        [member.category_id]
+      );
+      if (catRes.rows.length > 0) {
+        categoryName = catRes.rows[0].name;
+        modalities = catRes.rows[0].modalities || [];
+      }
+    }
+
+    const result = toConvex(member);
+    result.planName = planName;
+    result.categoryName = categoryName;
+    result.modalities = modalities;
+
+    // Formata a data de nascimento como YYYY-MM-DD para compatibilidade estrita
+    if (member.birth_date instanceof Date) {
+      result.birthDate = member.birth_date.toISOString().split('T')[0];
+    } else if (member.birth_date && typeof member.birth_date === 'string') {
+      result.birthDate = member.birth_date.split('T')[0];
+    } else {
+      result.birthDate = null;
+    }
+
+    // Garante conversão de centavos para decimais
+    result.monthlyAmount = (member.monthly_amount || 0) / 100.0;
+    result.discountAmount = (member.discount_amount || 0) / 100.0;
+    result.finalAmount = (member.final_amount || 0) / 100.0;
+    result.dueDay = member.due_day;
+
+    result.paymentStatus = member.payment_status || 'pending';
+    result.partnershipApprovalStatus = member.partnership_approval_status || 'none';
+
+    return result;
+  },
+
   // cts:getMyCT — retorna os detalhes do CT ativo
   'cts:getMyCT': async (req, args) => {
     const user = await getFitflowUser(req);
