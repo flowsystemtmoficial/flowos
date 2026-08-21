@@ -39,7 +39,19 @@ async function getFitflowUser(req) {
             'SELECT id FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
             [access.organization_slug.trim()]
           );
-          const org = orgRes.rows[0];
+          let org = orgRes.rows[0];
+          
+          if (!org) {
+            // Cria a organização no Fitflow se ela foi associada no FGA Admin mas ainda não existe localmente
+            const insertOrgRes = await fitflowPool.query(
+              `INSERT INTO organizations (id, name, slug, owner_name, subdomain, status, ct_code, created_at)
+               VALUES (uuid_generate_v4(), $1, $2, $3, $2, 'active', $4, NOW())
+               RETURNING id`,
+              [access.organization_slug, access.organization_slug.toLowerCase().trim(), email.split('@')[0], Math.floor(1000 + Math.random() * 9000).toString()]
+            );
+            org = insertOrgRes.rows[0];
+            console.log(`[FitFlow] Organização ${access.organization_slug} criada automaticamente no FitFlow.`);
+          }
           
           if (org) {
             // Cria/Sincroniza o usuário local na tabela do FitFlow para manter persistente
@@ -62,8 +74,19 @@ async function getFitflowUser(req) {
   // 3. Fallback resiliente: se após a busca ele ainda for nulo ou não possuir organização
   if (!user || !user.organization_id) {
     try {
-      const orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
-      const fallbackOrgId = orgRes.rows[0]?.id || null;
+      let orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
+      let fallbackOrgId = orgRes.rows[0]?.id || null;
+      
+      if (!fallbackOrgId) {
+        // Se a base do Fitflow não tiver nenhuma organização, cria uma padrão de teste
+        const insertOrgRes = await fitflowPool.query(
+          `INSERT INTO organizations (id, name, slug, owner_name, subdomain, status, ct_code, created_at)
+           VALUES (uuid_generate_v4(), 'Academia Padrão', 'padrao', 'Administrador', 'padrao', 'active', '9999', NOW())
+           RETURNING id`
+        );
+        fallbackOrgId = insertOrgRes.rows[0].id;
+        console.log('[FitFlow] Organização padrão de teste criada no Fitflow.');
+      }
       
       if (!user) {
         user = {
@@ -77,7 +100,7 @@ async function getFitflowUser(req) {
         user.organization_id = fallbackOrgId;
       }
     } catch (e) {
-      console.error('[FitFlow] Erro ao buscar organização de fallback:', e.message);
+      console.error('[FitFlow] Erro ao buscar/criar organização de fallback:', e.message);
     }
   }
 

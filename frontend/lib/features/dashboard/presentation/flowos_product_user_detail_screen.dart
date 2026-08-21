@@ -1331,27 +1331,28 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                               style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 13),
                             ),
                             const SizedBox(height: 8),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: Colors.purple.withOpacity(0.2),
+                                    color: Colors.purple.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.purple.withOpacity(0.4)),
+                                    border: Border.all(color: Colors.purple.withValues(alpha: 0.4)),
                                   ),
                                   child: Text(
                                     role.replaceAll('tracker_user', 'Cliente GPS').toUpperCase(),
                                     style: const TextStyle(color: Colors.purpleAccent, fontSize: 10, fontWeight: FontWeight.bold),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: active ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                                    color: active ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: active ? Colors.green.withOpacity(0.4) : Colors.red.withOpacity(0.4)),
+                                    border: Border.all(color: active ? Colors.green.withValues(alpha: 0.4) : Colors.red.withValues(alpha: 0.4)),
                                   ),
                                   child: Text(
                                     active ? 'ATIVO' : 'INATIVO',

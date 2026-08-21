@@ -264,7 +264,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     final oldPlanIds = _plans.map((p) => p['_id']?.toString() ?? p['id']?.toString()).toSet();
 
     // Rota da tela dedicada de cadastro de planos do Fitflow no GoRouter: '/admin/planos/formulario'
-    final result = await context.push<dynamic>('/admin/planos/formulario');
+    final result = await context.push<dynamic>('/admin/academia/planos/formulario');
 
     // Se retornar true (conforme definido no pop original de PlanFormPage)
     if (result == true || result != null) {
@@ -312,6 +312,52 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Erro ao atualizar planos: $e')),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _navigateToCreateClass() async {
+    final oldCategoryIds = _categories.map((c) => c['_id']?.toString() ?? c['id']?.toString()).toSet();
+
+    // Rota da tela dedicada de cadastro de turmas do Fitflow no GoRouter: '/admin/academia/turmas/formulario'
+    final result = await context.push<dynamic>('/admin/academia/turmas/formulario');
+
+    if (result == true || result != null) {
+      setState(() => _isLoading = true);
+      try {
+        await _fetchMetadata();
+
+        String? newCategoryId;
+        for (final cat in _categories) {
+          final id = cat['_id']?.toString() ?? cat['id']?.toString();
+          if (id != null && !oldCategoryIds.contains(id)) {
+            newCategoryId = id;
+            break;
+          }
+        }
+
+        setState(() {
+          if (newCategoryId != null) {
+            _selectedCategory = newCategoryId;
+          }
+          _isLoading = false;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Nova turma selecionada com sucesso!'),
+              backgroundColor: Color(0xFF00F0FF),
+            ),
+          );
+        }
+      } catch (e) {
+        setState(() => _isLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Erro ao atualizar turmas: $e')),
           );
         }
       }
@@ -928,7 +974,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
-                    onPressed: _showCreatePlanDialog,
+                    onPressed: _navigateToCreatePlan,
                     icon: const Icon(Icons.add, size: 14, color: Color(0xFF00F0FF)),
                     label: const Text(
                       'Criar Novo Plano',
@@ -958,6 +1004,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   }).toList(),
                   onChanged: (val) => setState(() => _selectedCategory = val),
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _navigateToCreateClass,
+                    icon: const Icon(Icons.add, size: 14, color: Color(0xFF00F0FF)),
+                    label: const Text(
+                      'Criar Nova Turma',
+                      style: TextStyle(
+                        color: Color(0xFF00F0FF),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

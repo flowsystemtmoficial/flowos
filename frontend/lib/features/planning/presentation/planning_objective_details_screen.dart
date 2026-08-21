@@ -291,31 +291,34 @@ class _PlanningObjectiveDetailsScreenState extends ConsumerState<PlanningObjecti
                     child: Column(
                       children: [
                         for (var sub in item.subItems)
-                          ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            leading: Checkbox(
-                              value: sub.isCompleted,
-                              activeColor: cycleColor,
-                              onChanged: (val) {
-                                ref.read(planningProvider.notifier).toggleSubItem(item.id, sub.id);
-                              },
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                            ),
-                            title: Text(
-                              sub.title,
-                              style: TextStyle(
-                                color: sub.isCompleted ? Colors.white54 : Colors.white,
-                                decoration: sub.isCompleted ? TextDecoration.lineThrough : null,
+                          Material(
+                            color: Colors.transparent,
+                            child: ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                              leading: Checkbox(
+                                value: sub.isCompleted,
+                                activeColor: cycleColor,
+                                onChanged: (val) {
+                                  ref.read(planningProvider.notifier).toggleSubItem(item.id, sub.id);
+                                },
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                              ),
+                              title: Text(
+                                sub.title,
+                                style: TextStyle(
+                                  color: sub.isCompleted ? Colors.white54 : Colors.white,
+                                  decoration: sub.isCompleted ? TextDecoration.lineThrough : null,
+                                ),
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.close, size: 16, color: Colors.white24),
+                                onPressed: () {
+                                  ref.read(planningProvider.notifier).removeSubItem(item.id, sub.id);
+                                },
+                              ),
                             ),
                           ),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.close, size: 16, color: Colors.white24),
-                            onPressed: () {
-                              ref.read(planningProvider.notifier).removeSubItem(item.id, sub.id);
-                            },
-                          ),
-                        ),
                       if (item.subItems.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(24.0),
