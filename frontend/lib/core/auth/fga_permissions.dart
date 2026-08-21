@@ -106,7 +106,7 @@ FgaUserPermissions getPermissions(String? email) {
       normalized.contains('gabriel')) {
     return const FgaUserPermissions(
       email: 'gabriel@flowos.com',
-      allowedProductIds: ['barberflow', 'grillflow', 'guardian'],
+      allowedProductIds: ['barberflow', 'grillflow', 'guardian', 'fitflow'],
       hasVpsMonitor: true,
       hasMarketing: true,
       hasPlanning: true,
@@ -142,7 +142,7 @@ FgaUserPermissions getPermissions(String? email) {
   // Fallback padrão: Acesso Total para desenvolvedores/administradores não mapeados
   return const FgaUserPermissions(
     email: '',
-    allowedProductIds: ['barberflow', 'grillflow', 'guardian'],
+    allowedProductIds: ['barberflow', 'grillflow', 'guardian', 'fitflow'],
     hasVpsMonitor: true,
     hasMarketing: true,
     hasPlanning: true,

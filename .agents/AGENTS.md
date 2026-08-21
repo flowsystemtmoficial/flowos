@@ -35,6 +35,7 @@
 24. [Gerenciamento de Vídeos e Assets de Abertura (Splash/Login)](#24-gerenciamento-de-vídeos-e-assets-de-abertura-splashlogin)
 25. [Diretrizes Específicas do FitFlow](#25-diretrizes-específicas-do-fitflow)
 26. [Configuração de Novos Flavors no Android (Google Services & AAPT)](#26-configuração-de-novos-flavors-no-android-google-services--aapt)
+27. [Preservação de Scripts de Diagnóstico e Consultas Auxiliares](#27-preservação-de-scripts-de-diagnóstico-e-consultas-auxiliares)
 
 ---
 
@@ -456,3 +457,12 @@
     </resources>
     ```
   * Sem isso, a build falhará na etapa de empacotamento com o erro: `AAPT: error: resource string/app_name not found`.
+
+---
+
+## 27. Preservação de Scripts de Diagnóstico e Consultas Auxiliares
+
+* **Proibição de Deleção de Scripts de Diagnóstico**: Todos os scripts de consulta ao banco de dados, testes e ferramentas auxiliares criados durante sessões de desenvolvimento (ex: consultas de permissões, checagens de IMEI, consultas de usuários) **nunca devem ser excluídos** após a conclusão das tarefas.
+* **Organização no Workspace**:
+  * Guarde e organize esses scripts dentro do diretório `/servidor/scripts/` com nomes explicativos do que realizam.
+  * Sempre utilize a extensão de arquivo correta e prefira o formato ESM (JavaScript `.js` com `import` utilizando o `pool` centralizado de `../src/db.js`) para casar com o padrão arquitetural do projeto.

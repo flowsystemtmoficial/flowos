@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../../core/widgets/glass_container.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 
 class MemberFormPage extends ConsumerStatefulWidget {
@@ -48,6 +50,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   int _currentStep = 0;
   late final PageController _pageController;
 
+  void _updateSummary() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -80,11 +88,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       }
     }
 
+    _nameController.addListener(_updateSummary);
+    _amountController.addListener(_updateSummary);
+    _discountController.addListener(_updateSummary);
+    _dueDayController.addListener(_updateSummary);
+
     _fetchMetadata();
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_updateSummary);
+    _amountController.removeListener(_updateSummary);
+    _discountController.removeListener(_updateSummary);
+    _dueDayController.removeListener(_updateSummary);
+
     _pageController.dispose();
     _nameController.dispose();
     _emailController.dispose();
@@ -139,7 +157,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: Color(0xFFC6F432),
+              primary: Color(0xFF00F0FF),
               onPrimary: Colors.white,
               surface: Color(0xFF161616),
               onSurface: Colors.white,
@@ -229,7 +247,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Cupom ${selectedCoupon['code']} aplicado com sucesso!'),
-            backgroundColor: const Color(0xFFC6F432),
+            backgroundColor: const Color(0xFF00F0FF),
           ),
         );
       }
@@ -239,6 +257,64 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erro ao buscar cupons: $e')),
       );
+    }
+  }
+
+  Future<void> _navigateToCreatePlan() async {
+    final oldPlanIds = _plans.map((p) => p['_id']?.toString() ?? p['id']?.toString()).toSet();
+
+    // Rota da tela dedicada de cadastro de planos do Fitflow no GoRouter: '/admin/planos/formulario'
+    final result = await context.push<dynamic>('/admin/planos/formulario');
+
+    // Se retornar true (conforme definido no pop original de PlanFormPage)
+    if (result == true || result != null) {
+      setState(() => _isLoading = true);
+      try {
+        await _fetchMetadata();
+
+        String? newPlanId;
+        for (final plan in _plans) {
+          final id = plan['_id']?.toString() ?? plan['id']?.toString();
+          if (id != null && !oldPlanIds.contains(id)) {
+            newPlanId = id;
+            break;
+          }
+        }
+
+        setState(() {
+          if (newPlanId != null) {
+            _selectedPlan = newPlanId;
+            
+            final planObj = _plans.firstWhere(
+              (p) => (p['_id']?.toString() ?? p['id']?.toString()) == newPlanId,
+              orElse: () => null,
+            );
+            if (planObj != null) {
+              final double amount = (planObj['amount'] as num?)?.toDouble() ?? 
+                                    ((planObj['price_cents'] as num?)?.toDouble() ?? 0.0) / 100.0;
+              _amountController.text = amount.toStringAsFixed(2);
+              _discountController.text = '0.00';
+            }
+          }
+          _isLoading = false;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Novo plano selecionado com sucesso!'),
+              backgroundColor: Color(0xFF00F0FF),
+            ),
+          );
+        }
+      } catch (e) {
+        setState(() => _isLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Erro ao atualizar planos: $e')),
+          );
+        }
+      }
     }
   }
 
@@ -352,12 +428,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: const Color(0xFFC6F432).withValues(alpha: 0.8),
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.8),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFFC6F432).withValues(alpha: 0.15),
+                    color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
                     blurRadius: 16,
                     spreadRadius: 2,
                   ),
@@ -367,7 +443,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 child: _isUploadingAvatar
                     ? const Center(
                         child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFC6F432)),
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
                           strokeWidth: 2,
                         ),
                       )
@@ -386,7 +462,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                             child: const Icon(
                               Icons.camera_alt_outlined,
                               size: 32,
-                              color: Color(0xFFC6F432),
+                              color: Color(0xFF00F0FF),
                             ),
                           ),
               ),
@@ -427,7 +503,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 child: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: const BoxDecoration(
-                    color: Color(0xFFC6F432),
+                    color: Color(0xFF00F0FF),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -562,9 +638,10 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             ),
           ),
         ),
-        title: Text(
-          isEdit ? 'Editar Membro' : 'Novo Aluno',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+        title: FlowAppBarTitle(
+          title: isEdit ? 'Editar Membro' : 'Novo Aluno',
+          icon: isEdit ? Icons.edit_outlined : Icons.person_add_outlined,
+          gradientColors: const [Color(0xFF00F0FF), Color(0xFF007788)],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -581,7 +658,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFC6F432)),
+                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
                         strokeWidth: 3,
                       ),
                     ),
@@ -598,12 +675,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   key: _formKey,
                   child: Column(
                     children: [
-                      // Step Indicator (Stepper)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 8.0),
-                        child: _buildStepper(),
-                      ),
-                      
                       // Animated Step Content PageView
                       Expanded(
                         child: PageView(
@@ -655,7 +726,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     final isActive = _currentStep == index;
     final isCompleted = _currentStep > index;
     final color = isActive
-        ? const Color(0xFFC6F432)
+        ? const Color(0xFF00F0FF)
         : (isCompleted ? const Color(0xFF10B981) : Colors.white38);
 
     return Expanded(
@@ -669,7 +740,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isActive
-                  ? const Color(0xFFC6F432).withValues(alpha: 0.1)
+                  ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
                   : Colors.transparent,
               border: Border.all(
                 color: color,
@@ -678,7 +749,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               boxShadow: isActive
                   ? [
                       BoxShadow(
-                        color: const Color(0xFFC6F432).withValues(alpha: 0.25),
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
                         blurRadius: 10,
                         spreadRadius: 1,
                       ),
@@ -687,7 +758,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             ),
             child: Icon(
               isCompleted ? Icons.check_rounded : icon,
-              color: isActive ? const Color(0xFFC6F432) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
+              color: isActive ? const Color(0xFF00F0FF) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
               size: 16,
             ),
           ),
@@ -719,10 +790,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   Widget _buildStep1Content() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildStepper(),
+          const SizedBox(height: 24),
           if (_error != null) ...[
             _buildErrorBanner(),
             const SizedBox(height: 20),
@@ -823,10 +896,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   Widget _buildStep2Content() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildStepper(),
+          const SizedBox(height: 24),
           _buildSectionHeader('ASSINATURA E TURMA'),
           const SizedBox(height: 12),
           _buildGlassCard(
@@ -849,6 +924,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   }).toList(),
                   onChanged: _onPlanChanged,
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _showCreatePlanDialog,
+                    icon: const Icon(Icons.add, size: 14, color: Color(0xFF00F0FF)),
+                    label: const Text(
+                      'Criar Novo Plano',
+                      style: TextStyle(
+                        color: Color(0xFF00F0FF),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
@@ -882,10 +972,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   Widget _buildStep3Content() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildStepper(),
+          const SizedBox(height: 24),
           _buildSectionHeader('DETALHES FINANCEIROS'),
           const SizedBox(height: 12),
           _buildGlassCard(
@@ -929,8 +1021,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     icon: const Icon(Icons.confirmation_number_outlined, size: 18),
                     label: const Text('APLICAR CUPOM'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFC6F432),
-                      side: const BorderSide(color: Color(0xFFC6F432)),
+                      foregroundColor: const Color(0xFF00F0FF),
+                      side: const BorderSide(color: Color(0xFF00F0FF)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -941,7 +1033,97 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               ],
             ),
           ),
+          _buildRegistrationSummary(),
           const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRegistrationSummary() {
+    final double amount = double.tryParse(_amountController.text.trim()) ?? 0.0;
+    final double discount = double.tryParse(_discountController.text.trim()) ?? 0.0;
+    final double total = (amount - discount).clamp(0.0, double.infinity);
+    
+    final selectedPlanObj = _plans.firstWhere(
+      (p) => p['_id'] == _selectedPlan,
+      orElse: () => null,
+    );
+    final planName = selectedPlanObj != null ? selectedPlanObj['name'] : 'Nenhum plano selecionado';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 20),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.015),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.receipt_long_outlined, color: Color(0xFF00F0FF), size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'RESUMO DA MATRÍCULA',
+                style: TextStyle(
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.9),
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.0,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _buildSummaryRow('Aluno', _nameController.text.isEmpty ? 'Não informado' : _nameController.text),
+          _buildSummaryRow('Plano', planName),
+          _buildSummaryRow('Vencimento', _dueDayController.text.isEmpty ? 'Não informado' : 'Todo dia ${_dueDayController.text}'),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(color: Colors.white10, height: 1),
+          ),
+          _buildSummaryRow('Valor Mensal', 'R\$ ${amount.toStringAsFixed(2)}'),
+          _buildSummaryRow('Desconto', '- R\$ ${discount.toStringAsFixed(2)}', valueColor: const Color(0xFFFF5252)),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total a Pagar',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              Text(
+                'R\$ ${total.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  color: Color(0xFF00F0FF),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  shadows: [
+                    Shadow(
+                      color: Color(0xFF00F0FF),
+                      blurRadius: 8,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+          Text(value, style: TextStyle(color: valueColor ?? Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
         ],
       ),
     );
@@ -979,7 +1161,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFC6F432).withValues(alpha: 0.25),
+                  color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -988,7 +1170,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             child: ElevatedButton(
               onPressed: isLast ? _saveMember : _nextStep,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC6F432),
+                backgroundColor: const Color(0xFF00F0FF),
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -1034,15 +1216,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   InputDecoration _inputDecoration(String label, IconData icon) {
     return InputDecoration(
-      prefixIcon: Icon(icon, color: const Color(0xFFC6F432).withValues(alpha: 0.7), size: 20),
+      prefixIcon: Icon(icon, color: const Color(0xFF00F0FF).withValues(alpha: 0.7), size: 20),
       labelText: label,
       labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-      floatingLabelStyle: const TextStyle(color: Color(0xFFC6F432), fontSize: 14),
+      floatingLabelStyle: const TextStyle(color: Color(0xFF00F0FF), fontSize: 14),
       enabledBorder: UnderlineInputBorder(
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
       ),
       focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFFC6F432)),
+        borderSide: BorderSide(color: Color(0xFF00F0FF)),
       ),
       errorBorder: UnderlineInputBorder(
         borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5)),
@@ -1070,24 +1252,18 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
-  Widget _buildGlassCard({required Widget child}) {
-    return ClipRRect(
+  Widget _buildGlassCard({required Widget child, EdgeInsetsGeometry? padding}) {
+    return GlassContainer(
       borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-        child: Container(
-          padding: const EdgeInsets.all(20.0),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.03),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-              width: 1.0,
-            ),
-          ),
-          child: child,
-        ),
+      mobileWebBgColor: const Color(0xFF13141A),
+      nativeBgColor: Colors.white.withValues(alpha: 0.03),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.08),
+        width: 1.0,
       ),
+      blurSigma: 16.0,
+      padding: padding ?? const EdgeInsets.all(20.0),
+      child: child,
     );
   }
 }

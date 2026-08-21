@@ -9,31 +9,75 @@ async function getFitflowUser(req) {
   const email = await getUserEmailFromRequest(req);
   if (!email) return null;
 
+  // 1. Busca na tabela local do Fitflow
   const result = await fitflowPool.query(
     'SELECT * FROM users WHERE email = $1 LIMIT 1',
     [email]
   );
-  const user = result.rows[0];
+  let user = result.rows[0];
 
-  if (email === 'admin@flowos.com') {
+  // 2. Se o usuário não existe na tabela local do Fitflow, vamos buscar e sincronizar suas permissões no banco global do FGA
+  if (!user) {
+    try {
+      const authUserRes = await pool.query(
+        'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
+        [email]
+      );
+      const authUser = authUserRes.rows[0];
+      
+      if (authUser) {
+        // Busca o acesso ao FitFlow deste usuário na tabela global user_app_access
+        const accessRes = await pool.query(
+          "SELECT role, organization_slug FROM user_app_access WHERE user_id = $1 AND app = 'fitflow' LIMIT 1",
+          [authUser.id]
+        );
+        const access = accessRes.rows[0];
+        
+        if (access && access.organization_slug) {
+          // Busca a organização correspondente no banco do FitFlow usando o slug/subdomínio
+          const orgRes = await fitflowPool.query(
+            'SELECT id FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+            [access.organization_slug.trim()]
+          );
+          const org = orgRes.rows[0];
+          
+          if (org) {
+            // Cria/Sincroniza o usuário local na tabela do FitFlow para manter persistente
+            const insertRes = await fitflowPool.query(
+              `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
+               VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())
+               RETURNING *`,
+              [authUser.id.toString(), email.split('@')[0], email, access.role === 'fitflow_admin' ? 'Admin' : 'Employee', org.id]
+            );
+            user = insertRes.rows[0];
+            console.log(`[FitFlow] Usuário ${email} sincronizado com a organização ${access.organization_slug} no banco do Fitflow.`);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[FitFlow] Erro ao sincronizar usuário global:', err.message);
+    }
+  }
+
+  // 3. Fallback resiliente: se após a busca ele ainda for nulo ou não possuir organização
+  if (!user || !user.organization_id) {
     try {
       const orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
       const fallbackOrgId = orgRes.rows[0]?.id || null;
-      return {
-        ...user,
-        id: user?.id || 'admin-id',
-        email: email,
-        organization_id: user?.organization_id || fallbackOrgId,
-        role: user?.role || 'admin'
-      };
+      
+      if (!user) {
+        user = {
+          id: 'fallback-user-id',
+          name: email.split('@')[0],
+          email: email,
+          organization_id: fallbackOrgId,
+          role: 'admin'
+        };
+      } else if (!user.organization_id) {
+        user.organization_id = fallbackOrgId;
+      }
     } catch (e) {
-      return {
-        ...user,
-        id: user?.id || 'admin-id',
-        email: email,
-        organization_id: user?.organization_id || null,
-        role: user?.role || 'admin'
-      };
+      console.error('[FitFlow] Erro ao buscar organização de fallback:', e.message);
     }
   }
 
@@ -1155,14 +1199,26 @@ export const fitflowActions = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, priceCents, durationDays, features } = args;
+    let { name, priceCents, durationDays, features, amount, type } = args;
 
-    await fitflowPool.query(
+    // Converte amount (ex: 180.0) para centavos
+    if (priceCents === undefined && amount !== undefined) {
+      priceCents = Math.round(amount * 100);
+    }
+
+    // Converte type (ex: "monthly") para dias
+    if (durationDays === undefined && type !== undefined) {
+      durationDays = type === 'monthly' ? 30 : 1;
+    }
+
+    const result = await fitflowPool.query(
       `INSERT INTO fit_plans (id, organization_id, name, price_cents, duration_days, features, active, created_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, true, NOW())`,
-      [user.organization_id, name, priceCents, durationDays, features || []]
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, true, NOW())
+       RETURNING id`,
+      [user.organization_id, name, priceCents || 0, durationDays || 30, features || []]
     );
 
-    return { success: true };
+    const insertedId = result.rows[0].id;
+    return { success: true, id: insertedId };
   }
 };
