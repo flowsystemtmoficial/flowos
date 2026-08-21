@@ -165,10 +165,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final contractAcceptedAsync = ref.read(clientContractAcceptedProvider);
       final contractAccepted = contractAcceptedAsync.value ?? false;
 
-      final isGoingToLogin = state.uri.toString() == '/login';
-      final isGoingToOnboarding = state.uri.toString() == '/onboarding';
-      final isGoingToChangePassword = state.uri.toString() == '/change-password';
-      final isGoingToContract = state.uri.toString() == '/contract-agreement';
+      final isGoingToLogin = state.uri.path == '/login';
+      final isGoingToOnboarding = state.uri.path == '/onboarding';
+      final isGoingToChangePassword = state.uri.path == '/change-password';
+      final isGoingToContract = state.uri.path == '/contract-agreement';
       final isGoingToPlanning = state.uri.toString().startsWith('/admin/planning');
 
       // 1. Não autenticado → login
@@ -210,10 +210,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToOnboarding ? null : '/onboarding';
       }
 
-      // 5. Já autenticado e em tela de login/onboarding → redireciona para home
+      // 5. Já autenticado e em tela de login/onboarding/contrato (se não visualizado voluntariamente) → redireciona para home
+      final isViewingContractVoluntarily = state.uri.queryParameters['view'] == 'true';
       if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && 
           (contractAccepted || config.flavor != Flavor.tracker) &&
-          (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
+          (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword || (isGoingToContract && !isViewingContractVoluntarily))) {
         return config.initialRoute; 
       }
 

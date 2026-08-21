@@ -411,10 +411,11 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    spacing: 8,
                                     children: const [
                                       Icon(Icons.verified_user_rounded, color: Colors.greenAccent, size: 20),
-                                      SizedBox(width: 8),
                                       Text(
                                         'CONTRATO ASSINADO DIGITALMENTE',
                                         style: TextStyle(

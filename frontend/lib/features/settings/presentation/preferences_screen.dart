@@ -139,7 +139,7 @@ class PreferencesScreen extends ConsumerWidget {
                 description: "Consulte os termos de adesão e as informações da sua assinatura digital.",
                 primaryColor: primaryColor,
                 onTap: () {
-                  context.push('/contract-agreement');
+                  context.push('/contract-agreement?view=true');
                 },
               ),
             ],
