@@ -313,7 +313,7 @@ async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, 
   if (activeTrip) {
     // Busca o último timestamp no histórico do veículo anterior ao ping atual para detectar gap offline (sleep)
     const lastHistoryRes = await client.query(
-      `SELECT timestamp, latitude, longitude FROM gt_history
+      `SELECT timestamp, ST_Y(location) AS latitude, ST_X(location) AS longitude FROM gt_history
        WHERE vehicle_id = $1 AND timestamp < $2
        ORDER BY timestamp DESC LIMIT 1`,
       [vehicleId, now]
@@ -443,9 +443,9 @@ export async function updateTrackerHeartbeatPg(imei, batteryLevel, signalStrengt
     await pool.query(
       `UPDATE gt_trackers SET 
         status = 'online',
-        battery_level = $1,
-        signal_strength = $2,
-        last_ignition = $3,
+        battery_level = COALESCE($1, battery_level),
+        signal_strength = COALESCE($2, signal_strength),
+        last_ignition = COALESCE($3, last_ignition),
         last_seen_at = NOW(),
         updated_at = NOW()
        WHERE imei = $4`,

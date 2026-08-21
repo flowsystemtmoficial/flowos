@@ -166,10 +166,10 @@ router.post('/', async (req, res) => {
   // ── Evento de Heartbeat (sem posição) ─────────────────────────────────────
   if (eventType === 'deviceOnline' && !position) {
     try {
-      const attrs = position?.attributes || {};
-      const batteryLevel = attrs.batteryLevel ?? null;
-      const signalStrength = rssiToBars(attrs.rssi);
-      const ignition = attrs.ignition ?? false;
+      const deviceAttrs = device?.attributes || {};
+      const batteryLevel = deviceAttrs.batteryLevel ?? null;
+      const signalStrength = rssiToBars(deviceAttrs.rssi);
+      const ignition = deviceAttrs.ignition !== undefined ? (deviceAttrs.ignition === true || deviceAttrs.ignition === 1) : null;
       await updateTrackerHeartbeatPg(imei, batteryLevel, signalStrength, ignition);
       console.log(`[Webhook] 💓 Heartbeat IMEI ${imei}`);
     } catch (err) {
