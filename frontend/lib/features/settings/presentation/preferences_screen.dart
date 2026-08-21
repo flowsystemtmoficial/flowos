@@ -131,6 +131,17 @@ class PreferencesScreen extends ConsumerWidget {
                   error: (_, _) => const Icon(Icons.error, color: Colors.red),
                 ),
               ),
+              const SizedBox(height: 12),
+              _buildSettingsCard(
+                context: context,
+                icon: Icons.assignment_rounded,
+                title: "Contrato de Rastreamento",
+                description: "Consulte os termos de adesão e as informações da sua assinatura digital.",
+                primaryColor: primaryColor,
+                onTap: () {
+                  context.push('/contract-agreement');
+                },
+              ),
             ],
           ],
         ),

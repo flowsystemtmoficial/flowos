@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
+import '../auth/auth_provider.dart';
 import '../auth/fga_permissions.dart';
 import '../theme/flow_background.dart';
 import '../../features/auth/presentation/login_screen.dart';
@@ -68,6 +69,7 @@ import '../../features/tracking/presentation/guardian_admin_dashboard.dart';
 import '../../features/tracking/presentation/guardian_add_tracker_screen.dart';
 import '../../features/tracking/presentation/guardian_edit_tracker_screen.dart';
 import '../../features/tracking/presentation/guardian_tracker_details_screen.dart';
+import '../../features/tracking/presentation/guardian_contract_agreement_screen.dart';
 import '../../features/dashboard/presentation/flowos_admin_dashboard.dart';
 import '../../features/dashboard/presentation/fga_command_center_screen.dart';
 import '../../features/dashboard/presentation/flowos_client_details_screen.dart';
@@ -137,6 +139,7 @@ class RouterTransitionNotifier extends ChangeNotifier {
     _ref.listen<bool>(hasWorkspaceProvider, (_, __) => notifyListeners());
     _ref.listen<bool>(needsPasswordChangeProvider, (_, __) => notifyListeners());
     _ref.listen<bool>(isRoleAllowedProvider, (_, __) => notifyListeners());
+    _ref.listen<AsyncValue<bool>>(clientContractAcceptedProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -159,9 +162,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       final needsPasswordChange = ref.read(needsPasswordChangeProvider);
       final isRoleAllowed = ref.read(isRoleAllowedProvider);
 
+      final contractAcceptedAsync = ref.read(clientContractAcceptedProvider);
+      final contractAccepted = contractAcceptedAsync.value ?? false;
+
       final isGoingToLogin = state.uri.toString() == '/login';
       final isGoingToOnboarding = state.uri.toString() == '/onboarding';
       final isGoingToChangePassword = state.uri.toString() == '/change-password';
+      final isGoingToContract = state.uri.toString() == '/contract-agreement';
       final isGoingToPlanning = state.uri.toString().startsWith('/admin/planning');
 
       // 1. Não autenticado → login
@@ -191,6 +198,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToChangePassword ? null : '/change-password';
       }
 
+      // === BLOQUEIO DE CONTRATO (SENTINELA GPS) ===
+      if (isAuth && config.flavor == Flavor.tracker && !contractAccepted) {
+        return isGoingToContract ? null : '/contract-agreement';
+      }
+
       final needsWorkspace = config.flavor != Flavor.flowos && config.flavor != Flavor.tracker;
 
       // 4. Sem workspace configurado
@@ -198,8 +210,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToOnboarding ? null : '/onboarding';
       }
 
-      // 5. Já autenticado e em tela de login/onboarding → redireciona para home
-      if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
+      // 5. Já autenticado e em tela de login/onboarding/contrato → redireciona para home
+      if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && 
+          (contractAccepted || config.flavor != Flavor.tracker) &&
+          (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword || isGoingToContract)) {
         return config.initialRoute; 
       }
 
@@ -225,6 +239,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         name: 'onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/contract-agreement',
+        name: 'contract_agreement',
+        builder: (context, state) => const GuardianContractAgreementScreen(),
       ),
       
       // === ROTAS: BARBER FLOW ===

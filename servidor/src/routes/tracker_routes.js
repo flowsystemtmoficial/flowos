@@ -135,6 +135,13 @@ export const trackerQueries = {
     return toConvex(result.rows[0]);
   },
 
+  'gt_clients:getLoggedClient': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return null;
+    const result = await pool.query('SELECT * FROM gt_clients WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
+    return result.rows.length > 0 ? toConvex(result.rows[0]) : null;
+  },
+
   'gt_commands:get': async (req, args) => {
     const result = await pool.query('SELECT * FROM gt_commands WHERE id = $1', [args.id]);
     return result.rows.length > 0 ? toConvex(result.rows[0]) : null;
@@ -716,6 +723,54 @@ export const trackerMutations = {
       console.error('[Billing] Erro ao gerar fatura de instalação para gt_clients:create:', genErr.message);
     }
     return newClientId;
+  },
+
+  'gt_clients:acceptContract': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) {
+      const err = new Error('Não autorizado.');
+      err.statusCode = 401;
+      throw err;
+    }
+    const { version, document } = args;
+    if (!version) throw new Error('A versão do contrato é obrigatória.');
+
+    // Captura informações do IP de forma robusta
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '0.0.0.0';
+    // Captura User Agent
+    const userAgent = req.headers['user-agent'] || 'Desconhecido';
+
+    // Verifica se o cliente correspondente existe no banco
+    const checkClient = await pool.query('SELECT id, document FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (checkClient.rows.length === 0) {
+      throw new Error('Cliente correspondente ao usuário logado não encontrado.');
+    }
+
+    const currentDoc = checkClient.rows[0].document;
+
+    // Se o documento estiver ausente ou provisório (iniciando com "GT_") e o cliente enviou um novo, atualiza
+    let updateDocQuery = '';
+    const queryParams = [version, ip, userAgent, email];
+    
+    if (document && document.trim() !== '' && (!currentDoc || currentDoc.startsWith('GT_'))) {
+      updateDocQuery = ', document = $5';
+      queryParams.push(document.trim());
+    }
+
+    const queryStr = `
+      UPDATE gt_clients
+      SET contract_accepted_at = NOW(),
+          contract_version = $1,
+          contract_ip_address = $2,
+          contract_user_agent = $3,
+          updated_at = NOW()
+          ${updateDocQuery}
+      WHERE email = $4
+      RETURNING *
+    `;
+
+    const result = await pool.query(queryStr, queryParams);
+    return toConvex(result.rows[0]);
   },
 
   'system:restartVpsService': async (req, args) => {

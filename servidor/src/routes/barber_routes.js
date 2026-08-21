@@ -121,7 +121,7 @@ export const barberQueries = {
           let gtClient = null;
           try {
             const gtClientRes = await pool.query(
-              'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE email = $1 LIMIT 1',
+              'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE LOWER(email) = LOWER($1) LIMIT 1',
               [email]
             );
             gtClient = gtClientRes.rows[0] || null;
@@ -182,7 +182,7 @@ export const barberQueries = {
       let gtClient = null;
       try {
         const gtClientRes = await pool.query(
-          'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE email = $1 LIMIT 1',
+          'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE LOWER(email) = LOWER($1) LIMIT 1',
           [barberUser.email]
         );
         gtClient = gtClientRes.rows[0] || null;
@@ -312,7 +312,7 @@ export const barberQueries = {
         }
       };
     } else {
-      const clientRes = await pool.query('SELECT * FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+      const clientRes = await pool.query('SELECT * FROM gt_clients WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
       if (clientRes.rows.length > 0) {
         const client = clientRes.rows[0];
         const authUserRes = await pool.query('SELECT username, agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1', [email]);
@@ -328,8 +328,11 @@ export const barberQueries = {
             role: "Client",
             photoUrl: client.photo_url || null,
             agendaOsPlan: agendaOsPlan || 'AgendaOsPlan.allAccess',
-            needsPasswordChange: false
+            needsPasswordChange: false,
+            contractAcceptedAt: client.contract_accepted_at ? new Date(client.contract_accepted_at).getTime() : null,
+            contractVersion: client.contract_version || null
           },
+          gtClient: toConvex(client),
           organization: {
             _id: "client_org_id",
             name: client.name,
