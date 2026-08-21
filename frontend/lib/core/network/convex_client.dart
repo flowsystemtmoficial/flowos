@@ -127,8 +127,7 @@ class ConvexClient {
         }
       } catch (e) {
         if (controller != null && !controller.isClosed) {
-          print('Convex watchQuery error: $e');
-          controller.addError(e); // Agora emite o erro para a UI tratar
+          print('Convex watchQuery error (retrying...): $e');
         }
       }
     }
