@@ -7,6 +7,9 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 class GuardianContractAgreementScreen extends ConsumerStatefulWidget {
   const GuardianContractAgreementScreen({super.key});
@@ -24,6 +27,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
   bool _accepted = false;
   bool _submitting = false;
   bool _loadingClient = true;
+  bool _isDownloadingPdf = false;
   
   String _clientName = '';
   String _clientEmail = '';
@@ -46,6 +50,78 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
     _scrollController.dispose();
     _docController.dispose();
     super.dispose();
+  }
+
+  Future<void> _downloadContractPdf() async {
+    setState(() => _isDownloadingPdf = true);
+    try {
+      final pdf = pw.Document();
+      
+      // Carrega a fonte Nunito do Google Fonts de forma nativa e web-safe
+      final font = await PdfGoogleFonts.nunitoRegular();
+      final fontBold = await PdfGoogleFonts.nunitoBold();
+
+      final qualificado = _getFormattedContractText();
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(35),
+          build: (pw.Context context) {
+            return [
+              pw.Header(
+                level: 0,
+                child: pw.Text(
+                  'CONTRATO DE PRESTAÇÃO DE SERVIÇOS - SENTINELA GPS',
+                  style: pw.TextStyle(font: fontBold, fontSize: 13),
+                  textAlign: pw.TextAlign.center,
+                ),
+              ),
+              pw.SizedBox(height: 10),
+              pw.Paragraph(
+                text: qualificado,
+                style: pw.TextStyle(font: font, fontSize: 9),
+              ),
+              if (_contractAcceptedAt != null) ...[
+                pw.SizedBox(height: 20),
+                pw.Divider(),
+                pw.SizedBox(height: 10),
+                pw.Text(
+                  'COMPROVANTE DE ACEITE E ASSINATURA ELETRÔNICA',
+                  style: pw.TextStyle(font: fontBold, fontSize: 10, color: PdfColors.green),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text('Assinante: $_clientName', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                if (_currentDoc.isNotEmpty)
+                  pw.Text('CPF/CNPJ: $_currentDoc', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                pw.Text('E-mail: $_clientEmail', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                pw.Text('IP do Assinante: ${_contractIpAddress ?? "0.0.0.0"}', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                pw.Text('Data/Hora de Aceite: ${DateTime.fromMillisecondsSinceEpoch(_contractAcceptedAt!).toLocal().toString().substring(0, 19)}', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                pw.Text('Versão do Contrato: ${_contractVersion ?? "1.0.0"}', style: pw.TextStyle(font: font, fontSize: 8.5)),
+              ],
+            ];
+          },
+        ),
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+        name: 'Contrato_Sentinela_GPS.pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao gerar PDF: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloadingPdf = false);
+      }
+    }
   }
 
   void _onScroll() {
@@ -455,25 +531,65 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                             const SizedBox(height: 24),
                             SizedBox(
                               width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: () => context.pop(),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white.withOpacity(0.1),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 14.0),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8.0),
-                                    side: BorderSide(color: Colors.white.withOpacity(0.15)),
+                              child: Column(
+                                children: [
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _isDownloadingPdf ? null : _downloadContractPdf,
+                                      icon: _isDownloadingPdf
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                color: Colors.black,
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(Icons.picture_as_pdf_rounded, size: 20),
+                                      label: const Text(
+                                        'BAIXAR CONTRATO EM PDF',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          letterSpacing: 1.0,
+                                        ),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF00E5FF),
+                                        foregroundColor: Colors.black,
+                                        padding: const EdgeInsets.symmetric(vertical: 14.0),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(8.0),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                child: const Text(
-                                  'VOLTAR',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    letterSpacing: 1.0,
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton(
+                                      onPressed: () => context.pop(),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.white.withOpacity(0.1),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 14.0),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(8.0),
+                                          side: BorderSide(color: Colors.white.withOpacity(0.15)),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'VOLTAR',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          letterSpacing: 1.0,
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                           ] else ...[
@@ -615,6 +731,34 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                               ),
                             ),
                             const SizedBox(height: 24),
+                            SizedBox(
+                              width: double.infinity,
+                              child: TextButton.icon(
+                                onPressed: _isDownloadingPdf ? null : _downloadContractPdf,
+                                icon: _isDownloadingPdf
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          color: Color(0xFF00E5FF),
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                                label: const Text(
+                                  'Baixar minuta do contrato em PDF',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: const Color(0xFF00E5FF),
+                                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
 
                             // Botão de Envio
                             SizedBox(
