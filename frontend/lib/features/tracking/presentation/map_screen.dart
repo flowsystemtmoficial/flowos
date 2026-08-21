@@ -1012,7 +1012,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       final isStopped = tracker.speed <= 2 || !tracker.ignition;
       
       String? stoppedDuration;
-      if (isSelected && isStopped && stops.isNotEmpty && !kIsWeb) {
+      if (isSelected && isStopped && stops.isNotEmpty) {
         final lastStop = stops.last;
         stoppedDuration = _formatStoppedDuration(lastStop.startTime);
       }
