@@ -1219,6 +1219,69 @@ export const fitflowMutations = {
   // testimonials:updateStatus
   'testimonials:updateStatus': async (req, args) => {
     return { success: true };
+  },
+
+  // cts:updateCT — atualiza as configurações do CT/organização ativa
+  'cts:updateCT': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const fieldsToUpdate = [];
+    const values = [];
+    let placeholderIndex = 1;
+
+    // Mapeamento dos campos do Convex para o snake_case do Postgres
+    const fieldMapping = {
+      name: 'name',
+      ownerName: 'owner_name',
+      phone: 'phone',
+      subdomain: 'subdomain',
+      description: 'description',
+      logoUrl: 'logo_url',
+      primaryColor: 'primary_color',
+      secondaryColor: 'secondary_color',
+      address: 'address',
+      status: 'status',
+      modalities: 'modalities',
+      customTargetAudiences: 'custom_target_audiences',
+      facialAttendanceEnabled: 'facial_attendance_enabled',
+      eventsEnabled: 'events_enabled',
+      storeEnabled: 'store_enabled',
+      siteEnabled: 'site_enabled',
+      sponsorsEnabled: 'sponsors_enabled',
+      couponsEnabled: 'coupons_enabled',
+      googleMapsUrl: 'google_maps_url',
+      instagram: 'instagram',
+      facebook: 'facebook',
+      youtube: 'youtube',
+      email: 'email',
+      foundedYear: 'founded_year',
+      customDomain: 'custom_domain',
+      customDomainStatus: 'custom_domain_status'
+    };
+
+    for (const [convexKey, postgresCol] of Object.entries(fieldMapping)) {
+      if (args[convexKey] !== undefined) {
+        fieldsToUpdate.push(`${postgresCol} = $${placeholderIndex}`);
+        values.push(args[convexKey]);
+        placeholderIndex++;
+      }
+    }
+
+    if (fieldsToUpdate.length === 0) {
+      return { success: true };
+    }
+
+    // Adiciona o ID da organização no final dos parâmetros para a cláusula WHERE
+    values.push(user.organization_id);
+    const queryStr = `
+      UPDATE organizations 
+      SET ${fieldsToUpdate.join(', ')} 
+      WHERE id = $${placeholderIndex}
+    `;
+
+    await fitflowPool.query(queryStr, values);
+    return { success: true };
   }
 };
 

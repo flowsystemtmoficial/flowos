@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../../../core/widgets/flow_app_bar_title.dart';
 import 'modality_form_page.dart';
 import 'package:go_router/go_router.dart';
 
@@ -28,6 +29,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
   bool _isActive = true;
   bool _isLoading = true;
   String? _error;
+  int _currentStep = 0;
 
   List<String> _ctModalities = [];
   List<String> _selectedModalities = [];
@@ -217,12 +219,12 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
         return Theme(
           data: ThemeData.dark().copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: Color(0xFFFF6D00),
-              onPrimary: Colors.white,
-              surface: Color(0xFF1C1A17),
+              primary: Color(0xFF00F0FF),
+              onPrimary: Colors.black,
+              surface: Color(0xFF0B0C10),
               onSurface: Colors.white,
             ),
-            dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1C1A17)),
+            dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF0B0C10)),
           ),
           child: child!,
         );
@@ -234,6 +236,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
       final formattedMinute = picked.minute.toString().padLeft(2, '0');
       setState(() {
         controller.text = '$formattedHour:$formattedMinute';
+        _updateDynamicName();
       });
     }
   }
@@ -256,6 +259,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
             if (mods.isNotEmpty && !_selectedModalities.contains(mods.last)) {
               _selectedModalities.add(mods.last);
             }
+            _updateDynamicName();
           });
         }
       } catch (_) {}
@@ -355,7 +359,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF16162A),
+        backgroundColor: const Color(0xFF0B0C10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text('Excluir Turma', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         content: const Text('Deseja realmente excluir esta turma? Esta ação não pode ser desfeita.', style: TextStyle(color: Colors.white70)),
@@ -435,9 +439,10 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
             ),
           ),
         ),
-        title: Text(
-          isEdit ? 'Editar Turma' : 'Nova Turma',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+        title: FlowAppBarTitle(
+          title: isEdit ? 'Editar Turma' : 'Nova Turma', 
+          icon: Icons.calendar_month_outlined,
+          gradientColors: const [Color(0xFF00F0FF), Color(0xFF0083B0)],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -461,7 +466,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
                         strokeWidth: 3,
                       ),
                     ),
@@ -480,460 +485,23 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _buildStepper(),
+                      const SizedBox(height: 24),
                       if (_error != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
+                        _buildErrorBanner(),
+                        const SizedBox(height: 20),
                       ],
-
-                      _buildSectionHeader('INFORMAÇÕES BÁSICAS'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextFormField(
-                              controller: _nameController,
-                              readOnly: true,
-                              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                              decoration: _inputDecoration('Nome da Turma (Gerado Automático)', Icons.auto_awesome),
-                            ),
-                          ],
-                        ),
+                      
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: _currentStep == 0
+                            ? _buildStep1Content()
+                            : _currentStep == 1
+                                ? _buildStep2Content()
+                                : _buildStep3Content(),
                       ),
-                      const SizedBox(height: 32),
 
-                      _buildSectionHeader('CRONOGRAMA E VALORES'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          children: [
-                            DropdownButtonFormField<String?>(
-                              isExpanded: true,
-                              initialValue: (_selectedPlanId != null && _plans.any((p) => p['_id'] == _selectedPlanId))
-                                  ? _selectedPlanId
-                                  : null,
-                              dropdownColor: const Color(0xFF1C1A17),
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Plano Vinculado', Icons.card_membership_rounded),
-                              items: [
-                                const DropdownMenuItem<String?>(
-                                  value: null,
-                                  child: Text('Sem Plano (Valor Avulso)', overflow: TextOverflow.ellipsis),
-                                ),
-                                ..._plans.map((plan) {
-                                  final amount = (plan['amount'] as num?)?.toDouble() ?? 0.0;
-                                  return DropdownMenuItem<String?>(
-                                    value: plan['_id'],
-                                    child: Text(
-                                      '${plan['name'] ?? 'Plano'} (R\$ ${amount.toStringAsFixed(2)})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                }),
-                              ],
-                              onChanged: (val) {
-                                setState(() {
-                                  _selectedPlanId = val;
-                                  if (val != null) {
-                                    final plan = _plans.firstWhere((p) => p['_id'] == val, orElse: () => null);
-                                    if (plan != null && plan['amount'] != null) {
-                                      final amt = (plan['amount'] as num).toDouble();
-                                      _monthlyAmountController.text = amt.toStringAsFixed(2);
-                                    }
-                                  }
-                                });
-                              },
-                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _startTimeController,
-                                    readOnly: true,
-                                    onTap: () => _selectTime(_startTimeController),
-                                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                                    decoration: _inputDecoration('Início', Icons.access_time),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _endTimeController,
-                                    readOnly: true,
-                                    onTap: () => _selectTime(_endTimeController),
-                                    style: const TextStyle(color: Colors.white, fontSize: 15),
-                                    decoration: _inputDecoration('Fim', Icons.access_time_filled),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 24),
-                            
-                            const Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text('Dias da Semana', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _daysOfWeek.entries.map((entry) {
-                                final isSelected = _selectedDays.contains(entry.key);
-                                return ChoiceChip(
-                                  label: Text(entry.value),
-                                  selected: isSelected,
-                                  selectedColor: const Color(0xFFFF6D00),
-                                  backgroundColor: Colors.white.withValues(alpha: 0.05),
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.white54,
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                  side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
-                                  onSelected: (val) {
-                                    setState(() {
-                                      if (val) {
-                                        _selectedDays.add(entry.key);
-                                      } else {
-                                        _selectedDays.remove(entry.key);
-                                      }
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      _buildSectionHeader('MODALIDADES E INSTRUTOR'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              initialValue: (_selectedInstructorId != null && _instructors.any((i) => i['_id'] == _selectedInstructorId))
-                                  ? _selectedInstructorId
-                                  : null,
-                              dropdownColor: const Color(0xFF1C1A17),
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Instrutor Responsável', Icons.person_outline),
-                              items: [
-                                const DropdownMenuItem<String>(
-                                  value: null,
-                                  child: Text('Sem Instrutor', overflow: TextOverflow.ellipsis),
-                                ),
-                                ..._instructors.map((instructor) {
-                                  return DropdownMenuItem<String>(
-                                    value: instructor['_id'],
-                                    child: Text(instructor['name'] ?? 'Sem Nome', overflow: TextOverflow.ellipsis),
-                                  );
-                                }),
-                              ],
-                              onChanged: (val) => setState(() => _selectedInstructorId = val),
-                              icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                            ),
-                            const SizedBox(height: 24),
-                            
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('Modalidades Associadas', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                                IconButton(
-                                  onPressed: _addNewModality,
-                                  icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFF6D00), size: 22),
-                                  tooltip: 'Nova Modalidade',
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            if (_ctModalities.isEmpty)
-                              const Text('Nenhuma modalidade cadastrada.', style: TextStyle(color: Colors.white30, fontSize: 12))
-                            else
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: _ctModalities.map((mod) {
-                                  final isSelected = _selectedModalities.contains(mod);
-                                  return FilterChip(
-                                    label: Text(mod),
-                                    selected: isSelected,
-                                    selectedColor: const Color(0xFFFF6D00),
-                                    checkmarkColor: Colors.white,
-                                    backgroundColor: Colors.white.withValues(alpha: 0.05),
-                                    labelStyle: TextStyle(
-                                      color: isSelected ? Colors.white : Colors.white54,
-                                      fontSize: 12,
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                    ),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                    side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
-                                    onSelected: (val) {
-                                      setState(() {
-                                        if (val) {
-                                          _selectedModalities.add(mod);
-                                        } else {
-                                          _selectedModalities.remove(mod);
-                                        }
-                                        _updateDynamicName();
-                                      });
-                                    },
-                                  );
-                                }).toList(),
-                              ),
-                          ],
-                        ),
-                      ),
-                      _buildSectionHeader('PERFIL DA TURMA E PÚBLICO'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: DropdownButtonFormField<String>(
-                                    isExpanded: true,
-                                    initialValue: _selectedLevel,
-                                    dropdownColor: const Color(0xFF1C1A17),
-                                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                                    decoration: _inputDecoration('Nível', Icons.bar_chart),
-                                    items: [
-                                      const DropdownMenuItem<String>(
-                                        value: null,
-                                        child: Text('Não especificado', overflow: TextOverflow.ellipsis),
-                                      ),
-                                      ..._levelOptions.map((lvl) => DropdownMenuItem<String>(
-                                            value: lvl,
-                                            child: Text(lvl, overflow: TextOverflow.ellipsis),
-                                          )),
-                                    ],
-                                    onChanged: (val) => setState(() {
-                                      _selectedLevel = val;
-                                      _updateDynamicName();
-                                    }),
-                                    icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: DropdownButtonFormField<String>(
-                                    isExpanded: true,
-                                    initialValue: _selectedTarget,
-                                    dropdownColor: const Color(0xFF1C1A17),
-                                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                                    decoration: _inputDecoration('Foco / Perfil', Icons.track_changes),
-                                    items: [
-                                      const DropdownMenuItem<String>(
-                                        value: null,
-                                        child: Text('Não especificado', overflow: TextOverflow.ellipsis),
-                                      ),
-                                      ..._targetOptions.map((tgt) => DropdownMenuItem<String>(
-                                            value: tgt,
-                                            child: Text(tgt, overflow: TextOverflow.ellipsis),
-                                          )),
-                                    ],
-                                    onChanged: (val) => setState(() {
-                                      _selectedTarget = val;
-                                      _updateDynamicName();
-                                    }),
-                                    icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 20),
-
-                            const Text('Público-Alvo', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _targetAudienceOptions.map((aud) {
-                                final isSelected = _selectedTargetAudience.contains(aud);
-                                return FilterChip(
-                                  label: Text(aud),
-                                  selected: isSelected,
-                                  selectedColor: const Color(0xFFFF6D00),
-                                  checkmarkColor: Colors.white,
-                                  backgroundColor: Colors.white.withValues(alpha: 0.05),
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.white54,
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                  side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
-                                  onSelected: (val) {
-                                    setState(() {
-                                      if (val) {
-                                        _selectedTargetAudience.add(aud);
-                                      } else {
-                                        _selectedTargetAudience.remove(aud);
-                                      }
-                                      _updateDynamicName();
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 20),
-
-                            const Text('Gênero', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _genderOptions.map((g) {
-                                final isSelected = _selectedGender.contains(g);
-                                return FilterChip(
-                                  label: Text(g),
-                                  selected: isSelected,
-                                  selectedColor: const Color(0xFFFF6D00),
-                                  checkmarkColor: Colors.white,
-                                  backgroundColor: Colors.white.withValues(alpha: 0.05),
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.white54,
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                  side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
-                                  onSelected: (val) {
-                                    setState(() {
-                                      if (val) {
-                                        _selectedGender.add(g);
-                                      } else {
-                                        _selectedGender.remove(g);
-                                      }
-                                      _updateDynamicName();
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      _buildSectionHeader('CAPACIDADE E PERSONALIZAÇÃO'),
-                      const SizedBox(height: 12),
-                      _buildGlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextFormField(
-                              controller: _maxStudentsController,
-                              keyboardType: TextInputType.number,
-                              style: const TextStyle(color: Colors.white, fontSize: 15),
-                              decoration: _inputDecoration('Limite de Vagas (Vazio = Ilimitado)', Icons.groups_outlined),
-                            ),
-                            const SizedBox(height: 20),
-
-                            const Text('Ícone Representativo', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _iconTypeOptions.map((opt) {
-                                final isSelected = _selectedIconType == opt['key'];
-                                return ChoiceChip(
-                                  avatar: Icon(opt['icon'] as IconData, size: 16, color: isSelected ? Colors.white : Colors.white54),
-                                  label: Text(opt['label'] as String),
-                                  selected: isSelected,
-                                  selectedColor: const Color(0xFFFF6D00),
-                                  backgroundColor: Colors.white.withValues(alpha: 0.05),
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.white54,
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                  side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
-                                  onSelected: (val) {
-                                    setState(() {
-                                      _selectedIconType = val ? (opt['key'] as String) : null;
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      if (isEdit) ...[
-                        _buildSectionHeader('CONFIGURAÇÕES'),
-                        const SizedBox(height: 12),
-                        _buildGlassCard(
-                          child: SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Turma Ativa', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-                            subtitle: const Text('Permitir chamadas e check-ins', style: TextStyle(color: Colors.white54, fontSize: 12)),
-                            value: _isActive,
-                            activeThumbColor: const Color(0xFFFF6D00),
-                            onChanged: (val) => setState(() => _isActive = val),
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-                      ],
-
-                      const SizedBox(height: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: ElevatedButton(
-                          onPressed: _saveCategory,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF6D00),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            elevation: 0,
-                          ),
-                          child: Text(
-                            isEdit ? 'Salvar Alterações' : 'Criar Turma',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+                      _buildNavigationButtons(isEdit),
                     ],
                   ),
                 ),
@@ -942,26 +510,634 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
     );
   }
 
-  InputDecoration _inputDecoration(String label, IconData icon) {
-    return InputDecoration(
-      prefixIcon: Icon(icon, color: const Color(0xFFFF6D00).withValues(alpha: 0.7), size: 20),
-      labelText: label,
-      labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-      floatingLabelStyle: const TextStyle(color: Color(0xFFFF6D00), fontSize: 14),
-      enabledBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+  // Neon Glowing Custom Stepper
+  Widget _buildStepper() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.015),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
       ),
-      focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFFFF6D00)),
+      child: Row(
+        children: [
+          _buildStepIndicator(0, 'Cronograma', Icons.access_time_outlined),
+          _buildStepConnector(0),
+          _buildStepIndicator(1, 'Aulas', Icons.fitness_center_outlined),
+          _buildStepConnector(1),
+          _buildStepIndicator(2, 'Perfil', Icons.palette_outlined),
+        ],
       ),
-      errorBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5)),
+    );
+  }
+
+  Widget _buildStepIndicator(int index, String label, IconData icon) {
+    final isActive = _currentStep == index;
+    final isCompleted = _currentStep > index;
+    final color = isActive
+        ? const Color(0xFF00F0FF)
+        : (isCompleted ? const Color(0xFF10B981) : Colors.white38);
+
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 350),
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isActive
+                  ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
+                  : Colors.transparent,
+              border: Border.all(
+                color: color,
+                width: isActive ? 2.5 : 1.5,
+              ),
+              boxShadow: isActive
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                        blurRadius: 10,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Icon(
+              isCompleted ? Icons.check_rounded : icon,
+              color: isActive ? const Color(0xFF00F0FF) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
+              size: 16,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: isActive ? Colors.white : Colors.white38,
+              fontSize: 10,
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
       ),
-      focusedErrorBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Colors.redAccent),
+    );
+  }
+
+  Widget _buildStepConnector(int index) {
+    final isCompleted = _currentStep > index;
+    return Container(
+      width: 24,
+      height: 1.5,
+      color: isCompleted ? const Color(0xFF10B981) : Colors.white10,
+    );
+  }
+
+  Widget _buildErrorBanner() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
       ),
-      filled: false,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _error!,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep1Content() {
+    return Column(
+      key: const ValueKey(0),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionHeader('DIAS DA SEMANA'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Selecione os dias em que a turma terá aulas:',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _daysOfWeek.entries.map((entry) {
+                  final isSelected = _selectedDays.contains(entry.key);
+                  return ChoiceChip(
+                    label: Text(entry.value),
+                    selected: isSelected,
+                    selectedColor: const Color(0xFF00F0FF),
+                    backgroundColor: Colors.white.withValues(alpha: 0.05),
+                    labelStyle: TextStyle(
+                      color: isSelected ? Colors.white : Colors.white54,
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
+                    onSelected: (val) {
+                      setState(() {
+                        if (val) {
+                          _selectedDays.add(entry.key);
+                        } else {
+                          _selectedDays.remove(entry.key);
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('HORÁRIOS DA TURMA'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _startTimeController,
+                  readOnly: true,
+                  onTap: () => _selectTime(_startTimeController),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Início', Icons.access_time),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: TextFormField(
+                  controller: _endTimeController,
+                  readOnly: true,
+                  onTap: () => _selectTime(_endTimeController),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: _inputDecoration('Fim', Icons.access_time_filled),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('VAGAS'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: TextFormField(
+            controller: _maxStudentsController,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(color: Colors.white, fontSize: 15),
+            decoration: _inputDecoration('Limite de Vagas (Vazio = Ilimitado)', Icons.groups_outlined),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2Content() {
+    return Column(
+      key: const ValueKey(1),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionHeader('PROFESSOR & PLANO'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Column(
+            children: [
+              DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue: (_selectedPlanId != null && _plans.any((p) => p['_id'] == _selectedPlanId))
+                    ? _selectedPlanId
+                    : null,
+                dropdownColor: const Color(0xFF121214),
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+                decoration: _inputDecoration('Plano Vinculado', Icons.card_membership_rounded),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Sem Plano (Valor Avulso)', overflow: TextOverflow.ellipsis),
+                  ),
+                  ..._plans.map((plan) {
+                    final amount = (plan['amount'] as num?)?.toDouble() ?? 0.0;
+                    return DropdownMenuItem<String?>(
+                      value: plan['_id'],
+                      child: Text(
+                        '${plan['name'] ?? 'Plano'} (R\$ ${amount.toStringAsFixed(2)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }),
+                ],
+                onChanged: (val) {
+                  setState(() {
+                    _selectedPlanId = val;
+                    if (val != null) {
+                      final plan = _plans.firstWhere((p) => p['_id'] == val, orElse: () => null);
+                      if (plan != null && plan['amount'] != null) {
+                        final amt = (plan['amount'] as num).toDouble();
+                        _monthlyAmountController.text = amt.toStringAsFixed(2);
+                      }
+                    }
+                  });
+                },
+                icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: (_selectedInstructorId != null && _instructors.any((i) => i['_id'] == _selectedInstructorId))
+                    ? _selectedInstructorId
+                    : null,
+                dropdownColor: const Color(0xFF121214),
+                style: const TextStyle(color: Colors.white, fontSize: 15),
+                decoration: _inputDecoration('Instrutor Responsável', Icons.person_outline),
+                items: [
+                  const DropdownMenuItem<String>(
+                    value: null,
+                    child: Text('Sem Instrutor', overflow: TextOverflow.ellipsis),
+                  ),
+                  ..._instructors.map((instructor) {
+                    return DropdownMenuItem<String>(
+                      value: instructor['_id'],
+                      child: Text(instructor['name'] ?? 'Sem Nome', overflow: TextOverflow.ellipsis),
+                    );
+                  }),
+                ],
+                onChanged: (val) => setState(() => _selectedInstructorId = val),
+                icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('MODALIDADES DA TURMA'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Modalidades Associadas', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
+                  IconButton(
+                    onPressed: _addNewModality,
+                    icon: const Icon(Icons.add_circle_outline, color: Color(0xFF00F0FF), size: 22),
+                    tooltip: 'Nova Modalidade',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_ctModalities.isEmpty)
+                const Text('Nenhuma modalidade cadastrada.', style: TextStyle(color: Colors.white30, fontSize: 12))
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _ctModalities.map((mod) {
+                    final isSelected = _selectedModalities.contains(mod);
+                    return FilterChip(
+                      label: Text(mod),
+                      selected: isSelected,
+                      selectedColor: const Color(0xFF00F0FF),
+                      checkmarkColor: Colors.white,
+                      backgroundColor: Colors.white.withValues(alpha: 0.05),
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : Colors.white54,
+                        fontSize: 12,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
+                      onSelected: (val) {
+                        setState(() {
+                          if (val) {
+                            _selectedModalities.add(mod);
+                          } else {
+                            _selectedModalities.remove(mod);
+                          }
+                          _updateDynamicName();
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('NOME DA TURMA'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: TextFormField(
+            controller: _nameController,
+            readOnly: true,
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+            decoration: _inputDecoration('Nome da Turma (Gerado Automático)', Icons.auto_awesome),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep3Content() {
+    final isEdit = widget.category != null;
+    return Column(
+      key: const ValueKey(2),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionHeader('PERFIL DA TURMA'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _selectedLevel,
+                  dropdownColor: const Color(0xFF121214),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _inputDecoration('Nível', Icons.bar_chart),
+                  items: [
+                    const DropdownMenuItem<String>(
+                      value: null,
+                      child: Text('Não especificado', overflow: TextOverflow.ellipsis),
+                    ),
+                    ..._levelOptions.map((lvl) => DropdownMenuItem<String>(
+                          value: lvl,
+                          child: Text(lvl, overflow: TextOverflow.ellipsis),
+                        )),
+                  ],
+                  onChanged: (val) => setState(() {
+                    _selectedLevel = val;
+                    _updateDynamicName();
+                  }),
+                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _selectedTarget,
+                  dropdownColor: const Color(0xFF121214),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _inputDecoration('Foco / Perfil', Icons.track_changes),
+                  items: [
+                    const DropdownMenuItem<String>(
+                      value: null,
+                      child: Text('Não especificado', overflow: TextOverflow.ellipsis),
+                    ),
+                    ..._targetOptions.map((tgt) => DropdownMenuItem<String>(
+                          value: tgt,
+                          child: Text(tgt, overflow: TextOverflow.ellipsis),
+                        )),
+                  ],
+                  onChanged: (val) => setState(() {
+                    _selectedTarget = val;
+                    _updateDynamicName();
+                  }),
+                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('PÚBLICO-ALVO'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Idade recomendada:', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _targetAudienceOptions.map((aud) {
+                  final isSelected = _selectedTargetAudience.contains(aud);
+                  return FilterChip(
+                    label: Text(aud),
+                    selected: isSelected,
+                    selectedColor: const Color(0xFF00F0FF),
+                    checkmarkColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.05),
+                    labelStyle: TextStyle(
+                      color: isSelected ? Colors.white : Colors.white54,
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
+                    onSelected: (val) {
+                      setState(() {
+                        if (val) {
+                          _selectedTargetAudience.add(aud);
+                        } else {
+                          _selectedTargetAudience.remove(aud);
+                        }
+                        _updateDynamicName();
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 20),
+              const Text('Restrição de Gênero:', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _genderOptions.map((g) {
+                  final isSelected = _selectedGender.contains(g);
+                  return FilterChip(
+                    label: Text(g),
+                    selected: isSelected,
+                    selectedColor: const Color(0xFF00F0FF),
+                    checkmarkColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.05),
+                    labelStyle: TextStyle(
+                      color: isSelected ? Colors.white : Colors.white54,
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
+                    onSelected: (val) {
+                      setState(() {
+                        if (val) {
+                          _selectedGender.add(g);
+                        } else {
+                          _selectedGender.remove(g);
+                        }
+                        _updateDynamicName();
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        _buildSectionHeader('ESTILO DA TURMA (ÍCONE)'),
+        const SizedBox(height: 12),
+        _buildGlassCard(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _iconTypeOptions.map((opt) {
+              final isSelected = _selectedIconType == opt['key'];
+              return ChoiceChip(
+                avatar: Icon(opt['icon'] as IconData, size: 16, color: isSelected ? Colors.white : Colors.white54),
+                label: Text(opt['label'] as String),
+                selected: isSelected,
+                selectedColor: const Color(0xFF00F0FF),
+                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                labelStyle: TextStyle(
+                  color: isSelected ? Colors.white : Colors.white54,
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                ),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                side: BorderSide(color: isSelected ? Colors.transparent : Colors.white.withValues(alpha: 0.1)),
+                onSelected: (val) {
+                  setState(() {
+                    _selectedIconType = val ? (opt['key'] as String) : null;
+                  });
+                },
+              );
+            }).toList(),
+          ),
+        ),
+        if (isEdit) ...[
+          const SizedBox(height: 24),
+          _buildSectionHeader('CONFIGURAÇÕES'),
+          const SizedBox(height: 12),
+          _buildGlassCard(
+            child: Material(
+              color: Colors.transparent,
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Turma Ativa', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                subtitle: const Text('Permitir chamadas e check-ins', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                value: _isActive,
+                activeThumbColor: const Color(0xFF00F0FF),
+                activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+                inactiveThumbColor: Colors.white54,
+                inactiveTrackColor: Colors.white10,
+                onChanged: (val) => setState(() => _isActive = val),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNavigationButtons(bool isEdit) {
+    return Column(
+      children: [
+        const SizedBox(height: 32),
+        Row(
+          children: [
+            if (_currentStep > 0) ...[
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    setState(() {
+                      _currentStep--;
+                      _error = null;
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    side: BorderSide(color: const Color(0xFF00F0FF).withValues(alpha: 0.5)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    foregroundColor: const Color(0xFF00F0FF),
+                  ),
+                  child: const Text('Anterior', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                ),
+              ),
+              const SizedBox(width: 16),
+            ],
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: ElevatedButton(
+                  onPressed: () {
+                    if (_currentStep < 2) {
+                      if (_currentStep == 0) {
+                        if (_selectedDays.isEmpty) {
+                          setState(() {
+                            _error = 'Selecione pelo menos um dia da semana';
+                          });
+                          return;
+                        }
+                      } else if (_currentStep == 1) {
+                        if (_selectedModalities.isEmpty) {
+                          setState(() {
+                            _error = 'Selecione pelo menos uma modalidade';
+                          });
+                          return;
+                        }
+                      }
+                      setState(() {
+                        _currentStep++;
+                        _error = null;
+                      });
+                    } else {
+                      _saveCategory();
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: Text(
+                    _currentStep == 2 
+                        ? (isEdit ? 'Salvar Alterações' : 'Criar Turma')
+                        : 'Próximo',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -997,6 +1173,34 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
           ),
           child: child,
         ),
+      ),
+    );
+  }
+
+  InputDecoration _inputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      prefixIcon: Icon(icon, color: Colors.white54, size: 20),
+      labelText: label,
+      labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
+      floatingLabelStyle: const TextStyle(color: Color(0xFF00F0FF), fontSize: 14),
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.02),
+      contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5)),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 
 class PlanFormPage extends ConsumerStatefulWidget {
@@ -104,6 +105,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
       });
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.plan != null;
@@ -131,8 +133,11 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
             ),
           ),
         ),
-        title: Text(isEdit ? 'Editar Plano' : 'Novo Plano', 
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2)),
+        title: FlowAppBarTitle(
+          title: isEdit ? 'Editar Plano' : 'Novo Plano', 
+          icon: Icons.card_membership_outlined,
+          gradientColors: const [Color(0xFF00F0FF), Color(0xFF0083B0)],
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
@@ -142,7 +147,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
         child: _isLoading
             ? const Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
                 ),
               )
             : SafeArea(
@@ -319,13 +324,13 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(16),
                                         gradient: const LinearGradient(
-                                          colors: [Color(0xFFFF6D00), Color(0xFFFF3D00)],
+                                          colors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
                                           begin: Alignment.centerLeft,
                                           end: Alignment.centerRight,
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: const Color(0xFFFF6D00).withValues(alpha: 0.4),
+                                            color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
                                             blurRadius: 16,
                                             offset: const Offset(0, 6),
                                           ),
@@ -375,16 +380,19 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
-      child: SwitchListTile(
-        title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
-        value: value,
-        activeThumbColor: const Color(0xFFFF6D00),
-        activeTrackColor: const Color(0xFFFF6D00).withValues(alpha: 0.2),
-        inactiveThumbColor: Colors.white54,
-        inactiveTrackColor: Colors.white10,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        onChanged: onChanged,
+      child: Material(
+        color: Colors.transparent,
+        child: SwitchListTile(
+          title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+          subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+          value: value,
+          activeThumbColor: const Color(0xFF00F0FF),
+          activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+          inactiveThumbColor: Colors.white54,
+          inactiveTrackColor: Colors.white10,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          onChanged: onChanged,
+        ),
       ),
     );
   }
@@ -403,7 +411,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

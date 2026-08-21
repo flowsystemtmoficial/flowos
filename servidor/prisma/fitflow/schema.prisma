@@ -33,6 +33,23 @@ model Organization {
   ctCode           String?  @unique @map("ct_code") @db.VarChar(20)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
 
+  modalities              String[] @default([])
+  customTargetAudiences   String[] @default([]) @map("custom_target_audiences")
+  facialAttendanceEnabled Boolean  @default(false) @map("facial_attendance_enabled")
+  eventsEnabled           Boolean  @default(false) @map("events_enabled")
+  storeEnabled            Boolean  @default(false) @map("store_enabled")
+  siteEnabled             Boolean  @default(false) @map("site_enabled")
+  sponsorsEnabled         Boolean  @default(false) @map("sponsors_enabled")
+  couponsEnabled          Boolean  @default(false) @map("coupons_enabled")
+  googleMapsUrl           String?  @map("google_maps_url") @db.VarChar(512)
+  instagram               String?  @db.VarChar(255)
+  facebook                String?  @db.VarChar(255)
+  youtube                 String?  @db.VarChar(255)
+  email                   String?  @db.VarChar(255)
+  foundedYear             Int?     @map("founded_year")
+  customDomain            String?  @map("custom_domain") @db.VarChar(255)
+  customDomainStatus      String?  @map("custom_domain_status") @db.VarChar(50)
+
   users        User[]
   members      Member[]
   plans        FitPlan[]
