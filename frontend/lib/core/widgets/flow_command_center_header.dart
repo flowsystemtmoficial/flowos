@@ -305,9 +305,20 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                     const SizedBox(width: 2),
                     TouchScaleEffect(
                       onTap: () {
-                        final settingsRoute = appConfig.flavor == Flavor.grillflow 
-                            ? '/grillflow/configuracoes' 
-                            : (appConfig.flavor == Flavor.flowos ? '/admin/perfil' : '/settings');
+                        String settingsRoute;
+                        switch (appConfig.flavor) {
+                          case Flavor.grillflow:
+                            settingsRoute = '/grillflow/configuracoes';
+                            break;
+                          case Flavor.fitflow:
+                            settingsRoute = '/admin/perfil';
+                            break;
+                          case Flavor.flowos:
+                            settingsRoute = '/admin/settings';
+                            break;
+                          default:
+                            settingsRoute = '/settings';
+                        }
                         context.push(settingsRoute);
                       },
                       child: Container(
