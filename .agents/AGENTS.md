@@ -161,6 +161,17 @@
        `base64 -d /root/servidor_tcp/src/convex_emu.js.gz.b64 > /root/servidor_tcp/src/convex_emu.js.gz && gunzip -f /root/servidor_tcp/src/convex_emu.js.gz && rm -f /root/servidor_tcp/src/convex_emu.js.gz.b64`
     4. Reinicie o serviço remoto via `vps_run_command` rodando `pm2 restart server`. *(Nota: O Nginx retornará um erro 502 momentâneo durante o restart do próprio processo Node da API MCP, o que é esperado).*
 * **Frontend (PWA/Flutter)**: edite localmente, compile com `flutter build web` (sem `--web-renderer`, ver [Seção 1](#1-build-flavors-e-compilação-web)) e faça deploy da pasta `/build/web` correspondente.
+* **Automação de Deploy na Vercel via GitHub Actions (CI/CD)**:
+  - **Ignorar bloqueios de rede local (Porta 22/SSH)**: Para desenvolvedores sob redes corporativas restritas, utilize a automação do GitHub Actions. Os runners do GitHub Actions executam na nuvem e publicam o deploy sem restrições de firewall local.
+  - **Segredo do Repositório**: Certifique-se de que a credencial `VERCEL_TOKEN` (Personal Access Token da Vercel) está cadastrada nos *Secrets* do GitHub.
+  - **Mapeamento de IDs da Vercel**: Os arquivos de configuração de deploy automático (`.github/workflows/deploy-<flavor>-vercel.yml`) devem injetar no diretório `build/web/.vercel/project.json` os IDs corretos de cada flavor:
+    - **Sentinela GPS (sentinelagps)**: `projectId: prj_lLl9AWWBlIgw6Jvtt0wQHS22Mlcw`, `orgId: team_SZO3A6xJmtO9q2QCTS1KNODa`
+    - **Agenda OS (barberflow)**: `projectId: prj_bZVWudIfyAUSvKiUcZa6sjMjS39e`, `orgId: team_SZO3A6xJmtO9q2QCTS1KNODa`
+    - **FGA OS Admin (fgaos)**: `projectId: prj_oT8kX32jRoTnNtsApAvMa1M0SFmi`, `orgId: team_SZO3A6xJmtO9q2QCTS1KNODa`
+    - **GrillFlow (gestaochef)**: `projectId: prj_7sPCDLZIhAgWcssIyrE5hWLRGGJY`, `orgId: team_SZO3A6xJmtO9q2QCTS1KNODa`
+  - **Robustez na Cópia de Logos**: Para evitar falhas de build na nuvem decorrentes de arquivos de marca ausentes ou renomeados:
+    - Use verificações condicionais (ex: `if [ -f <caminho> ]`) antes de copiar arquivos de marca opcionais (como o logo do GrillFlow).
+    - Garanta o mapeamento correto de arquivos com nomes específicos (como `Logo_slogan(branco).png` do FGA OS).
 
 ---
 
