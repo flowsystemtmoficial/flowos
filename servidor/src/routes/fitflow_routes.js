@@ -4,6 +4,13 @@ import { toConvex, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 
+// Garantir que a coluna platform_plan exista
+fitflowPool.query(
+  'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS platform_plan VARCHAR(50) DEFAULT \'basico\''
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna platform_plan:', err.message);
+});
+
 // Helper: busca o usuário FitFlow a partir do request
 async function getFitflowUser(req) {
   const email = await getUserEmailFromRequest(req);
@@ -129,15 +136,19 @@ export const fitflowQueries = {
 
     let ctName = undefined;
     let ctLogoUrl = undefined;
+    let ctBusinessType = 'academia';
+    let ctPlatformPlan = 'basico';
     if (user.organizationId) {
       const ctRes = await fitflowPool.query(
-        'SELECT name, logo_url as "logoUrl" FROM organizations WHERE id = $1 LIMIT 1',
+        'SELECT name, logo_url as "logoUrl", business_type as "businessType", platform_plan as "platformPlan" FROM organizations WHERE id = $1 LIMIT 1',
         [user.organizationId]
       );
       const ct = ctRes.rows[0];
       if (ct) {
         ctName = ct.name;
         ctLogoUrl = ct.logoUrl;
+        ctBusinessType = ct.businessType || 'academia';
+        ctPlatformPlan = ct.platformPlan || 'basico';
       }
     }
 
@@ -149,6 +160,8 @@ export const fitflowQueries = {
       ctId: user.organizationId,
       ctName,
       ctLogoUrl,
+      ctBusinessType,
+      platformPlan: ctPlatformPlan,
       memberId: member?.id,
       memberBirthDate: member?.birthDate ? new Date(member.birthDate).getTime() : undefined,
       memberPlanId: member?.planId,
@@ -911,6 +924,38 @@ export const fitflowQueries = {
         createdAt: Date.now() - 86400000 * 5
       }
     ];
+  },
+
+  // api:getFitflowUserOrganizationAdmin — retorna a organização do usuário logado/administrado
+  'api:getFitflowUserOrganizationAdmin': async (req, args) => {
+    const { email } = args;
+    if (!email) throw new Error('E-mail é obrigatório.');
+    const targetEmail = email.toLowerCase().trim();
+    const userRes = await fitflowPool.query(
+      'SELECT id, organization_id FROM users WHERE email = $1 LIMIT 1',
+      [targetEmail]
+    );
+    if (userRes.rows.length === 0) {
+      return null;
+    }
+    const { organization_id: orgId } = userRes.rows[0];
+    if (!orgId) {
+      return null;
+    }
+    const orgRes = await fitflowPool.query(
+      'SELECT id, name, subdomain, business_type FROM organizations WHERE id = $1 LIMIT 1',
+      [orgId]
+    );
+    if (orgRes.rows.length === 0) {
+      return null;
+    }
+    const org = orgRes.rows[0];
+    return {
+      id: org.id,
+      name: org.name,
+      slug: org.subdomain,
+      businessType: org.business_type || 'academia'
+    };
   }
 };
 
@@ -1450,6 +1495,85 @@ export const fitflowMutations = {
 
     await fitflowPool.query(queryStr, values);
     return { success: true };
+  },
+
+  // api:updateFitflowOrganizationBusinessType — atualiza o segmento de negócio da organização no FitFlow
+  'api:updateFitflowOrganizationBusinessType': async (req, args) => {
+    const { organizationId, businessType } = args;
+    if (!organizationId || !businessType) {
+      throw new Error('ID da organização e tipo de negócio são obrigatórios.');
+    }
+    const validTypes = ['academia', 'martial_arts'];
+    if (!validTypes.includes(businessType)) {
+      throw new Error('Tipo de negócio inválido.');
+    }
+    console.log(`[Convex Emu] Updating business type for FitFlow org ${organizationId} -> ${businessType}`);
+    await fitflowPool.query(
+      'UPDATE organizations SET business_type = $1 WHERE id = $2',
+      [businessType, organizationId]
+    );
+    return { success: true };
+  },
+
+  // platformSubscription:getMyPlan — retorna os planos e qual está ativo para a academia
+  'platformSubscription:getMyPlan': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
+    // Busca usuário e sua organização
+    const userRes = await fitflowPool.query(
+      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const user = userRes.rows[0];
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT platform_plan FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const org = orgRes.rows[0];
+    const planName = org ? (org.platform_plan || 'basico') : 'basico';
+
+    const renewalAt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).getTime();
+
+    const planInfo = planName === 'basico' ? {
+      id: 'basico',
+      name: 'Básico',
+      amountCents: 5000, // R$ 50
+      features: [
+        'Controle de Alunos',
+        'Controle de Pagamentos',
+      ]
+    } : {
+      id: 'pro',
+      name: 'Pro',
+      amountCents: 14700, // R$ 147
+      features: [
+        'Controle de Alunos',
+        'Controle de Pagamentos',
+        'Turmas e Horários',
+        'Automação WhatsApp',
+        'Financeiro',
+        'BI / Central de Inteligência',
+      ]
+    };
+
+    return {
+      planName,
+      planStatus: 'active',
+      renewalAt,
+      planInfo,
+      paymentHistory: [
+        {
+          _id: 'payment_1',
+          amountCents: planName === 'basico' ? 5000 : 14700,
+          status: 'paid',
+          paidAt: Date.now() - 5 * 24 * 60 * 60 * 1000,
+          description: `Mensalidade Plano ${planName === 'basico' ? 'Básico' : 'Pro'} - FitFlow`
+        }
+      ]
+    };
   }
 };
 
@@ -1480,5 +1604,41 @@ export const fitflowActions = {
 
     const insertedId = result.rows[0].id;
     return { success: true, id: insertedId };
+  },
+
+  // platformSubscription:createUpgradePixPayment — simula a criação de um pagamento PIX para upgrade de plano
+  'platformSubscription:createUpgradePixPayment': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+    const { targetPlanName } = args;
+
+    // Obtém o usuário e sua organização
+    const userRes = await fitflowPool.query(
+      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const user = userRes.rows[0];
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    // Atualiza diretamente o plano da organização no banco de dados para simplificar
+    await fitflowPool.query(
+      'UPDATE organizations SET platform_plan = $1 WHERE id = $2',
+      [targetPlanName, user.organization_id]
+    );
+
+    return {
+      success: true,
+      subscriptionPaymentId: 'upgrade_payment_id',
+      qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/default',
+      qrCodeBase64: 'fake_base64_data',
+      isPaid: true
+    };
+  },
+
+  // platformSubscription:checkUpgradePaymentStatus — verifica se o pagamento do upgrade foi efetuado
+  'platformSubscription:checkUpgradePaymentStatus': async (req, args) => {
+    return {
+      isPaid: true
+    };
   }
 };

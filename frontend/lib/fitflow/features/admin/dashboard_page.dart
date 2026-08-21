@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/fitflow_localization.dart';
 import '../../core/providers/providers.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/greeting_widget.dart';
@@ -129,6 +130,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> with SingleTicker
   Widget build(BuildContext context) {
     final user = ref.watch(authNotifierProvider).currentUser;
     final userName = user?['name'] ?? 'Administrador';
+    final loc = ref.watch(fitflowLocalizationProvider);
     final now = DateTime.now();
     final weekdays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
     final months = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -544,6 +546,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> with SingleTicker
   }
 
   Widget _buildMartialArtsDashboard(BuildContext context, bool hideValues) {
+    final loc = ref.watch(fitflowLocalizationProvider);
     return Column(
       children: [
         _buildAnimatedWidget(
@@ -568,7 +571,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> with SingleTicker
                     onTap: () {},
                   ),
                   MetricCard(
-                    title: 'Modalidades Ativas',
+                    title: '${loc.modalitiesOrClasses} Ativas',
                     value: hideValues ? '•••' : _formatMetricValue(_stats?['activeCategories']),
                     icon: Icons.fitness_center_outlined,
                     color: Colors.greenAccent,

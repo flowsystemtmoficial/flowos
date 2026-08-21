@@ -60,7 +60,9 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
     if (email != null) {
       try {
         final convex = ref.read(convexClientProvider);
-        final orgVal = await convex.query('api:getUserOrganizationAdmin', {'email': email});
+        final isFitflow = widget.userData?['app'] == 'fitflow';
+        final queryName = isFitflow ? 'api:getFitflowUserOrganizationAdmin' : 'api:getUserOrganizationAdmin';
+        final orgVal = await convex.query(queryName, {'email': email});
         if (mounted) {
           if (orgVal != null) {
             final orgMap = orgVal as Map<String, dynamic>;
@@ -336,10 +338,18 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
     });
     try {
       final convex = ref.read(convexClientProvider);
-      await convex.mutation('api:updateOrganizationBusinessType', {
-        'organizationId': orgId,
-        'businessType': newSegment,
-      });
+      final isFitflow = widget.userData?['app'] == 'fitflow';
+      if (isFitflow) {
+        await convex.mutation('api:updateFitflowOrganizationBusinessType', {
+          'organizationId': orgId,
+          'businessType': newSegment,
+        });
+      } else {
+        await convex.mutation('api:updateOrganizationBusinessType', {
+          'organizationId': orgId,
+          'businessType': newSegment,
+        });
+      }
 
       setState(() {
         _businessType = newSegment;
@@ -401,34 +411,63 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                 ),
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    RadioListTile<String>(
-                      title: const Text('Barbearia (BarberFlow)', style: TextStyle(color: Colors.white)),
-                      value: 'barber',
-                      groupValue: selectedSegment,
-                      activeColor: const Color(0xFF00F0FF),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() {
-                            selectedSegment = val;
-                          });
-                        }
-                      },
-                    ),
-                    RadioListTile<String>(
-                      title: const Text('Estúdio de Tatuagem (TattooFlow)', style: TextStyle(color: Colors.white)),
-                      value: 'tattoo',
-                      groupValue: selectedSegment,
-                      activeColor: const Color(0xFF00F0FF),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() {
-                            selectedSegment = val;
-                          });
-                        }
-                      },
-                    ),
-                  ],
+                  children: widget.userData?['app'] == 'fitflow'
+                      ? [
+                          RadioListTile<String>(
+                            title: const Text('Academia Geral (FitFlow)', style: TextStyle(color: Colors.white)),
+                            value: 'academia',
+                            groupValue: selectedSegment,
+                            activeColor: const Color(0xFF00F0FF),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setDialogState(() {
+                                  selectedSegment = val;
+                                });
+                              }
+                            },
+                          ),
+                          RadioListTile<String>(
+                            title: const Text('Artes Marciais / CT (FightFlow)', style: TextStyle(color: Colors.white)),
+                            value: 'martial_arts',
+                            groupValue: selectedSegment,
+                            activeColor: const Color(0xFF00F0FF),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setDialogState(() {
+                                  selectedSegment = val;
+                                });
+                              }
+                            },
+                          ),
+                        ]
+                      : [
+                          RadioListTile<String>(
+                            title: const Text('Barbearia (BarberFlow)', style: TextStyle(color: Colors.white)),
+                            value: 'barber',
+                            groupValue: selectedSegment,
+                            activeColor: const Color(0xFF00F0FF),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setDialogState(() {
+                                  selectedSegment = val;
+                                });
+                              }
+                            },
+                          ),
+                          RadioListTile<String>(
+                            title: const Text('Estúdio de Tatuagem (TattooFlow)', style: TextStyle(color: Colors.white)),
+                            value: 'tattoo',
+                            groupValue: selectedSegment,
+                            activeColor: const Color(0xFF00F0FF),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setDialogState(() {
+                                  selectedSegment = val;
+                                });
+                              }
+                            },
+                          ),
+                        ],
                 ),
                 actions: [
                   TextButton(
@@ -1419,26 +1458,6 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                           ],
                         ),
                         const SizedBox(height: 16),
-                        if (_orgId != null && _businessType != null) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildDetailRow(
-                                  icon: Icons.category_rounded,
-                                  label: 'Segmento (Agenda OS)',
-                                  value: _businessType == 'tattoo' ? 'Estúdio de Tatuagem (TattooFlow)' : 'Barbearia (BarberFlow)',
-                                  color: const Color(0xFF10B981),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.change_circle_outlined, color: Color(0xFF00F0FF)),
-                                onPressed: () => _showChangeSegmentDialog(_orgId!, _businessType!),
-                                tooltip: 'Alterar Segmento',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                        ],
                         Row(
                           children: [
                             Expanded(
@@ -1453,6 +1472,28 @@ class _FlowOSProductUserDetailScreenState extends ConsumerState<FlowOSProductUse
                               icon: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
                               onPressed: _isSending ? null : () => _showResetAccountConfirmation(email),
                               tooltip: 'Resetar Workspace',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_orgId != null && _businessType != null) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildDetailRow(
+                                icon: Icons.category_rounded,
+                                label: widget.userData?['app'] == 'fitflow' ? 'Segmento (FitFlow)' : 'Segmento (Agenda OS)',
+                                value: widget.userData?['app'] == 'fitflow'
+                                    ? (_businessType == 'martial_arts' ? 'Artes Marciais / CT (FightFlow)' : 'Academia Geral (FitFlow)')
+                                    : (_businessType == 'tattoo' ? 'Estúdio de Tatuagem (TattooFlow)' : 'Barbearia (BarberFlow)'),
+                                color: const Color(0xFF10B981),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.change_circle_outlined, color: Color(0xFF00F0FF)),
+                              onPressed: () => _showChangeSegmentDialog(_orgId!, _businessType!),
+                              tooltip: 'Alterar Segmento',
                             ),
                           ],
                         ),

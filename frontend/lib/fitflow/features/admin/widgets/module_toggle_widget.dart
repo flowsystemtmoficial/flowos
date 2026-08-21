@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flow_os/fitflow/core/auth/fitflow_localization.dart';
 
-class ModuleToggleWidget extends StatelessWidget {
+class ModuleToggleWidget extends ConsumerWidget {
   final int selectedIndex;
   final ValueChanged<int> onChanged;
 
@@ -12,9 +14,20 @@ class ModuleToggleWidget extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loc = ref.watch(fitflowLocalizationProvider);
+    final isMartial = loc.isMartialArts;
+
+    // Determina o índice visual ativo com base no selectedIndex real
+    int visualIndex = 0;
+    if (isMartial) {
+      visualIndex = selectedIndex == 1 ? 1 : 0;
+    } else {
+      visualIndex = selectedIndex == 2 ? 1 : 0;
+    }
+
     return Container(
-      width: 140, // Increased width for 3 tabs
+      width: 100, // Reduced width since we only show 2 tabs now per segment
       height: 36,
       decoration: BoxDecoration(
         color: const Color(0xFF111827).withValues(alpha: 0.7),
@@ -30,12 +43,11 @@ class ModuleToggleWidget extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final tabWidth = constraints.maxWidth / 3;
+              final tabWidth = constraints.maxWidth / 2;
               
               Color getActiveColor() {
-                if (selectedIndex == 0) return const Color(0xFFFFC107); // Geral (Yellow/Gold)
-                if (selectedIndex == 1) return const Color(0xFF00F0FF); // Artes Marciais
-                return const Color(0xFFFF3366); // Musculação
+                if (visualIndex == 0) return const Color(0xFFFFC107); // Geral (Yellow/Gold)
+                return isMartial ? const Color(0xFF00F0FF) : const Color(0xFFFF3366); // Artes Marciais (Ciano) vs Musculação (Laranja/Rosa)
               }
 
               return Stack(
@@ -44,7 +56,7 @@ class ModuleToggleWidget extends StatelessWidget {
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOutCubic,
-                    left: selectedIndex * tabWidth,
+                    left: visualIndex * tabWidth,
                     top: 0,
                     bottom: 0,
                     width: tabWidth,
@@ -71,24 +83,26 @@ class ModuleToggleWidget extends StatelessWidget {
                       _buildTab(
                         context: context,
                         icon: Icons.dashboard_outlined,
-                        isActive: selectedIndex == 0,
+                        isActive: visualIndex == 0,
                         activeColor: const Color(0xFFFFC107),
                         onTap: () => onChanged(0),
                       ),
-                      _buildImageTab(
-                        context: context,
-                        imagePath: 'assets/images/martial-art.png',
-                        isActive: selectedIndex == 1,
-                        activeColor: const Color(0xFF00F0FF),
-                        onTap: () => onChanged(1),
-                      ),
-                      _buildImageTab(
-                        context: context,
-                        imagePath: 'assets/images/bodybuilding.png',
-                        isActive: selectedIndex == 2,
-                        activeColor: const Color(0xFFFF3366),
-                        onTap: () => onChanged(2),
-                      ),
+                      if (isMartial)
+                        _buildImageTab(
+                          context: context,
+                          imagePath: 'assets/images/martial-art.png',
+                          isActive: visualIndex == 1,
+                          activeColor: const Color(0xFF00F0FF),
+                          onTap: () => onChanged(1),
+                        )
+                      else
+                        _buildImageTab(
+                          context: context,
+                          imagePath: 'assets/images/bodybuilding.png',
+                          isActive: visualIndex == 1,
+                          activeColor: const Color(0xFFFF3366),
+                          onTap: () => onChanged(2),
+                        ),
                     ],
                   ),
                 ],

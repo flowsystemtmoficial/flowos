@@ -32,6 +32,8 @@ model Organization {
   status           String   @default("active") @db.VarChar(20) // active, inactive
   ctCode           String?  @unique @map("ct_code") @db.VarChar(20)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  businessType     String   @default("academia") @map("business_type") @db.VarChar(50)
+  platformPlan     String   @default("basico") @map("platform_plan") @db.VarChar(50)
 
   modalities              String[] @default([])
   customTargetAudiences   String[] @default([]) @map("custom_target_audiences")

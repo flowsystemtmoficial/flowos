@@ -7,6 +7,7 @@ import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import 'widgets/fitflow_command_center_carousel.dart';
+import '../../core/auth/auth_provider.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -329,6 +330,10 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
     final double childAspectRatio = cellWidth / cardHeight;
 
+    final user = ref.watch(authNotifierProvider).currentUser;
+    final platformPlan = user?['platformPlan'] ?? 'basico';
+    final isPro = platformPlan == 'pro';
+
     // Lista de Módulos Principais do Fitflow
     final modules = [
       _ModuleItem(
@@ -339,53 +344,65 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         glowColor: const Color(0xFF00F0FF), // Cyan Neon
         coverPath: 'assets/capas/fitflow_members.png',
       ),
+      if (isPro) ...[
+        _ModuleItem(
+          title: 'Turmas e Horários',
+          subtitle: 'Grade de aulas, modalidades e controle de presença',
+          eyebrow: 'GRADE E AULAS',
+          route: '/admin/academia/turmas',
+          glowColor: const Color(0xFF10B981), // Verde Neon
+          coverPath: 'assets/capas/Turmas e Horários.png',
+        ),
+        _ModuleItem(
+          title: 'Planos e Cupons',
+          subtitle: 'Configurar planos de mensalidade e cupons de desconto',
+          eyebrow: 'COMERCIAL & MARKETING',
+          route: '/admin/academia/planos',
+          glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
+          coverPath: 'assets/capas/fitflow_plans.png',
+        ),
+        _ModuleItem(
+          title: 'Automação WhatsApp',
+          subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
+          eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
+          route: '/admin/academia/automacao-whatsapp',
+          glowColor: const Color(0xFF25D366), // Verde Neon (WhatsApp)
+          coverPath: 'assets/capas/fitflow_whatsapp.png',
+        ),
+        _ModuleItem(
+          title: 'Financeiro',
+          subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
+          eyebrow: 'MÉTRICAS & CAIXA',
+          route: '/admin/financeiro',
+          glowColor: const Color(0xFFEC4899), // Rosa Neon
+          coverPath: 'assets/capas/fitflow_admins.png',
+        ),
+        _ModuleItem(
+          title: 'Tutoriais e Treinamento',
+          subtitle: 'Vídeos educativos e dicas de marketing para a academia',
+          eyebrow: 'SUPORTE E APRENDIZADO',
+          route: '/admin/academia/tutoriais',
+          glowColor: const Color(0xFFA855F7), // Roxo Neon
+          coverPath: 'assets/capas/tutoriais.png',
+        ),
+        _ModuleItem(
+          title: 'Visão Geral & BI',
+          subtitle: 'Indicadores de faturamento, novos alunos e gráficos estratégicos',
+          eyebrow: 'CENTRAL DE INTELIGÊNCIA',
+          route: '/admin/painel/metricas',
+          glowColor: const Color(0xFFFF6D00), // Laranja Neon
+          coverPath: 'assets/capas/fitflow_dashboard.png',
+        ),
+      ],
       _ModuleItem(
-        title: 'Turmas e Horários',
-        subtitle: 'Grade de aulas, modalidades e controle de presença',
-        eyebrow: 'GRADE E AULAS',
-        route: '/admin/academia/turmas',
-        glowColor: const Color(0xFF10B981), // Verde Neon
-        coverPath: 'assets/capas/Turmas e Horários.png',
-      ),
-      _ModuleItem(
-        title: 'Planos e Cupons',
-        subtitle: 'Configurar planos de mensalidade e cupons de desconto',
-        eyebrow: 'COMERCIAL & MARKETING',
-        route: '/admin/academia/planos',
-        glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
+        title: 'Assinatura FitFlow',
+        subtitle: isPro 
+            ? 'Plano PRO Ativo - Ver detalhes da assinatura'
+            : 'Plano BÁSICO Ativo - Clique para fazer upgrade para o PRO',
+        eyebrow: 'PLANOS E ASSINATURA',
+        route: '/admin/perfil/assinatura',
+        glowColor: isPro ? const Color(0xFFFF6D00) : const Color(0xFFE040FB),
         coverPath: 'assets/capas/fitflow_plans.png',
-      ),
-      _ModuleItem(
-        title: 'Automação WhatsApp',
-        subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
-        eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
-        route: '/admin/academia/automacao-whatsapp',
-        glowColor: const Color(0xFF25D366), // Verde Neon (WhatsApp)
-        coverPath: 'assets/capas/fitflow_whatsapp.png',
-      ),
-      _ModuleItem(
-        title: 'Financeiro',
-        subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
-        eyebrow: 'MÉTRICAS & CAIXA',
-        route: '/admin/financeiro',
-        glowColor: const Color(0xFFEC4899), // Rosa Neon
-        coverPath: 'assets/capas/fitflow_admins.png',
-      ),
-      _ModuleItem(
-        title: 'Tutoriais e Treinamento',
-        subtitle: 'Vídeos educativos e dicas de marketing para a academia',
-        eyebrow: 'SUPORTE E APRENDIZADO',
-        route: '/admin/academia/tutoriais',
-        glowColor: const Color(0xFFA855F7), // Roxo Neon
-        coverPath: 'assets/capas/tutoriais.png',
-      ),
-      _ModuleItem(
-        title: 'Visão Geral & BI',
-        subtitle: 'Indicadores de faturamento, novos alunos e gráficos estratégicos',
-        eyebrow: 'CENTRAL DE INTELIGÊNCIA',
-        route: '/admin/painel/metricas',
-        glowColor: const Color(0xFFFF6D00), // Laranja Neon
-        coverPath: 'assets/capas/fitflow_dashboard.png',
       ),
     ];
 

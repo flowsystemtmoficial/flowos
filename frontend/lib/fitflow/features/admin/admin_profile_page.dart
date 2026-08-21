@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/fitflow_localization.dart';
 import '../../core/providers/providers.dart';
 import '../../core/widgets/animated_background.dart';
 import 'subscription_page.dart';
@@ -321,6 +322,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   }
 
   void _showEditProfileDialog() {
+    final loc = ref.watch(fitflowLocalizationProvider);
     final authProvider = ref.read(authNotifierProvider.notifier);
     final member = _profileData?['member'] ?? {};
     final nameController = TextEditingController(text: member['name'] ?? '');
@@ -530,10 +532,10 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                               ),
                               const SizedBox(height: 24),
 
-                              // Section 2: Dados do CT
-                              const Text(
-                                'DADOS DO CT (APENAS LEITURA)',
-                                style: TextStyle(
+                              // Section 2: Dados da Unidade
+                              Text(
+                                'DADOS DO ${loc.academyOrCtAbbr.toUpperCase()} (APENAS LEITURA)',
+                                style: const TextStyle(
                                   color: Colors.white38,
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
@@ -551,7 +553,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                   fontSize: 14,
                                 ),
                                 decoration: _inputDecoration(
-                                  'Nome do Centro de Treinamento',
+                                  'Nome do ${loc.academyOrCt}',
                                   Icons.storefront_outlined,
                                   enabled: false,
                                 ),
@@ -842,6 +844,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   }
 
   void _showDeleteAccountDialog() {
+    final loc = ref.watch(fitflowLocalizationProvider);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -854,9 +857,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
           'Excluir Conta',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        content: const Text(
-          'Atenção: Esta ação é irreversível e excluirá permanentemente todos os seus dados. Se você for o único administrador deste CT, o Centro de Treinamento também será excluído.\n\nDeseja realmente prosseguir?',
-          style: TextStyle(color: Colors.white70),
+        content: Text(
+          'Atenção: Esta ação é irreversível e excluirá permanentemente todos os seus dados. Se você for o único administrador deste ${loc.academyOrCtAbbr}, a ${loc.academyOrCt} também será excluída.\n\nDeseja realmente prosseguir?',
+          style: const TextStyle(color: Colors.white70),
         ),
         actions: [
           TextButton(
@@ -1070,6 +1073,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(fitflowLocalizationProvider);
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,

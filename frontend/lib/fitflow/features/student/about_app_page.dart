@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/auth/fitflow_localization.dart';
 import 'package:go_router/go_router.dart';
 
-class AboutAppPage extends StatelessWidget {
+class AboutAppPage extends ConsumerWidget {
   const AboutAppPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final size = MediaQuery.of(context).size;
+    final loc = ref.watch(fitflowLocalizationProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -104,10 +107,10 @@ class AboutAppPage extends StatelessWidget {
                   const SizedBox(height: 24),
                   
                   // App Name & Version
-                  const Text(
-                    'Fit Flow',
+                  Text(
+                    loc.appName,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 28,
                       fontWeight: FontWeight.bold,
@@ -131,9 +134,9 @@ class AboutAppPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'A Plataforma do seu CT',
-                          style: TextStyle(
+                        Text(
+                          'A Plataforma da sua ${loc.academyOrCt}',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -141,7 +144,9 @@ class AboutAppPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'O Fit Flow é o sistema definitivo para a evolução e gestão de Centros de Treinamento de Artes Marciais. Conectamos alunos e professores de forma moderna, inteligente e 100% digital.',
+                          loc.isMartialArts
+                              ? 'O FightFlow é o sistema definitivo para a evolução e gestão de Centros de Treinamento de Artes Marciais. Conectamos alunos e professores de forma moderna, inteligente e 100% digital.'
+                              : 'O FitFlow é o sistema definitivo para a evolução e gestão de academias. Conectamos alunos e instrutores de forma moderna, inteligente e 100% digital.',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 13,
@@ -197,7 +202,7 @@ class AboutAppPage extends StatelessWidget {
 
                   // Copyright Footer
                   Text(
-                    '© 2026 Fit Flow. Todos os direitos reservados.',
+                    '© 2026 ${loc.appName}. Todos os direitos reservados.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.3),

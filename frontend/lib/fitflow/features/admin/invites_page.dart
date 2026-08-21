@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/fitflow_localization.dart';
 import 'package:go_router/go_router.dart';
 
 class InvitesPage extends ConsumerStatefulWidget {
@@ -415,6 +416,7 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
   }
 
   Widget _buildPublicLinkTab() {
+    final loc = ref.watch(fitflowLocalizationProvider);
     final subdomain = _ctInfo?['subdomain'] ?? '';
     final publicToken = _ctInfo?['publicInviteToken'] ?? '';
     final publicUrl = 'https://$subdomain.fightflow.com.br/matricular?invite=$publicToken';
@@ -434,16 +436,16 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
                 children: [
                   const Icon(Icons.public, size: 48, color: Colors.blueAccent),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Link de Auto-Matrícula do CT',
+                  Text(
+                    'Link de Auto-Matrícula do ${loc.academyOrCtAbbr}',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Este é o link público de matrículas da sua academia. Qualquer aluno que acessar este link poderá selecionar o plano, categoria e preencher os dados de cadastro sozinho.',
+                  Text(
+                    'Este é o link público de matrículas da sua ${loc.academyOrCt.toLowerCase()}. Qualquer aluno que acessar este link poderá selecionar o plano, categoria e preencher os dados de cadastro sozinho.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                    style: const TextStyle(color: Colors.white54, fontSize: 13),
                   ),
                   const SizedBox(height: 24),
                   Container(
@@ -478,7 +480,7 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
                       ),
                       ElevatedButton.icon(
                         onPressed: () {
-                          Clipboard.setData(ClipboardData(text: 'Matricule-se na nossa academia acessando o link: $publicUrl'));
+                          Clipboard.setData(ClipboardData(text: 'Matricule-se na nossa ${loc.academyOrCt.toLowerCase()} acessando o link: $publicUrl'));
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Texto de auto-matrícula copiado!')),
                           );
