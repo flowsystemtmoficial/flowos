@@ -344,23 +344,31 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         glowColor: const Color(0xFF00F0FF), // Cyan Neon
         coverPath: 'assets/capas/fitflow_members.png',
       ),
+      _ModuleItem(
+        title: 'Turmas e Horários',
+        subtitle: 'Grade de aulas, modalidades e controle de presença',
+        eyebrow: 'GRADE E AULAS',
+        route: '/admin/academia/turmas',
+        glowColor: const Color(0xFF10B981), // Verde Neon
+        coverPath: 'assets/capas/Turmas e Horários.png',
+      ),
+      _ModuleItem(
+        title: 'Planos e Cupons',
+        subtitle: 'Configurar planos de mensalidade e cupons de desconto',
+        eyebrow: 'COMERCIAL & MARKETING',
+        route: '/admin/academia/planos',
+        glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
+        coverPath: 'assets/capas/fitflow_plans.png',
+      ),
+      _ModuleItem(
+        title: 'Financeiro',
+        subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
+        eyebrow: 'MÉTRICAS & CAIXA',
+        route: '/admin/financeiro',
+        glowColor: const Color(0xFFEC4899), // Rosa Neon
+        coverPath: 'assets/capas/fitflow_admins.png',
+      ),
       if (isPro) ...[
-        _ModuleItem(
-          title: 'Turmas e Horários',
-          subtitle: 'Grade de aulas, modalidades e controle de presença',
-          eyebrow: 'GRADE E AULAS',
-          route: '/admin/academia/turmas',
-          glowColor: const Color(0xFF10B981), // Verde Neon
-          coverPath: 'assets/capas/Turmas e Horários.png',
-        ),
-        _ModuleItem(
-          title: 'Planos e Cupons',
-          subtitle: 'Configurar planos de mensalidade e cupons de desconto',
-          eyebrow: 'COMERCIAL & MARKETING',
-          route: '/admin/academia/planos',
-          glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
-          coverPath: 'assets/capas/fitflow_plans.png',
-        ),
         _ModuleItem(
           title: 'Automação WhatsApp',
           subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
@@ -368,14 +376,6 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           route: '/admin/academia/automacao-whatsapp',
           glowColor: const Color(0xFF25D366), // Verde Neon (WhatsApp)
           coverPath: 'assets/capas/fitflow_whatsapp.png',
-        ),
-        _ModuleItem(
-          title: 'Financeiro',
-          subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
-          eyebrow: 'MÉTRICAS & CAIXA',
-          route: '/admin/financeiro',
-          glowColor: const Color(0xFFEC4899), // Rosa Neon
-          coverPath: 'assets/capas/fitflow_admins.png',
         ),
         _ModuleItem(
           title: 'Tutoriais e Treinamento',

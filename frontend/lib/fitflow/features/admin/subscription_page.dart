@@ -13,14 +13,89 @@ class SubscriptionPage extends ConsumerStatefulWidget {
   ConsumerState<SubscriptionPage> createState() => _SubscriptionPageState();
 }
 
+const List<Map<String, dynamic>> _allPlans = [
+  {
+    'id': 'starter',
+    'name': 'Starter',
+    'priceLabel': 'R\$ 50/mês',
+    'description': 'Ideal para academias iniciantes',
+    'features': [
+      'Até 100 alunos ativos',
+      'Até 5 instrutores',
+      'Controle de Alunos e Mensalidade',
+      'Suporte via WhatsApp',
+      'Analise Financeira',
+      'Aplicativo na Play Store e PWA',
+    ],
+  },
+  {
+    'id': 'growth',
+    'name': 'Growth',
+    'priceLabel': 'R\$ 97/mês',
+    'description': 'Para academias em expansão rápida',
+    'features': [
+      'Tudo do Plano Básico',
+      'Até 200 alunos ativos',
+      'Até 10 instrutores de equipe',
+    ],
+  },
+  {
+    'id': 'pro',
+    'name': 'Pro',
+    'priceLabel': 'R\$ 147/mês',
+    'description': 'Para academias consolidadas',
+    'features': [
+      'Tudo do Plano Growth',
+      'Até 500 alunos ativos',
+      'Até 20 instrutores de equipe',
+      'Loja online de produtos integrada',
+      'Eventos e graduações',
+      'Módulo de Marketing e tutoriais',
+      'Suporte prioritário',
+    ],
+  },
+  {
+    'id': 'elite',
+    'name': 'Elite',
+    'priceLabel': 'R\$ 247/mês',
+    'description': 'Para academias de alta performance',
+    'features': [
+      'Alunos ativos ilimitados',
+      'Instrutores de equipe ilimitados',
+      'Tudo incluído no plano Pro',
+      'Relatórios financeiros consolidados',
+      'Dashboards avançados',
+      'Suporte prioritário VIP 24/7',
+    ],
+  },
+  {
+    'id': 'white-label',
+    'name': 'White-label',
+    'priceLabel': 'R\$ 447/mês',
+    'description': 'Identidade total da sua academia',
+    'features': [
+      'Tudo incluído no plano Elite',
+      'Domínio personalizado próprio',
+      'Sem nenhuma marca Fitflow',
+      'Launcher e splash screen exclusiva',
+      'Onboarding dedicado com gerente',
+      'Suporte VIP via Telefone e WhatsApp',
+      'Aplicativo na PlayStore com o nome da sua academia',
+      
+    ],
+  },
+];
+
 class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _fadeController;
   late Animation<double> _fadeAnim;
-
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _planData;
+  int _focusedPlanIndex = 2; // Pro padrão
+  bool _siteEnabled = false;
+  bool _siteLoading = false;
 
   @override
   void initState() {
@@ -44,20 +119,26 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     try {
       final auth = ref.read(authNotifierProvider.notifier);
       final token = await auth.authService.getToken();
-      final client = auth.authService.client;
       if (token == null) throw Exception('Sessão expirada. Faça login novamente.');
-      final data = await client.query(
-        'platformSubscription:getMyPlan',
-        {'token': token},
-        true, // skipToken: evita injeção dupla
-      );
-      if (mounted) {
-        setState(() {
-          _planData = data != null ? Map<String, dynamic>.from(data as Map) : {};
-          _loading = false;
-        });
-        _fadeController.forward(from: 0);
-      }
+      final client = auth.authService.client;
+
+      final data = await client.action('platformSubscription:getMyPlan', {'token': token}, true);
+      final siteData = await client.action('platformAddon:getSiteStatus', {'token': token}, true);
+
+      if (!mounted) return;
+      final currentPlan = data != null ? ((data as Map)['planName'] ?? 'gratuito').toString() : 'gratuito';
+      final planIdToFind = currentPlan == 'basico' ? 'growth' : currentPlan;
+      final idx = _allPlans.indexWhere((p) => p['id'] == planIdToFind);
+      final targetPage = idx >= 0 ? idx : 2;
+
+      setState(() {
+        _planData = data != null ? Map<String, dynamic>.from(data as Map) : {};
+        _focusedPlanIndex = targetPage;
+        _loading = false;
+        _siteEnabled = (siteData as Map?)?['siteEnabled'] as bool? ?? false;
+      });
+
+      _fadeController.forward(from: 0);
     } catch (e) {
       if (mounted) {
         final errStr = e.toString();
@@ -82,6 +163,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     }
   }
 
+  bool _isCurrentPlan(String planId) {
+    final currentPlan = _planData?['planName'] as String? ?? 'basico';
+    if (currentPlan == 'basico') {
+      return planId == 'growth' || planId == 'basico';
+    }
+    return planId == currentPlan;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,8 +218,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Meu Plano', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              Text('Assinatura FightFlow', style: TextStyle(color: Colors.white38, fontSize: 12)),
+              Text('Planos e Assinaturas', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              Text('Gerencie seu plano FightFlow', style: TextStyle(color: Colors.white38, fontSize: 12)),
             ],
           ),
           const Spacer(),
@@ -145,218 +233,725 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   Widget _buildContent() {
-    final data = _planData!;
-    final planName = (data['planName'] ?? 'gratuito').toString();
-    final planStatus = (data['planStatus'] ?? 'trial').toString();
-    final renewalAt = (data['renewalAt'] as num?)?.toInt();
-    
-    Map<String, dynamic>? planInfo;
-    if (data['planInfo'] != null) {
-      planInfo = Map<String, dynamic>.from(data['planInfo'] as Map);
-    }
-    
-    final history = (data['paymentHistory'] as List<dynamic>?) ?? [];
+    final currentPlan = _planData?['planName'] as String? ?? 'basico';
+    final renewalAt = (_planData?['renewalAt'] as num?)?.toInt();
+    final history = (_planData?['paymentHistory'] as List<dynamic>?) ?? [];
 
     return RefreshIndicator(
       onRefresh: _loadPlan,
       color: const Color(0xFFFF6D00),
       backgroundColor: const Color(0xFF161616),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
+        padding: const EdgeInsets.fromLTRB(0, 20, 0, 120),
         children: [
-          _buildPlanCard(planName, planStatus, renewalAt, planInfo),
-          const SizedBox(height: 16),
-          if (planInfo != null) _buildFeaturesCard(planInfo),
-          const SizedBox(height: 16),
-          _buildUpgradeButton(planName),
-          const SizedBox(height: 28),
+          // 1. Fileira horizontal de planos lado a lado
+          SizedBox(
+            height: 440,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: _allPlans.length,
+              itemBuilder: (context, idx) {
+                final plan = _allPlans[idx];
+                final isFocused = idx == _focusedPlanIndex;
+                return GestureDetector(
+                  onTap: () => setState(() => _focusedPlanIndex = idx),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    width: 250,
+                    margin: const EdgeInsets.only(right: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: isFocused
+                          ? Border.all(color: Colors.white, width: 2.2)
+                          : Border.all(color: Colors.transparent, width: 2.2),
+                    ),
+                    child: _buildPlanCover(idx, plan, currentPlan, renewalAt),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // 4. Add-ons Disponíveis
+          const SizedBox(height: 36),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildSectionTitle('Add-ons Disponíveis'),
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'Funcionalidades extras que podem ser contratadas independente do seu plano.',
+              style: TextStyle(color: Colors.white38, fontSize: 12),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildSiteAddonCard(),
+          ),
+
+          // 5. Histórico de Pagamentos
           if (history.isNotEmpty) ...[
-            _buildSectionTitle('Histórico de Pagamentos'),
+            const SizedBox(height: 36),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildSectionTitle('Histórico de Pagamentos'),
+            ),
             const SizedBox(height: 12),
-            ...history.map((p) {
-              if (p == null) return const SizedBox.shrink();
-              return _buildHistoryItem(Map<String, dynamic>.from(p as Map));
-            }),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: history.map((p) {
+                  if (p == null) return const SizedBox.shrink();
+                  return _buildHistoryItem(Map<String, dynamic>.from(p as Map));
+                }).toList(),
+              ),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildPlanCard(String planName, String planStatus, int? renewalAt, Map<String, dynamic>? planInfo) {
-    final (planColor, planGradient) = _planColors(planName);
-    final statusLabel = _statusLabel(planStatus);
-    final statusColor = _statusColor(planStatus);
-    final priceCents = (planInfo?['amountCents'] as num?)?.toInt() ?? 0;
-    final priceStr = priceCents == 0 ? 'Grátis' : 'R\$ ${(priceCents / 100).toStringAsFixed(0)}/mês';
-
+  Widget _buildSiteAddonCard() {
+    const addonColor = Color(0xFF0EA5E9);
     return Container(
-      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: const Color(0xFF161616),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            planColor.withValues(alpha: 0.12),
-            Colors.white.withValues(alpha: 0.01),
+        borderRadius: BorderRadius.circular(20),
+        color: Colors.black.withValues(alpha: 0.45),
+        border: Border.all(
+          color: _siteEnabled
+              ? Colors.greenAccent
+              : addonColor.withValues(alpha: 0.6),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: _siteEnabled
+                ? Colors.greenAccent.withValues(alpha: 0.18)
+                : addonColor.withValues(alpha: 0.18),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            // Ícone neon de fundo
+            Positioned(
+              right: -24,
+              bottom: -24,
+              child: Icon(
+                Icons.language_outlined,
+                size: 160,
+                color: addonColor.withValues(alpha: 0.06),
+              ),
+            ),
+            // Linha neon no topo
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      _siteEnabled ? Colors.greenAccent.withValues(alpha: 0.8) : addonColor.withValues(alpha: 0.8),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Cabeçalho
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.4), width: 1),
+                        ),
+                        child: Text(
+                          'ADD-ON',
+                          style: TextStyle(
+                            color: addonColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (_siteEnabled)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.greenAccent.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.greenAccent, width: 1.2),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle, color: Colors.greenAccent, size: 13),
+                              SizedBox(width: 5),
+                              Text(
+                                'ATIVO',
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Título e descrição
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.3)),
+                        ),
+                        child: Icon(Icons.language_outlined, color: addonColor, size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Site Público da Academia',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Página profissional de divulgação com informações da academia, planos e cadastro de novos alunos.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Features em chips
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      'Domínio personalizado',
+                      'Lista de planos e preços',
+                      'Formulário de cadastro',
+                      'Fotos e galeria',
+                      'SEO incluído',
+                    ].map((f) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: addonColor.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: addonColor.withValues(alpha: 0.2)),
+                      ),
+                      child: Text(
+                        f,
+                        style: TextStyle(
+                          color: addonColor.withValues(alpha: 0.9),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    )).toList(),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Preço + Botão
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _siteEnabled ? 'Contratado por' : 'Valor único de',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              fontSize: 11,
+                            ),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                'R\$ 300',
+                                style: TextStyle(
+                                  color: _siteEnabled ? Colors.greenAccent : Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'único',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.4),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      if (!_siteEnabled)
+                        ElevatedButton(
+                          onPressed: _siteLoading ? null : _activateSiteAddon,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: addonColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            elevation: 0,
+                          ),
+                          child: _siteLoading
+                              ? const SizedBox(
+                                  width: 18, height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Text(
+                                  'Contratar',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: _siteLoading ? null : _deactivateSiteAddon,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white54,
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('Cancelar', style: TextStyle(fontSize: 13)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: planColor.withValues(alpha: 0.3), width: 1.2),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
+    );
+  }
+
+  Future<void> _activateSiteAddon() async {
+    setState(() => _siteLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      await client.action('platformAddon:activateSite', {'token': token}, true);
+      if (mounted) {
+        setState(() {
+          _siteEnabled = true;
+          _siteLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('\u2705 Site ativado com sucesso!'),
+            backgroundColor: Color(0xFF059669),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _siteLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao ativar site: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deactivateSiteAddon() async {
+    setState(() => _siteLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      await client.action('platformAddon:deactivateSite', {'token': token}, true);
+      if (mounted) {
+        setState(() {
+          _siteEnabled = false;
+          _siteLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Site cancelado.'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _siteLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildPlanCover(int index, Map<String, dynamic> plan, String currentPlan, int? renewalAt) {
+    final planId = plan['id'] as String;
+    final (planColor, _) = _planColors(planId);
+    final isFocused = index == _focusedPlanIndex;
+    final isActive = _isCurrentPlan(planId);
+
+    IconData planIcon = Icons.star;
+    switch (planId) {
+      case 'starter': planIcon = Icons.flash_on_outlined; break;
+      case 'growth': planIcon = Icons.trending_up; break;
+      case 'pro': planIcon = Icons.workspace_premium; break;
+      case 'elite': planIcon = Icons.verified_outlined; break;
+      case 'white-label': planIcon = Icons.diamond_outlined; break;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: Colors.black.withValues(alpha: 0.45),
+        border: Border.all(
+          color: isActive
+              ? Colors.greenAccent
+              : isFocused
+                  ? planColor
+                  : planColor.withValues(alpha: 0.35),
+          width: isActive || isFocused ? 1.8 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isActive
+                ? Colors.greenAccent.withValues(alpha: 0.18)
+                : planColor.withValues(alpha: isFocused ? 0.28 : 0.10),
+            blurRadius: isFocused ? 20 : 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            // Ícone neon gigante de fundo
+            Positioned(
+              right: -24,
+              bottom: 60,
+              child: Icon(planIcon, size: 140, color: planColor.withValues(alpha: 0.07)),
+            ),
+            // Linha neon no topo
+            Positioned(
+              top: 0, left: 0, right: 0,
+              child: Container(
+                height: 2,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: planGradient),
-                  borderRadius: BorderRadius.circular(16),
+                  gradient: LinearGradient(colors: [
+                    Colors.transparent,
+                    planColor.withValues(alpha: 0.7),
+                    Colors.transparent,
+                  ]),
                 ),
-                child: const Icon(Icons.workspace_premium, color: Colors.white, size: 24),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'PLANO ${planName.toUpperCase()}',
-                      style: TextStyle(color: planColor, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+            ),
+            // Conteúdo completo
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ─── Cabeçalho: dot + nome + ATIVO badge ───
+                  Row(
+                    children: [
+                      Container(
+                        width: 8, height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: planColor,
+                          boxShadow: [BoxShadow(color: planColor.withValues(alpha: 0.7), blurRadius: 8)],
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        plan['name'].toString().toUpperCase(),
+                        style: TextStyle(
+                          color: planColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (isActive)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.greenAccent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.6)),
+                          ),
+                          child: const Text(
+                            'ATIVO',
+                            style: TextStyle(color: Colors.greenAccent, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.2),
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // ─── Preço ───
+                  Text(
+                    plan['priceLabel'].toString(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      height: 1.0,
                     ),
-                    const SizedBox(height: 4),
-                    Text(priceStr, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    plan['description'].toString(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      fontSize: 10,
+                      height: 1.3,
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // ─── Divisor ───
+                  Container(
+                    height: 1,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [
+                        planColor.withValues(alpha: 0.4),
+                        Colors.transparent,
+                      ]),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // ─── Recursos ───
+                  Expanded(
+                    child: ListView.builder(
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: (plan['features'] as List<dynamic>).length,
+                      itemBuilder: (context, fi) {
+                        final feature = (plan['features'] as List<dynamic>)[fi].toString();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 18, height: 18,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: planColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Icon(Icons.check, color: planColor, size: 11),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  feature,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.75),
+                                    fontSize: 11,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // ─── Botão de ação ───
+                  _buildCardActionButton(plan, planId, planColor, isActive, currentPlan, renewalAt),
+                ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardActionButton(Map<String, dynamic> plan, String planId, Color planColor, bool isActive, String currentPlan, int? renewalAt) {
+    final order = ['gratuito', 'starter', 'growth', 'pro', 'elite', 'white-label'];
+    final currentIdx = order.indexOf(currentPlan);
+    final thisIdx = order.indexOf(planId);
+    final isUpgrade = thisIdx > currentIdx;
+
+    if (isActive) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.greenAccent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.check_circle_outline, color: Colors.greenAccent, size: 14),
+                SizedBox(width: 6),
+                Text(
+                  'Plano Atual',
+                  style: TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 12),
                 ),
-                child: Text(statusLabel, style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            if (renewalAt != null) ...[
+              const SizedBox(height: 3),
+              Text(
+                'Renova em: ${_formatDate(renewalAt)}',
+                style: const TextStyle(color: Colors.white38, fontSize: 10),
               ),
             ],
-          ),
-          if (renewalAt != null) ...[
-            const SizedBox(height: 20),
-            const Divider(color: Colors.white10),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Icon(Icons.calendar_today_outlined, color: Colors.white38, size: 16),
-                const SizedBox(width: 8),
-                Text(
-                  'Renovação: ${_formatDate(renewalAt)}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 13),
-                ),
-              ],
-            ),
           ],
-        ],
+        ),
+      );
+    }
+
+    if (isUpgrade) {
+      return SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          onPressed: () => _openUpgradeSheet(initialSelectedPlanId: planId),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: planColor,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            elevation: 0,
+          ),
+          icon: const Icon(Icons.rocket_launch_outlined, size: 15),
+          label: const Text(
+            'Fazer Upgrade',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+        ),
+      );
+    }
+
+    // Downgrade
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: () => _openUpgradeSheet(initialSelectedPlanId: planId),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white60,
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        icon: const Icon(Icons.swap_vert_rounded, size: 15),
+        label: const Text('Fazer Downgrade', style: TextStyle(fontSize: 12)),
       ),
     );
   }
 
-  Widget _buildFeaturesCard(Map<String, dynamic> planInfo) {
-    final features = (planInfo['features'] as List<dynamic>?) ?? [];
-    return _glassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Recursos Incluídos', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 14),
-          ...features.map((f) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 22, height: 22,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF6D00).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Icon(Icons.check, color: Color(0xFFFF6D00), size: 14),
-                ),
-                const SizedBox(width: 12),
-                Text(f.toString(), style: const TextStyle(color: Colors.white70, fontSize: 13)),
-              ],
-            ),
-          )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUpgradeButton(String currentPlan) {
-    final isMaxPlan = currentPlan == 'white-label';
-    return Container(
-      decoration: BoxDecoration(
-        gradient: isMaxPlan
-            ? null
-            : const LinearGradient(colors: [Color(0xFFFF6D00), Color(0xFFFF9100)]),
-        color: isMaxPlan ? Colors.white.withValues(alpha: 0.06) : null,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ElevatedButton.icon(
-        onPressed: isMaxPlan ? null : _openUpgradeSheet,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        icon: Icon(isMaxPlan ? Icons.star : Icons.rocket_launch_outlined, color: Colors.white),
-        label: Text(
-          isMaxPlan ? 'Você está no plano máximo' : 'Fazer Upgrade de Plano',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-        ),
-      ),
-    );
-  }
 
   Widget _buildSectionTitle(String title) {
-    return Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold));
+    return Text(
+      title,
+      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+    );
   }
 
   Widget _buildHistoryItem(Map<String, dynamic> p) {
-    final status = p['status'] as String? ?? 'pending';
-    final planName = p['planName'] as String? ?? '';
-    final amountCents = (p['amountCents'] as num?)?.toInt() ?? 0;
-    final paidAt = (p['paidAt'] as num?)?.toInt();
-    final isPaid = status == 'paid';
+    final status = (p['status'] ?? 'pending').toString();
     final isPending = status == 'pending';
+    final amountCents = (p['amountCents'] as num?)?.toInt() ?? 0;
+    final priceStr = 'R\$ ${(amountCents / 100).toStringAsFixed(2)}';
+    final planName = (p['planName'] ?? 'pro').toString();
+    
+    final dateVal = p['createdAt'] ?? p['updatedAt'];
+    final dateStr = dateVal != null ? _formatDate((dateVal as num).toInt()) : '';
+
+    final statusColor = _statusColor(status);
+    final statusLabel = _statusLabel(status);
 
     final cardContent = Row(
       children: [
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: isPaid 
-                ? Colors.greenAccent.withValues(alpha: 0.1) 
-                : isPending 
-                    ? const Color(0xFFFF9100).withValues(alpha: 0.1)
-                    : Colors.white.withValues(alpha: 0.05),
+            color: Colors.white.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(
-            isPaid 
-                ? Icons.check_circle_outline 
-                : isPending 
-                    ? Icons.payment_outlined
-                    : Icons.schedule_outlined,
-            color: isPaid 
-                ? Colors.greenAccent 
-                : isPending 
-                    ? const Color(0xFFFF9100)
-                    : Colors.white38,
-            size: 20,
-          ),
+          child: const Icon(Icons.receipt_long, color: Colors.white70, size: 20),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -364,37 +959,30 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Plano ${planName.toUpperCase()}', 
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)
+                'Plano ${planName.toUpperCase()}',
+                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(
-                isPaid && paidAt != null 
-                    ? 'Pago em ${_formatDate(paidAt)}' 
-                    : isPending 
-                        ? 'Pendente (Toque para ver PIX)' 
-                        : status.toUpperCase(),
-                style: TextStyle(
-                  color: isPending ? const Color(0xFFFF9100) : Colors.white38, 
-                  fontSize: 11,
-                  fontWeight: isPending ? FontWeight.bold : null,
-                ),
+                '$dateStr • $priceStr',
+                style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
             ],
           ),
         ),
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'R\$ ${(amountCents / 100).toStringAsFixed(0)}',
-              style: TextStyle(
-                color: isPaid 
-                    ? Colors.greenAccent 
-                    : isPending 
-                        ? const Color(0xFFFF9100)
-                        : Colors.white54,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+              ),
+              child: Text(
+                statusLabel,
+                style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ),
             if (isPending) ...[
@@ -423,9 +1011,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                 );
               }
             : null,
-        child: _glassCard(
-          child: cardContent,
-        ),
+        child: _glassCard(child: cardContent),
       ),
     );
   }
@@ -464,7 +1050,6 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
-
   void _openUpgradeSheet({
     Map<String, dynamic>? initialPixData,
     String? initialSubscriptionPaymentId,
@@ -491,10 +1076,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     }
   }
 
-
-  // Helpers
   (Color, List<Color>) _planColors(String plan) {
     switch (plan) {
+      case 'starter':
+        return (const Color(0xFF64748B), [const Color(0xFF64748B), const Color(0xFF475569)]);
       case 'growth':
         return (const Color(0xFF0284C7), [const Color(0xFF0284C7), const Color(0xFF0EABF4)]);
       case 'pro':

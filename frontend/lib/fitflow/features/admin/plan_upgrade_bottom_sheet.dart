@@ -10,18 +10,15 @@ const _kPlans = [
   {
     'id': 'starter',
     'name': 'Starter',
-    'amountCents': 6700,
-    'priceLabel': 'R\$ 67/mês',
-    'description': 'Ideal para academias em crescimento',
+    'amountCents': 5000,
+    'priceLabel': 'R\$ 50/mês',
+    'description': 'Ideal para academias iniciantes',
     'highlighted': false,
     'features': [
-      'Até 80 alunos',
-      'Até 2 instrutores',
-      'Gestão de mensalidades',
-      'Chamada por foto (facial)',
-      'App personalizado',
-      'Site de divulgação (Básico)',
-      'Suporte por WhatsApp',
+      'Até 100 alunos ativos',
+      'Até 5 instrutores',
+      'Controle de Mensalidade',
+      'Suporte via WhatsApp',
     ],
   },
   {
@@ -128,9 +125,10 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
     super.initState();
     final order = ['gratuito', 'starter', 'growth', 'pro', 'elite', 'white-label'];
     final currentIdx = order.indexOf(widget.currentPlanName);
+    // Mostra todos os planos diferentes do atual (permite upgrade e downgrade)
     _upgradePlans = _kPlans.where((p) {
       final idx = order.indexOf(p['id'] as String);
-      return idx > currentIdx;
+      return idx != currentIdx;
     }).toList();
 
     final targetPlanId = widget.initialSelectedPlanId;

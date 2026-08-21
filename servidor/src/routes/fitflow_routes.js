@@ -4,11 +4,17 @@ import { toConvex, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 
-// Garantir que a coluna platform_plan exista
+// Garantir que as colunas necessárias existam
 fitflowPool.query(
   'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS platform_plan VARCHAR(50) DEFAULT \'basico\''
 ).catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna platform_plan:', err.message);
+});
+
+fitflowPool.query(
+  'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN DEFAULT FALSE'
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna site_enabled:', err.message);
 });
 
 // Helper: busca o usuário FitFlow a partir do request
@@ -120,11 +126,8 @@ export const fitflowQueries = {
     const email = await getUserEmailFromRequest(req);
     if (!email) return null;
 
-    const userRes = await fitflowPool.query(
-      'SELECT id, name, email, role, organization_id as "organizationId", username FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
+    // Busca de forma resiliente, sincronizando se necessário
+    const user = await getFitflowUser(req);
     if (!user) return null;
 
     // Busca dados do aluno/membro se houver
@@ -138,10 +141,11 @@ export const fitflowQueries = {
     let ctLogoUrl = undefined;
     let ctBusinessType = 'academia';
     let ctPlatformPlan = 'basico';
-    if (user.organizationId) {
+    const orgId = user.organization_id || user.organizationId;
+    if (orgId) {
       const ctRes = await fitflowPool.query(
         'SELECT name, logo_url as "logoUrl", business_type as "businessType", platform_plan as "platformPlan" FROM organizations WHERE id = $1 LIMIT 1',
-        [user.organizationId]
+        [orgId]
       );
       const ct = ctRes.rows[0];
       if (ct) {
@@ -157,7 +161,7 @@ export const fitflowQueries = {
       name: user.name,
       email: user.email,
       role: user.role.toLowerCase(), // frontend espera em minúsculas
-      ctId: user.organizationId,
+      ctId: orgId,
       ctName,
       ctLogoUrl,
       ctBusinessType,
@@ -976,25 +980,68 @@ export const fitflowQueries = {
 
     const renewalAt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).getTime();
 
-    const planInfo = planName === 'basico' ? {
-      id: 'basico',
-      name: 'Básico',
+    const planInfo = planName === 'basico' || planName === 'starter' ? {
+      id: 'starter',
+      name: 'Starter',
       amountCents: 5000, // R$ 50
       features: [
-        'Controle de Alunos',
-        'Controle de Pagamentos',
+        'Até 100 alunos ativos',
+        'Até 5 instrutores',
+        'Controle de Mensalidade',
+        'Suporte via WhatsApp',
+      ]
+    } : planName === 'growth' ? {
+      id: 'growth',
+      name: 'Growth',
+      amountCents: 9700, // R$ 97
+      features: [
+        'Até 200 alunos ativos',
+        'Até 5 instrutores de equipe',
+        'Gestão de mensalidades completa',
+        'Chamada facial por foto',
+        'Aplicativo PWA personalizado',
+        'Site de divulgação (Básico)',
+        'Suporte via WhatsApp',
+      ]
+    } : planName === 'elite' ? {
+      id: 'elite',
+      name: 'Elite',
+      amountCents: 24700, // R$ 247
+      features: [
+        'Alunos ativos ilimitados',
+        'Instrutores de equipe ilimitados',
+        'Tudo incluído no plano Pro',
+        'Relatórios financeiros consolidados',
+        'Dashboards avançados de BI',
+        'Suporte prioritário VIP 24/7',
+      ]
+    } : planName === 'white-label' ? {
+      id: 'white-label',
+      name: 'White-label',
+      amountCents: 44700, // R$ 447
+      features: [
+        'Tudo incluído no plano Elite',
+        'Domínio personalizado próprio',
+        'Sem nenhuma marca FightFlow',
+        'Launcher e splash screen exclusiva',
+        'Onboarding dedicado com gerente',
+        'Suporte VIP via Telefone e WhatsApp',
       ]
     } : {
       id: 'pro',
       name: 'Pro',
       amountCents: 14700, // R$ 147
       features: [
-        'Controle de Alunos',
-        'Controle de Pagamentos',
-        'Turmas e Horários',
-        'Automação WhatsApp',
-        'Financeiro',
-        'BI / Central de Inteligência',
+        'Até 500 alunos ativos',
+        'Até 10 instrutores de equipe',
+        'Gestão avançada de mensalidades',
+        'Chamada facial por foto',
+        'Aplicativo PWA de marca própria',
+        'Site de divulgação (Completo)',
+        'Loja online de produtos integrada',
+        'Eventos e graduações',
+        'Módulo de Marketing e tutoriais',
+        'Suporte prioritário',
       ]
     };
 
@@ -1632,5 +1679,53 @@ export const fitflowActions = {
     return {
       isPaid: true
     };
+  },
+
+  // platformAddon:getSiteStatus — retorna se o add-on Site está ativo para a academia
+  'platformAddon:getSiteStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT site_enabled FROM organizations WHERE id = $1',
+      [user.organization_id]
+    );
+    const siteEnabled = orgRes.rows[0]?.site_enabled ?? false;
+    return { siteEnabled };
+  },
+
+  // platformAddon:activateSite — ativa o add-on Site para a academia (simula pagamento PIX R$ 300)
+  'platformAddon:activateSite': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    // Ativa o site no banco
+    await fitflowPool.query(
+      'UPDATE organizations SET site_enabled = TRUE WHERE id = $1',
+      [user.organization_id]
+    );
+
+    return {
+      success: true,
+      siteEnabled: true,
+      // PIX simulado — mesma estrutura do upgrade de plano
+      subscriptionPaymentId: 'site_addon_payment',
+      qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/site-addon',
+      qrCodeBase64: 'fake_base64_data',
+      isPaid: true
+    };
+  },
+
+  // platformAddon:deactivateSite — desativa o add-on Site
+  'platformAddon:deactivateSite': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    await fitflowPool.query(
+      'UPDATE organizations SET site_enabled = FALSE WHERE id = $1',
+      [user.organization_id]
+    );
+
+    return { success: true, siteEnabled: false };
   }
 };
