@@ -32,11 +32,12 @@ export function toConvex(row) {
 }
 
 // Helper: detect stops dynamically from points history
-export function detectStops(points) {
+export function detectStops(points, maxTimestamp) {
   const stops = [];
   let stopStartPoint = null;
   let stopEndPoint = null;
   const MIN_STOP_DURATION_MS = 3 * 60 * 1000; // 3 minutos
+  const limitTime = maxTimestamp || new Date().getTime();
 
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
@@ -66,13 +67,17 @@ export function detectStops(points) {
   }
 
   if (stopStartPoint && stopEndPoint) {
-    const duration = stopEndPoint.timestamp.getTime() - stopStartPoint.timestamp.getTime();
-    if (duration >= MIN_STOP_DURATION_MS) {
+    const duration = limitTime - stopStartPoint.timestamp.getTime();
+    const isEngineOff = !stopEndPoint.ignition;
+    
+    // Inclui a parada final/ativa se a duração for maior que 3 minutos, 
+    // OU se o veículo foi desligado (estacionamento confirmado).
+    if (duration >= MIN_STOP_DURATION_MS || isEngineOff) {
       stops.push({
         lat: stopStartPoint.latitude,
         lng: stopStartPoint.longitude,
         startTime: stopStartPoint.timestamp.getTime(),
-        endTime: stopEndPoint.timestamp.getTime(),
+        endTime: limitTime,
         durationString: formatDuration(duration)
       });
     }

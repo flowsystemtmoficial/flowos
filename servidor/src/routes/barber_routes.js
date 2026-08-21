@@ -121,7 +121,7 @@ export const barberQueries = {
           let gtClient = null;
           try {
             const gtClientRes = await pool.query(
-              'SELECT name, phone, photo_url FROM gt_clients WHERE email = $1 LIMIT 1',
+              'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE email = $1 LIMIT 1',
               [email]
             );
             gtClient = gtClientRes.rows[0] || null;
@@ -141,6 +141,7 @@ export const barberQueries = {
               username: authRow.username || '',
               role: authRow.role || 'Client',
               photoUrl: gtClient?.photo_url || authRow.photo_url || null,
+              primaryTrackerId: gtClient?.primary_tracker_id || null,
               agendaOsPlan: authRow.agenda_os_plan || 'AgendaOsPlan.appointmentsOnly',
               agendaOsPaidUntil: authRow.agenda_os_paid_until || null,
               agendaOsPlanExpired: authRow.agenda_os_paid_until ? (new Date(authRow.agenda_os_paid_until).getTime() < Date.now()) : false,
@@ -181,7 +182,7 @@ export const barberQueries = {
       let gtClient = null;
       try {
         const gtClientRes = await pool.query(
-          'SELECT name, phone, photo_url FROM gt_clients WHERE email = $1 LIMIT 1',
+          'SELECT name, phone, photo_url, primary_tracker_id FROM gt_clients WHERE email = $1 LIMIT 1',
           [barberUser.email]
         );
         gtClient = gtClientRes.rows[0] || null;
@@ -860,7 +861,7 @@ export const barberMutations = {
   'api:updateProfile': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autenticado.');
-    const { name, email: newEmail, phone, username, photoUrl } = args;
+    const { name, email: newEmail, phone, username, photoUrl, primaryTrackerId } = args;
     const appFlavor = getAppFlavorFromRequest(req);
 
     // 1. Atualizar auth_users
@@ -874,17 +875,17 @@ export const barberMutations = {
       const gtCheck = await pool.query('SELECT 1 FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
       if (gtCheck.rows.length > 0) {
         await pool.query(
-          'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, updated_at = NOW() WHERE email = $5',
-          [name, newEmail || email, phone || null, photoUrl || null, email]
+          'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, primary_tracker_id = $5, updated_at = NOW() WHERE email = $6',
+          [name, newEmail || email, phone || null, photoUrl || null, primaryTrackerId || null, email]
         );
       } else {
         const authUser = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
         if (appFlavor === 'tracker' || (authUser.rows.length > 0 && authUser.rows[0].role.startsWith('tracker'))) {
           const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
           await pool.query(
-            `INSERT INTO gt_clients (id, name, document, email, phone, status, photo_url, created_at, updated_at)
-             VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, NOW(), NOW())`,
-            [name || email.split('@')[0], tempDoc, newEmail || email, phone || '', photoUrl || null]
+            `INSERT INTO gt_clients (id, name, document, email, phone, status, photo_url, primary_tracker_id, created_at, updated_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, $6, NOW(), NOW())`,
+            [name || email.split('@')[0], tempDoc, newEmail || email, phone || '', photoUrl || null, primaryTrackerId || null]
           );
         }
       }

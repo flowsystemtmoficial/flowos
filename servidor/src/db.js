@@ -308,7 +308,43 @@ async function updateTripLogic(client, tracker, vehicleId, trackerId, latitude, 
     [vehicleId]
   );
 
-  const activeTrip = tripResult.rows[0] || null;
+  let activeTrip = tripResult.rows[0] || null;
+
+  if (activeTrip) {
+    // Busca o último timestamp no histórico do veículo anterior ao ping atual para detectar gap offline (sleep)
+    const lastHistoryRes = await client.query(
+      `SELECT timestamp, latitude, longitude FROM gt_history
+       WHERE vehicle_id = $1 AND timestamp < $2
+       ORDER BY timestamp DESC LIMIT 1`,
+      [vehicleId, now]
+    );
+    const lastPingTime = lastHistoryRes.rows[0]?.timestamp?.getTime() || null;
+    if (lastPingTime) {
+      const gapMs = now.getTime() - lastPingTime;
+      const GAP_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+      if (gapMs > GAP_TIMEOUT_MS) {
+        // Encerra a viagem ativa anterior usando o último ping do histórico como end_time!
+        const lastLat = lastHistoryRes.rows[0]?.latitude ?? activeTrip.start_latitude;
+        const lastLng = lastHistoryRes.rows[0]?.longitude ?? activeTrip.start_longitude;
+        const lastPingDate = new Date(lastPingTime);
+
+        if (parseFloat(activeTrip.distance) >= MIN_TRIP_DISTANCE_M) {
+          await client.query(
+            `UPDATE gt_trips SET
+              status = 'completed', end_time = $1,
+              end_latitude = $2, end_longitude = $3
+             WHERE id = $4`,
+            [lastPingDate, lastLat, lastLng, activeTrip.id]
+          );
+          console.log(`[Trips] 🚗 Viagem ativa anterior ${activeTrip.id} fechada retroativamente em ${lastPingDate.toISOString()} devido a gap offline de ${(gapMs / 60000).toFixed(1)} min.`);
+        } else {
+          await client.query(`DELETE FROM gt_trips WHERE id = $1`, [activeTrip.id]);
+          console.log(`[Trips] 🚗 Viagem ativa fantasma anterior ${activeTrip.id} deletada devido a gap offline.`);
+        }
+        activeTrip = null;
+      }
+    }
+  }
 
   if (activeTrip) {
     let shouldCloseTrip = false;

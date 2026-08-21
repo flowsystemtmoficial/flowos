@@ -328,7 +328,7 @@ export const trackerQueries = {
         timestamp: row.timestamp
       }));
       
-      return detectStops(points);
+      return detectStops(points, Math.min(end.getTime(), Date.now()));
     }
   }
 };

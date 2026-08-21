@@ -21,6 +21,7 @@ import '../../../core/theme/flow_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/utils/url_helper.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../core/network/convex_client.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
@@ -145,6 +146,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _isFollowing = true;
   bool _isProgrammaticScroll = false;
   Timer? _programmaticScrollTimer;
+  bool _isSending = false;
 
   // ── Controle de movimento da câmera para a Web ─────────────────────────────
   bool _isCameraMoving = false;
@@ -182,6 +184,130 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
+  }
+
+  Future<void> _sendCommand(TrackerModel tracker, {
+    required String type, 
+    required String label,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: FlowTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Confirmar $label', style: const TextStyle(color: Colors.white)),
+        content: Text(
+          'Deseja enviar o comando de $label para o veículo ${tracker.plate.isNotEmpty ? tracker.plate.toUpperCase() : 'sem placa'}?',
+          style: const TextStyle(color: FlowTheme.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              label,
+              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    if (!mounted) return;
+    setState(() => _isSending = true);
+
+    try {
+      final convex = ref.read(convexClientProvider);
+      
+      await convex.mutation('gt_commands:send', {
+        'trackerId': tracker.id,
+        'commandType': type,
+        'notes': 'Enviado via App Cliente (Painel do Mapa)',
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Comando $label enviado!'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao enviar comando: $e'), 
+            backgroundColor: FlowTheme.errorRed,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
+
+  Widget _buildTelemetryCard({
+    required IconData icon,
+    required String label,
+    required Widget valueWidget,
+    required Color accentColor,
+  }) {
+    return GlassContainer(
+      borderRadius: BorderRadius.circular(14),
+      blurSigma: 5,
+      mobileWebBgColor: Colors.white.withValues(alpha: 0.02),
+      nativeBgColor: Colors.white.withValues(alpha: 0.02),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.05),
+        width: 1,
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: accentColor.withValues(alpha: 0.8)),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.4),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: valueWidget,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -964,8 +1090,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
     // ── Auto-center ───────────────────────────────────────────────────────────
     if (trackers.isNotEmpty) {
       if (selectedId == null && !widget.isGlobalMap) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          ref.read(selectedTrackerIdProvider.notifier).state = trackers.first.id;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          final prefs = await SharedPreferences.getInstance();
+          var email = ref.read(currentUserProvider)?.email ?? '';
+          if (email.isEmpty) {
+            email = prefs.getString('auth_user_email') ?? '';
+          }
+          final savedMainId = prefs.getString('tracker_${email}_main_tracker_id');
+          final targetId = (savedMainId != null && trackers.any((t) => t.id == savedMainId))
+              ? savedMainId
+              : trackers.first.id;
+          ref.read(selectedTrackerIdProvider.notifier).state = targetId;
         });
       }
 
@@ -1802,161 +1937,165 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                         ),
                                         
                                         // Grid de informações
-                                        Row(
-                                          children: [
-                                            // Coluna Velocidade
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'Velocidade:',
-                                                    style: TextStyle(
-                                                      color: Colors.white.withValues(alpha: 0.7),
-                                                      fontSize: 14,
+                                        SizedBox(
+                                          height: 90,
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                                            children: [
+                                              // Coluna Velocidade
+                                              Expanded(
+                                                child: _buildTelemetryCard(
+                                                  icon: Icons.speed_rounded,
+                                                  label: 'VELOCIDADE',
+                                                  accentColor: const Color(0xFF2DE078),
+                                                  valueWidget: Text.rich(
+                                                    TextSpan(
+                                                      children: [
+                                                        TextSpan(
+                                                          text: isSignalLost ? '--' : '${selectedTracker.speed.toInt()}',
+                                                          style: TextStyle(
+                                                            fontSize: 20,
+                                                            fontWeight: FontWeight.bold,
+                                                            color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
+                                                            shadows: [
+                                                              Shadow(
+                                                                color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.3),
+                                                                blurRadius: 8,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        TextSpan(
+                                                          text: ' km/h',
+                                                          style: TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight: FontWeight.bold,
+                                                            color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
-                                                  const SizedBox(height: 4),
-                                                  FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    alignment: Alignment.centerLeft,
-                                                    child: Text.rich(
-                                                      TextSpan(
-                                                        children: [
-                                                          TextSpan(
-                                                            text: isSignalLost ? '--' : '${selectedTracker.speed.toInt()}',
-                                                            style: TextStyle(
-                                                              fontSize: 38,
-                                                              fontWeight: FontWeight.bold,
-                                                              color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
-                                                              shadows: [
-                                                                Shadow(
-                                                                  color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.4),
-                                                                  blurRadius: 10,
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                          TextSpan(
-                                                            text: ' km/h',
-                                                            style: TextStyle(
-                                                              fontSize: 22,
-                                                              fontWeight: FontWeight.bold,
-                                                              color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
-                                                              shadows: [
-                                                                Shadow(
-                                                                  color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.4),
-                                                                  blurRadius: 10,
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                        ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              // Coluna Ignição
+                                              Expanded(
+                                                child: _buildTelemetryCard(
+                                                  icon: Icons.key_rounded,
+                                                  label: 'IGNIÇÃO',
+                                                  accentColor: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                  valueWidget: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Container(
+                                                        width: 6,
+                                                        height: 6,
+                                                        decoration: BoxDecoration(
+                                                          shape: BoxShape.circle,
+                                                          color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                          boxShadow: [
+                                                            BoxShadow(
+                                                              color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
+                                                              blurRadius: 4,
+                                                              spreadRadius: 0.5,
+                                                            )
+                                                          ],
+                                                        ),
                                                       ),
-                                                    ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        selectedTracker.ignition ? 'Ligado' : 'Desligado',
+                                                        style: TextStyle(
+                                                          fontSize: 14,
+                                                          fontWeight: FontWeight.bold,
+                                                          color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
+                                                          shadows: [
+                                                            Shadow(
+                                                              color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.3),
+                                                              blurRadius: 8,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ),
-                                                ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              // Coluna Sinal GPS
+                                              Expanded(
+                                                child: _buildTelemetryCard(
+                                                  icon: Icons.satellite_alt_rounded,
+                                                  label: 'SINAL GPS',
+                                                  accentColor: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
+                                                  valueWidget: Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    children: [
+                                                      Text(
+                                                        isSignalLost ? 'Sem Sinal' : ((selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal'))),
+                                                        style: TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight: FontWeight.bold,
+                                                          color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
+                                                          shadows: [
+                                                            Shadow(
+                                                              color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF)).withValues(alpha: 0.3),
+                                                              blurRadius: 8,
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      SignalBars(signalStrength: isSignalLost ? 0 : (selectedTracker.signalStrength ?? 4)),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        // Botão de Bloqueio/Desbloqueio de Motor
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 48,
+                                          child: ElevatedButton.icon(
+                                            onPressed: _isSending ? null : () => _sendCommand(
+                                              selectedTracker,
+                                              type: selectedTracker.isBlocked ? 'unblock_engine' : 'block_engine',
+                                              label: selectedTracker.isBlocked ? 'Desbloqueio do Motor' : 'Bloqueio do Motor',
+                                            ),
+                                            icon: _isSending
+                                                ? const SizedBox(
+                                                    width: 18,
+                                                    height: 18,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
+                                                    ),
+                                                  )
+                                                : Icon(
+                                                    selectedTracker.isBlocked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+                                                    color: Colors.black,
+                                                  ),
+                                            label: Text(
+                                              selectedTracker.isBlocked ? 'DESBLOQUEAR VEÍCULO' : 'BLOQUEAR VEÍCULO',
+                                              style: const TextStyle(
+                                                color: Colors.black,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 14,
+                                                letterSpacing: 1.2,
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
-                                            // Coluna Ignição
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'Ignição:',
-                                                    style: TextStyle(
-                                                      color: Colors.white.withValues(alpha: 0.7),
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 12),
-                                                  FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    alignment: Alignment.centerLeft,
-                                                    child: Row(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        Container(
-                                                          width: 8,
-                                                          height: 8,
-                                                          decoration: BoxDecoration(
-                                                            shape: BoxShape.circle,
-                                                            color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                            boxShadow: [
-                                                              BoxShadow(
-                                                                color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
-                                                                blurRadius: 6,
-                                                                spreadRadius: 1,
-                                                              )
-                                                            ],
-                                                          ),
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Text(
-                                                          selectedTracker.ignition ? 'Ligado' : 'Desligado',
-                                                          style: TextStyle(
-                                                            fontSize: 22,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                            shadows: [
-                                                              Shadow(
-                                                                color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.4),
-                                                                blurRadius: 10,
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: selectedTracker.isBlocked ? const Color(0xFF2DE078) : const Color(0xFFFF4C4C),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(12),
                                               ),
+                                              elevation: 0,
                                             ),
-                                            const SizedBox(width: 8),
-                                            // Coluna Sinal GPS
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'Sinal GPS:',
-                                                    style: TextStyle(
-                                                      color: Colors.white.withValues(alpha: 0.7),
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 12),
-                                                  FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    alignment: Alignment.centerLeft,
-                                                    child: Row(
-                                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                                      children: [
-                                                        SignalBars(signalStrength: isSignalLost ? 0 : (selectedTracker.signalStrength ?? 4)),
-                                                        const SizedBox(width: 8),
-                                                        Text(
-                                                          isSignalLost ? 'Sem Sinal' : ((selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal'))),
-                                                          style: TextStyle(
-                                                            fontSize: 22,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
-                                                            shadows: [
-                                                              Shadow(
-                                                                color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF)).withValues(alpha: 0.4),
-                                                                blurRadius: 10,
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       ],
                                     ],

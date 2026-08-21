@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/theme/flow_theme.dart';
@@ -18,6 +20,25 @@ class GuardianTestCommandCenterScreen extends ConsumerStatefulWidget {
 class _GuardianTestCommandCenterScreenState extends ConsumerState<GuardianTestCommandCenterScreen> {
   bool _isPlayingHistory = false;
   int _currentPointIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final selectedId = ref.read(selectedTrackerIdProvider);
+      if (selectedId == null) {
+        final prefs = await SharedPreferences.getInstance();
+        var email = ref.read(currentUserProvider)?.email ?? '';
+        if (email.isEmpty) {
+          email = prefs.getString('auth_user_email') ?? '';
+        }
+        final savedMainId = prefs.getString('tracker_${email}_main_tracker_id');
+        if (savedMainId != null) {
+          ref.read(selectedTrackerIdProvider.notifier).state = savedMainId;
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

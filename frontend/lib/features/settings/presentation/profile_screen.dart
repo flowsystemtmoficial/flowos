@@ -14,6 +14,7 @@ import '../../../../core/auth/auth_service.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/utils/url_helper.dart';
 import '../../../../core/theme/flow_background.dart';
+import '../../tracking/domain/tracking_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -25,6 +26,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _profileImagePath;
   String? _businessLogoPath;
+  String? _selectedMainTrackerId;
   bool _isUploadingPhoto = false;
   bool _isSavingProfile = false;
   bool _initialized = false;
@@ -100,6 +102,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (serverPhoto != null && serverPhoto.isNotEmpty) {
         _profileImagePath = serverPhoto;
       }
+      if (user != null) {
+        final serverMainTrackerId = user['primaryTrackerId'] as String?;
+        if (serverMainTrackerId != null && serverMainTrackerId.isNotEmpty) {
+          _selectedMainTrackerId = serverMainTrackerId;
+          SharedPreferences.getInstance().then((prefs) {
+            prefs.setString('tracker_${_emailController.text}_main_tracker_id', serverMainTrackerId);
+          });
+        }
+      }
     });
   }
 
@@ -126,8 +137,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final savedImagePath = prefs.getString('${userPrefix}profile_image_path');
     final savedBusinessLogoPath = prefs.getString('${globalPrefix}business_logo_path');
 
+    final savedMainTrackerId = prefs.getString('tracker_${userEmail}_main_tracker_id');
+
     if (!mounted) return;
     setState(() {
+      _selectedMainTrackerId = savedMainTrackerId;
       if (savedName != null && savedName.isNotEmpty && _nameController.text.isEmpty) {
         _nameController.text = savedName;
       }
@@ -194,6 +208,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ref.read(appLogoUrlProvider.notifier).state = _businessLogoPath;
     }
 
+    if (_selectedMainTrackerId != null) {
+      await prefs.setString('tracker_${userEmail}_main_tracker_id', _selectedMainTrackerId!);
+      ref.read(selectedTrackerIdProvider.notifier).state = _selectedMainTrackerId;
+    } else {
+      await prefs.remove('tracker_${userEmail}_main_tracker_id');
+    }
+
     try {
       final convex = ref.read(convexClientProvider);
       await convex.mutation('api:updateProfile', {
@@ -202,6 +223,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         'phone': _phoneController.text,
         'username': _usernameController.text,
         'photoUrl': _profileImagePath,
+        'primaryTrackerId': _selectedMainTrackerId,
       });
       ref.invalidate(userContextProvider);
     } catch (e) {
@@ -291,121 +313,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         const SnackBar(content: Text('Logo do negócio atualizada com sucesso!'), backgroundColor: Colors.green),
       );
     }
-  }
-
-  void _showChangePasswordDialog(Color primaryColor) {
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmPasswordController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    bool isUpdating = false;
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: const Color(0xFF09090B),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: Color(0xFF1F2937)),
-              ),
-              title: const Text('Alterar Senha',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              content: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextFormField(
-                        controller: currentPasswordController,
-                        obscureText: true,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        decoration: _inputDecoration('Senha Atual', primaryColor),
-                        validator: (v) => v == null || v.isEmpty ? 'Informe a senha atual' : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: newPasswordController,
-                        obscureText: true,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        decoration: _inputDecoration('Nova Senha (mín. 8 caracteres)', primaryColor),
-                        validator: (v) {
-                          if (v == null || v.length < 8) return 'Mínimo de 8 caracteres';
-                          if (!RegExp(r'[A-Z]').hasMatch(v)) return 'Deve conter uma letra maiúscula';
-                          if (!RegExp(r'[a-z]').hasMatch(v)) return 'Deve conter uma letra minúscula';
-                          if (!RegExp(r'\d').hasMatch(v)) return 'Deve conter um número';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: confirmPasswordController,
-                        obscureText: true,
-                        style: const TextStyle(color: Colors.white, fontSize: 13),
-                        decoration: _inputDecoration('Confirmar Nova Senha', primaryColor),
-                        validator: (v) => v != newPasswordController.text ? 'As senhas não coincidem' : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isUpdating ? null : () => context.pop(),
-                  child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
-                ),
-                ElevatedButton(
-                  onPressed: isUpdating
-                      ? null
-                      : () async {
-                          if (!formKey.currentState!.validate()) return;
-                          setDialogState(() => isUpdating = true);
-                          try {
-                            final prefs = await SharedPreferences.getInstance();
-                            final token = prefs.getString('auth_jwt_token') ?? '';
-                            final authService = ref.read(authServiceProvider);
-                            await authService.changePassword(
-                              token: token,
-                              currentPassword: currentPasswordController.text,
-                              newPassword: newPasswordController.text,
-                            );
-                            if (context.mounted) {
-                              context.pop();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Senha alterada com sucesso!'),
-                                  backgroundColor: Colors.green,
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Erro ao alterar senha: \${e.toString()}'),
-                                  backgroundColor: Colors.redAccent,
-                                ),
-                              );
-                            }
-                          } finally {
-                            setDialogState(() => isUpdating = false);
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-                  child: isUpdating
-                      ? const SizedBox(height: 16, width: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text('Salvar', style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
   }
 
   InputDecoration _inputDecoration(String label, Color primaryColor) {
@@ -540,15 +447,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.verified, color: primaryColor, size: 14),
-                        const SizedBox(width: 4),
-                        Text('Conta Verificada',
-                          style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold, fontSize: 12)),
-                      ],
-                    ),
                   ),
                 ],
               ),
@@ -581,6 +479,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: const TextStyle(color: Colors.white),
             decoration: _inputDecoration('Telefone', primaryColor),
           ),
+          if (config.flavor == Flavor.tracker) ...[
+            const SizedBox(height: 24),
+            const Text('VEÍCULO PRINCIPAL',
+              style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+            const SizedBox(height: 12),
+            ref.watch(trackingStreamProvider).when(
+              data: (trackers) {
+                if (trackers.isEmpty) {
+                  return const Text('Nenhum veículo cadastrado.', style: TextStyle(color: Colors.white70));
+                }
+                final items = trackers.map((t) {
+                  final label = '${t.brand.isNotEmpty ? t.brand : 'VW'} ${t.vehicleModel.isNotEmpty ? t.vehicleModel : 'Gol'} (${t.plate.isNotEmpty ? t.plate.toUpperCase() : 'ABC-1234'})';
+                  return DropdownMenuItem<String>(
+                    value: t.id,
+                    child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                  );
+                }).toList();
+
+                items.insert(0, const DropdownMenuItem<String>(
+                  value: null,
+                  child: Text('Mostrar Todos / Primeiro por Padrão', style: TextStyle(color: Colors.white54, fontSize: 14)),
+                ));
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF09090B),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String?>(
+                      value: trackers.any((t) => t.id == _selectedMainTrackerId) ? _selectedMainTrackerId : null,
+                      items: items,
+                      dropdownColor: const Color(0xFF09090B),
+                      isExpanded: true,
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedMainTrackerId = value;
+                        });
+                      },
+                    ),
+                  ),
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, stack) => Text('Erro ao carregar veículos: $err', style: const TextStyle(color: Colors.redAccent)),
+            ),
+          ],
           const SizedBox(height: 24),
 
           ElevatedButton(
@@ -629,7 +576,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () => _showChangePasswordDialog(primaryColor),
+            onPressed: () => context.pushNamed('profile_change_password'),
             icon: Icon(Icons.lock_outline, color: primaryColor),
             label: const Text('Alterar Senha', style: TextStyle(color: Colors.white)),
             style: OutlinedButton.styleFrom(

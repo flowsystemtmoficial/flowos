@@ -130,7 +130,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
       final pathLine = trip.endLatitude != null && trip.endLongitude != null
           ? '&path=color:0x00f0ff|weight:4|${trip.startLatitude},${trip.startLongitude}|${trip.endLatitude},${trip.endLongitude}'
           : '';
-      mapUrl = 'https://maps.googleapis.com/maps/api/staticmap?size=600x250&maptype=roadmap&$startMarker$endMarker$pathLine&key=$apiKey';
+      mapUrl = 'https://maps.googleapis.com/maps/api/staticmap?size=600x250&maptype=satellite&$startMarker$endMarker$pathLine&key=$apiKey';
     }
 
     return Container(

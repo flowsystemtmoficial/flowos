@@ -35,6 +35,7 @@ import '../../features/finance/presentation/finance_summary_screen.dart';
 import '../../features/finance/presentation/finance_summary_details_screen.dart';
 import '../../features/finance/presentation/finance_metrics_screen.dart';
 import '../../features/settings/presentation/profile_screen.dart';
+import '../../features/settings/presentation/profile_change_password_screen.dart';
 import '../../features/settings/presentation/business_hours_screen.dart';
 import '../../features/settings/presentation/barber_commissions_screen.dart';
 import '../../features/settings/presentation/booking_site_screen.dart';
@@ -416,6 +417,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'profile',
             name: 'profile',
             builder: (context, state) => const ProfileScreen(),
+            routes: [
+              GoRoute(
+                path: 'change-password',
+                name: 'profile_change_password',
+                builder: (context, state) => const ProfileChangePasswordScreen(),
+              ),
+            ],
           ),
           GoRoute(
             path: 'preferences',
