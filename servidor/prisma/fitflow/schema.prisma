@@ -74,6 +74,7 @@ model User {
   username        String?  @unique @db.VarChar(100)
   role            UserRole @default(Employee)
   organizationId  String?  @map("organization_id") @db.Uuid
+  photoUrl        String?  @map("photo_url") @db.VarChar(512)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)

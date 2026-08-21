@@ -623,13 +623,15 @@ export const fitflowQueries = {
     if (!email) return null;
 
     const result = await fitflowPool.query(
-      'SELECT id, name, email, role, organization_id as "organizationId", username FROM users WHERE email = $1 LIMIT 1',
+      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url FROM users WHERE email = $1 LIMIT 1',
       [email]
     );
     const user = result.rows[0];
     if (!user) return null;
 
-    return toConvex(user);
+    const conv = toConvex(user);
+    conv.avatarUrl = user.photo_url;
+    return conv;
   },
 
   // members:getOverviewCounts
@@ -913,6 +915,56 @@ export const fitflowQueries = {
 };
 
 export const fitflowMutations = {
+  // members:updateMyProfile — atualiza a foto do perfil do administrador/usuário logado
+  'members:updateMyProfile': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autorizado.');
+
+    const { imageStorageId, name } = args;
+
+    // Constrói a URL da foto se imageStorageId for fornecido
+    let photoUrl = undefined;
+    if (imageStorageId !== undefined) {
+      if (imageStorageId) {
+        const host = req.headers.host || 'localhost:4000';
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const isProd = host.includes('api.fgaos.com.br');
+        const finalProtocol = isProd ? 'https' : protocol;
+        const baseUrl = `${finalProtocol}://${host}`;
+        photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
+      } else {
+        photoUrl = null;
+      }
+    }
+
+    const fields = [];
+    const values = [];
+    let paramIndex = 1;
+
+    if (photoUrl !== undefined) {
+      fields.push(`photo_url = $${paramIndex++}`);
+      values.push(photoUrl);
+    }
+    if (name !== undefined) {
+      fields.push(`name = $${paramIndex++}`);
+      values.push(name);
+    }
+
+    if (fields.length === 0) {
+      return { success: true };
+    }
+
+    values.push(email);
+    const emailIndex = paramIndex;
+
+    await fitflowPool.query(
+      `UPDATE users SET ${fields.join(', ')} WHERE email = $${emailIndex}`,
+      values
+    );
+
+    return { success: true };
+  },
+
   // auth:login — autenticação por email + senha
   'auth:login': async (req, args) => {
     const { email, password } = args;
