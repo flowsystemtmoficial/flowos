@@ -80,6 +80,10 @@
     3. No callback dos animadores ou streams, se `_isCameraMoving && kIsWeb`, atualize o marcador apenas em memória e marque `_pendingMarkerUpdate = true`, evitando chamar `setState`.
     4. No `onCameraIdle`, defina `_isCameraMoving = false`, limpe `_frozenMarkers` e dispare `setState()` se houver `_pendingMarkerUpdate`.
 
+* **Resiliência de Streams em Conexões Móveis (3G/4G/5G)**:
+  - **Problema**: Disparar `controller.addError(e)` no loop de polling de conexões em tempo real (`watchQuery`) quando ocorre uma falha temporária de internet faz com que a Stream do Dart seja cancelada e encerrada automaticamente, travando a UI do mapa de rastreamento até que o app seja reaberto.
+  - **Regra**: Em streams contínuas de tempo real, capture falhas de conexão/SocketException no bloco `try-catch`, logue o erro em console para fins de diagnóstico, mas **não emita o erro no controller** (`addError`). O timer de polling continuará tentando síncrono e, assim que o sinal de internet do celular retornar, as atualizações do mapa e da ignição se restabelecerão de forma transparente.
+
 ---
 
 ## 3. Safe Areas e Barras de Status do PWA
@@ -92,6 +96,9 @@
 ## 4. Componentização Visual, Responsividade e Localização de Negócio
 
 * **`GlassContainer`**: sempre prefira o widget customizado `GlassContainer` a implementar manualmente `ClipRRect` + `BackdropFilter` + `ImageFilter.blur`. Configure cores de fundo distintas para web (`mobileWebBgColor`, **sólida e opaca**, sem alpha) e nativo (`nativeBgColor`, com a opacidade do tema) — isso evita travamentos/queda de FPS ao renderizar blur na web móvel.
+  - **Contraste em Mapas de Satélite/Híbridos**: Elementos informativos flutuantes de status (ex: banner de modo descanso/sleeping) nunca devem usar fundos transparentes de baixa opacidade (como alpha 0.15) pois ficam ilegíveis sobre o mapa de satélite. Use cores escuras de alta densidade como fundo (`Color(0xFF0F1115)` com opacidade mínima de `95%` ou `0.95`) combinadas com bordas coloridas no tom do status para garantir contraste e leitura imediata.
+  - **Profundidade no Stack**: Banners informativos que flutuam sobre painéis de detalhes inferiores devem ser declarados **depois** dos painéis no `Stack` do Scaffold para serem desenhados por cima deles em caso de sobreposição.
+  - **Evitar Sobreposição Física**: Calcule a propriedade `bottom` do banner flutuante de forma reativa ao estado de minimização do painel (ex: `bottom: showCard ? (_isMinimized ? 210 : 440) : 32`) garantindo que ele suba e fique sempre visível acima do card maximizado.
 * **Overflow horizontal em badges/rótulos**: para `Row` com `mainAxisSize: MainAxisSize.min` contendo texto dinâmico (ex.: badges de plano em headers), envolva em `LayoutBuilder` e limite o texto com `ConstrainedBox` a `(constraints.maxWidth - delta).clamp(0.0, double.infinity)`, com `TextOverflow.ellipsis`.
 * **Marcadores de mapa (tamanho e animação)**:
   * Largura lógica condicional: `(kIsWeb ? 40.0 : 64.0) * pixelRatio`.
@@ -145,6 +152,14 @@
 * **Serviços compostos (combos)**: agendamentos podem ter múltiplos serviços separados por `" + "` (ex.: `"Cabelo + Barba"`). O parser deve separar, somar durações, acumular preços e usar a primeira imagem de serviço válida.
 * **Cards de timeline com altura variável**: use `ListView(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), padding: EdgeInsets.zero)` em vez de `Column`, evitando `RenderFlex` fatal quando as fontes do sistema são ampliadas. Mantenha sincronizada a altura de compactação com o padding vertical.
 * **Visão mensal (PWA/Mobile)**: evite Gantt horizontal ou tabelas com rolagem multi-eixo. Prefira grid tradicional (7 colunas, domingo–sábado) com dots de densidade neon e, ao clicar, um `Bottom Sheet` com a lista cronológica de atendimentos.
+
+* **Fechamento Retroativo de Viagens (Gaps de Sleep)**:
+  - **Contexto**: Quando o veículo desliga a ignição e entra em modo sleep/descanso, o rastreador corta a telemetria física, impedindo o acionamento de temporizadores do servidor.
+  - **Regra**: Ao receber um novo ping de telemetria, o backend deve validar no histórico se o gap de inatividade offline do veículo foi maior que **10 minutos**. Em caso afirmativo, a viagem ativa antiga deve ser encerrada retroativamente no timestamp exato do último ping recebido no histórico antes de iniciar a nova viagem, evitando o agrupamento indevido de rotas longas.
+
+* **Restauração de Preferências no Hot Restart**:
+  - **Problema**: Durante o Hot Restart do Flutter, os providers de estado do Riverpod (como `currentUserProvider`) começam nulos enquanto a sessão é restaurada assincronamente a partir do disco, gerando chaves vazias de preferências de veículos no mapa.
+  - **Regra**: Widgets que realizam consultas por e-mail ou chaves de preferência no primeiro frame da montagem devem ler a chave `'auth_user_email'` diretamente do `SharedPreferences` síncrona/assincronamente como fallback imediato para garantir que o veículo correto seja selecionado de primeira.
 
 ---
 
