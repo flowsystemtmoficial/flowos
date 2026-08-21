@@ -198,7 +198,15 @@
 * **Fallback de Administrador Global no Fitflow**: A função `getFitflowUser(req)` deve conter um fallback especial para `admin@flowos.com`. Caso o usuário logado seja o master admin e não possua uma vinculação de academia no banco, a API deve associar a primeira organização (`organizations`) cadastrada, garantindo a autorização de ações como cadastro de planos.
 * **snake_case → camelCase**: ao retornar registros do backend (ex.: `barber_routes.js`), converta campos snake_case para camelCase (`photo_url` → `photoUrl`) para casar com os modelos Flutter.
 * **Rotas aninhadas**: confira sempre `lib/core/router/router.dart` antes de criar links. Rotas dentro de `routes: [...]` de uma rota pai são absolutas por concatenação (ex.: `services` dentro de `/members` → `/members/services`).
-* **Roteamento de Configurações/Perfil por flavor**: `Flavor.flowos` → `/admin/settings`; demais flavors (ex.: `Flavor.barber`) → `/settings`. Evita sair do Navigator raiz do próprio flavor (erro `!keyReservation.contains(key)`).
+* **Roteamento de Configurações/Perfil por flavor**: Garanta o mapeamento correto e exclusivo de rotas de configurações/perfil de administrador em `FlowCommandCenterHeader` para evitar erros de `Página não encontrada`:
+  * `Flavor.fitflow` → `/admin/perfil`
+  * `Flavor.flowos` → `/admin/settings`
+  * `Flavor.grillflow` → `/grillflow/configuracoes`
+  * Demais flavors (como `Flavor.barber` e `Flavor.tracker`) → `/settings`.
+* **Upload e Persistência de Imagens de Perfil**: No processo de upload de avatares (alunos/admins), o frontend gera um `storageId` temporário via `auth:generateUploadUrl`. O backend deve:
+  * Nas mutations (`createStudent`, `updateStudent`, `updateMyProfile`), receber o `imageStorageId` e, caso fornecido, converter para a URL absoluta da foto (ex: `${baseUrl}/uploads/${imageStorageId}`) e persistir na coluna `photo_url` correspondente no Postgres.
+  * Nas queries (`getMe`, `getStudentById`, listagens de alunos), fazer o mapeamento reverso convertendo a coluna `photo_url` do Postgres para a propriedade `avatarUrl` esperada pelo frontend.
+* **Tratamento de Data de Nascimento no Prontuário**: No frontend, o prontuário do aluno (`member_detail_page.dart`) faz cast de `birthDate` como string e utiliza o método `.split('-')` esperando o formato `YYYY-MM-DD`. O backend deve formatar explicitamente qualquer campo de data de nascimento para string antes de retornar no JSON do Convex-emulado, evitando crashes de tipo/conversão no Flutter Web.
 * **Fallback de nome de perfil (backend)**: em `api:getUserContext`, se a query em `users` local retornar nulo ou nome igual ao e-mail, consulte `auth_users` (global) e use `username` como fallback antes do e-mail completo.
 * **Colisão de chaves do Navigator ao fechar diálogos**: ao navegar a partir de um item dentro de dialog/bottom sheet logo após fechá-lo, capture o `GoRouter` **antes** do pop e navegue dentro de `Future.microtask()`, evitando `!keyReservation.contains(key)`:
 
