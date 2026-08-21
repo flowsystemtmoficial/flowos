@@ -1023,9 +1023,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
       if (_customImageMarkers.containsKey(cacheKey)) {
         expectedIcon = _customImageMarkers[cacheKey]!;
-      } else if (_customImageMarkers.containsKey(defaultUrl) && stoppedDuration == null) {
+      } else if (_customImageMarkers.containsKey(imageUrl)) {
+        expectedIcon = _customImageMarkers[imageUrl]!;
+        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey, stoppedDuration: stoppedDuration);
+      } else if (_customImageMarkers.containsKey(defaultUrl)) {
         expectedIcon = _customImageMarkers[defaultUrl]!;
-        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey);
+        _fetchAndGenerateCustomMarker(imageUrl, color, cacheKey, stoppedDuration: stoppedDuration);
       } else {
         expectedIcon = tracker.ignition
             ? (_neonCyanMarker ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueCyan))
