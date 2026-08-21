@@ -188,7 +188,13 @@ export const fitflowQueries = {
       'SELECT * FROM fit_plans WHERE organization_id = $1 AND active = true ORDER BY name ASC',
       [user.organization_id]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const plan = toConvex(r);
+      // Sincroniza campos esperados pelo frontend legado do Convex
+      plan.amount = (r.price_cents || 0) / 100.0;
+      plan.type = r.duration_days === 1 ? 'daily' : 'monthly';
+      return plan;
+    });
   },
 
   // categories:listByToken — lista as turmas da academia
