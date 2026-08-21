@@ -294,7 +294,11 @@ export const fitflowQueries = {
        ORDER BY name ASC`,
       [user.organization_id]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      conv.avatarUrl = r.photo_url;
+      return conv;
+    });
   },
 
   // payments:listByStudentId — faturas do aluno
@@ -852,7 +856,11 @@ export const fitflowQueries = {
     );
 
     return {
-      page: result.rows.map(r => toConvex(r))
+      page: result.rows.map(r => {
+        const conv = toConvex(r);
+        conv.avatarUrl = r.photo_url;
+        return conv;
+      })
     };
   },
 
@@ -870,7 +878,11 @@ export const fitflowQueries = {
       [user.organization_id]
     );
 
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      conv.avatarUrl = r.photo_url;
+      return conv;
+    });
   },
 
   // testimonials:listByCT
@@ -1215,15 +1227,25 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles } = args;
+    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId } = args;
 
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
 
+    let photoUrl = null;
+    if (imageStorageId) {
+      const host = req.headers.host || 'localhost:4000';
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      const isProd = host.includes('api.fgaos.com.br');
+      const finalProtocol = isProd ? 'https' : protocol;
+      const baseUrl = `${finalProtocol}://${host}`;
+      photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
+    }
+
     await fitflowPool.query(
       `INSERT INTO members 
-       (id, organization_id, name, email, phone, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), 'active', $7, $8, $9, $10, NOW(), NOW())`,
-      [user.organization_id, name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student']]
+       (id, organization_id, name, email, phone, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), 'active', $7, $8, $9, $10, $11, NOW(), NOW())`,
+      [user.organization_id, name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student'], photoUrl]
     );
 
     return { success: true };
@@ -1234,16 +1256,38 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles } = args;
+    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId } = args;
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
+
+    let photoUrlQuery = '';
+    const queryParams = [name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, status, roles];
+    
+    if (imageStorageId !== undefined) {
+      let photoUrl = null;
+      if (imageStorageId) {
+        const host = req.headers.host || 'localhost:4000';
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const isProd = host.includes('api.fgaos.com.br');
+        const finalProtocol = isProd ? 'https' : protocol;
+        const baseUrl = `${finalProtocol}://${host}`;
+        photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
+      }
+      photoUrlQuery = `, photo_url = $11`;
+      queryParams.push(photoUrl);
+    }
+
+    queryParams.push(id, user.organization_id);
+    const idPlaceholder = queryParams.length - 1;
+    const orgPlaceholder = queryParams.length;
 
     await fitflowPool.query(
       `UPDATE members SET
          name = $1, email = $2, phone = $3, cpf = $4, birth_date = $5, plan_id = $6, 
-         category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles),
+         category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles)
+         ${photoUrlQuery},
          updated_at = NOW()
-       WHERE id = $11 AND organization_id = $12`,
-      [name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, status, roles, id, user.organization_id]
+       WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
+      queryParams
     );
 
     return { success: true };
