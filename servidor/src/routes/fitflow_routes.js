@@ -963,12 +963,8 @@ export const fitflowQueries = {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autenticado');
 
-    // Busca usuário e sua organização
-    const userRes = await fitflowPool.query(
-      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
+    // Busca usuário e sua organização de forma resiliente
+    const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
 
     const orgRes = await fitflowPool.query(
@@ -1612,12 +1608,8 @@ export const fitflowActions = {
     if (!email) throw new Error('Não autenticado');
     const { targetPlanName } = args;
 
-    // Obtém o usuário e sua organização
-    const userRes = await fitflowPool.query(
-      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
+    // Obtém o usuário e sua organização de forma resiliente
+    const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
 
     // Atualiza diretamente o plano da organização no banco de dados para simplificar
