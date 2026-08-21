@@ -210,10 +210,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToOnboarding ? null : '/onboarding';
       }
 
-      // 5. Já autenticado e em tela de login/onboarding/contrato → redireciona para home
+      // 5. Já autenticado e em tela de login/onboarding → redireciona para home
       if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && 
           (contractAccepted || config.flavor != Flavor.tracker) &&
-          (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword || isGoingToContract)) {
+          (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword)) {
         return config.initialRoute; 
       }
 
