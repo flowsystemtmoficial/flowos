@@ -956,6 +956,67 @@ export const fitflowQueries = {
       slug: org.subdomain,
       businessType: org.business_type || 'academia'
     };
+  },
+
+  // platformSubscription:getMyPlan — retorna os planos e qual está ativo para a academia
+  'platformSubscription:getMyPlan': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
+    // Busca usuário e sua organização
+    const userRes = await fitflowPool.query(
+      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const user = userRes.rows[0];
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT platform_plan FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const org = orgRes.rows[0];
+    const planName = org ? (org.platform_plan || 'basico') : 'basico';
+
+    const renewalAt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).getTime();
+
+    const planInfo = planName === 'basico' ? {
+      id: 'basico',
+      name: 'Básico',
+      amountCents: 5000, // R$ 50
+      features: [
+        'Controle de Alunos',
+        'Controle de Pagamentos',
+      ]
+    } : {
+      id: 'pro',
+      name: 'Pro',
+      amountCents: 14700, // R$ 147
+      features: [
+        'Controle de Alunos',
+        'Controle de Pagamentos',
+        'Turmas e Horários',
+        'Automação WhatsApp',
+        'Financeiro',
+        'BI / Central de Inteligência',
+      ]
+    };
+
+    return {
+      planName,
+      planStatus: 'active',
+      renewalAt,
+      planInfo,
+      paymentHistory: [
+        {
+          _id: 'payment_1',
+          amountCents: planName === 'basico' ? 5000 : 14700,
+          status: 'paid',
+          paidAt: Date.now() - 5 * 24 * 60 * 60 * 1000,
+          description: `Mensalidade Plano ${planName === 'basico' ? 'Básico' : 'Pro'} - FitFlow`
+        }
+      ]
+    };
   }
 };
 
@@ -1513,67 +1574,6 @@ export const fitflowMutations = {
       [businessType, organizationId]
     );
     return { success: true };
-  },
-
-  // platformSubscription:getMyPlan — retorna os planos e qual está ativo para a academia
-  'platformSubscription:getMyPlan': async (req, args) => {
-    const email = await getUserEmailFromRequest(req);
-    if (!email) throw new Error('Não autenticado');
-
-    // Busca usuário e sua organização
-    const userRes = await fitflowPool.query(
-      'SELECT organization_id FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
-    if (!user || !user.organization_id) throw new Error('Não autorizado');
-
-    const orgRes = await fitflowPool.query(
-      'SELECT platform_plan FROM organizations WHERE id = $1 LIMIT 1',
-      [user.organization_id]
-    );
-    const org = orgRes.rows[0];
-    const planName = org ? (org.platform_plan || 'basico') : 'basico';
-
-    const renewalAt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).getTime();
-
-    const planInfo = planName === 'basico' ? {
-      id: 'basico',
-      name: 'Básico',
-      amountCents: 5000, // R$ 50
-      features: [
-        'Controle de Alunos',
-        'Controle de Pagamentos',
-      ]
-    } : {
-      id: 'pro',
-      name: 'Pro',
-      amountCents: 14700, // R$ 147
-      features: [
-        'Controle de Alunos',
-        'Controle de Pagamentos',
-        'Turmas e Horários',
-        'Automação WhatsApp',
-        'Financeiro',
-        'BI / Central de Inteligência',
-      ]
-    };
-
-    return {
-      planName,
-      planStatus: 'active',
-      renewalAt,
-      planInfo,
-      paymentHistory: [
-        {
-          _id: 'payment_1',
-          amountCents: planName === 'basico' ? 5000 : 14700,
-          status: 'paid',
-          paidAt: Date.now() - 5 * 24 * 60 * 60 * 1000,
-          description: `Mensalidade Plano ${planName === 'basico' ? 'Básico' : 'Pro'} - FitFlow`
-        }
-      ]
-    };
   }
 };
 
