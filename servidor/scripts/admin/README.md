@@ -1,0 +1,17 @@
+# 👤 Scripts de Administração
+
+Scripts utilitários para tarefas administrativas pontuais. Executar localmente com `node`.
+
+> **Requisito:** variáveis de ambiente carregadas (`.env` no diretório `servidor/`)
+
+## Scripts
+
+| Script | Descrição | Uso |
+|---|---|---|
+| `create_admin.js` | Cria um usuário admin na plataforma | `node create_admin.js` |
+| `migrate_imeis_to_traccar.js` | Migra IMEIs de rastreadores para o Traccar | `node migrate_imeis_to_traccar.js` |
+| `mcp-bridge.js` | Ponte HTTP para comandos MCP na VPS (deploy alternativo em redes corporativas) | `node mcp-bridge.js` |
+
+## Sobre o `mcp-bridge.js`
+
+Usado quando a porta 22 (SSH) está bloqueada por firewall corporativo. Expõe a API da VPS localmente para que os comandos MCP sejam roteados via HTTPS na porta 443.

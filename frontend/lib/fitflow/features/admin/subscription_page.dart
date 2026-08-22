@@ -219,7 +219,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Planos e Assinaturas', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              Text('Gerencie seu plano FightFlow', style: TextStyle(color: Colors.white38, fontSize: 12)),
+              Text('Gerencie seu plano Fitflow', style: TextStyle(color: Colors.white38, fontSize: 12)),
             ],
           ),
           const Spacer(),
@@ -655,13 +655,31 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     final isActive = _isCurrentPlan(planId);
 
     IconData planIcon = Icons.star;
+    String coverAsset = 'assets/capas/fitflow_plan_starter.jpg';
     switch (planId) {
-      case 'starter': planIcon = Icons.flash_on_outlined; break;
-      case 'growth': planIcon = Icons.trending_up; break;
-      case 'pro': planIcon = Icons.workspace_premium; break;
-      case 'elite': planIcon = Icons.verified_outlined; break;
-      case 'white-label': planIcon = Icons.diamond_outlined; break;
+      case 'starter':
+        planIcon = Icons.flash_on_outlined;
+        coverAsset = 'assets/capas/fitflow_plan_starter.jpg';
+        break;
+      case 'growth':
+        planIcon = Icons.trending_up;
+        coverAsset = 'assets/capas/fitflow_plan_growth.jpg';
+        break;
+      case 'pro':
+        planIcon = Icons.workspace_premium;
+        coverAsset = 'assets/capas/fitflow_plan_pro.jpg';
+        break;
+      case 'elite':
+        planIcon = Icons.verified_outlined;
+        coverAsset = 'assets/capas/fitflow_plan_elite.jpg';
+        break;
+      case 'white-label':
+        planIcon = Icons.diamond_outlined;
+        coverAsset = 'assets/capas/fitflow_plan_white_label.jpg';
+        break;
     }
+
+    const double coverHeight = 130;
 
     return Container(
       decoration: BoxDecoration(
@@ -689,6 +707,58 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: [
+            // ─── Imagem de capa no topo ───
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Image.asset(
+                coverAsset,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(color: planColor.withValues(alpha: 0.12)),
+              ),
+            ),
+            // ─── Gradiente sobreposto na capa (transição para o conteúdo escuro) ───
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.92),
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            // ─── Tinta de cor do plano suave na capa ───
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      planColor.withValues(alpha: 0.22),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
             // Ícone neon gigante de fundo
             Positioned(
               right: -24,
@@ -703,15 +773,15 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: [
                     Colors.transparent,
-                    planColor.withValues(alpha: 0.7),
+                    planColor.withValues(alpha: 0.85),
                     Colors.transparent,
                   ]),
                 ),
               ),
             ),
-            // Conteúdo completo
+            // Conteúdo completo (abaixo da capa)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              padding: EdgeInsets.fromLTRB(16, coverHeight + 14, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -777,7 +847,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                     ),
                   ),
 
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
 
                   // ─── Divisor ───
                   Container(
@@ -790,7 +860,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                     ),
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
 
                   // ─── Recursos ───
                   Expanded(
@@ -800,7 +870,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                       itemBuilder: (context, fi) {
                         final feature = (plan['features'] as List<dynamic>)[fi].toString();
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.only(bottom: 7),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -820,7 +890,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                                   style: TextStyle(
                                     color: Colors.white.withValues(alpha: 0.75),
                                     fontSize: 11,
-                                    height: 1.35,
+                                    height: 1.3,
                                   ),
                                 ),
                               ),
@@ -831,7 +901,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                     ),
                   ),
 
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
 
                   // ─── Botão de ação ───
                   _buildCardActionButton(plan, planId, planColor, isActive, currentPlan, renewalAt),

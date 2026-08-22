@@ -318,6 +318,26 @@
   ```json
   {"tool": "vps_run_command", "arguments": {"command": "<COMANDO_DOCKER>"}}
   ```
+* **Padrão curl completo para acesso MCP via terminal local**:
+  ```bash
+  MCP_TOKEN=$(grep MCP_SECRET_TOKEN servidor/.env | cut -d'"' -f2)
+  
+  # Executar comando shell:
+  curl -sk -X POST "https://api.fgaos.com.br/mcp/exec" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $MCP_TOKEN" \
+    -d '{"tool": "vps_run_command", "arguments": {"command": "pm2 list"}}' \
+    | python3 -c "import sys,json; d=json.load(sys.stdin); c=d.get('content',[]); t=c[0]['text'] if c else '{}'; o=json.loads(t); print(o.get('stdout','') + o.get('stderr',''))"
+  
+  # Ler arquivo da VPS:
+  curl -sk -X POST "https://api.fgaos.com.br/mcp/exec" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $MCP_TOKEN" \
+    -d '{"tool": "vps_read_file", "arguments": {"path": "/root/servidor_tcp/src/server.js"}}' \
+    | python3 -c "import sys,json; d=json.load(sys.stdin); c=d.get('content',[]); t=c[0]['text'] if c else '{}'; o=json.loads(t); print(o.get('content',''))"
+  ```
+* **Ferramentas disponíveis no `/mcp/exec`**: `vps_run_command` (shell), `vps_read_file` (leitura), `vps_write_file` (escrita). Qualquer outra ferramenta retorna 404.
+* **Formato de resposta**: o retorno é `{ content: [{ type: 'text', text: JSON.stringify({ stdout, stderr }) }] }` — sempre deserializar duas vezes (JSON externo → JSON interno).
 * **Exemplo de UPDATE**:
   ```bash
   docker exec flowos-postgres psql -U flowos_user -d db_guardian -c "UPDATE ecosystem_configs SET video_url = NULL WHERE ecosystem = 'barber_flow';"
@@ -474,3 +494,30 @@
 * **Organização no Workspace**:
   * Guarde e organize esses scripts dentro do diretório `/servidor/scripts/` com nomes explicativos do que realizam.
   * Sempre utilize a extensão de arquivo correta e prefira o formato ESM (JavaScript `.js` com `import` utilizando o `pool` centralizado de `../src/db.js`) para casar com o padrão arquitetural do projeto.
+
+## 28. Estrutura de Pastas do Monorepo e do Servidor
+
+### Raiz do Monorepo (`fgaos/`)
+```
+fgaos/
+├── frontend/          → Flutter multi-flavor (BarberFlow, SentinelaGPS, GrillFlow, FitFlow, Admin)
+├── servidor/          → Backend Node.js (fonte local espelhado em /root/servidor_tcp/ na VPS)
+├── pagina/            → Landing page Next.js
+├── admin_react/       → ⚠️ LEGADO — não editar, não fazer deploy
+├── infra/             → Configs Firebase: google-services.json, sentinelaGPS.json, grillflow.json
+├── docs/              → manuais/, conteúdo/, templates/ (documentação de negócio)
+├── arquivos/          → arquivos operacionais diversos
+└── .agents/           → memória e skills do agente
+```
+
+### Scripts do Servidor (`servidor/scripts/` ↔ `/root/servidor_tcp/scripts/` na VPS)
+```
+scripts/
+├── setup/       → Provisionamento VPS: 00_master_setup.sh até 05_setup_traccar.sh, backup_postgres.sh
+├── admin/       → Utilitários: create_admin.js, simulador_j16.js, simulador_moto.js, mcp-bridge.js
+├── diagnostics/ → Consultas de diagnóstico: query_*.js, check_*.js, test_email.js
+└── migrations/  → ALTER TABLE avulsos (.cjs)
+```
+
+* **Regra**: **Nunca** criar scripts avulsos na raiz de `servidor/scripts/` (local) nem em `/root/servidor_tcp/scripts/` (VPS). Sempre escolher a subpasta correta.
+* **Sincronismo VPS ↔ Local**: ao criar/mover scripts na VPS manualmente, versionar o mesmo arquivo localmente para manter o repositório como fonte da verdade.
