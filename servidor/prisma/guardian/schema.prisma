@@ -173,7 +173,7 @@ model GtCommand {
   notes           String?       @db.Text
   tokenIdentifier String?       @map("token_identifier") @db.VarChar(512)
   status          CommandStatus @default(pending)
-  sentAt          DateTime      @default(now()) @map("sent_at") @db.Timestamptz
+  sentAt          DateTime?     @map("sent_at") @db.Timestamptz
   confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz
   errorMessage    String?       @map("error_message") @db.Text
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz

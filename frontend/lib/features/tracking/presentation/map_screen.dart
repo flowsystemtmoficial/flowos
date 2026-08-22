@@ -1879,7 +1879,42 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                           ],
                                         ),
                                       ),
-                                      
+
+                                      // Banner: Rastreador em modo descanso (sleeping) — dentro do card
+                                      if (selectedTracker.isSleeping) ...[
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                                              width: 1.0,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.bedtime_rounded, size: 14, color: Color(0xFFF59E0B)),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  selectedTracker.lastSeenAt != null
+                                                      ? _formatSleepingBanner(selectedTracker.lastSeenAt!)
+                                                      : 'Rastreador em descanso — última posição conhecida',
+                                                  style: const TextStyle(
+                                                    color: Color(0xFFF59E0B),
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+
                                       if (!_isMinimized) ...[
                                         // Separador horizontal
                                         Padding(
@@ -2061,55 +2096,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
                         ),
 
-                      // Banner: Rastreador em modo descanso (sleeping)
-                      if (selectedTracker.isSleeping)
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: showCard ? (_isMinimized ? 210 : 440) : 32,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 400),
-                            curve: Curves.easeOut,
-                            builder: (ctx, val, child) => Opacity(
-                              opacity: val,
-                              child: Transform.translate(
-                                offset: Offset(0, 12 * (1 - val)),
-                                child: child,
-                              ),
-                            ),
-                            child: GlassContainer(
-                              borderRadius: BorderRadius.circular(14),
-                              blurSigma: 10,
-                              mobileWebBgColor: const Color(0xFF0F1115),
-                              nativeBgColor: const Color(0xFF0F1115).withValues(alpha: 0.95),
-                              border: Border.all(
-                                color: const Color(0xFFF59E0B).withValues(alpha: 0.5),
-                                width: 1.0,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.bedtime_rounded, size: 15, color: Color(0xFFF59E0B)),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      selectedTracker.lastSeenAt != null
-                                          ? _formatSleepingBanner(selectedTracker.lastSeenAt!)
-                                          : 'Rastreador em descanso — última posição conhecida',
-                                      style: const TextStyle(
-                                        color: Color(0xFFF59E0B),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+
                     ],
                   );
                 },
