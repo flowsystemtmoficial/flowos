@@ -569,7 +569,13 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                                   SizedBox(
                                     width: double.infinity,
                                     child: ElevatedButton(
-                                      onPressed: () => context.pop(),
+                                      onPressed: () {
+                                        if (context.canPop()) {
+                                          context.pop();
+                                        } else {
+                                          context.go('/');
+                                        }
+                                      },
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.white.withOpacity(0.1),
                                         foregroundColor: Colors.white,

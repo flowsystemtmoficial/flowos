@@ -819,6 +819,7 @@ class AuthNotifier extends StateNotifier<bool> {
     await prefs.remove(_kUserRole);
     await prefs.remove(_kUserApp);
     await prefs.remove(_kNeedsPwChange);
+    await prefs.remove('tracker_contract_accepted');
 
     // ─── Limpa dados de perfil de TODOS os flavors para evitar vazamento entre contas ───
     // Sem isso, foto/nome/telefone de um usuário ficam no dispositivo para o próximo

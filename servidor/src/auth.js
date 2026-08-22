@@ -641,6 +641,21 @@ router.put('/users/:id', requireAuth, async (req, res) => {
         'UPDATE grill_users SET email = $1, role = $2 WHERE email = $3',
         [newEmail, role === 'grill_admin' ? 'admin' : 'employee', oldEmail]
       );
+    } else if (appFlavor === 'tracker' || appFlavor === 'guardian') {
+      try {
+        // Verifica se já existe um cliente com o novo email em gt_clients
+        const clientExists = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [newEmail]);
+        if (clientExists.rows.length === 0) {
+          await pool.query(
+            'UPDATE gt_clients SET email = $1 WHERE email = $2',
+            [newEmail, oldEmail]
+          );
+        } else {
+          console.warn(`[Auth] gt_clients com email ${newEmail} já existe. Não foi feita a atualização em cascata de email.`);
+        }
+      } catch (err) {
+        console.error('[Auth] Erro ao atualizar em cascata email em gt_clients:', err.message);
+      }
     }
 
     console.log(`[Auth] ✅ Usuário ID ${id} atualizado por ${req.user.email}`);

@@ -63,6 +63,7 @@ import '../../features/settings/presentation/preferences_screen.dart';
 
 import 'grillflow_shell.dart';
 import '../../features/tracking/presentation/guardian_command_center_screen.dart';
+import '../../features/tracking/presentation/widgets/tracker_setup_gate.dart';
 import '../../features/tracking/presentation/guardian_test_command_center_screen.dart';
 import '../../features/tracking/presentation/map_screen.dart';
 import '../../features/tracking/presentation/guardian_admin_dashboard.dart';
@@ -163,6 +164,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isRoleAllowed = ref.read(isRoleAllowedProvider);
 
       final contractAcceptedAsync = ref.read(clientContractAcceptedProvider);
+      
+      // Se estiver carregando o status do contrato, segura o redirecionamento para evitar flicker
+      if (isAuth && contractAcceptedAsync.isLoading) {
+        return null;
+      }
+
       final contractAccepted = contractAcceptedAsync.value ?? false;
 
       final isGoingToLogin = state.uri.path == '/login';
@@ -647,7 +654,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/guardian-center',
         name: 'guardian_center',
-        builder: (context, state) => const FlowBackground(child: GuardianCommandCenterScreen()),
+        builder: (context, state) => const FlowBackground(
+          child: TrackerSetupGate(
+            child: GuardianCommandCenterScreen(),
+          ),
+        ),
       ),
       GoRoute(
         path: '/guardian-center-test',
@@ -661,7 +672,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) {
-          return FlowBackground(child: child);
+          return FlowBackground(
+            child: TrackerSetupGate(
+              child: child,
+            ),
+          );
         },
         routes: [
           GoRoute(
@@ -692,14 +707,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/vehicles',
         name: 'tracker_vehicles',
-        builder: (context, state) => const GuardianVehiclesScreen(),
+        builder: (context, state) => const TrackerSetupGate(
+          child: GuardianVehiclesScreen(),
+        ),
       ),
       GoRoute(
         path: '/edit-vehicle',
         name: 'tracker_edit_vehicle',
         builder: (context, state) {
           final tracker = state.extra as TrackerModel;
-          return GuardianEditVehicleScreen(tracker: tracker);
+          return TrackerSetupGate(
+            child: GuardianEditVehicleScreen(tracker: tracker),
+          );
         },
       ),
       GoRoute(

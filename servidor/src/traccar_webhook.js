@@ -230,6 +230,14 @@ router.post('/', async (req, res) => {
     return;
   }
 
+  // Se for um webhook de evento (objeto event presente) e chegou até aqui, significa que é um
+  // evento que não requer processamento de posição (como deviceIgnitionOn/Off, etc.).
+  // Retornamos para evitar processar a posição em duplicidade (pois o webhook de posições já trata).
+  if (event) {
+    console.log(`[Webhook] Evento "${eventType}" com posição recebida — ignorado para evitar duplicidade`);
+    return;
+  }
+
   // ── Evento de Posição ─────────────────────────────────────────────────────
   if (!position) {
     console.log(`[Webhook] Evento ${eventType} sem posição — ignorado`);

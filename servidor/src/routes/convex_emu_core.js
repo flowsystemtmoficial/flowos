@@ -112,13 +112,13 @@ export async function getUserEmailFromRequest(req) {
   }
   try {
     const payload = jwt.verify(token, JWT_SECRET);
-    // Lê email diretamente do payload (mais eficiente)
-    if (payload.email) return payload.email;
-    // Fallback: busca por sub (id)
+    // Prioriza busca pelo sub (id) no banco de dados para refletir alterações de e-mail em tempo real
     if (payload.sub) {
       const res = await pool.query('SELECT email FROM auth_users WHERE id = $1 LIMIT 1', [payload.sub]);
       if (res.rows.length > 0) return res.rows[0].email;
     }
+    // Fallback: Lê email diretamente do payload
+    if (payload.email) return payload.email;
     return null;
   } catch (e) {
     console.error('[Convex Emu] Falha ao verificar JWT:', e.message);

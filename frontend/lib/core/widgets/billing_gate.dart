@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../network/convex_client.dart';
+import '../../features/tracking/presentation/guardian_billing_screen.dart';
 
 // Provider que verifica status de inadimplência do usuário atual
 final billingStatusProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
@@ -30,7 +31,7 @@ class BillingGate extends ConsumerWidget {
 
     return billingAsync.when(
       loading: () => child,
-      error: (_, __) => child,
+      error: (err, stack) => child,
       data: (status) {
         final bool isBlocked = status['isBlocked'] == true;
         final int daysOverdue = (status['daysOverdue'] as num?)?.toInt() ?? 0;
@@ -152,7 +153,7 @@ class _OverdueBanner extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Overlay de bloqueio completo (3+ dias de atraso)
 // ─────────────────────────────────────────────────────────────────────────────
-class _BlockedOverlay extends StatelessWidget {
+class _BlockedOverlay extends ConsumerStatefulWidget {
   final int daysOverdue;
   final bool isFirstAccess;
   final VoidCallback onGoToBilling;
@@ -162,6 +163,57 @@ class _BlockedOverlay extends StatelessWidget {
     this.isFirstAccess = false,
     required this.onGoToBilling,
   });
+
+  @override
+  ConsumerState<_BlockedOverlay> createState() => _BlockedOverlayState();
+}
+
+class _BlockedOverlayState extends ConsumerState<_BlockedOverlay> {
+  bool _isProcessing = false;
+
+  Future<void> _handlePaymentGeneration() async {
+    setState(() => _isProcessing = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      final rawInvoice = await convex.mutation('gt_billing:createPayment', {
+        'invoiceType': 'installation',
+      });
+      if (rawInvoice != null) {
+        final invoiceMap = Map<String, dynamic>.from(rawInvoice);
+        if (mounted) {
+          showDialog(
+            context: context,
+            barrierDismissible: false,
+            builder: (context) => PixPaymentModal(invoice: invoiceMap, isPersistent: true),
+          ).then((isPaid) {
+            if (!mounted) return;
+            if (isPaid == true) {
+              ref.invalidate(billingStatusProvider);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('✅ Pagamento confirmado! Obrigado.'),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            }
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Falha ao gerar cobrança PIX: $e'),
+            backgroundColor: Colors.red.withValues(alpha: 0.8),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -184,19 +236,19 @@ class _BlockedOverlay extends StatelessWidget {
                         height: 100,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isFirstAccess
+                          color: widget.isFirstAccess
                               ? Colors.purple.withValues(alpha: 0.1)
                               : Colors.red.withValues(alpha: 0.1),
                           border: Border.all(
-                            color: isFirstAccess
+                            color: widget.isFirstAccess
                                 ? Colors.purple.withValues(alpha: 0.3)
                                 : Colors.red.withValues(alpha: 0.3),
                             width: 2,
                           ),
                         ),
                         child: Icon(
-                          isFirstAccess ? Icons.rocket_launch_rounded : Icons.lock_rounded,
-                          color: isFirstAccess ? Colors.purple : Colors.red,
+                          widget.isFirstAccess ? Icons.rocket_launch_rounded : Icons.lock_rounded,
+                          color: widget.isFirstAccess ? Colors.purple : Colors.red,
                           size: 48,
                         ),
                       ),
@@ -204,7 +256,7 @@ class _BlockedOverlay extends StatelessWidget {
 
                       // Título
                       Text(
-                        isFirstAccess ? 'PRIMEIRO ACESSO PENDENTE' : 'ACESSO SUSPENSO',
+                        widget.isFirstAccess ? 'PRIMEIRO ACESSO PENDENTE' : 'ACESSO SUSPENSO',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -217,9 +269,9 @@ class _BlockedOverlay extends StatelessWidget {
 
                       // Subtítulo
                       Text(
-                        isFirstAccess
+                        widget.isFirstAccess
                             ? 'Sua conta necessita da ativação inicial. Para começar a usar o Sentinela GPS, realize o pagamento da taxa de instalação.'
-                            : 'Sua conta está com pagamento em atraso há $daysOverdue dias. '
+                            : 'Sua conta está com pagamento em atraso há ${widget.daysOverdue} dias. '
                               'Para continuar usando o Sentinela GPS, regularize seu pagamento.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -234,12 +286,12 @@ class _BlockedOverlay extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         decoration: BoxDecoration(
-                          color: isFirstAccess
+                          color: widget.isFirstAccess
                               ? Colors.purple.withValues(alpha: 0.08)
                               : Colors.red.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isFirstAccess
+                            color: widget.isFirstAccess
                                 ? Colors.purple.withValues(alpha: 0.2)
                                 : Colors.red.withValues(alpha: 0.2),
                           ),
@@ -248,18 +300,18 @@ class _BlockedOverlay extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              isFirstAccess ? Icons.info_outline : Icons.warning_amber_rounded,
-                              color: isFirstAccess ? Colors.purple : Colors.red,
+                              widget.isFirstAccess ? Icons.info_outline : Icons.warning_amber_rounded,
+                              color: widget.isFirstAccess ? Colors.purple : Colors.red,
                               size: 16,
                             ),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                isFirstAccess
+                                widget.isFirstAccess
                                     ? 'O rastreamento estará disponível imediatamente após a confirmação do pagamento.'
                                     : 'Rastreamento e todos os recursos estão suspensos até regularização.',
                                 style: TextStyle(
-                                  color: isFirstAccess
+                                  color: widget.isFirstAccess
                                       ? Colors.purple.withValues(alpha: 0.85)
                                       : Colors.red.withValues(alpha: 0.85),
                                   fontSize: 12,
@@ -276,33 +328,44 @@ class _BlockedOverlay extends StatelessWidget {
                         width: double.infinity,
                         height: 52,
                         child: ElevatedButton(
-                          onPressed: onGoToBilling,
+                          onPressed: widget.isFirstAccess
+                              ? (_isProcessing ? null : _handlePaymentGeneration)
+                              : widget.onGoToBilling,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isFirstAccess ? Colors.purple : const Color(0xFF00E5FF),
-                            foregroundColor: isFirstAccess ? Colors.white : Colors.black,
+                            backgroundColor: widget.isFirstAccess ? Colors.purple : const Color(0xFF00E5FF),
+                            foregroundColor: widget.isFirstAccess ? Colors.white : Colors.black,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
                             elevation: 0,
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                isFirstAccess ? Icons.rocket_launch_rounded : Icons.payment_rounded,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                isFirstAccess ? 'PAGAR TAXA DE ADESÃO' : 'REGULARIZAR PAGAMENTO',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.5,
-                                  fontSize: 14,
+                          child: _isProcessing
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      widget.isFirstAccess ? Icons.rocket_launch_rounded : Icons.payment_rounded,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      widget.isFirstAccess ? 'PAGAR TAXA DE ADESÃO' : 'REGULARIZAR PAGAMENTO',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.5,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                       const SizedBox(height: 16),

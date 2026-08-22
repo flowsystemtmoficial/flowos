@@ -58,8 +58,12 @@ final userContextProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
 // ─────────────────────────────────────────────────────────────────────────────
 
 final clientContractAcceptedProvider = StateNotifierProvider<ContractAcceptedNotifier, AsyncValue<bool>>((ref) {
+  // Assiste ao estado de autenticação e usuário atual para reavaliar o contrato reativamente ao mudar de conta ou logar/deslogar
+  ref.watch(authStateProvider);
+  ref.watch(currentUserProvider);
   return ContractAcceptedNotifier(ref);
 });
+
 
 class ContractAcceptedNotifier extends StateNotifier<AsyncValue<bool>> {
   final Ref ref;
