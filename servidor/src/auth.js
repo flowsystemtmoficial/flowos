@@ -868,6 +868,29 @@ router.post('/upload', requireAuth, upload.single('file'), (req, res) => {
   }
 });
 
+// ── POST /auth/check-email ────────────────────────────────────────────────────
+// Verifica se um e-mail está cadastrado em um app específico.
+// Retorna { exists: true/false } — usado para feedback em tempo real no frontend.
+router.post('/check-email', async (req, res) => {
+  const email = (req.body.email || '').trim().toLowerCase();
+  const app   = (req.body.app   || '').trim().toLowerCase();
+
+  if (!email || !app) {
+    return res.status(400).json({ error: 'E-mail e app são obrigatórios.' });
+  }
+
+  try {
+    const result = await pool.query(
+      'SELECT id FROM auth_users WHERE email = $1 AND app = $2 AND active = true LIMIT 1',
+      [email, app]
+    );
+    return res.json({ exists: result.rows.length > 0 });
+  } catch (err) {
+    console.error('[Auth] Erro no check-email:', err.message);
+    return res.status(500).json({ error: 'Erro interno.' });
+  }
+});
+
 // ── POST /auth/forgot-password ────────────────────────────────────────────────
 router.post('/forgot-password', async (req, res) => {
   const email = (req.body.email || '').trim().toLowerCase();

@@ -198,6 +198,23 @@ class AuthService {
   }
 
   /// Solicita código de recuperação de senha
+  /// Verifica se um e-mail está cadastrado em um determinado app
+  Future<bool> checkEmail(String email, {String app = 'tracker'}) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/auth/check-email');
+      final response = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'email': email, 'app': app}),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['exists'] == true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<void> forgotPassword(String email) async {
     final uri = Uri.parse('$_baseUrl/auth/forgot-password');
     final response = await http.post(
