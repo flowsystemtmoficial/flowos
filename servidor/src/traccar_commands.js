@@ -201,7 +201,7 @@ export async function sendPendingCommandsViaTraccar(imei) {
       `SELECT c.id, c.command_type AS "commandType", c.payload
        FROM gt_commands c
        JOIN gt_trackers t ON t.id = c.tracker_id
-       WHERE t.imei = $1 AND c.status = 'pending'
+       WHERE t.imei = $1 AND c.status = 'pending' AND c.sent_at IS NULL
        ORDER BY c.created_at ASC`,
       [imei]
     );
@@ -215,24 +215,11 @@ export async function sendPendingCommandsViaTraccar(imei) {
     for (const cmd of commands) {
       const res = await sendCommandViaTraccar(imei, cmd.commandType, cmd.payload);
       if (res.success) {
+        // Marcamos apenas como enviado (sent_at), mantendo status 'pending' até o webhook confirmar
         await pool.query(
-          `UPDATE gt_commands SET status = 'confirmed', confirmed_at = NOW() WHERE id = $1`,
+          `UPDATE gt_commands SET sent_at = NOW() WHERE id = $1`,
           [cmd.id]
         );
-        
-        // Atualiza o estado is_blocked do tracker localmente no banco
-        if (cmd.commandType === 'block_engine' || cmd.commandType === 'block_engine_force') {
-          await pool.query(
-            `UPDATE gt_trackers SET is_blocked = true, updated_at = NOW() WHERE imei = $1`,
-            [imei]
-          );
-        } else if (cmd.commandType === 'unblock_engine') {
-          await pool.query(
-            `UPDATE gt_trackers SET is_blocked = false, updated_at = NOW() WHERE imei = $1`,
-            [imei]
-          );
-        }
-        
         sent++;
       } else {
         await pool.query(

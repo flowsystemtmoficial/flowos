@@ -429,12 +429,53 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
               }
 
               if (!finished && seconds >= 15) {
-                setModalState(() {
-                  step = 'timeout';
-                  message = '⚠️ Sem resposta do veículo.';
-                  errorDetail = 'O sinal de internet do rastreador pode estar fraco ou o aparelho em repouso.';
-                  logs.add('> TIMEOUT: SEM RESPOSTA.');
-                });
+                if ((type == 'block_engine' || type == 'unblock_engine') &&
+                    tracker.simCard != null && tracker.simCard!.trim().isNotEmpty) {
+                  setModalState(() {
+                    message = 'Sem resposta GPRS. Acionando SMS...';
+                    logs.add('> GPRS TIMEOUT: SEM RESPOSTA.');
+                    logs.add('> INICIANDO FALLBACK AUTOMÁTICO VIA SMS...');
+                  });
+                  
+                  try {
+                    final smsText = _getPayloadForTracker(tracker, type);
+                    logs.add('> ENVIANDO SMS: "$smsText"');
+                    
+                    await convex.mutation('gt_sms:sendCommand', {
+                      'trackerId': tracker.id,
+                      'text': smsText,
+                    });
+                    
+                    finished = true;
+                    setModalState(() {
+                      step = 'success';
+                      message = '✅ Comando disparado via SMS!';
+                      logs.add('> SMS ENVIADO COM SUCESSO VIA GATEWAY!');
+                      logs.add('> OPERAÇÃO FINALIZADA COM SUCESSO.');
+                    });
+                    
+                    Future.delayed(const Duration(milliseconds: 2500), () {
+                      if (dialogCtx.mounted) {
+                        Navigator.pop(dialogCtx);
+                      }
+                    });
+                  } catch (e) {
+                    finished = true;
+                    setModalState(() {
+                      step = 'failed';
+                      message = '❌ Falha no fallback de SMS.';
+                      errorDetail = e.toString().replaceAll('Exception: ', '');
+                      logs.add('> ERRO NO DISPARO DO SMS: $errorDetail');
+                    });
+                  }
+                } else {
+                  setModalState(() {
+                    step = 'timeout';
+                    message = '⚠️ Sem resposta do veículo.';
+                    errorDetail = 'O sinal de internet do rastreador pode estar fraco ou o aparelho em repouso.';
+                    logs.add('> TIMEOUT: SEM RESPOSTA.');
+                  });
+                }
               }
             } catch (e) {
               setModalState(() {

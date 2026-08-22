@@ -39,6 +39,7 @@ import {
   listTraccarDevices,
 } from './traccar_commands.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
+import { processSmsFallbacks } from './sms_helpers.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -382,4 +383,11 @@ app.listen(HTTP_PORT, () => {
       console.error('[Watchdog] Erro ao executar watchdog:', err.message);
     }
   }, 1 * 60 * 1000);
+
+  // ── Watchdog de Fallback de SMS Automático ──────────────────────────────────
+  // A cada 15 segundos, verifica se comandos de bloqueio/desbloqueio falharam no GPRS
+  // por mais de 30 segundos sem confirmação e realiza o fallback automático via SMS.
+  setInterval(async () => {
+    await processSmsFallbacks();
+  }, 15 * 1000);
 });

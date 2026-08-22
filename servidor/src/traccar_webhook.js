@@ -37,6 +37,8 @@ import {
   reportPositionPg,
   setTrackerOfflinePg,
   updateTrackerHeartbeatPg,
+  updateTrackerBlockStatusPg,
+  pool,
 } from './db.js';
 
 const router = express.Router();
@@ -150,6 +152,56 @@ router.post('/', async (req, res) => {
     imeiToTraccarId.set(imei, device.id);
   } else {
     await ensureDeviceRegistered(imei);
+  }
+
+  // ── Evento de Resultado de Comando (commandResult) ─────────────────────────
+  if (eventType === 'commandResult') {
+    try {
+      const resultText = event?.attributes?.result || '';
+      console.log(`[Webhook] 📥 Command Result para IMEI ${imei}: "${resultText}"`);
+      
+      // 1. Busca o tracker no banco
+      const trackerRes = await pool.query('SELECT id FROM gt_trackers WHERE imei = $1', [imei]);
+      if (trackerRes.rows.length > 0) {
+        const trackerId = trackerRes.rows[0].id;
+        
+        // 2. Busca o comando mais recente pendente
+        const cmdRes = await pool.query(
+          `SELECT id, command_type FROM gt_commands
+           WHERE tracker_id = $1 AND status = 'pending'
+           ORDER BY sent_at DESC, created_at DESC
+           LIMIT 1`,
+          [trackerId]
+        );
+        
+        if (cmdRes.rows.length > 0) {
+          const cmd = cmdRes.rows[0];
+          console.log(`[Webhook] Encontrado comando correspondente: ID ${cmd.id}, Tipo ${cmd.command_type}`);
+          
+          // 3. Atualiza o status do comando para confirmed
+          await pool.query(
+            `UPDATE gt_commands
+             SET status = 'confirmed', confirmed_at = NOW(), error_message = $1
+             WHERE id = $2`,
+            [`Confirmado via Webhook: ${resultText}`, cmd.id]
+          );
+          
+          // 4. Se for bloqueio ou desbloqueio, atualiza o status no tracker
+          if (cmd.command_type === 'block_engine' || cmd.command_type === 'block_engine_force') {
+            await updateTrackerBlockStatusPg(imei, true);
+            console.log(`[Webhook] Estado de bloqueio do motor atualizado para BLOQUEADO (true) para IMEI ${imei}`);
+          } else if (cmd.command_type === 'unblock_engine') {
+            await updateTrackerBlockStatusPg(imei, false);
+            console.log(`[Webhook] Estado de bloqueio do motor atualizado para DESBLOQUEADO (false) para IMEI ${imei}`);
+          }
+        } else {
+          console.log(`[Webhook] Nenhum comando pendente encontrado para o tracker ${trackerId}`);
+        }
+      }
+    } catch (err) {
+      console.error(`[Webhook] Erro ao processar commandResult para IMEI ${imei}:`, err.message);
+    }
+    return;
   }
 
   // ── Eventos de Conexão/Desconexão ─────────────────────────────────────────

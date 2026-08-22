@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /** Aceternity-style SVG spotlight beam. */
-export function Spotlight({ className }: { className?: string }) {
+export function Spotlight({ className, fill = "white" }: { className?: string; fill?: string }) {
   return (
     <svg
       className={cn(
@@ -19,7 +19,7 @@ export function Spotlight({ className }: { className?: string }) {
           rx="1924.71"
           ry="273.501"
           transform="matrix(-0.822377 -0.568943 -0.568943 0.822377 3631.88 2291.09)"
-          fill="currentColor"
+          fill={fill}
           fillOpacity="0.18"
         />
       </g>

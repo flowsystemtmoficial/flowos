@@ -2,6 +2,7 @@ import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, isTrackerAdmin, detectStops, execPromise } from './convex_emu_core.js';
 import { registerImeiInTraccar } from '../traccar_commands.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
+import { sendSmsGateway } from '../sms_helpers.js';
 
 export const trackerQueries = {
   'system:getVpsMetrics': async (req, args) => {
@@ -582,6 +583,46 @@ export const trackerMutations = {
   },
 
   'gt_commands:send': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) {
+      const err = new Error('Não autenticado.');
+      err.statusCode = 401;
+      throw err;
+    }
+
+    const isAdmin = await isTrackerAdmin(email);
+    if (!isAdmin) {
+      const checkRes = await pool.query(
+        `SELECT t.id 
+         FROM gt_trackers t
+         JOIN gt_vehicles v ON t.vehicle_id = v.id
+         JOIN gt_clients c ON v.client_id = c.id
+         WHERE t.id = $1 AND LOWER(c.email) = LOWER($2)`,
+        [args.trackerId, email]
+      );
+      if (checkRes.rows.length === 0) {
+        const err = new Error('Não autorizado a enviar comandos para este rastreador.');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
+    // Validação de segurança: Não permitir bloqueio se velocidade for superior a 20 km/h
+    if (args.commandType === 'block_engine' || args.commandType === 'block_engine_force') {
+      const trackerRes = await pool.query(
+        `SELECT last_speed FROM gt_trackers WHERE id = $1`,
+        [args.trackerId]
+      );
+      if (trackerRes.rows.length > 0) {
+        const speed = trackerRes.rows[0].last_speed || 0;
+        if (speed > 20) {
+          const err = new Error('Erro de segurança: Não é possível bloquear o veículo em movimento acima de 20 km/h.');
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+    }
+
     if (args.commandType === 'block_engine' || args.commandType === 'unblock_engine') {
       await pool.query(
         `UPDATE gt_commands
@@ -595,7 +636,7 @@ export const trackerMutations = {
 
     const result = await pool.query(
       `INSERT INTO gt_commands (id, tracker_id, command_type, payload, notes, status, sent_at, created_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'pending', NOW(), NOW())
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'pending', NULL, NOW())
        RETURNING id`,
       [args.trackerId, args.commandType, args.payload || '', args.notes || '']
     );
@@ -657,38 +698,27 @@ export const trackerMutations = {
       throw new Error('Este rastreador não possui um Chip SIM cadastrado para receber SMS.');
     }
 
-    // 2. Verifica se existe o gateway configurado no .env
-    const gatewayUrl = process.env.SMS_GATEWAY_URL; 
-    const gatewayApiKey = process.env.SMS_GATEWAY_KEY;
-
-    if (!gatewayUrl) {
-      throw new Error('Nenhum gateway de SMS configurado no servidor. Configure a variável SMS_GATEWAY_URL no arquivo .env.');
+    // 2. Valida autorização do usuário para o veículo
+    const isAdmin = await isTrackerAdmin(email);
+    if (!isAdmin) {
+      const checkRes = await pool.query(
+        `SELECT t.id 
+         FROM gt_trackers t
+         JOIN gt_vehicles v ON t.vehicle_id = v.id
+         JOIN gt_clients c ON v.client_id = c.id
+         WHERE t.id = $1 AND LOWER(c.email) = LOWER($2)`,
+        [trackerId, email]
+      );
+      if (checkRes.rows.length === 0) {
+        const err = new Error('Não autorizado a enviar comandos para este rastreador.');
+        err.statusCode = 403;
+        throw err;
+      }
     }
 
-    console.log(`[SMS Service] Disparando SMS para ${phone}. Texto: "${text}" via ${gatewayUrl}`);
-
-    // 3. Dispara a requisição HTTP para o Gateway de SMS
+    // 3. Dispara o SMS via helper unificado
     try {
-      const response = await fetch(gatewayUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(gatewayApiKey ? { 'Authorization': `Bearer ${gatewayApiKey}`, 'x-api-key': gatewayApiKey } : {})
-        },
-        body: JSON.stringify({
-          to: phone,
-          message: text,
-          number: phone, 
-          text: text
-        })
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`Resposta do gateway: ${response.status} - ${errText}`);
-      }
-
-      const resData = await response.json().catch(() => ({}));
+      const resData = await sendSmsGateway(phone, text);
       return { success: true, gatewayResponse: resData };
     } catch (err) {
       console.error('[SMS Service] Erro ao disparar SMS pelo gateway:', err.message);
