@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'plan_upgrade_bottom_sheet.dart';
-import 'package:go_router/go_router.dart';
 
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
@@ -127,7 +129,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
       if (!mounted) return;
       final currentPlan = data != null ? ((data as Map)['planName'] ?? 'gratuito').toString() : 'gratuito';
-      final planIdToFind = currentPlan == 'basico' ? 'growth' : currentPlan;
+      final planIdToFind = (currentPlan == 'basico' || currentPlan == 'starter') ? 'starter' : currentPlan;
       final idx = _allPlans.indexWhere((p) => p['id'] == planIdToFind);
       final targetPage = idx >= 0 ? idx : 2;
 
@@ -164,9 +166,9 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   bool _isCurrentPlan(String planId) {
-    final currentPlan = _planData?['planName'] as String? ?? 'basico';
-    if (currentPlan == 'basico') {
-      return planId == 'growth' || planId == 'basico';
+    final currentPlan = _planData?['planName'] as String? ?? 'starter';
+    if (currentPlan == 'basico' || currentPlan == 'starter') {
+      return planId == 'starter' || planId == 'basico';
     }
     return planId == currentPlan;
   }
@@ -175,59 +177,50 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      body: AnimatedBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildAppBar(),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00))))
-                    : _error != null
-                        ? _buildError()
-                        : FadeTransition(opacity: _fadeAnim, child: _buildContent()),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAppBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F0F0F),
-        border: Border(bottom: BorderSide(color: Color(0xFF1E1E1E))),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => context.pop(),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
             child: Container(
-              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(12),
+                color: Colors.transparent,
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1.0,
+                  ),
+                ),
               ),
-              child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
             ),
           ),
-          const SizedBox(width: 12),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Planos e Assinaturas', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              Text('Gerencie seu plano Fitflow', style: TextStyle(color: Colors.white38, fontSize: 12)),
-            ],
+        ),
+        title: Text(
+          'Planos e Assinaturas',
+          style: GoogleFonts.outfit(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.2,
           ),
-          const Spacer(),
+        ),
+        actions: [
           IconButton(
             onPressed: _loadPlan,
             icon: const Icon(Icons.refresh, color: Colors.white54, size: 20),
           ),
         ],
+      ),
+      body: AnimatedBackground(
+        child: SafeArea(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00))))
+              : _error != null
+                  ? _buildError()
+                  : FadeTransition(opacity: _fadeAnim, child: _buildContent()),
+        ),
       ),
     );
   }
@@ -1125,7 +1118,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     String? initialSubscriptionPaymentId,
     String? initialSelectedPlanId,
   }) async {
-    final result = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1141,7 +1134,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         initialSelectedPlanId: initialSelectedPlanId,
       ),
     );
-    if (result == true && mounted) {
+    if (mounted) {
       _loadPlan();
     }
   }

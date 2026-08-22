@@ -22,6 +22,7 @@ import '../../features/admin/admin_settings_page.dart';
 import '../../features/admin/admin_preferences_page.dart';
 import '../../features/admin/members_page.dart';
 import '../../features/admin/members_list_page.dart';
+import '../../features/admin/financeiro_hub_page.dart';
 import '../../features/admin/classes_page.dart';
 import '../../features/admin/classes_list_page.dart';
 import '../../features/admin/modalities_list_page.dart';
@@ -476,8 +477,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/admin/financeiro',
-                builder: (context, state) =>
-                    const FinanceiroPage(storeEnabled: true),
+                builder: (context, state) => const FinanceiroHubPage(),
+                routes: [
+                  GoRoute(
+                    path: 'dashboard',
+                    builder: (context, state) =>
+                        const FinanceiroPage(storeEnabled: true),
+                  ),
+                ],
               ),
             ],
           ),

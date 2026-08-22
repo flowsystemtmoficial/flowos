@@ -40,6 +40,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   final _yearController = TextEditingController(text: DateTime.now().year.toString());
   final _colorController = TextEditingController();
 
+  String? _selectedProductId;
   String _selectedRole = '';
   String _selectedPlanStr = 'AgendaOsPlan.allAccess';
   bool _cadastrarMoto = false;
@@ -47,10 +48,26 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   bool _isUploadingImage = false;
   bool _isSaving = false;
 
+  static const Map<String, String> _productLabels = {
+    'flowos': 'FlowOS (Administração Geral)',
+    'barberflow': 'BarberFlow',
+    'grillflow': 'GrillFlow',
+    'fitflow': 'FitFlow',
+    'guardian': 'Guardian (Rastreamento)',
+  };
+
   @override
   void initState() {
     super.initState();
-    final roles = _getRoleOptions();
+    final productOpts = _getProductOptions();
+    if (widget.productId != 'all' && productOpts.containsKey(widget.productId)) {
+      _selectedProductId = widget.productId;
+    } else if (productOpts.length == 1) {
+      _selectedProductId = productOpts.keys.first;
+    } else {
+      _selectedProductId = productOpts.keys.first;
+    }
+    final roles = _getRoleOptionsFor(_selectedProductId!);
     _selectedRole = roles.keys.first;
   }
 
@@ -68,54 +85,59 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
     super.dispose();
   }
 
-  Map<String, String> _getRoleOptions() {
+  Map<String, Map<String, String>> get _roleCatalog => {
+        'flowos': {
+          'flowos_admin': 'Admin FlowOS',
+        },
+        'barberflow': {
+          'barber_admin': 'Administrador',
+          'barber': 'Barbeiro',
+          'barber_receptionist': 'Recepcionista',
+        },
+        'grillflow': {
+          'grill_admin': 'Administrador',
+          'grill_garcom': 'Garçom',
+          'grill_cozinheiro': 'Cozinheiro',
+          'grill_caixa': 'Caixa',
+        },
+        'fitflow': {
+          'fitflow_admin': 'Administrador',
+          'fitflow_user': 'Aluno/Usuário',
+        },
+        'guardian': {
+          'tracker_admin': 'Administrador',
+          'tracker_user': 'Usuário de Rastreamento',
+        },
+      };
+
+  Map<String, String> _getProductOptions() {
     final permissions = getPermissions(ref.read(currentUserProvider)?.email);
-    
-    Map<String, String> baseOptions;
-    if (widget.productId == 'barberflow') {
-      baseOptions = {
-        'barber_admin': 'Administrador',
-        'barber': 'Barbeiro',
-        'barber_receptionist': 'Recepcionista',
-      };
-    } else if (widget.productId == 'grillflow') {
-      baseOptions = {
-        'grill_admin': 'Administrador',
-        'grill_garcom': 'Garçom',
-        'grill_cozinheiro': 'Cozinheiro',
-        'grill_caixa': 'Caixa',
-      };
-    } else if (widget.productId == 'fitflow') {
-      baseOptions = {
-        'fitflow_admin': 'Administrador',
-        'fitflow_user': 'Aluno/Usuário',
-      };
-    } else if (widget.productId == 'all') {
-      baseOptions = {
-        'flowos_admin': 'Admin FlowOS',
-        'barber_admin': 'Admin BarberFlow',
-        'barber': 'Barbeiro',
-        'barber_receptionist': 'Recepcionista',
-        'grill_admin': 'Admin GrillFlow',
-        'grill_garcom': 'Garçom',
-        'grill_cozinheiro': 'Cozinheiro',
-        'grill_caixa': 'Caixa',
-        'fitflow_admin': 'Admin FitFlow',
-        'fitflow_user': 'Aluno/Usuário FitFlow',
-        'tracker_admin': 'Admin Guardian',
-        'tracker_user': 'Usuário Guardian',
-      };
-    } else {
-      // guardian / tracker
-      baseOptions = {
-        'tracker_admin': 'Administrador',
-        'tracker_user': 'Usuário de Rastreamento',
-      };
+
+    final all = <String, String>{};
+    if (permissions.hasFullAdmin) {
+      all['flowos'] = _productLabels['flowos']!;
     }
+
+    final candidates = <String>['barberflow', 'grillflow', 'fitflow', 'guardian'];
+    for (final p in candidates) {
+      final allowed = permissions.hasFullAdmin || permissions.allowedProductIds.contains(p);
+      final matches = widget.productId == 'all' ||
+          widget.productId == p ||
+          (p == 'guardian' && (widget.productId == 'tracker'));
+      if (allowed && matches) {
+        all[p] = _productLabels[p]!;
+      }
+    }
+
+    return all;
+  }
+
+  Map<String, String> _getRoleOptionsFor(String productId) {
+    final permissions = getPermissions(ref.read(currentUserProvider)?.email);
+    final baseOptions = _roleCatalog[productId] ?? <String, String>{};
 
     if (permissions.hasFullAdmin) return baseOptions;
 
-    // Filter by allowed product IDs
     final filtered = <String, String>{};
     baseOptions.forEach((role, label) {
       bool isAllowed = false;
@@ -125,9 +147,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
         if (allowedProd == 'fitflow' && role.startsWith('fitflow')) isAllowed = true;
         if (allowedProd == 'guardian' && role.startsWith('tracker')) isAllowed = true;
       }
-      if (isAllowed) {
-        filtered[role] = label;
-      }
+      if (isAllowed) filtered[role] = label;
     });
 
     return filtered;
@@ -136,12 +156,14 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   Color _getProductColor() {
     final permissions = getPermissions(ref.read(currentUserProvider)?.email);
     
-    String effectiveProductId = widget.productId;
-    if (widget.productId == 'all' && !permissions.hasFullAdmin && permissions.allowedProductIds.length == 1) {
+    String effectiveProductId = _selectedProductId ?? widget.productId;
+    if (effectiveProductId == 'all' && !permissions.hasFullAdmin && permissions.allowedProductIds.length == 1) {
       effectiveProductId = permissions.allowedProductIds.first;
     }
 
     switch (effectiveProductId) {
+      case 'flowos':
+        return const Color(0xFFA855F7);
       case 'barberflow':
         return const Color(0xFF3B82F6);
       case 'grillflow':
@@ -177,13 +199,13 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
       );
 
       // 2. Se for BarberFlow, salva o plano ativo
-      if (widget.productId == 'barberflow') {
+      if (_selectedProductId == 'barberflow') {
         final planKey = 'agenda_os_active_plan_${_emailController.text.toLowerCase().trim()}';
         await prefs.setString(planKey, _selectedPlanStr);
       }
 
       // 3. Se for Guardian/Tracker e selecionou cadastrar moto
-      if ((widget.productId == 'guardian' || widget.productId == 'tracker' || _selectedRole.startsWith('tracker')) && _cadastrarMoto) {
+      if ((_selectedProductId == 'guardian' || _selectedRole.startsWith('tracker')) && _cadastrarMoto) {
         final convex = ref.read(convexClientProvider);
         
         // Cria o cliente no Convex
@@ -232,7 +254,9 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   @override
   Widget build(BuildContext context) {
     final prodColor = _getProductColor();
-    final roles = _getRoleOptions();
+    final productOptions = _getProductOptions();
+    final roles = _selectedProductId != null ? _getRoleOptionsFor(_selectedProductId!) : <String, String>{};
+    final showProductDropdown = productOptions.length > 1;
 
     return Scaffold(
       backgroundColor: const Color(0xFF06070D),
@@ -345,8 +369,46 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
                           },
                         ),
                         const SizedBox(height: 16),
+                        if (showProductDropdown) ...[
+                          DropdownButtonFormField<String>(
+                            value: _selectedProductId,
+                            dropdownColor: const Color(0xFF16161C),
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'Produto',
+                              labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                              prefixIcon: const Icon(Icons.widgets_outlined, color: FlowTheme.textSecondary),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(0.05),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: prodColor),
+                              ),
+                            ),
+                            items: productOptions.entries.map((e) {
+                              return DropdownMenuItem<String>(
+                                value: e.key,
+                                child: Text(e.value),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                final newRoles = _getRoleOptionsFor(val);
+                                setState(() {
+                                  _selectedProductId = val;
+                                  _selectedRole = newRoles.keys.isNotEmpty ? newRoles.keys.first : '';
+                                });
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                         DropdownButtonFormField<String>(
-                          value: _selectedRole,
+                          value: roles.containsKey(_selectedRole) ? _selectedRole : (roles.keys.isNotEmpty ? roles.keys.first : null),
                           dropdownColor: const Color(0xFF16161C),
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
@@ -379,7 +441,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
                           },
                         ),
                         const SizedBox(height: 16),
-                        if (widget.productId != 'guardian' && widget.productId != 'tracker')
+                        if (_selectedProductId != 'guardian')
                           TextFormField(
                             controller: _orgSlugController,
                             style: const TextStyle(color: Colors.white),
@@ -399,7 +461,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
                               ),
                             ),
                           ),
-                        if (widget.productId == 'barberflow') ...[
+                        if (_selectedProductId == 'barberflow') ...[
                           const SizedBox(height: 16),
                           DropdownButtonFormField<String>(
                             value: _selectedPlanStr,
@@ -447,7 +509,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
               const SizedBox(height: 24),
 
               // --- CADASTRO DE MOTO (GUARDIAN/TRACKER) ---
-              if (widget.productId == 'guardian' || widget.productId == 'tracker' || _selectedRole.startsWith('tracker')) ...[
+              if (_selectedProductId == 'guardian' || _selectedRole.startsWith('tracker')) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(24),
                   child: BackdropFilter(

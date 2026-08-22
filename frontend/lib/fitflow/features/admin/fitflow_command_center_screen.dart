@@ -353,16 +353,8 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         coverPath: 'assets/capas/Turmas e Horários.png',
       ),
       _ModuleItem(
-        title: 'Planos e Cupons',
-        subtitle: 'Configurar planos de mensalidade e cupons de desconto',
-        eyebrow: 'COMERCIAL & MARKETING',
-        route: '/admin/academia/planos',
-        glowColor: const Color(0xFFE040FB), // Magenta/Roxo Neon
-        coverPath: 'assets/capas/fitflow_plans.png',
-      ),
-      _ModuleItem(
         title: 'Financeiro',
-        subtitle: 'Faturas, controle de pagamentos e caixa da unidade',
+        subtitle: 'Planos, cupons, faturas, pagamentos e caixa da unidade',
         eyebrow: 'MÉTRICAS & CAIXA',
         route: '/admin/financeiro',
         glowColor: const Color(0xFFEC4899), // Rosa Neon

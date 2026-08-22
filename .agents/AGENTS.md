@@ -36,6 +36,8 @@
 25. [Diretrizes Específicas do FitFlow](#25-diretrizes-específicas-do-fitflow)
 26. [Configuração de Novos Flavors no Android (Google Services & AAPT)](#26-configuração-de-novos-flavors-no-android-google-services--aapt)
 27. [Preservação de Scripts de Diagnóstico e Consultas Auxiliares](#27-preservação-de-scripts-de-diagnóstico-e-consultas-auxiliares)
+28. [Estrutura de Pastas do Monorepo e do Servidor](#28-estrutura-de-pastas-do-monorepo-e-do-servidor)
+29. [Gestão de Assets e Otimização de Tamanho de Builds (APKs/Web)](#29-gestão-de-assets-e-otimização-de-tamanho-de-builds-apksweb)
 
 ---
 
@@ -521,3 +523,19 @@ scripts/
 
 * **Regra**: **Nunca** criar scripts avulsos na raiz de `servidor/scripts/` (local) nem em `/root/servidor_tcp/scripts/` (VPS). Sempre escolher a subpasta correta.
 * **Sincronismo VPS ↔ Local**: ao criar/mover scripts na VPS manualmente, versionar o mesmo arquivo localmente para manter o repositório como fonte da verdade.
+
+---
+
+## 29. Gestão de Assets e Otimização de Tamanho de Builds (APKs/Web)
+
+* **Otimização de Imagens de Capas e Backgrounds**:
+  - Imagens de fundo e capas que não necessitam de transparência devem ser mantidas na resolução máxima de 1280px e salvas com compressão JPG (qualidade ~75%).
+  - **Preservação de Extensões (Hacks de Compatibilidade):** Para simplificar o desenvolvimento e evitar a edição de dezenas de caminhos no código Dart, converta imagens PNG para JPG de verdade, mas grave-as mantendo a extensão `.png` (ex: usando `convert src -resize 1280x1280\> -strip -background white -flatten -quality 75 jpg:dest.png` do ImageMagick). O motor de imagem do Flutter decodifica o arquivo com base nos bytes mágicos e renderizará o arquivo JPEG com extensão `.png` sem erros.
+* **Filtragem Dinâmica de Assets por Flavor**:
+  - O Flutter empacota todos os assets listados globalmente no `pubspec.yaml` no APK/PWA de qualquer flavor compilado, gerando peso morto desnecessário.
+  - Sempre que compilar o projeto para mobile ou web, utilize o script de filtragem `node scripts/filter_assets.js <flavor>` antes do build do Flutter e rode `node scripts/filter_assets.js restore` logo após o build (ou capture falhas usando o `trap` do bash) para restaurar o `pubspec.yaml` original e manter o repositório do Git limpo.
+* **APKs Individuais com `--split-per-abi`**:
+  - Para reduzir significativamente o tamanho final do download para os clientes (de ~80MB para ~32MB), evite gerar um "fat APK". Adicione a flag `--split-per-abi` ao build do Flutter para gerar pacotes separados por arquitetura de CPU (ex.: armeabi-v7a, arm64-v8a):
+    ```bash
+    flutter build apk --split-per-abi --flavor <flavor> -t <entrypoint> --release
+    ```

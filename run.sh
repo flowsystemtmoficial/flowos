@@ -153,6 +153,9 @@ deploy_vercel() {
     
     cd "${ROOT_DIR}/frontend" || return 1
 
+    # Filtra os assets temporariamente baseado no flavor do projeto
+    node scripts/filter_assets.js "${project_name}" 2>/dev/null || true
+
     # Define o título e ícone baseado no entrypoint
     local APP_TITLE="FlowOS"
     local APP_ICON=""
@@ -198,6 +201,7 @@ deploy_vercel() {
 
     # Restaura imediatamente os arquivos web originais para não sujar o Git do desenvolvedor
     git checkout -- web/index.html web/manifest.json web/favicon.png web/icons/ 2>/dev/null
+    node scripts/filter_assets.js restore 2>/dev/null || true
     
     if [ $build_status -ne 0 ]; then
         echo -e "${RED}Erro: Falha na compilação do Flutter Web. Abortando deploy.${NC}"
@@ -298,13 +302,29 @@ build_flutter_apk() {
     echo -e "${GREEN}Gerando APK do ${app_name}...${NC}"
     cd "${ROOT_DIR}/frontend" || return 1
     
+    # Filtra os assets temporariamente baseado no flavor
+    if [ -n "$flavor" ]; then
+        node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+    fi
+    
     # Obtém o número total de commits do Git para usar como build-number dinâmico (fallback para 3 se falhar)
     local build_number=$(git rev-list --count HEAD 2>/dev/null || echo "3")
     
+    local build_status=0
     if [ -n "$flavor" ]; then
-        flutter build apk --flavor "$flavor" -t "$target_file" --build-number="$build_number" || return 1
+        flutter build apk --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
     else
-        flutter build apk -t "$target_file" --build-number="$build_number" || return 1
+        flutter build apk -t "$target_file" --build-number="$build_number" || build_status=$?
+    fi
+    
+    # Restaura o pubspec.yaml original
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    
+    if [ $build_status -ne 0 ]; then
+        echo -e "${RED}Erro: Falha na compilação do APK.${NC}"
+        cd "${ROOT_DIR}"
+        read -p "Pressione [Enter] para voltar ao menu..."
+        return 1
     fi
     
     cd "${ROOT_DIR}"
@@ -322,13 +342,29 @@ build_flutter_aab() {
     echo -e "${GREEN}Gerando AAB (App Bundle) do ${app_name}...${NC}"
     cd "${ROOT_DIR}/frontend" || return 1
     
+    # Filtra os assets temporariamente baseado no flavor
+    if [ -n "$flavor" ]; then
+        node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+    fi
+    
     # Obtém o número total de commits do Git para usar como build-number dinâmico (fallback para 3 se falhar)
     local build_number=$(git rev-list --count HEAD 2>/dev/null || echo "3")
     
+    local build_status=0
     if [ -n "$flavor" ]; then
-        flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number" || return 1
+        flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
     else
-        flutter build appbundle -t "$target_file" --build-number="$build_number" || return 1
+        flutter build appbundle -t "$target_file" --build-number="$build_number" || build_status=$?
+    fi
+    
+    # Restaura o pubspec.yaml original
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    
+    if [ $build_status -ne 0 ]; then
+        echo -e "${RED}Erro: Falha na compilação do AAB.${NC}"
+        cd "${ROOT_DIR}"
+        read -p "Pressione [Enter] para voltar ao menu..."
+        return 1
     fi
     
     cd "${ROOT_DIR}"
