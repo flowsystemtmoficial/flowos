@@ -2,18 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/fitflow_localization.dart';
-import '../../core/providers/providers.dart';
 import '../../core/widgets/animated_background.dart';
-import 'subscription_page.dart';
-import 'widgets/module_toggle_widget.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class AdminProfilePage extends ConsumerStatefulWidget {
   final String heroTag;
@@ -28,9 +24,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   bool _isLoading = true;
   bool _isUploadingPhoto = false;
   Map<String, dynamic>? _profileData;
-  Map<String, dynamic>? _ctStats;
   String? _error;
-  int _unreadNotificationsCount = 0;
 
   late final AnimationController _contentAnimationController;
   late final AnimationController _avatarPulseController;
@@ -50,25 +44,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     )..repeat(reverse: true);
 
     _loadData();
-    _fetchUnreadCount();
-  }
-
-  Future<void> _fetchUnreadCount() async {
-    if (!mounted) return;
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      if (token != null) {
-        final count = await authProvider.authService.client.query('notifications:getUnreadCount', {'token': token});
-        if (mounted) {
-          setState(() {
-            _unreadNotificationsCount = (count as num).toInt();
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('Erro ao buscar notificações: $e');
-    }
   }
 
   @override
@@ -95,20 +70,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
       // Fetch admin profile
       final profile = await client.query('members:getMe', {'token': token});
 
-      // Fetch CT statistics
-      Map<String, dynamic>? stats;
-      try {
-        stats = await client.query('members:getOverviewCounts', {
-          'token': token,
-        });
-      } catch (e) {
-        debugPrint('Error fetching overview stats: $e');
-      }
-
       if (mounted) {
         setState(() {
           _profileData = profile;
-          _ctStats = stats;
           _isLoading = false;
         });
         unawaited(_contentAnimationController.forward(from: 0.0));
@@ -275,51 +239,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     }
   }
 
-
-
-  Future<void> _openCtWebPanel() async {
-    final member = _profileData?['member'] ?? {};
-    final ct = member['ct'] ?? {};
-    final customDomain = ct['customDomain'] as String?;
-    final subdomain = ct['subdomain'] as String?;
-
-    final ctUrl = (customDomain != null && customDomain.isNotEmpty)
-        ? 'https://$customDomain'
-        : 'https://${subdomain ?? 'academia'}.fightflow.com.br';
-
-    try {
-      final Uri uri = Uri.parse(ctUrl);
-      final success = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Não foi possível abrir o link: $ctUrl'),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao abrir o link: $e'),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
-    }
-  }
 
   void _showEditProfileDialog() {
     final loc = ref.watch(fitflowLocalizationProvider);
@@ -789,60 +708,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     );
   }
 
-  void _showLogoutDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF09090B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        title: const Text(
-          'Sair da Conta',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Deseja realmente sair da sua conta?',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => context.pop(),
-            child: const Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              // final navigator = Navigator.of(context); // unused
-              context.pop();
-              final authProvider = ref.read(authNotifierProvider.notifier);
-              await authProvider.logout();
-              if (mounted) {
-                context.go('/');
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF3D00),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Sair',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showDeleteAccountDialog() {
     final loc = ref.watch(fitflowLocalizationProvider);
     showDialog(
@@ -969,80 +834,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     );
   }
 
-  Widget _buildPlanCard() {
-    const planAccent = Color(0xFF00F0FF);
-    return GestureDetector(
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const SubscriptionPage())),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  planAccent.withValues(alpha: 0.1),
-                  Colors.white.withValues(alpha: 0.02),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: planAccent.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF00F0FF), Color(0xFF00B0FF)],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.workspace_premium,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'MEU PLANO',
-                        style: TextStyle(
-                          color: Colors.white38,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Ver assinatura e fazer upgrade',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, color: Colors.white38),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+
 
   Widget _buildAnimatedWidget({required int delay, required Widget child}) {
     final animation = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -1073,7 +865,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    final loc = ref.watch(fitflowLocalizationProvider);
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -1081,11 +873,10 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
         centerTitle: false,
-        title: const Text(
-          'Perfil do Administrador',
-          style: TextStyle(
+        title: Text(
+          'Perfil',
+          style: GoogleFonts.outfit(
             color: Colors.white,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.2,
@@ -1107,123 +898,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
             ),
           ),
         ),
-        actions: [
-          // Notificações
-          IconButton(
-            icon: _unreadNotificationsCount > 0
-                ? Badge(
-                    label: Text(
-                      _unreadNotificationsCount.toString(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    backgroundColor: const Color(0xFFFF6D00),
-                    child: const Icon(Icons.notifications_outlined, color: Colors.white70),
-                  )
-                : const Icon(Icons.notifications_outlined, color: Colors.white70),
-            onPressed: () {
-              context.push('/admin/painel/notificacoes').then((_) {
-                _fetchUnreadCount();
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-          Consumer(
-            builder: (context, ref, child) {
-              final authProviderState = ref.watch(authNotifierProvider);
-              final user = authProviderState.currentUser;
-              return PopupMenuButton<String>(
-                offset: const Offset(16, 50),
-                color: const Color(0xFF09090B),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-                ),
-                onSelected: (value) {
-                  if (value == 'config') {
-                    context.push('/admin/perfil/configuracoes/geral');
-                  } else if (value == 'logout') {
-                    ref.read(authNotifierProvider.notifier).logout();
-                  }
-                },
-                itemBuilder: (BuildContext context) => [
-                  const PopupMenuItem(
-                    value: 'config',
-                    child: Row(
-                      children: [
-                        Icon(Icons.settings_outlined, color: Colors.white70, size: 20),
-                        SizedBox(width: 12),
-                        Text('Configurações', style: TextStyle(color: Colors.white)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'logout',
-                    child: Row(
-                      children: [
-                        Icon(Icons.logout, color: Colors.redAccent, size: 20),
-                        SizedBox(width: 12),
-                        Text('Sair', style: TextStyle(color: Colors.redAccent)),
-                      ],
-                    ),
-                  ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
-                  child: Center(
-                    child: Hero(
-                      tag: 'admin-avatar-profile-header',
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: CircleAvatar(
-                          radius: 18,
-                          backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-                          child: user?['ctLogoUrl'] != null && user!['ctLogoUrl'].toString().isNotEmpty
-                              ? ClipOval(
-                                  child: Image.network(
-                                    user['ctLogoUrl'].toString(),
-                                    width: double.infinity,
-                                    height: double.infinity,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      final displayUnitName = user['ctName'] ?? 'U';
-                                      return Text(
-                                        displayUnitName.toString().isNotEmpty ? displayUnitName.toString().substring(0, 1).toUpperCase() : 'U',
-                                        style: const TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 16),
-                                      );
-                                    },
-                                  ),
-                                )
-                              : Builder(
-                                  builder: (context) {
-                                    final displayUnitName = user?['ctName'] ?? 'U';
-                                    return Text(
-                                      displayUnitName.toString().isNotEmpty ? displayUnitName.toString().substring(0, 1).toUpperCase() : 'U',
-                                      style: const TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 16),
-                                    );
-                                  }
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-          ),
-        ],
       ),
       body: AnimatedBackground(
         child: _isLoading
@@ -1279,16 +953,8 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   Widget _buildProfileContent() {
     final member = _profileData?['member'] ?? {};
     final name = member['name'] ?? 'Administrador';
-    final ctCode = member['ct']?['ctCode'] ?? '—';
 
-    // Stats
-    final totalStudents = ((_ctStats?['students']?['total'] ?? 0) as num)
-        .toInt();
-    final activeStudents = ((_ctStats?['students']?['active'] ?? 0) as num)
-        .toInt();
-    final totalInstructors = ((_ctStats?['instructors']?['total'] ?? 0) as num)
-        .toInt();
-    final classCount = ((member['classCount'] ?? 0) as num).toInt();
+
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -1451,103 +1117,8 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    // CT Code Badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.02),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.06),
-                          width: 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.vpn_key_outlined,
-                            color: Color(0xFFFFC107),
-                            size: 14,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'CÓDIGO: $ctCode',
-                            style: const TextStyle(
-                              color: Color(0xFFFFC107),
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.copy,
-                              color: Colors.white38,
-                              size: 14,
-                            ),
-                            constraints: const BoxConstraints(),
-                            padding: const EdgeInsets.only(left: 4),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: ctCode));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: const Text('Código do CT copiado!'),
-                                  backgroundColor: const Color(0xFF00F0FF),
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    // Modality Toggle
-                    Center(
-                      child: Consumer(
-                        builder: (context, ref, child) {
-                          final selectedModality = ref.watch(modalityIndexProvider);
-                          return ModuleToggleWidget(
-                            selectedIndex: selectedModality,
-                            onChanged: (index) {
-                              ref.read(modalityIndexProvider.notifier).setIndex(index);
-                            },
-                          );
-                        }
-                      ),
-                    ),
                   ],
                 ),
-              ),
-            ),
-
-            const SizedBox(height: 32),
-
-            // Plano e Assinatura
-            _buildAnimatedWidget(
-              delay: 200,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'PLANO E ASSINATURA',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildPlanCard(),
-                ],
               ),
             ),
 
@@ -1610,16 +1181,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                         color: const Color(0xFF00F0FF),
                         onTap: () {
                           context.push('/admin/perfil/preferencias');
-                        },
-                      ),
-                      _buildLinkCard(
-                        title: 'Visualizar como Aluno',
-                        subtitle: 'Acesse o portal do aluno',
-                        icon: Icons.person_outline,
-                        color: Colors.blueAccent,
-                        onTap: () {
-                          ref.read(authNotifierProvider.notifier).setViewingAsStudent(true);
-                          context.go('/aluno/painel');
                         },
                       ),
                     ],
@@ -1709,44 +1270,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     );
   }
 
-  Widget _buildStatItem({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return _buildGlassContainer(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white54, fontSize: 10),
-          ),
-        ],
-      ),
-    );
-  }
+
 
   Widget _buildLinkCard({
     required String title,

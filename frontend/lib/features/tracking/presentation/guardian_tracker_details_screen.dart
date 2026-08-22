@@ -52,6 +52,8 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
   bool _isUnlinking = false;
   bool _isDeleting = false;
   bool _isSending = false;
+  bool _isLoadingClientVehicle = false;
+  Map<String, dynamic>? _existingClientVehicle;
 
   @override
   void initState() {
@@ -123,6 +125,29 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
     );
   }
 
+  Future<void> _loadClientVehicle(String clientId) async {
+    setState(() => _isLoadingClientVehicle = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('gt_vehicles:list', {'clientId': clientId});
+      final vehicles = result as List<dynamic>;
+      if (vehicles.isNotEmpty && mounted) {
+        final vehicle = vehicles.first as Map<String, dynamic>;
+        setState(() {
+          _existingClientVehicle = vehicle;
+          _plateController.text = vehicle['plate']?.toString() ?? '';
+          _brandController.text = vehicle['brand']?.toString() ?? '';
+          _modelController.text = vehicle['model']?.toString() ?? '';
+          _yearController.text = (vehicle['year'] ?? '').toString();
+        });
+      }
+    } catch (e) {
+      // Silencioso — cliente pode não ter veículo ainda
+    } finally {
+      if (mounted) setState(() => _isLoadingClientVehicle = false);
+    }
+  }
+
   Future<void> _linkVehicle() async {
     if (!_linkFormKey.currentState!.validate() || _selectedClientId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -134,15 +159,35 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
     setState(() => _isSavingLink = true);
     try {
       final convex = ref.read(convexClientProvider);
-      await convex.mutation('gt_vehicles:create', {
-        'plate': _plateController.text.trim().toUpperCase(),
-        'brand': _brandController.text.trim(),
-        'model': _modelController.text.trim(),
-        'year': int.tryParse(_yearController.text.trim()) ?? DateTime.now().year,
-        'vehicleType': 'motorcycle',
-        'clientId': _selectedClientId,
-        'trackerId': widget.trackerId,
-      });
+
+      // Se o cliente já tem veículo cadastrado, apenas vincula o rastreador a ele
+      if (_existingClientVehicle != null) {
+        final vehicleId = _existingClientVehicle!['_id'] ?? _existingClientVehicle!['id'];
+        await convex.mutation('gt_vehicles:updateByClient', {
+          'id': vehicleId,
+          'plate': _plateController.text.trim().toUpperCase(),
+          'brand': _brandController.text.trim(),
+          'model': _modelController.text.trim(),
+          'year': int.tryParse(_yearController.text.trim()) ?? DateTime.now().year,
+          'color': _existingClientVehicle!['color'] ?? '',
+          'imageUrl': _existingClientVehicle!['imageUrl'],
+        });
+        // Vincula o tracker ao veículo existente
+        await convex.mutation('gt_trackers:linkVehicle', {
+          'id': widget.trackerId,
+          'vehicleId': vehicleId,
+        });
+      } else {
+        await convex.mutation('gt_vehicles:create', {
+          'plate': _plateController.text.trim().toUpperCase(),
+          'brand': _brandController.text.trim(),
+          'model': _modelController.text.trim(),
+          'year': int.tryParse(_yearController.text.trim()) ?? DateTime.now().year,
+          'vehicleType': 'motorcycle',
+          'clientId': _selectedClientId,
+          'trackerId': widget.trackerId,
+        });
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1001,11 +1046,60 @@ class _GuardianTrackerDetailsScreenState extends ConsumerState<GuardianTrackerDe
                                     child: Text('${client['name']} (${client['document']})'),
                                   );
                                 }).toList(),
-                                onChanged: (val) => setState(() => _selectedClientId = val),
+                                 onChanged: (val) async {
+                                    setState(() {
+                                      _selectedClientId = val;
+                                      _existingClientVehicle = null;
+                                      _plateController.clear();
+                                      _brandController.clear();
+                                      _modelController.clear();
+                                      _yearController.clear();
+                                    });
+                                    if (val != null) {
+                                      await _loadClientVehicle(val);
+                                    }
+                                  },
                               ),
                             ),
                           ),
                           const SizedBox(height: 16),
+
+                          // Loading indicator ao buscar veículo do cliente
+                          if (_isLoadingClientVehicle)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: Row(
+                                children: [
+                                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: accentColor, strokeWidth: 2)),
+                                  SizedBox(width: 10),
+                                  Text('Buscando veículo cadastrado...', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+
+                          // Banner quando veículo existente foi encontrado
+                          if (_existingClientVehicle != null && !_isLoadingClientVehicle)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: accentColor.withValues(alpha: 0.3)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.check_circle_outline, color: accentColor, size: 16),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Veículo já cadastrado encontrado. Campos pré-preenchidos.',
+                                      style: GoogleFonts.inter(color: accentColor, fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
 
                           // Placa
                           _buildFormTextField(

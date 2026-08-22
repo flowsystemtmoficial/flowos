@@ -5,6 +5,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
 
@@ -191,21 +192,6 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     }
   }
 
-  Future<void> _fetchReport() async {
-    try {
-      final auth = ref.read(authNotifierProvider.notifier);
-      final token = await auth.authService.getToken();
-      final client = auth.authService.client;
-      if (token == null) throw Exception('Token não encontrado.');
-      final data = await client.query('payments:getFinancialReport', {
-        'token': token,
-        'referenceMonth': _selectedMonth,
-        'historyMonths': 6,
-      });
-      if (mounted) setState(() => _report = data);
-    } catch (_) {}
-  }
-
   Future<void> _approvePayment(String studentId, String name) async {
     final auth = ref.read(authNotifierProvider.notifier);
     final ok = await showDialog<bool>(
@@ -336,7 +322,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
       appBar: _buildAppBar(),
       body: AnimatedBackground(
@@ -375,15 +361,14 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
           ),
         ),
       ),
-        title: const Text(
-          'Financeiro',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w800,
-            fontSize: 20,
-            letterSpacing: -0.5,
-          ),
+      title: Text(
+        'Financeiro',
+        style: GoogleFonts.outfit(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.2,
         ),
+      ),
         actions: [
           // Notificações
           IconButton(
@@ -648,104 +633,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // SEÇÃO 2 — FUNIL FINANCEIRO (com seletor de mês)
-  // ─────────────────────────────────────────────────────────────
-  Widget _buildFunnelSection() {
-    final report = _report ?? {};
-    final funnel = report['funnel'] ?? {};
-    final hideValues = ref.watch(hideValuesProvider);
 
-    final expected = (funnel['expected'] is num)
-        ? (funnel['expected'] as num).toDouble()
-        : 0.0;
-    final received = (funnel['received'] is num)
-        ? (funnel['received'] as num).toDouble()
-        : 0.0;
-    final lateAmt = (funnel['late'] is num)
-        ? (funnel['late'] as num).toDouble()
-        : 0.0;
-
-    final recPct = expected > 0 ? (received / expected).clamp(0.0, 1.0) : 0.0;
-    final latePct = expected > 0 ? (lateAmt / expected).clamp(0.0, 1.0) : 0.0;
-
-    return _FadeInWidget(
-      controller: _fadeController,
-      delay: 0.1,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const _SectionLabel(label: 'FUNIL DO MÊS', icon: Icons.filter_alt_rounded),
-                // Seletor de mês
-                Theme(
-                  data: Theme.of(context).copyWith(
-                    canvasColor: const Color(0xFF09090B),
-                  ),
-                  child: DropdownButton<String>(
-                    value: _selectedMonth,
-                    dropdownColor: const Color(0xFF09090B),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    underline: const SizedBox(),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                        color: _kBlue, size: 18),
-                    items: _monthOptions.map((opt) {
-                      return DropdownMenuItem<String>(
-                        value: opt['value'],
-                        child: Text(opt['label']!,
-                            style: const TextStyle(fontSize: 12)),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() => _selectedMonth = val);
-                        _fetchReport();
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _GlassCard(
-              child: Column(
-                children: [
-                  _FunnelRow(
-                    label: 'Previsto',
-                    value: hideValues ? 'R\$ ••••' : _fmtCurrency(expected),
-                    color: _kBlue,
-                    progress: 1.0,
-                  ),
-                  const SizedBox(height: 14),
-                  _FunnelRow(
-                    label: 'Recebido',
-                    value: hideValues ? 'R\$ ••••' : _fmtCurrency(received),
-                    color: _kGreen,
-                    progress: recPct,
-                  ),
-                  const SizedBox(height: 14),
-                  _FunnelRow(
-                    label: 'Em atraso',
-                    value: hideValues ? 'R\$ ••••' : _fmtCurrency(lateAmt),
-                    color: _kRed,
-                    progress: latePct,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   // ─────────────────────────────────────────────────────────────
   // SEÇÃO 3 — CONTROLE DE PAGAMENTOS
@@ -902,9 +790,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
                   : 'Nenhum aluno em atraso 🎉',
             )
           else ...[
-            ...currentItems.asMap().entries.map((e) {
-              final index = e.key;
-              final item = e.value;
+            ...currentItems.map((item) {
               final name = item['name'] ?? 'Membro';
               final amount = isPending
                   ? item['finalAmount'] ?? 0
@@ -1069,34 +955,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // SEÇÃO 6 — INSIGHTS
-  // ─────────────────────────────────────────────────────────────
-  Widget _buildInsightsSection() {
-    final insights = (_report?['insights'] as List<dynamic>?) ?? [];
-    if (insights.isEmpty) return const SizedBox.shrink();
 
-    return _FadeInWidget(
-      controller: _fadeController,
-      delay: 0.6,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _SectionLabel(
-                label: 'INSIGHTS E RECOMENDAÇÕES',
-                icon: Icons.lightbulb_rounded),
-            const SizedBox(height: 12),
-            ...insights.map((insight) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _InsightCard(text: insight.toString()),
-                )),
-          ],
-        ),
-      ),
-    );
-  }
 
   // ─────────────────────────────────────────────────────────────
   // SEÇÃO 7 — HISTÓRICO 6 MESES
@@ -1322,7 +1181,7 @@ class _KpiCard extends StatelessWidget {
                       color: const Color(0xFF09090B),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: const Color(0xFF1F2937),
+                        color: Colors.white.withValues(alpha: 0.08),
                         width: 1.0,
                       ),
                     ),
@@ -1424,206 +1283,9 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// Linha de funil com progress bar
-class _FunnelRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final double progress;
 
-  const _FunnelRow({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.progress,
-  });
 
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withValues(alpha: 0.5),
-                        blurRadius: 6,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(label,
-                    style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
-            Text(value,
-                style: TextStyle(
-                    color: color,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 5,
-            backgroundColor: Colors.white.withValues(alpha: 0.06),
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
-/// Pill Tab Bar
-class _PillTabBar extends StatelessWidget {
-  final List<_PillTab> tabs;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-
-  const _PillTabBar({
-    required this.tabs,
-    required this.selectedIndex,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF09090B),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-      ),
-      child: Row(
-        children: tabs.asMap().entries.map((e) {
-          final i = e.key;
-          final tab = e.value;
-          final selected = i == selectedIndex;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                decoration: BoxDecoration(
-                  color: selected ? tab.color : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(
-                            color: tab.color.withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      tab.label,
-                      style: TextStyle(
-                        color: selected ? Colors.white : Colors.white38,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (tab.count > 0) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? Colors.white.withValues(alpha: 0.25)
-                              : tab.color.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${tab.count}',
-                          style: TextStyle(
-                            color:
-                                selected ? Colors.white : tab.color,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class _PillTab {
-  final String label;
-  final int count;
-  final Color color;
-  const _PillTab(
-      {required this.label, required this.count, required this.color});
-}
-
-/// Sumário da aba
-class _TabSummaryRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _TabSummaryRow(
-      {required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.15)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label,
-              style:
-                  const TextStyle(color: Colors.white54, fontSize: 12)),
-          Text(value,
-              style: TextStyle(
-                  color: color,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800)),
-        ],
-      ),
-    );
-  }
-}
 
 /// Card de aluno/pagamento
 class _StudentPaymentCard extends StatelessWidget {
@@ -2141,52 +1803,7 @@ class _ProgressRow extends StatelessWidget {
   }
 }
 
-/// Card de insight
-class _InsightCard extends StatelessWidget {
-  final String text;
-  const _InsightCard({required this.text});
 
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: _kAmber.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: _kAmber.withValues(alpha: 0.15)),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _kAmber.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.lightbulb_outline_rounded,
-                    color: _kAmber, size: 16),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(
-                      color: Colors.white70, fontSize: 13, height: 1.5),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Badge glass
 class _GlassBadge extends StatelessWidget {

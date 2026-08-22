@@ -481,6 +481,16 @@ export const trackerMutations = {
     return true;
   },
 
+  'gt_trackers:linkVehicle': async (req, args) => {
+    const { id, vehicleId } = args;
+    if (!id || !vehicleId) throw new Error('Parâmetros id e vehicleId são obrigatórios.');
+    await pool.query(
+      `UPDATE gt_trackers SET vehicle_id = $1, lifecycle_status = 'instalado', updated_at = NOW() WHERE id = $2`,
+      [vehicleId, id]
+    );
+    return true;
+  },
+
   'gt_trackers:setLifecycleStatus': async (req, args) => {
     const { id, lifecycleStatus } = args;
     const valid = ['estoque', 'configurado', 'instalado'];

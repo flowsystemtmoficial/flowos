@@ -105,8 +105,7 @@ const router = express.Router();
 // Helper to resolve base URL with correct HTTP/HTTPS protocol
 function getBaseUrl(req) {
   const host = req.get('host') || 'localhost:5000';
-  const isLocal = host.includes('localhost') || host.includes('127.0.0.1') || host.includes('192.168.');
-  const protocol = isLocal ? req.protocol : 'https';
+  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
   return `${protocol}://${host}`;
 }
 

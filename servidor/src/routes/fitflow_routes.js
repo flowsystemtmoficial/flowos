@@ -17,6 +17,31 @@ fitflowPool.query(
   console.error('[FitFlow Server] Erro ao garantir coluna site_enabled:', err.message);
 });
 
+// Garantir colunas de perfil na tabela users
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna phone em users:', err.message);
+});
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS instagram VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna instagram em users:', err.message);
+});
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna bio em users:', err.message);
+});
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna specialty em users:', err.message);
+});
+
+// Garantir colunas de perfil na tabela members
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS instagram VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna instagram em members:', err.message);
+});
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS bio TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna bio em members:', err.message);
+});
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS specialty VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna specialty em members:', err.message);
+});
+
 // Helper: busca o usuário FitFlow a partir do request
 async function getFitflowUser(req) {
   const email = await getUserEmailFromRequest(req);
@@ -639,15 +664,63 @@ export const fitflowQueries = {
     const email = await getUserEmailFromRequest(req);
     if (!email) return null;
 
-    const result = await fitflowPool.query(
-      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url FROM users WHERE email = $1 LIMIT 1',
+    // 1. Busca na tabela local do Fitflow
+    const userRes = await fitflowPool.query(
+      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url, phone, instagram, bio, specialty FROM users WHERE email = $1 LIMIT 1',
       [email]
     );
-    const user = result.rows[0];
+    const user = userRes.rows[0];
     if (!user) return null;
 
+    // 2. Busca o CT
+    let ct = {};
+    if (user.organizationId) {
+      const ctRes = await fitflowPool.query(
+        'SELECT name, slug, subdomain, address, status, ct_code as "ctCode" FROM organizations WHERE id = $1 LIMIT 1',
+        [user.organizationId]
+      );
+      if (ctRes.rows[0]) {
+        ct = ctRes.rows[0];
+      }
+    }
+
+    // 3. Busca na tabela de members se existir
+    const memberRes = await fitflowPool.query(
+      'SELECT * FROM members WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const memberRow = memberRes.rows[0];
+
+    const avatarUrl = user.photo_url || (memberRow ? memberRow.photo_url : null);
+
+    const memberObj = {
+      id: memberRow ? memberRow.id : user.id,
+      name: user.name || (memberRow ? memberRow.name : 'Administrador'),
+      email: user.email,
+      phone: user.phone || (memberRow ? memberRow.phone : ''),
+      cpf: memberRow ? memberRow.cpf : '',
+      birthDate: memberRow ? memberRow.birth_date : '',
+      instagram: user.instagram || (memberRow ? memberRow.instagram : ''),
+      bio: user.bio || (memberRow ? memberRow.bio : ''),
+      specialty: user.specialty || (memberRow ? memberRow.specialty : ''),
+      avatarUrl: avatarUrl,
+      paymentStatus: memberRow ? memberRow.payment_status : 'paid',
+      finalAmount: memberRow ? Number(memberRow.final_amount) : 0,
+      dueDay: memberRow ? memberRow.due_day : 10,
+      ct: {
+        name: ct.name || '',
+        subdomain: ct.subdomain || '',
+        address: ct.address || '',
+        ctCode: ct.ctCode || '',
+        facialAttendanceEnabled: false
+      },
+      faceDescriptors: memberRow ? memberRow.face_descriptors : []
+    };
+
     const conv = toConvex(user);
-    conv.avatarUrl = user.photo_url;
+    conv.avatarUrl = avatarUrl;
+    conv.member = memberObj;
+
     return conv;
   },
 
@@ -1069,7 +1142,7 @@ export const fitflowMutations = {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autorizado.');
 
-    const { imageStorageId, name } = args;
+    const { imageStorageId, name, phone, instagram, bio, specialty } = args;
 
     // Constrói a URL da foto se imageStorageId for fornecido
     let photoUrl = undefined;
@@ -1098,18 +1171,72 @@ export const fitflowMutations = {
       fields.push(`name = $${paramIndex++}`);
       values.push(name);
     }
-
-    if (fields.length === 0) {
-      return { success: true };
+    if (phone !== undefined) {
+      fields.push(`phone = $${paramIndex++}`);
+      values.push(phone);
+    }
+    if (instagram !== undefined) {
+      fields.push(`instagram = $${paramIndex++}`);
+      values.push(instagram);
+    }
+    if (bio !== undefined) {
+      fields.push(`bio = $${paramIndex++}`);
+      values.push(bio);
+    }
+    if (specialty !== undefined) {
+      fields.push(`specialty = $${paramIndex++}`);
+      values.push(specialty);
     }
 
-    values.push(email);
-    const emailIndex = paramIndex;
+    if (fields.length > 0) {
+      values.push(email);
+      const emailIndex = paramIndex;
+      await fitflowPool.query(
+        `UPDATE users SET ${fields.join(', ')} WHERE email = $${emailIndex}`,
+        values
+      );
+    }
 
-    await fitflowPool.query(
-      `UPDATE users SET ${fields.join(', ')} WHERE email = $${emailIndex}`,
-      values
-    );
+    // Se houver um member associado a este email, atualiza também na tabela members
+    const memberCheck = await fitflowPool.query('SELECT id FROM members WHERE email = $1 LIMIT 1', [email]);
+    if (memberCheck.rows.length > 0) {
+      const memberFields = [];
+      const memberValues = [];
+      let mIndex = 1;
+
+      if (photoUrl !== undefined) {
+        memberFields.push(`photo_url = $${mIndex++}`);
+        memberValues.push(photoUrl);
+      }
+      if (name !== undefined) {
+        memberFields.push(`name = $${mIndex++}`);
+        memberValues.push(name);
+      }
+      if (phone !== undefined) {
+        memberFields.push(`phone = $${mIndex++}`);
+        memberValues.push(phone);
+      }
+      if (instagram !== undefined) {
+        memberFields.push(`instagram = $${mIndex++}`);
+        memberValues.push(instagram);
+      }
+      if (bio !== undefined) {
+        memberFields.push(`bio = $${mIndex++}`);
+        memberValues.push(bio);
+      }
+      if (specialty !== undefined) {
+        memberFields.push(`specialty = $${mIndex++}`);
+        memberValues.push(specialty);
+      }
+
+      if (memberFields.length > 0) {
+        memberValues.push(email);
+        await fitflowPool.query(
+          `UPDATE members SET ${memberFields.join(', ')} WHERE email = $${mIndex}`,
+          memberValues
+        );
+      }
+    }
 
     return { success: true };
   },
