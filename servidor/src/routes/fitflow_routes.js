@@ -1617,6 +1617,43 @@ export const fitflowMutations = {
       [businessType, organizationId]
     );
     return { success: true };
+  },
+
+  // organizations:create — cria uma nova organização no FitFlow
+  'organizations:create': async (req, args) => {
+    const { name, slug, businessType } = args;
+    if (!name || !slug) {
+      throw new Error('Nome e Slug da organização são obrigatórios.');
+    }
+    const normalizedSlug = slug.toLowerCase().trim();
+    const normalizedBusinessType = businessType || 'academia';
+
+    // Verifica se já existe uma organização com esse slug
+    const existingOrg = await fitflowPool.query(
+      'SELECT id FROM organizations WHERE slug = $1 OR subdomain = $1 LIMIT 1',
+      [normalizedSlug]
+    );
+
+    if (existingOrg.rows.length > 0) {
+      // Se já existe, atualiza o businessType dela e retorna o ID existente
+      await fitflowPool.query(
+        'UPDATE organizations SET business_type = $1 WHERE id = $2',
+        [normalizedBusinessType, existingOrg.rows[0].id]
+      );
+      return { success: true, id: existingOrg.rows[0].id };
+    }
+
+    const ctCode = Math.floor(1000 + Math.random() * 9000).toString();
+
+    const insertOrgRes = await fitflowPool.query(
+      `INSERT INTO organizations (id, name, slug, owner_name, subdomain, status, ct_code, business_type, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $2, 'active', $4, $5, NOW())
+       RETURNING id`,
+      [name, normalizedSlug, 'Administrador', ctCode, normalizedBusinessType]
+    );
+
+    console.log(`[FitFlow] Organização ${normalizedSlug} (${normalizedBusinessType}) criada manualmente pelo painel admin.`);
+    return { success: true, id: insertOrgRes.rows[0].id };
   }
 };
 

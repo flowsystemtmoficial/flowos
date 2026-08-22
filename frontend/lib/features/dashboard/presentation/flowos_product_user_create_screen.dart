@@ -32,6 +32,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _orgSlugController = TextEditingController();
+  final _orgNameController = TextEditingController();
 
   // Campos do veículo (só para guardian/tracker)
   final _plateController = TextEditingController();
@@ -47,6 +48,10 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
   String? _vehicleImageUrl;
   bool _isUploadingImage = false;
   bool _isSaving = false;
+
+  // Campos do FitFlow
+  bool _criarOrgFitflow = false;
+  String _selectedSegment = 'academia';
 
   static const Map<String, String> _productLabels = {
     'flowos': 'FlowOS (Administração Geral)',
@@ -77,6 +82,7 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
     _usernameController.dispose();
     _passwordController.dispose();
     _orgSlugController.dispose();
+    _orgNameController.dispose();
     _plateController.dispose();
     _brandController.dispose();
     _modelController.dispose();
@@ -180,6 +186,18 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
 
   Future<void> _handleSave() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedProductId == null || _selectedProductId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecione um produto'), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+    if (_selectedRole.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecione um nível de acesso'), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
 
     setState(() => _isSaving = true);
 
@@ -188,7 +206,17 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
       final token = prefs.getString('auth_jwt_token') ?? '';
       final authService = ref.read(authServiceProvider);
 
-      // 1. Cria o usuário centralizado
+      // 1. Se for FitFlow e estiver configurado para criar organização
+      if (_selectedProductId == 'fitflow' && _criarOrgFitflow) {
+        final convex = ref.read(convexClientProvider);
+        await convex.mutation('organizations:create', {
+          'name': _orgNameController.text.trim(),
+          'slug': _orgSlugController.text.trim().toLowerCase(),
+          'businessType': _selectedSegment,
+        });
+      }
+
+      // 2. Cria o usuário centralizado
       await authService.createUser(
         token: token,
         email: _emailController.text.trim(),
@@ -441,14 +469,63 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
                           },
                         ),
                         const SizedBox(height: 16),
-                        if (_selectedProductId != 'guardian')
+                        if (_selectedProductId != 'guardian') ...[
+                          if (_selectedProductId == 'fitflow') ...[
+                            SwitchListTile(
+                              title: const Text(
+                                'Criar Nova Organização',
+                                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: const Text(
+                                'Cria a organização correspondente no banco de dados do FitFlow',
+                                style: TextStyle(color: FlowTheme.textSecondary, fontSize: 12),
+                              ),
+                              value: _criarOrgFitflow,
+                              activeColor: prodColor,
+                              contentPadding: EdgeInsets.zero,
+                              onChanged: (val) {
+                                setState(() {
+                                  _criarOrgFitflow = val;
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            if (_criarOrgFitflow) ...[
+                              TextFormField(
+                                controller: _orgNameController,
+                                style: const TextStyle(color: Colors.white),
+                                decoration: InputDecoration(
+                                  labelText: 'Nome da Organização (ex: CT Fight & Fitness)',
+                                  labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                  prefixIcon: const Icon(Icons.business, color: FlowTheme.textSecondary),
+                                  filled: true,
+                                  fillColor: Colors.white.withOpacity(0.05),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: prodColor),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  if (_criarOrgFitflow && (val == null || val.trim().isEmpty)) {
+                                    return 'Nome da organização é obrigatório';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          ],
                           TextFormField(
                             controller: _orgSlugController,
                             style: const TextStyle(color: Colors.white),
                             decoration: InputDecoration(
                               labelText: 'Slug da Organização (ex: barbearia-do-bairro)',
                               labelStyle: const TextStyle(color: FlowTheme.textSecondary),
-                              prefixIcon: const Icon(Icons.business, color: FlowTheme.textSecondary),
+                              prefixIcon: const Icon(Icons.link, color: FlowTheme.textSecondary),
                               filled: true,
                               fillColor: Colors.white.withOpacity(0.05),
                               enabledBorder: OutlineInputBorder(
@@ -460,7 +537,54 @@ class _FlowOSProductUserCreateScreenState extends ConsumerState<FlowOSProductUse
                                 borderSide: BorderSide(color: prodColor),
                               ),
                             ),
+                            validator: (val) {
+                              if (_selectedProductId != 'guardian' && (val == null || val.trim().isEmpty)) {
+                                return 'Slug da organização é obrigatório';
+                              }
+                              return null;
+                            },
                           ),
+                          if (_selectedProductId == 'fitflow' && _criarOrgFitflow) ...[
+                            const SizedBox(height: 16),
+                            DropdownButtonFormField<String>(
+                              value: _selectedSegment,
+                              dropdownColor: const Color(0xFF16161C),
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Segmento do FitFlow',
+                                labelStyle: const TextStyle(color: FlowTheme.textSecondary),
+                                prefixIcon: const Icon(Icons.fitness_center_outlined, color: FlowTheme.textSecondary),
+                                filled: true,
+                                fillColor: Colors.white.withOpacity(0.05),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: prodColor),
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem<String>(
+                                  value: 'academia',
+                                  child: Text('Musculação / Academia'),
+                                ),
+                                DropdownMenuItem<String>(
+                                  value: 'martial_arts',
+                                  child: Text('Artes Marciais / CT'),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _selectedSegment = val;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
+                        ],
                         if (_selectedProductId == 'barberflow') ...[
                           const SizedBox(height: 16),
                           DropdownButtonFormField<String>(

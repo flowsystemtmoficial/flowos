@@ -38,6 +38,7 @@
 27. [Preservação de Scripts de Diagnóstico e Consultas Auxiliares](#27-preservação-de-scripts-de-diagnóstico-e-consultas-auxiliares)
 28. [Estrutura de Pastas do Monorepo e do Servidor](#28-estrutura-de-pastas-do-monorepo-e-do-servidor)
 29. [Gestão de Assets e Otimização de Tamanho de Builds (APKs/Web)](#29-gestão-de-assets-e-otimização-de-tamanho-de-builds-apksweb)
+30. [Diagnóstico e Otimização do Ambiente de Desenvolvimento Local (Linux)](#30-diagnóstico-e-otimização-do-ambiente-de-desenvolvimento-local-linux)
 
 ---
 
@@ -539,3 +540,24 @@ scripts/
     ```bash
     flutter build apk --split-per-abi --flavor <flavor> -t <entrypoint> --release
     ```
+
+---
+
+## 30. Diagnóstico e Otimização do Ambiente de Desenvolvimento Local (Linux)
+
+* **Problema de Lentidão e Travamento Total:**
+  - Quando o desenvolvedor roda o ambiente de desenvolvimento local (IDE com IA como Trae/Cursor, Google Chrome com múltiplos perfis, compilação do Flutter/Next.js e emulação/conexão de dispositivos via USB) e o computador fica lento ou congela por completo (exigindo reinicialização forçada no botão de energia).
+* **Causa Raiz:**
+  - Esgotamento de RAM física (16 GB ou menos) sob carga pesada de desenvolvimento.
+  - Arquivo de Swap padrão do sistema muito pequeno (ex: 2 GB), causando *thrashing* (leitura/escrita incessante de páginas de memória no SSD).
+  - Limites de inotify muito baixos do sistema operacional Linux para monitorar alterações em grandes árvores de diretórios (como `node_modules`, `build/` e `.git`), fazendo a IDE estressar a CPU.
+* **Diretrizes e Correções Obrigatórias:**
+  1. **Ajuste de Swap e ZRAM:**
+     - Instalar o pacote `zram-config` para criar swap compactado direto na RAM com prioridade maior (`prio=5` ou superior).
+     - Aumentar o `/swapfile` físico no SSD para **8 GB** com prioridade menor (`prio=-2`) como garantia de segurança.
+  2. **Configuração de Swappiness:**
+     - Reduzir `vm.swappiness` para `10` no `/etc/sysctl.conf` para forçar o uso da RAM física e evitar o uso prematuro do SSD.
+  3. **Limites de Monitoramento da IDE (Inotify):**
+     - Configurar `fs.inotify.max_user_watches=524288` e `fs.inotify.max_user_instances=512` no `/etc/sysctl.conf` para evitar que a IDE perca a capacidade de monitorar arquivos e consuma 100% da CPU.
+  4. **Proteção Anti-Congelamento (OOM Daemon):**
+     - Instalar e ativar o serviço `earlyoom` para encerrar de forma limpa o processo que estourou a memória (como uma aba inativa do Chrome), impedindo que o sistema operacional inteiro trave.
