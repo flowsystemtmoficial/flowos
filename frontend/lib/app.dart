@@ -196,10 +196,16 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos ? ThemeMode.system : ThemeMode.dark,
       theme: config.flavor == Flavor.fitflow
-          ? fitflow_theme.AppTheme.darkTheme
+          ? fitflow_theme.AppTheme.buildTheme(
+              primary:   config.primaryColor,
+              secondary: config.primaryColor.withValues(alpha: 0.85),
+            )
           : FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
       darkTheme: config.flavor == Flavor.fitflow
-          ? fitflow_theme.AppTheme.darkTheme
+          ? fitflow_theme.AppTheme.buildTheme(
+              primary:   config.primaryColor,
+              secondary: config.primaryColor.withValues(alpha: 0.85),
+            )
           : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
       routerConfig: router,
       builder: (context, child) {

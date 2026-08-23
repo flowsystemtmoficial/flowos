@@ -8,6 +8,7 @@ import '../../../core/auth/fga_permissions.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/utils/url_helper.dart';
+import '../../../core/network/convex_client.dart';
 
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
@@ -33,6 +34,11 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   bool _isLoading = false;
   String? _errorMessage;
   String _selectedFilter = 'all'; // 'all' | 'barberflow' | 'grillflow' | 'guardian' | 'flowos_admin'
+
+  // Variáveis para gerenciar organizações e branding
+  int _activeTab = 0; // 0 = Usuários, 1 = Branding
+  List<dynamic> _organizations = [];
+  bool _isLoadingOrgs = false;
 
   String? get _backendApp {
     if (widget.productId == 'all') return null;
@@ -129,6 +135,9 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   void initState() {
     super.initState();
     _fetchUsers();
+    if (widget.productId == 'fitflow') {
+      _fetchOrganizations();
+    }
   }
 
   Future<void> _fetchUsers() async {
@@ -155,12 +164,421 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     }
   }
 
+  Future<void> _fetchOrganizations() async {
+    setState(() {
+      _isLoadingOrgs = true;
+    });
+    try {
+      final convex = ref.read(convexClientProvider);
+      final orgs = await convex.query('organizations:list', {});
+      setState(() {
+        _organizations = orgs as List<dynamic>;
+        _isLoadingOrgs = false;
+      });
+    } catch (e) {
+      debugPrint('Erro ao carregar organizações: $e');
+      setState(() {
+        _isLoadingOrgs = false;
+      });
+    }
+  }
 
+  Color _parseHexColor(String hexString) {
+    try {
+      final cleanHex = hexString.replaceAll('#', '').trim();
+      if (cleanHex.length == 6) {
+        return Color(int.parse('FF$cleanHex', radix: 16));
+      } else if (cleanHex.length == 8) {
+        return Color(int.parse(cleanHex, radix: 16));
+      }
+    } catch (_) {}
+    return Colors.transparent;
+  }
 
+  InputDecoration _inputDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.white24, fontSize: 13),
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.03),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.white10),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+      ),
+    );
+  }
 
+  Future<void> _showEditBrandingDialog(Map<String, dynamic> org) async {
+    final nameController = TextEditingController(text: org['name'] ?? '');
+    final slugController = TextEditingController(text: org['slug'] ?? '');
+    final primaryColorController = TextEditingController(text: org['primaryColor'] ?? '#00F0FF');
+    final secondaryColorController = TextEditingController(text: org['secondaryColor'] ?? '#0B0C10');
+    final logoController = TextEditingController(text: org['logoUrl'] ?? '');
+    
+    // Novos controladores de White Label
+    final appNameController = TextEditingController(text: org['appName'] ?? org['name'] ?? '');
+    final packageIdController = TextEditingController(text: org['packageId'] ?? 'com.fightflow.fightflow_app');
+    final versionNameController = TextEditingController(text: org['versionName'] ?? '1.0.0');
+    final versionCodeController = TextEditingController(text: org['versionCode']?.toString() ?? '1');
+    final serverUrlController = TextEditingController(text: org['serverUrl'] ?? 'https://api.fitflow.com.br');
+    bool isSaving = false;
 
+    final List<String> colorPresets = [
+      '#00F0FF', // Cyan
+      '#FF5722', // Neon Orange
+      '#8B5CF6', // Purple
+      '#10B981', // Emerald
+      '#EC4899', // Pink
+      '#3B82F6', // Blue
+      '#EAB308', // Yellow
+      '#EF4444', // Red
+    ];
 
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF16161C),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: const BorderSide(color: Colors.white10),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.palette_rounded, color: Color(0xFF00F0FF), size: 24),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Editar Branding & White Label',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Nome da Academia',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: nameController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: Iron Gym'),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Slug (Subdomínio)',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: slugController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: irongym'),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Cor Primária (Hex)',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: primaryColorController,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            decoration: _inputDecoration('#00F0FF'),
+                            onChanged: (val) => setModalState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: _parseHexColor(primaryColorController.text),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 30,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: colorPresets.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (context, idx) {
+                          final colorHex = colorPresets[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              setModalState(() {
+                                primaryColorController.text = colorHex;
+                              });
+                            },
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: _parseHexColor(colorHex),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: primaryColorController.text.toLowerCase() == colorHex.toLowerCase()
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Cor Secundária (Hex)',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: secondaryColorController,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            decoration: _inputDecoration('#0B0C10'),
+                            onChanged: (val) => setModalState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: _parseHexColor(secondaryColorController.text),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 30,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: colorPresets.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 6),
+                        itemBuilder: (context, idx) {
+                          final colorHex = colorPresets[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              setModalState(() {
+                                secondaryColorController.text = colorHex;
+                              });
+                            },
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: _parseHexColor(colorHex),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: secondaryColorController.text.toLowerCase() == colorHex.toLowerCase()
+                                      ? Colors.white
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'URL da Logo',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: logoController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('https://...'),
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(color: Colors.white10),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Configurações do App White Label',
+                      style: TextStyle(color: Color(0xFF00F0FF), fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Nome do Aplicativo',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: appNameController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: Iron Gym App'),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Package ID (Android)',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: packageIdController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: com.irongym.app'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Versão do App',
+                                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: versionNameController,
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                decoration: _inputDecoration('Ex: 1.0.0'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Código do Build',
+                                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: versionCodeController,
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                decoration: _inputDecoration('Ex: 1'),
+                                keyboardType: TextInputType.number,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'URL do Servidor / API',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: serverUrlController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: https://api.irongym.com.br'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(context),
+                  child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          setModalState(() {
+                            isSaving = true;
+                          });
+                          try {
+                            final convex = ref.read(convexClientProvider);
+                            await convex.mutation('organizations:updateBranding', {
+                              'organizationId': org['_id']?.toString() ?? org['id']?.toString(),
+                              'name': nameController.text.trim(),
+                              'slug': slugController.text.trim(),
+                              'primaryColor': primaryColorController.text.trim(),
+                              'secondaryColor': secondaryColorController.text.trim(),
+                              'logoUrl': logoController.text.trim(),
+                              'appName': appNameController.text.trim(),
+                              'packageId': packageIdController.text.trim(),
+                              'versionName': versionNameController.text.trim(),
+                              'versionCode': int.tryParse(versionCodeController.text.trim()) ?? 1,
+                              'serverUrl': serverUrlController.text.trim(),
+                            });
+                            
+                            // Re-fetch organizations
+                            await _fetchOrganizations();
 
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Branding atualizado com sucesso!'),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Erro ao atualizar branding: $e'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                            }
+                          } finally {
+                            setModalState(() {
+                              isSaving = false;
+                            });
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00F0FF),
+                    foregroundColor: Colors.black,
+                  ),
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2),
+                        )
+                      : const Text('Salvar', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -171,8 +589,12 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: FlowHeader(
-          title: 'Usuários',
-          icon: Icons.people_alt_rounded,
+          title: widget.productId == 'fitflow'
+              ? (_activeTab == 0 ? 'Usuários' : 'Branding White Label')
+              : 'Usuários',
+          icon: widget.productId == 'fitflow'
+              ? (_activeTab == 0 ? Icons.people_alt_rounded : Icons.palette_rounded)
+              : Icons.people_alt_rounded,
           automaticallyImplyLeading: true,
           centerTitle: true,
           leading: IconButton(
@@ -208,7 +630,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
           ],
         ),
         body: SafeArea(
-          child: _isLoading
+          child: _isLoading || (widget.productId == 'fitflow' && _isLoadingOrgs && _organizations.isEmpty)
               ? const Center(child: CircularProgressIndicator(color: Colors.white))
               : _errorMessage != null
                   ? Center(
@@ -220,13 +642,18 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                             const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
                             const SizedBox(height: 16),
                             Text(
-                              'Erro ao carregar usuários: $_errorMessage',
+                              'Erro ao carregar dados: $_errorMessage',
                               textAlign: TextAlign.center,
                               style: const TextStyle(color: Colors.redAccent, fontSize: 16),
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: _fetchUsers,
+                              onPressed: () {
+                                _fetchUsers();
+                                if (widget.productId == 'fitflow') {
+                                  _fetchOrganizations();
+                                }
+                              },
                               style: ElevatedButton.styleFrom(backgroundColor: color),
                               child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
                             )
@@ -234,284 +661,534 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                         ),
                       ),
                     )
-                  : _users.isEmpty
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.people_outline, size: 64, color: color.withValues(alpha: 0.4)),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Nenhum usuário cadastrado neste app.',
-                                style: TextStyle(color: textSecondary, fontSize: 16),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton(
-                                onPressed: () async {
-                                 final res = await context.pushNamed(
-                                   'admin_product_user_create',
-                                   pathParameters: {'id': widget.productId},
-                                 );
-                                 if (res == true) {
-                                   _fetchUsers();
-                                 }
-                               },
-                                style: ElevatedButton.styleFrom(backgroundColor: color),
-                                child: const Text('Cadastrar Primeiro Usuário', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              ),
-                            ],
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Chips de filtro por produto (apenas no modo 'all')
-                              if (widget.productId == 'all') ...[
-                                () {
-                                  final permissions = getPermissions(ref.watch(currentUserProvider)?.email);
-                                  final allowedFilters = _filters.where((f) {
-                                    final key = f['key'] as String;
-                                    if (key == 'all') return true;
-                                    if (permissions.hasFullAdmin) return true;
-                                    return permissions.allowedProductIds.contains(key);
-                                  }).toList();
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Abas (só para FitFlow)
+                          if (widget.productId == 'fitflow') ...[
+                            _buildTabSwitcher(color),
+                            const SizedBox(height: 20),
+                          ],
 
-                                  return SizedBox(
-                                    height: 42,
-                                    child: ListView.separated(
-                                      scrollDirection: Axis.horizontal,
-                                      itemCount: allowedFilters.length,
-                                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                                      itemBuilder: (context, i) {
-                                        final f = allowedFilters[i];
-                                        final key = f['key'] as String;
-                                        final label = f['label'] as String;
-                                        final fIcon = f['icon'] as IconData;
-                                        final fColor = f['color'] as Color;
-                                        final isSelected = _selectedFilter == key;
-
-                                        // Contagem de usuários por filtro
-                                        final baseList = _getBaseList(permissions);
-
-                                        int count;
-                                        if (key == 'all') {
-                                          count = baseList.length;
-                                        } else {
-                                          count = baseList.where((u) => _userMatchesProduct(u, key)).length;
-                                        }
-
-                                        return GestureDetector(
-                                          onTap: () => setState(() => _selectedFilter = key),
-                                          child: AnimatedContainer(
-                                            duration: const Duration(milliseconds: 200),
-                                            curve: Curves.easeOut,
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                            decoration: BoxDecoration(
-                                              color: isSelected
-                                                  ? fColor.withValues(alpha: 0.15)
-                                                  : Colors.white.withValues(alpha: 0.04),
-                                              borderRadius: BorderRadius.circular(50),
-                                              border: Border.all(
-                                                color: isSelected
-                                                    ? fColor.withValues(alpha: 0.6)
-                                                    : Colors.white.withValues(alpha: 0.08),
-                                                width: isSelected ? 1.5 : 1.0,
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(fIcon, size: 14, color: isSelected ? fColor : Colors.white54),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  label,
-                                                  style: TextStyle(
-                                                    color: isSelected ? fColor : Colors.white54,
-                                                    fontSize: 12.5,
-                                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                                  decoration: BoxDecoration(
-                                                    color: isSelected
-                                                        ? fColor.withValues(alpha: 0.25)
-                                                        : Colors.white.withValues(alpha: 0.08),
-                                                    borderRadius: BorderRadius.circular(20),
-                                                  ),
-                                                  child: Text(
-                                                    '$count',
-                                                    style: TextStyle(
-                                                      color: isSelected ? fColor : Colors.white38,
-                                                      fontSize: 10,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  );
-                                }(),
-                                const SizedBox(height: 20),
-                              ],
-                              Container(
-                                padding: const EdgeInsets.all(24),
-                                decoration: BoxDecoration(
-                                  color: surfaceColor.withValues(alpha: 0.4),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(icon, color: color, size: 24),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            'Gerenciamento de Contas',
-                                            style: const TextStyle(
-                                              color: textPrimary,
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                        if (widget.productId == 'all' && _selectedFilter != 'all')
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                            decoration: BoxDecoration(
-                                              color: color.withValues(alpha: 0.12),
-                                              borderRadius: BorderRadius.circular(20),
-                                            ),
-                                            child: Text(
-                                              '${_filteredUsers.length} resultado${_filteredUsers.length != 1 ? 's' : ''}',
-                                              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    const Text(
-                                      'Abaixo estão listadas todas as credenciais de login associadas a este aplicativo no banco de dados central.',
-                                      style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
-                                    ),
-                                    const SizedBox(height: 24),
-
-                                    if (_filteredUsers.isEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(vertical: 32),
-                                        child: Center(
-                                          child: Column(
-                                            children: [
-                                              Icon(Icons.search_off_rounded, size: 48, color: color.withValues(alpha: 0.3)),
-                                              const SizedBox(height: 12),
-                                              Text(
-                                                'Nenhum usuário encontrado para este filtro.',
-                                                style: const TextStyle(color: textSecondary, fontSize: 14),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                    ListView.separated(
-                                      shrinkWrap: true,
-                                      physics: const NeverScrollableScrollPhysics(),
-                                      itemCount: _filteredUsers.length,
-                                      separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 1),
-                                      itemBuilder: (context, index) {
-                                        final user = _filteredUsers[index];
-                                        final isFlowOsAdmin = user['role'] == 'flowos_admin';
-
-                                        return InkWell(
-                                          borderRadius: BorderRadius.circular(12),
-                                          onTap: () async {
-                                            final res = await context.pushNamed(
-                                              'admin_product_user_detail',
-                                              pathParameters: {
-                                                'id': widget.productId,
-                                                'userId': user['id'].toString(),
-                                              },
-                                              extra: user,
-                                            );
-                                            if (res == true) {
-                                              _fetchUsers();
-                                            }
-                                          },
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
-                                            child: Row(
-                                              children: [
-                                                Container(
-                                                  width: 48,
-                                                  height: 48,
-                                                  decoration: BoxDecoration(
-                                                    shape: BoxShape.circle,
-                                                    border: Border.all(
-                                                      color: color.withValues(alpha: 0.3),
-                                                      width: 1.5,
-                                                    ),
-                                                  ),
-                                                  child: ClipOval(
-                                                    child: user['photo_url'] != null && user['photo_url'].toString().isNotEmpty
-                                                        ? Image.network(
-                                                            normalizeUrl(user['photo_url']),
-                                                            fit: BoxFit.cover,
-                                                            errorBuilder: (context, error, stackTrace) => _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
-                                                          )
-                                                        : _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 16),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        user['username'] ?? 'sem username',
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontWeight: FontWeight.bold,
-                                                          fontSize: 15,
-                                                        ),
-                                                        overflow: TextOverflow.ellipsis,
-                                                      ),
-                                                      const SizedBox(height: 4),
-                                                      Text(
-                                                        user['email'] ?? '',
-                                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                const Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  color: Colors.white30,
-                                                  size: 20,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                          if (widget.productId != 'fitflow' || _activeTab == 0) ...[
+                            _buildUsersTabContent(color, icon),
+                          ] else ...[
+                            _buildBrandingTabContent(color),
+                          ],
+                        ],
+                      ),
+                    ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTabSwitcher(Color color) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildTabButton(0, 'Usuários', Icons.people_alt_rounded, color),
+          ),
+          Expanded(
+            child: _buildTabButton(1, 'Branding White Label', Icons.palette_rounded, color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabButton(int index, String label, IconData tabIcon, Color activeColor) {
+    final isSelected = _activeTab == index;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _activeTab = index;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor.withValues(alpha: 0.15) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isSelected ? activeColor.withValues(alpha: 0.3) : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              tabIcon,
+              size: 16,
+              color: isSelected ? activeColor : Colors.white60,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? activeColor : Colors.white60,
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUsersTabContent(Color color, IconData icon) {
+    if (_users.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 64),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.people_outline, size: 64, color: color.withValues(alpha: 0.4)),
+              const SizedBox(height: 16),
+              const Text(
+                'Nenhum usuário cadastrado neste app.',
+                style: TextStyle(color: textSecondary, fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () async {
+                  final res = await context.pushNamed(
+                    'admin_product_user_create',
+                    pathParameters: {'id': widget.productId},
+                  );
+                  if (res == true) {
+                    _fetchUsers();
+                  }
+                },
+                style: ElevatedButton.styleFrom(backgroundColor: color),
+                child: const Text('Cadastrar Primeiro Usuário', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Chips de filtro por produto (apenas no modo 'all')
+        if (widget.productId == 'all') ...[
+          () {
+            final permissions = getPermissions(ref.watch(currentUserProvider)?.email);
+            final allowedFilters = _filters.where((f) {
+              final key = f['key'] as String;
+              if (key == 'all') return true;
+              if (permissions.hasFullAdmin) return true;
+              return permissions.allowedProductIds.contains(key);
+            }).toList();
+
+            return SizedBox(
+              height: 42,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: allowedFilters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, i) {
+                  final f = allowedFilters[i];
+                  final key = f['key'] as String;
+                  final label = f['label'] as String;
+                  final fIcon = f['icon'] as IconData;
+                  final fColor = f['color'] as Color;
+                  final isSelected = _selectedFilter == key;
+
+                  // Contagem de usuários por filtro
+                  final baseList = _getBaseList(permissions);
+
+                  int count;
+                  if (key == 'all') {
+                    count = baseList.length;
+                  } else {
+                    count = baseList.where((u) => _userMatchesProduct(u, key)).length;
+                  }
+
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedFilter = key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? fColor.withValues(alpha: 0.15)
+                            : Colors.white.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(50),
+                        border: Border.all(
+                          color: isSelected
+                              ? fColor.withValues(alpha: 0.6)
+                              : Colors.white.withValues(alpha: 0.08),
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(fIcon, size: 14, color: isSelected ? fColor : Colors.white54),
+                          const SizedBox(width: 6),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: isSelected ? fColor : Colors.white54,
+                              fontSize: 12.5,
+                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? fColor.withValues(alpha: 0.25)
+                                  : Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '$count',
+                              style: TextStyle(
+                                color: isSelected ? fColor : Colors.white38,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+          }(),
+          const SizedBox(height: 20),
+        ],
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: surfaceColor.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: color, size: 24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Gerenciamento de Contas',
+                      style: const TextStyle(
+                        color: textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  if (widget.productId == 'all' && _selectedFilter != 'all')
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${_filteredUsers.length} resultado${_filteredUsers.length != 1 ? 's' : ''}',
+                        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Abaixo estão listadas todas as credenciais de login associadas a este aplicativo no banco de dados central.',
+                style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 24),
+
+              if (_filteredUsers.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Icon(Icons.search_off_rounded, size: 48, color: color.withValues(alpha: 0.3)),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Nenhum usuário encontrado para este filtro.',
+                          style: const TextStyle(color: textSecondary, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _filteredUsers.length,
+                  separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 1),
+                  itemBuilder: (context, index) {
+                    final user = _filteredUsers[index];
+                    final isFlowOsAdmin = user['role'] == 'flowos_admin';
+
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        final res = await context.pushNamed(
+                          'admin_product_user_detail',
+                          pathParameters: {
+                            'id': widget.productId,
+                            'userId': user['id'].toString(),
+                          },
+                          extra: user,
+                        );
+                        if (res == true) {
+                          _fetchUsers();
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.3),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: ClipOval(
+                                child: user['photo_url'] != null && user['photo_url'].toString().isNotEmpty
+                                    ? Image.network(
+                                        normalizeUrl(user['photo_url']),
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stackTrace) => _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
+                                      )
+                                    : _buildFallbackAvatar(user['username'], color, isFlowOsAdmin),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user['username'] ?? 'sem username',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    user['email'] ?? '',
+                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Colors.white30,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBrandingTabContent(Color color) {
+    if (_organizations.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 64),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.palette_outlined, size: 64, color: color.withValues(alpha: 0.4)),
+              const SizedBox(height: 16),
+              const Text(
+                'Nenhuma organização FitFlow encontrada.',
+                style: TextStyle(color: textSecondary, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.palette_rounded, color: color, size: 24),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Branding White Label',
+                  style: TextStyle(
+                    color: textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Personalize as cores primárias, secundárias e nomes para os aplicativos gerados das academias parceiras.',
+            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _organizations.length,
+            separatorBuilder: (context, index) => const Divider(color: Colors.white10, height: 1),
+            itemBuilder: (context, index) {
+              final org = _organizations[index];
+              final String primaryHex = org['primaryColor'] ?? '#00F0FF';
+              final String secondaryHex = org['secondaryColor'] ?? '#0B0C10';
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.05),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      alignment: Alignment.center,
+                      child: org['logoUrl'] != null && org['logoUrl'].toString().isNotEmpty
+                          ? ClipOval(
+                              child: Image.network(
+                                normalizeUrl(org['logoUrl']),
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(Icons.fitness_center, color: Colors.white54),
+                              ),
+                            )
+                          : const Icon(Icons.fitness_center, color: Colors.white54),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            org['name'] ?? 'Sem nome',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Slug: ${org['slug'] ?? 'sem-slug'}',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              _buildMiniColorIndicator('P', primaryHex),
+                              const SizedBox(width: 8),
+                              _buildMiniColorIndicator('S', secondaryHex),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => _showEditBrandingDialog(org),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: color.withValues(alpha: 0.15),
+                        foregroundColor: color,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: color.withValues(alpha: 0.3)),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      icon: const Icon(Icons.edit_rounded, size: 14),
+                      label: const Text('Editar', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniColorIndicator(String label, String hex) {
+    final parsedColor = _parseHexColor(hex);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: parsedColor,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white38),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '$label: $hex',
+          style: const TextStyle(color: Colors.white38, fontSize: 10),
+        ),
+      ],
     );
   }
 

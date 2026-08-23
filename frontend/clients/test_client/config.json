@@ -1,0 +1,11 @@
+{
+  "org_slug":        "exemplo_academia",
+  "app_name":        "Exemplo Academia",
+  "package_id":      "com.fightflow.fightflow_app",
+  "primary_color":   "8B5CF6",
+  "secondary_color": "7C3AED",
+  "server_url":      "https://api.fitflow.com.br",
+  "version_name":    "1.0.0",
+  "version_code":    "1",
+  "description":     "Template de exemplo para novo cliente white label (usando package_id cadastrado para teste de build)"
+}

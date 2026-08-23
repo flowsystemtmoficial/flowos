@@ -40,6 +40,7 @@ import {
 } from './traccar_commands.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { processSmsFallbacks } from './sms_helpers.js';
+import { fitflowPool } from './db_fitflow.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -113,6 +114,43 @@ app.use('/marketing', marketingRouter);
 
 // ── Emulador da API Convex no PostgreSQL local ────────────────────────────────
 app.use('/api', convexEmu);
+
+// ── Configuração de White Label FitFlow (Compilação Dinâmica) ─────────────────
+app.get('/api/fitflow/whitelabel/config', async (req, res) => {
+  const { slug } = req.query;
+  if (!slug) {
+    return res.status(400).json({ error: 'Slug da organização é obrigatório.' });
+  }
+
+  try {
+    const cleanSlug = slug.toLowerCase().trim();
+    const { rows } = await fitflowPool.query(
+      'SELECT * FROM organizations WHERE slug = $1 OR subdomain = $1 LIMIT 1',
+      [cleanSlug]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: `Organização com slug '${slug}' não encontrada.` });
+    }
+
+    const org = rows[0];
+    
+    res.json({
+      org_slug: org.slug || org.subdomain || cleanSlug,
+      app_name: org.app_name || org.name,
+      package_id: org.package_id || 'com.fightflow.fightflow_app',
+      primary_color: (org.primary_color || '00F0FF').replace('#', ''),
+      secondary_color: (org.secondary_color || '0B0C10').replace('#', ''),
+      logo_url: org.logo_url || '',
+      server_url: org.server_url || 'https://api.fitflow.com.br',
+      version_name: org.version_name || '1.0.0',
+      version_code: String(org.version_code || 1)
+    });
+  } catch (err) {
+    console.error('[Whitelabel API] Erro ao buscar configuração:', err.message);
+    res.status(500).json({ error: 'Erro interno ao processar a configuração.' });
+  }
+});
 
 // ── Planejamento FGA (FlowOS) ──────────────────────────────────────────────────
 app.get('/api/planning', async (req, res) => {

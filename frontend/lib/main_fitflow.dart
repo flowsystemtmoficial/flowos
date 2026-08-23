@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'fitflow/core/services/cache_service.dart';
+import 'fitflow/core/config/client_config.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'app.dart';
@@ -16,14 +17,23 @@ import 'app.dart';
 /// =========================================
 ///
 /// Como executar no terminal:
-/// flutter run -t lib/main_fitflow.dart --flavor fitflow
+///   flutter run -t lib/main_fitflow.dart --flavor fitflow
+///
+/// White label (cliente customizado):
+///   flutter build appbundle \
+///     --flavor fitflow \
+///     -t lib/main_fitflow.dart \
+///     --dart-define=ORG_SLUG=titanfit \
+///     --dart-define=APP_NAME="Titan Fit" \
+///     --dart-define=PRIMARY_COLOR=8B5CF6 \
+///     --dart-define=SECONDARY_COLOR=7C3AED \
+///     --dart-define=SERVER_URL=https://api.fitflow.com.br
 /// =========================================
 
 void main() async {
   HttpOverrides.global = MyHttpOverrides();
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Configura o App para abrir em tela cheia (Fullscreen / Immersive Mode) em dispositivos móveis
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
   if (kIsWeb) {
@@ -44,12 +54,15 @@ void main() async {
   // 1. Inicializa o gerenciador de variáveis de ambiente
   await AppConfig.initEnv(Flavor.fitflow);
 
-  // 2. Configura a estrutura do App (cores, rotas)
-  final fitflowConfig = const AppConfig(
+  // 2. Configura a estrutura do App (cores, rotas).
+  // As propriedades visuais são lidas de ClientConfig, que por sua vez
+  // lê os --dart-define injetados pelo build_client.sh.
+  // Para o app padrão FitFlow, os valores de fallback são usados automaticamente.
+  final fitflowConfig = AppConfig(
     flavor: Flavor.fitflow,
-    appName: 'FitFlow',
+    appName: ClientConfig.appName,           // lido de --dart-define APP_NAME
     initialRoute: '/',
-    primaryColor: Color(0xFF00F0FF),
+    primaryColor: ClientConfig.primaryColor, // lido de --dart-define PRIMARY_COLOR
   );
 
   runApp(

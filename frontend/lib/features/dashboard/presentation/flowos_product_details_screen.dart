@@ -88,6 +88,8 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
               ],
               _buildFinancePricingCard(widget.productData!['id'], color),
               const SizedBox(height: 32),
+              _buildPricingCalculatorCard(widget.productData!['id'], color),
+              const SizedBox(height: 32),
               _buildTasksCard(widget.productData!['id'], color),
               const SizedBox(height: 32),
               _buildTestEnvironmentCard(widget.productData!['id'], color),
@@ -506,6 +508,133 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                                 const SizedBox(height: 6),
                                 Text(
                                   'Configure os valores de mensalidade, taxa de adesão e gerencie os custos do produto.',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios,
+                            color: Colors.white.withValues(alpha: 0.3),
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPricingCalculatorCard(String productId, Color color) {
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isWeb = screenWidth >= 900;
+    final double cardHeight = isWeb ? 180.0 : 160.0;
+
+    return Container(
+      height: cardHeight,
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161C).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.06),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.7,
+                    child: ShaderMask(
+                      shaderCallback: (rect) {
+                        return LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.55),
+                            Colors.transparent,
+                          ],
+                        ).createShader(rect);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: Image.asset(
+                        'assets/imagens/fga_tasks_cover.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: Colors.amber.withValues(alpha: 0.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      context.push('/admin/products/$productId/pricing-calculator', extra: widget.productData);
+                    },
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'CALCULADORA DE PRECIFICAÇÃO',
+                                  style: GoogleFonts.inter(
+                                    color: Colors.amberAccent,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Simular Preço do Contrato',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: isWeb ? 22 : 20,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Calcule o valor ideal cobrado por cliente selecionando módulos e estimando custos e margem.',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.inter(

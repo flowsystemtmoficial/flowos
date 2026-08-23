@@ -94,6 +94,7 @@ import '../../features/dashboard/presentation/flowos_product_user_create_screen.
 import '../../features/dashboard/presentation/flowos_product_user_edit_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_test_environment_screen.dart';
 import '../../features/dashboard/presentation/flowos_image_library_screen.dart';
+import '../../features/dashboard/presentation/flowos_pricing_calculator_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_landing_screen.dart';
 import '../../features/planning/presentation/planning_trimestral_projects_screen.dart';
@@ -842,6 +843,18 @@ final routerProvider = Provider<GoRouter>((ref) {
               final productData = state.extra as Map<String, dynamic>?;
               final productId = state.pathParameters['id'] ?? '';
               return FlowOSProductFinancePricingScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/pricing-calculator',
+            name: 'admin_product_pricing_calculator',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSPricingCalculatorScreen(
                 productId: productId,
                 productData: productData,
               );

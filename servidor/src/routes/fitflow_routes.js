@@ -17,6 +17,23 @@ fitflowPool.query(
   console.error('[FitFlow Server] Erro ao garantir coluna site_enabled:', err.message);
 });
 
+// Garantir colunas de whitelabel na tabela organizations
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS app_name VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna app_name em organizations:', err.message);
+});
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS package_id VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna package_id em organizations:', err.message);
+});
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_name VARCHAR(50) DEFAULT \'1.0.0\'').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna version_name em organizations:', err.message);
+});
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_code INTEGER DEFAULT 1').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna version_code em organizations:', err.message);
+});
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS server_url VARCHAR(255)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna server_url em organizations:', err.message);
+});
+
 // Garantir colunas de perfil na tabela users
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna phone em users:', err.message);
@@ -46,6 +63,10 @@ fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS specialty VARCHA
 async function getFitflowUser(req) {
   const email = await getUserEmailFromRequest(req);
   if (!email) return null;
+
+  // Slug da organização white label enviado pelo app via header X-Org-Slug.
+  // Usado como fallback quando o usuário ainda não está sincronizado localmente.
+  const orgSlugFromHeader = req.headers['x-org-slug'] || null;
 
   // 1. Busca na tabela local do Fitflow
   const result = await fitflowPool.query(
@@ -166,10 +187,16 @@ export const fitflowQueries = {
     let ctLogoUrl = undefined;
     let ctBusinessType = 'academia';
     let ctPlatformPlan = 'basico';
+    let ctPrimaryColor = null;    // Cor primária white label da organização
+    let ctSecondaryColor = null;  // Cor secundária white label da organização
     const orgId = user.organization_id || user.organizationId;
     if (orgId) {
       const ctRes = await fitflowPool.query(
-        'SELECT name, logo_url as "logoUrl", business_type as "businessType", platform_plan as "platformPlan" FROM organizations WHERE id = $1 LIMIT 1',
+        `SELECT name, logo_url as "logoUrl", business_type as "businessType",
+                platform_plan as "platformPlan",
+                primary_color as "primaryColor",
+                secondary_color as "secondaryColor"
+         FROM organizations WHERE id = $1 LIMIT 1`,
         [orgId]
       );
       const ct = ctRes.rows[0];
@@ -178,6 +205,8 @@ export const fitflowQueries = {
         ctLogoUrl = ct.logoUrl;
         ctBusinessType = ct.businessType || 'academia';
         ctPlatformPlan = ct.platformPlan || 'basico';
+        ctPrimaryColor = ct.primaryColor || null;
+        ctSecondaryColor = ct.secondaryColor || null;
       }
     }
 
@@ -191,6 +220,10 @@ export const fitflowQueries = {
       ctLogoUrl,
       ctBusinessType,
       platformPlan: ctPlatformPlan,
+      // Cores de marca da organização white label.
+      // Quando nulas, o app usa as cores padrão injetadas via --dart-define no build.
+      ctPrimaryColor,
+      ctSecondaryColor,
       memberId: member?.id,
       memberBirthDate: member?.birthDate ? new Date(member.birthDate).getTime() : undefined,
       memberPlanId: member?.planId,
@@ -288,9 +321,83 @@ export const fitflowQueries = {
     return rows.map(r => ({
       _id: r.id,
       name: r.name,
-      slug: r.subdomain,
+      slug: r.slug || r.subdomain,
+      primaryColor: r.primary_color,
+      secondaryColor: r.secondary_color,
+      logoUrl: r.logo_url,
+      appName: r.app_name,
+      packageId: r.package_id,
+      versionName: r.version_name,
+      versionCode: r.version_code,
+      serverUrl: r.server_url,
       created_at: r.created_at
     }));
+  },
+
+  // organizations:updateBranding — atualiza as cores e o nome de uma organização no FitFlow (para o admin do FGA)
+  'organizations:updateBranding': async (req, args) => {
+    const {
+      organizationId, name, slug, primaryColor, secondaryColor, logoUrl,
+      appName, packageId, versionName, versionCode, serverUrl
+    } = args;
+    if (!organizationId) {
+      throw new Error('ID da organização é obrigatório.');
+    }
+    
+    const fields = [];
+    const values = [];
+    let idx = 1;
+
+    if (name !== undefined) {
+      fields.push(`name = $${idx++}`);
+      values.push(name);
+    }
+    if (slug !== undefined) {
+      const cleanSlug = slug.toLowerCase().trim();
+      fields.push(`slug = $${idx++}`);
+      values.push(cleanSlug);
+      fields.push(`subdomain = $${idx++}`);
+      values.push(cleanSlug);
+    }
+    if (primaryColor !== undefined) {
+      fields.push(`primary_color = $${idx++}`);
+      values.push(primaryColor);
+    }
+    if (secondaryColor !== undefined) {
+      fields.push(`secondary_color = $${idx++}`);
+      values.push(secondaryColor);
+    }
+    if (logoUrl !== undefined) {
+      fields.push(`logo_url = $${idx++}`);
+      values.push(logoUrl);
+    }
+    if (appName !== undefined) {
+      fields.push(`app_name = $${idx++}`);
+      values.push(appName);
+    }
+    if (packageId !== undefined) {
+      fields.push(`package_id = $${idx++}`);
+      values.push(packageId);
+    }
+    if (versionName !== undefined) {
+      fields.push(`version_name = $${idx++}`);
+      values.push(versionName);
+    }
+    if (versionCode !== undefined) {
+      fields.push(`version_code = $${idx++}`);
+      values.push(versionCode);
+    }
+    if (serverUrl !== undefined) {
+      fields.push(`server_url = $${idx++}`);
+      values.push(serverUrl);
+    }
+
+    if (fields.length === 0) return { success: true };
+
+    values.push(organizationId);
+    const queryStr = `UPDATE organizations SET ${fields.join(', ')} WHERE id = $${idx}`;
+    await fitflowPool.query(queryStr, values);
+    return { success: true };
   },
 
   // plans:getPlans — lista os planos da academia

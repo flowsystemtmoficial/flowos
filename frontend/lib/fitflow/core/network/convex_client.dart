@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../config/client_config.dart';
 
 class ConvexClient {
   final String baseUrl;
@@ -30,7 +31,13 @@ class ConvexClient {
       finalArgs['token'] = _sessionToken;
     }
 
-    final headers = {'Content-Type': 'application/json'};
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      // Identifica a organização white label no servidor.
+      // Permite que o backend saiba qual academia está fazendo a requisição
+      // mesmo em calls não autenticadas (ex: tela de login, cadastro).
+      'X-Org-Slug': ClientConfig.orgSlug,
+    };
     if (_sessionToken != null && _sessionToken!.isNotEmpty) {
       headers['Authorization'] = 'Bearer $_sessionToken';
     }

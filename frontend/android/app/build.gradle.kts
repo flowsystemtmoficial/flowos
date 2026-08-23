@@ -67,7 +67,12 @@ android {
         }
         create("fitflow") {
             dimension = "product"
-            applicationId = "com.fightflow.fightflow_app"
+            // White Label: lê o package ID da variável de ambiente PACKAGE_ID.
+            // Quando não definida (build local padrão), usa o ID do FitFlow oficial.
+            // Exemplo de uso no build_client.sh:
+            //   export PACKAGE_ID="br.com.titanfit.app"
+            //   flutter build appbundle --flavor fitflow ...
+            applicationId = System.getenv("PACKAGE_ID") ?: "com.fightflow.fightflow_app"
         }
     }
 

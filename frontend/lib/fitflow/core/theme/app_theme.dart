@@ -2,41 +2,75 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const primaryColor = Color(0xFFFF6D00); // Laranja Neon
-  static const secondaryColor = Color(0xFFFF8C00); // Laranja Vibrante / Âmbar
-  static const backgroundColor = Color(0xFF000000); // Preto Puro
-  static const surfaceColor = Color(0xFF09090B); // Preto Profundo
-  static const borderColor = Color(0xFF1F2937); // Bordas
-  static const textPrimaryColor = Color(0xFFFFFFFF); // Branco Neve
-  static const textSecondaryColor = Color(0xFF9CA3AF); // Cinza Prata
+  // ── Paleta padrão FitFlow ─────────────────────────────────
+  // Usada como fallback quando nenhuma cor de cliente é fornecida.
+  static const Color _defaultPrimary   = Color(0xFFFF6D00);
+  static const Color _defaultSecondary = Color(0xFFFF8C00);
 
-  static ThemeData get darkTheme {
+  // ── Cores estruturais (invariáveis por cliente) ───────────
+  static const Color backgroundColor    = Color(0xFF000000);
+  static const Color surfaceColor       = Color(0xFF09090B);
+  static const Color borderColor        = Color(0xFF1F2937);
+  static const Color textPrimaryColor   = Color(0xFFFFFFFF);
+  static const Color textSecondaryColor = Color(0xFF9CA3AF);
+
+  // ── Atalhos de cor para uso interno ──────────────────────
+  // Mantidos para compatibilidade com código existente que
+  // referencia AppTheme.primaryColor diretamente.
+  static const Color primaryColor   = _defaultPrimary;
+  static const Color secondaryColor = _defaultSecondary;
+
+  // ── Tema estático (compatibilidade retroativa) ────────────
+  /// Retorna o tema com as cores padrão do FitFlow.
+  /// Prefira [buildTheme] ao criar novos clients white label.
+  static ThemeData get darkTheme => buildTheme();
+
+  // ── Tema dinâmico (white label) ───────────────────────────
+  /// Constrói o [ThemeData] com cores customizáveis por cliente.
+  ///
+  /// Parâmetros opcionais: quando omitidos, usa a paleta padrão
+  /// laranja do FitFlow, garantindo zero quebra no código atual.
+  ///
+  /// Exemplo:
+  /// ```dart
+  /// AppTheme.buildTheme(
+  ///   primary:   ClientConfig.primaryColor,
+  ///   secondary: ClientConfig.secondaryColor,
+  /// )
+  /// ```
+  static ThemeData buildTheme({
+    Color? primary,
+    Color? secondary,
+  }) {
+    final p = primary   ?? _defaultPrimary;
+    final s = secondary ?? _defaultSecondary;
+
     final baseTextTheme = ThemeData.dark().textTheme;
-    
+
     return ThemeData(
       brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
-        primary: primaryColor,
-        secondary: secondaryColor,
-        surface: surfaceColor,
+      colorScheme: ColorScheme.dark(
+        primary:   p,
+        secondary: s,
+        surface:   surfaceColor,
         onSurface: textPrimaryColor,
-        onPrimary: Colors.black, // Texto em preto no botão Ciano
-        outline: borderColor,
+        onPrimary: Colors.black,
+        outline:   borderColor,
       ),
       scaffoldBackgroundColor: backgroundColor,
       fontFamily: GoogleFonts.inter().fontFamily,
       textTheme: GoogleFonts.interTextTheme(baseTextTheme).copyWith(
-        displayLarge: GoogleFonts.montserrat(fontWeight: FontWeight.w900, color: textPrimaryColor),
-        displayMedium: GoogleFonts.montserrat(fontWeight: FontWeight.w900, color: textPrimaryColor),
-        displaySmall: GoogleFonts.montserrat(fontWeight: FontWeight.bold, color: textPrimaryColor),
-        headlineLarge: GoogleFonts.montserrat(fontWeight: FontWeight.bold, color: textPrimaryColor),
-        headlineMedium: GoogleFonts.montserrat(fontWeight: FontWeight.bold, color: textPrimaryColor),
-        headlineSmall: GoogleFonts.montserrat(fontWeight: FontWeight.bold, color: textPrimaryColor),
-        titleLarge: GoogleFonts.montserrat(fontWeight: FontWeight.bold, color: textPrimaryColor),
-        titleMedium: GoogleFonts.inter(fontWeight: FontWeight.w600, color: textPrimaryColor),
-        titleSmall: GoogleFonts.inter(fontWeight: FontWeight.w600, color: textPrimaryColor),
-        bodyLarge: GoogleFonts.inter(color: textPrimaryColor),
-        bodyMedium: GoogleFonts.inter(color: textSecondaryColor),
+        displayLarge:   GoogleFonts.montserrat(fontWeight: FontWeight.w900, color: textPrimaryColor),
+        displayMedium:  GoogleFonts.montserrat(fontWeight: FontWeight.w900, color: textPrimaryColor),
+        displaySmall:   GoogleFonts.montserrat(fontWeight: FontWeight.bold,  color: textPrimaryColor),
+        headlineLarge:  GoogleFonts.montserrat(fontWeight: FontWeight.bold,  color: textPrimaryColor),
+        headlineMedium: GoogleFonts.montserrat(fontWeight: FontWeight.bold,  color: textPrimaryColor),
+        headlineSmall:  GoogleFonts.montserrat(fontWeight: FontWeight.bold,  color: textPrimaryColor),
+        titleLarge:     GoogleFonts.montserrat(fontWeight: FontWeight.bold,  color: textPrimaryColor),
+        titleMedium:    GoogleFonts.inter(fontWeight: FontWeight.w600, color: textPrimaryColor),
+        titleSmall:     GoogleFonts.inter(fontWeight: FontWeight.w600, color: textPrimaryColor),
+        bodyLarge:      GoogleFonts.inter(color: textPrimaryColor),
+        bodyMedium:     GoogleFonts.inter(color: textSecondaryColor),
       ),
       useMaterial3: true,
       appBarTheme: AppBarTheme(
@@ -62,7 +96,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: p,
           foregroundColor: Colors.black,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -85,7 +119,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: primaryColor, width: 1.5),
+          borderSide: BorderSide(color: p, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
