@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/fga_permissions.dart';
@@ -228,6 +229,8 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     final serverUrlController = TextEditingController(text: org['serverUrl'] ?? 'https://api.fitflow.com.br');
     final loginVideoUrlController = TextEditingController(text: org['loginVideoUrl'] ?? '');
     bool isSaving = false;
+    bool isUploadingLogo = false;
+    bool isUploadingVideo = false;
 
     final List<String> colorPresets = [
       '#00F0FF', // Cyan
@@ -417,10 +420,84 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                       style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
-                    TextField(
-                      controller: logoController,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: _inputDecoration('https://...'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: logoController,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            decoration: _inputDecoration('https://...'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: isUploadingLogo
+                                ? null
+                                : () async {
+                                    final picker = ImagePicker();
+                                    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+                                    if (image == null) return;
+
+                                    setModalState(() {
+                                      isUploadingLogo = true;
+                                    });
+
+                                    try {
+                                      final bytes = await image.readAsBytes();
+                                      final prefs = await SharedPreferences.getInstance();
+                                      final token = prefs.getString('auth_jwt_token') ?? '';
+                                      final authService = ref.read(authServiceProvider);
+                                      final uploadedUrl = await authService.uploadFile(
+                                        token: token,
+                                        fileBytes: bytes,
+                                        filename: image.name,
+                                      );
+                                      setModalState(() {
+                                        logoController.text = uploadedUrl;
+                                      });
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Erro no upload: $e'),
+                                            backgroundColor: Colors.redAccent,
+                                          ),
+                                        );
+                                      }
+                                    } finally {
+                                      setModalState(() {
+                                        isUploadingLogo = false;
+                                      });
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                              foregroundColor: const Color(0xFF00F0FF),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(color: Color(0xFF00F0FF), width: 1),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                            ),
+                            icon: isUploadingLogo
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                                    ),
+                                  )
+                                : const Icon(Icons.cloud_upload_rounded, size: 18),
+                            label: Text(
+                              isUploadingLogo ? 'Enviando...' : 'Upload Logo',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     const Divider(color: Colors.white10),
@@ -509,10 +586,84 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                       style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
-                    TextField(
-                      controller: loginVideoUrlController,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: _inputDecoration('Ex: https://meusite.com/video.mp4'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: loginVideoUrlController,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            decoration: _inputDecoration('Ex: https://meusite.com/video.mp4'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: isUploadingVideo
+                                ? null
+                                : () async {
+                                    final picker = ImagePicker();
+                                    final XFile? video = await picker.pickVideo(source: ImageSource.gallery);
+                                    if (video == null) return;
+
+                                    setModalState(() {
+                                      isUploadingVideo = true;
+                                    });
+
+                                    try {
+                                      final bytes = await video.readAsBytes();
+                                      final prefs = await SharedPreferences.getInstance();
+                                      final token = prefs.getString('auth_jwt_token') ?? '';
+                                      final authService = ref.read(authServiceProvider);
+                                      final uploadedUrl = await authService.uploadFile(
+                                        token: token,
+                                        fileBytes: bytes,
+                                        filename: video.name,
+                                      );
+                                      setModalState(() {
+                                        loginVideoUrlController.text = uploadedUrl;
+                                      });
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Erro no upload: $e'),
+                                            backgroundColor: Colors.redAccent,
+                                          ),
+                                        );
+                                      }
+                                    } finally {
+                                      setModalState(() {
+                                        isUploadingVideo = false;
+                                      });
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                              foregroundColor: const Color(0xFF00F0FF),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(color: Color(0xFF00F0FF), width: 1),
+                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                            ),
+                            icon: isUploadingVideo
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                                    ),
+                                  )
+                                : const Icon(Icons.cloud_upload_rounded, size: 18),
+                            label: Text(
+                              isUploadingVideo ? 'Enviando...' : 'Upload Vídeo',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
