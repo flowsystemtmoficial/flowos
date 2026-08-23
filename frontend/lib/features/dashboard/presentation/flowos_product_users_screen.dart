@@ -939,7 +939,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                     ),
                   ),
                 )
-              : ListView.separated(
+              else ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: _filteredUsers.length,
