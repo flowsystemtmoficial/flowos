@@ -338,75 +338,7 @@ export const fitflowQueries = {
     }));
   },
 
-  // organizations:updateBranding — atualiza as cores e o nome de uma organização no FitFlow (para o admin do FGA)
-  'organizations:updateBranding': async (req, args) => {
-    const {
-      organizationId, name, slug, primaryColor, secondaryColor, logoUrl,
-      appName, packageId, versionName, versionCode, serverUrl, loginVideoUrl
-    } = args;
-    if (!organizationId) {
-      throw new Error('ID da organização é obrigatório.');
-    }
-    
-    const fields = [];
-    const values = [];
-    let idx = 1;
 
-    if (name !== undefined) {
-      fields.push(`name = $${idx++}`);
-      values.push(name);
-    }
-    if (slug !== undefined) {
-      const cleanSlug = slug.toLowerCase().trim();
-      fields.push(`slug = $${idx++}`);
-      values.push(cleanSlug);
-      fields.push(`subdomain = $${idx++}`);
-      values.push(cleanSlug);
-    }
-    if (primaryColor !== undefined) {
-      fields.push(`primary_color = $${idx++}`);
-      values.push(primaryColor);
-    }
-    if (secondaryColor !== undefined) {
-      fields.push(`secondary_color = $${idx++}`);
-      values.push(secondaryColor);
-    }
-    if (logoUrl !== undefined) {
-      fields.push(`logo_url = $${idx++}`);
-      values.push(logoUrl);
-    }
-    if (appName !== undefined) {
-      fields.push(`app_name = $${idx++}`);
-      values.push(appName);
-    }
-    if (packageId !== undefined) {
-      fields.push(`package_id = $${idx++}`);
-      values.push(packageId);
-    }
-    if (versionName !== undefined) {
-      fields.push(`version_name = $${idx++}`);
-      values.push(versionName);
-    }
-    if (versionCode !== undefined) {
-      fields.push(`version_code = $${idx++}`);
-      values.push(versionCode);
-    }
-    if (serverUrl !== undefined) {
-      fields.push(`server_url = $${idx++}`);
-      values.push(serverUrl);
-    }
-    if (loginVideoUrl !== undefined) {
-      fields.push(`login_video_url = $${idx++}`);
-      values.push(loginVideoUrl);
-    }
-
-    if (fields.length === 0) return { success: true };
-
-    values.push(organizationId);
-    const queryStr = `UPDATE organizations SET ${fields.join(', ')} WHERE id = $${idx}`;
-    await fitflowPool.query(queryStr, values);
-    return { success: true };
-  },
 
   // plans:getPlans — lista os planos da academia
   'plans:getPlans': async (req, args) => {
@@ -1300,6 +1232,75 @@ export const fitflowQueries = {
 };
 
 export const fitflowMutations = {
+  // organizations:updateBranding — atualiza as cores e o nome de uma organização no FitFlow (para o admin do FGA)
+  'organizations:updateBranding': async (req, args) => {
+    const {
+      organizationId, name, slug, primaryColor, secondaryColor, logoUrl,
+      appName, packageId, versionName, versionCode, serverUrl, loginVideoUrl
+    } = args;
+    if (!organizationId) {
+      throw new Error('ID da organização é obrigatório.');
+    }
+    
+    const fields = [];
+    const values = [];
+    let idx = 1;
+
+    if (name !== undefined) {
+      fields.push(`name = $${idx++}`);
+      values.push(name);
+    }
+    if (slug !== undefined) {
+      const cleanSlug = slug.toLowerCase().trim();
+      fields.push(`slug = $${idx++}`);
+      values.push(cleanSlug);
+      fields.push(`subdomain = $${idx++}`);
+      values.push(cleanSlug);
+    }
+    if (primaryColor !== undefined) {
+      fields.push(`primary_color = $${idx++}`);
+      values.push(primaryColor);
+    }
+    if (secondaryColor !== undefined) {
+      fields.push(`secondary_color = $${idx++}`);
+      values.push(secondaryColor);
+    }
+    if (logoUrl !== undefined) {
+      fields.push(`logo_url = $${idx++}`);
+      values.push(logoUrl);
+    }
+    if (appName !== undefined) {
+      fields.push(`app_name = $${idx++}`);
+      values.push(appName);
+    }
+    if (packageId !== undefined) {
+      fields.push(`package_id = $${idx++}`);
+      values.push(packageId);
+    }
+    if (versionName !== undefined) {
+      fields.push(`version_name = $${idx++}`);
+      values.push(versionName);
+    }
+    if (versionCode !== undefined) {
+      fields.push(`version_code = $${idx++}`);
+      values.push(versionCode);
+    }
+    if (serverUrl !== undefined) {
+      fields.push(`server_url = $${idx++}`);
+      values.push(serverUrl);
+    }
+    if (loginVideoUrl !== undefined) {
+      fields.push(`login_video_url = $${idx++}`);
+      values.push(loginVideoUrl);
+    }
+
+    if (fields.length === 0) return { success: true };
+
+    values.push(organizationId);
+    const queryStr = `UPDATE organizations SET ${fields.join(', ')} WHERE id = $${idx}`;
+    await fitflowPool.query(queryStr, values);
+    return { success: true };
+  },
   // members:updateMyProfile — atualiza a foto do perfil do administrador/usuário logado
   'members:updateMyProfile': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
