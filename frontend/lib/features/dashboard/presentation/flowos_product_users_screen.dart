@@ -226,6 +226,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     final versionNameController = TextEditingController(text: org['versionName'] ?? '1.0.0');
     final versionCodeController = TextEditingController(text: org['versionCode']?.toString() ?? '1');
     final serverUrlController = TextEditingController(text: org['serverUrl'] ?? 'https://api.fitflow.com.br');
+    final loginVideoUrlController = TextEditingController(text: org['loginVideoUrl'] ?? '');
     bool isSaving = false;
 
     final List<String> colorPresets = [
@@ -502,6 +503,17 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                       style: const TextStyle(color: Colors.white, fontSize: 14),
                       decoration: _inputDecoration('Ex: https://api.irongym.com.br'),
                     ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'URL do Vídeo do Login (MP4)',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: loginVideoUrlController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: _inputDecoration('Ex: https://meusite.com/video.mp4'),
+                    ),
                   ],
                 ),
               ),
@@ -531,6 +543,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                               'versionName': versionNameController.text.trim(),
                               'versionCode': int.tryParse(versionCodeController.text.trim()) ?? 1,
                               'serverUrl': serverUrlController.text.trim(),
+                              'loginVideoUrl': loginVideoUrlController.text.trim(),
                             });
                             
                             // Re-fetch organizations

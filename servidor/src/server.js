@@ -144,7 +144,8 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
       logo_url: org.logo_url || '',
       server_url: org.server_url || 'https://api.fitflow.com.br',
       version_name: org.version_name || '1.0.0',
-      version_code: String(org.version_code || 1)
+      version_code: String(org.version_code || 1),
+      login_video_url: org.login_video_url || ''
     });
   } catch (err) {
     console.error('[Whitelabel API] Erro ao buscar configuração:', err.message);

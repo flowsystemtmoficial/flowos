@@ -39,6 +39,7 @@ model Organization {
   versionName      String?  @default("1.0.0") @map("version_name") @db.VarChar(50)
   versionCode      Int?     @default(1) @map("version_code")
   serverUrl        String?  @map("server_url") @db.VarChar(255)
+  loginVideoUrl    String?  @map("login_video_url") @db.VarChar(512)
 
   modalities              String[] @default([])
   customTargetAudiences   String[] @default([]) @map("custom_target_audiences")

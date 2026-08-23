@@ -65,6 +65,7 @@ SECONDARY_COLOR=$(read_config "secondary_color")
 SERVER_URL=$(read_config "server_url")
 VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
+LOGIN_VIDEO_URL=$(read_config "login_video_url")
 
 if [ -z "$ORG_SLUG" ] || [ -z "$PACKAGE_ID" ] || [ -z "$PRIMARY_COLOR" ]; then
   echo "❌ Erro: Parâmetros obrigatórios ausentes no config.json (org_slug, package_id, primary_color)."
@@ -84,6 +85,30 @@ if [ -n "$LOGO_URL" ]; then
   else
     rm -f "$CLIENT_ICON_PATH.tmp"
     echo "⚠️  Falha ao baixar logotipo da URL. Mantendo o ícone local existente se disponível."
+  fi
+fi
+
+# Tentar baixar o vídeo de login customizado
+LOGIN_VIDEO_PATH="assets/images/video_login.mp4"
+LOGIN_VIDEO_BACKUP="assets/images/video_login.mp4.backup"
+HAS_CUSTOM_VIDEO=false
+
+if [ -n "$LOGIN_VIDEO_URL" ]; then
+  echo "📹 Encontrado login_video_url na configuração. Baixando vídeo customizado..."
+  if [ -f "$LOGIN_VIDEO_PATH" ] && [ ! -f "$LOGIN_VIDEO_BACKUP" ]; then
+    echo "💾 Criando backup do vídeo de login padrão..."
+    cp "$LOGIN_VIDEO_PATH" "$LOGIN_VIDEO_BACKUP"
+  fi
+  # Cria a pasta de destino caso não exista
+  mkdir -p "$(dirname "$LOGIN_VIDEO_PATH")"
+  curl -L -s -f "$LOGIN_VIDEO_URL" > "$LOGIN_VIDEO_PATH.tmp"
+  if [ $? -eq 0 ] && [ -s "$LOGIN_VIDEO_PATH.tmp" ]; then
+    mv "$LOGIN_VIDEO_PATH.tmp" "$LOGIN_VIDEO_PATH"
+    HAS_CUSTOM_VIDEO=true
+    echo "✅ Vídeo de login baixado e substituído com sucesso!"
+  else
+    rm -f "$LOGIN_VIDEO_PATH.tmp"
+    echo "⚠️  Falha ao baixar vídeo do login. Mantendo o vídeo de login padrão."
   fi
 fi
 
@@ -163,7 +188,8 @@ flutter build $BUILD_TYPE \
   --dart-define=APP_NAME="$APP_NAME" \
   --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
   --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
-  --dart-define=SERVER_URL="$SERVER_URL"
+  --dart-define=SERVER_URL="$SERVER_URL" \
+  --dart-define=LOGO_URL="$LOGO_URL"
 
 BUILD_EXIT_CODE=$?
 
@@ -182,6 +208,11 @@ if [ "$HAS_CUSTOM_FIREBASE" = true ]; then
     echo "🗑️ Removendo google-services.json customizado..."
     rm "$DEFAULT_GOOGLE_SERVICES"
   fi
+fi
+
+if [ -f "$LOGIN_VIDEO_BACKUP" ]; then
+  echo "↩️ Restaurando vídeo de login padrão..."
+  mv "$LOGIN_VIDEO_BACKUP" "$LOGIN_VIDEO_PATH"
 fi
 
 if [ $BUILD_EXIT_CODE -eq 0 ]; then

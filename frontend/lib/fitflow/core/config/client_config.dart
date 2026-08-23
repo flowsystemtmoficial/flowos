@@ -47,6 +47,12 @@ class ClientConfig {
     defaultValue: 'FF8C00',
   );
 
+  /// URL da logo da academia na rede.
+  static const String logoUrl = String.fromEnvironment(
+    'LOGO_URL',
+    defaultValue: '',
+  );
+
   // ── Rede ────────────────────────────────────────────────
   /// URL base do servidor de API. Permite apontar ambientes
   /// diferentes (staging vs produção) por build.

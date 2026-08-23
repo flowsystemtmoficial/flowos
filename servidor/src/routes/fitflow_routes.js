@@ -33,6 +33,9 @@ fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_co
 fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS server_url VARCHAR(255)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna server_url em organizations:', err.message);
 });
+fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS login_video_url VARCHAR(512)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna login_video_url em organizations:', err.message);
+});
 
 // Garantir colunas de perfil na tabela users
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)').catch(err => {
@@ -330,6 +333,7 @@ export const fitflowQueries = {
       versionName: r.version_name,
       versionCode: r.version_code,
       serverUrl: r.server_url,
+      loginVideoUrl: r.login_video_url,
       created_at: r.created_at
     }));
   },
@@ -338,7 +342,7 @@ export const fitflowQueries = {
   'organizations:updateBranding': async (req, args) => {
     const {
       organizationId, name, slug, primaryColor, secondaryColor, logoUrl,
-      appName, packageId, versionName, versionCode, serverUrl
+      appName, packageId, versionName, versionCode, serverUrl, loginVideoUrl
     } = args;
     if (!organizationId) {
       throw new Error('ID da organização é obrigatório.');
@@ -390,6 +394,10 @@ export const fitflowQueries = {
     if (serverUrl !== undefined) {
       fields.push(`server_url = $${idx++}`);
       values.push(serverUrl);
+    }
+    if (loginVideoUrl !== undefined) {
+      fields.push(`login_video_url = $${idx++}`);
+      values.push(loginVideoUrl);
     }
 
     if (fields.length === 0) return { success: true };

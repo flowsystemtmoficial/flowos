@@ -5,6 +5,7 @@ import '../../core/auth/auth_service.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/haptic_feedback_wrapper.dart';
+import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 import 'widgets/social_login_buttons.dart';
 
@@ -178,15 +179,32 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             padding: const EdgeInsets.only(top: 80.0),
             child: Column(
               children: [
-                const Text(
-                  'FIT FLOW',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 4.0,
-                  ),
-                ),
+                ClientConfig.logoUrl.isNotEmpty
+                    ? Image.network(
+                        ClientConfig.logoUrl,
+                        height: 60,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) {
+                          return const Text(
+                            'FIT FLOW',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 36,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 4.0,
+                            ),
+                          );
+                        },
+                      )
+                    : const Text(
+                        'FIT FLOW',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 36,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 4.0,
+                        ),
+                      ),
                 const SizedBox(height: 8),
                 Text(
                   'sua jornada começa aqui',
