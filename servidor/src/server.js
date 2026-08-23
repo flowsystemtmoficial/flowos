@@ -142,7 +142,7 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
       primary_color: (org.primary_color || '00F0FF').replace('#', ''),
       secondary_color: (org.secondary_color || '0B0C10').replace('#', ''),
       logo_url: org.logo_url || '',
-      server_url: org.server_url || 'https://api.fitflow.com.br',
+      server_url: 'http://167.172.136.42:4000',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
       login_video_url: org.login_video_url || ''

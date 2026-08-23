@@ -226,7 +226,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     final packageIdController = TextEditingController(text: org['packageId'] ?? 'com.fightflow.fightflow_app');
     final versionNameController = TextEditingController(text: org['versionName'] ?? '1.0.0');
     final versionCodeController = TextEditingController(text: org['versionCode']?.toString() ?? '1');
-    final serverUrlController = TextEditingController(text: org['serverUrl'] ?? 'https://api.fitflow.com.br');
+    final serverUrlController = TextEditingController(text: 'http://167.172.136.42:4000');
     final loginVideoUrlController = TextEditingController(text: org['loginVideoUrl'] ?? '');
     bool isSaving = false;
     bool isUploadingLogo = false;
@@ -569,17 +569,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'URL do Servidor / API',
-                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: serverUrlController,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: _inputDecoration('Ex: https://api.irongym.com.br'),
-                    ),
+
                     const SizedBox(height: 16),
                     const Text(
                       'URL do Vídeo do Login (MP4)',
@@ -693,7 +683,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                               'packageId': packageIdController.text.trim(),
                               'versionName': versionNameController.text.trim(),
                               'versionCode': int.tryParse(versionCodeController.text.trim()) ?? 1,
-                              'serverUrl': serverUrlController.text.trim(),
+                              'serverUrl': 'http://167.172.136.42:4000',
                               'loginVideoUrl': loginVideoUrlController.text.trim(),
                             });
                             

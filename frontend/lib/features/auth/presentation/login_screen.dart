@@ -10,6 +10,7 @@ import '../../../core/theme/flow_theme.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/widgets/flow_logo.dart';
+import '../../../fitflow/core/config/client_config.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -210,6 +211,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _handleForgotPassword() async {
     FocusScope.of(context).unfocus();
+    final config = ref.read(appConfigProvider);
     final email = _forgotEmailController.text.trim();
 
     if (email.isEmpty) {
@@ -228,7 +230,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     if (_emailExists == false) {
-      setState(() { _errorMsg = 'Este e-mail não está cadastrado no Sentinela GPS.'; });
+      setState(() {
+        final appName = config.flavor == Flavor.fitflow && ClientConfig.appName.isNotEmpty
+            ? ClientConfig.appName
+            : (config.flavor == Flavor.tracker ? 'Sentinela GPS' : 'sistema');
+        _errorMsg = 'Este e-mail não está cadastrado no $appName.';
+      });
       return;
     }
 
@@ -338,6 +345,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildLogo(AppConfig config, {double size = 80}) {
+    if (config.flavor == Flavor.fitflow && ClientConfig.logoUrl.isNotEmpty) {
+      return Image.network(
+        ClientConfig.logoUrl,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => FlowLogo(size: size, forceEcosystem: true),
+      );
+    }
     return FlowLogo(size: size, forceEcosystem: true);
   }
 
@@ -410,9 +426,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             if (_emailExists == false && !_emailChecking) ...[
               const SizedBox(height: 8),
-              const Text(
-                'E-mail não encontrado no Sentinela GPS.',
-                style: TextStyle(color: Colors.redAccent, fontSize: 12),
+              Text(
+                'E-mail não encontrado no ${config.flavor == Flavor.fitflow && ClientConfig.appName.isNotEmpty ? ClientConfig.appName : (config.flavor == Flavor.tracker ? "Sentinela GPS" : "sistema")}.',
+                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -761,10 +777,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     }
 
-    final labelText = config.flavor == Flavor.flowos ? 'USUÁRIO OU EMAIL' : 'USUÁRIO';
-    final hintText = config.flavor == Flavor.flowos ? 'Digite seu usuário ou email' : 'Digite seu usuário';
-    final inputIcon = config.flavor == Flavor.flowos ? Icons.email_outlined : Icons.person_outline;
-    final keyboardType = config.flavor == Flavor.flowos ? TextInputType.emailAddress : TextInputType.text;
+    final labelText = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? 'USUÁRIO OU E-MAIL' : 'USUÁRIO';
+    final hintText = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? 'Digite seu usuário ou e-mail' : 'Digite seu usuário';
+    final inputIcon = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? Icons.email_outlined : Icons.person_outline;
+    final keyboardType = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? TextInputType.emailAddress : TextInputType.text;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1047,7 +1063,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ? (_step == 10
                                 ? 'Informe seu e-mail para receber o código'
                                 : 'Digite o código recebido e sua nova senha')
-                            : 'Informe seu email para continuar',
+                            : (config.flavor == Flavor.fitflow
+                                ? 'Informe suas credenciais para continuar'
+                                : 'Informe seu email para continuar'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.grey,
@@ -1158,7 +1176,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           : (config.flavor == Flavor.flowos 
               ? 'FGA OS' 
               : (config.flavor == Flavor.fitflow 
-                  ? 'FITFLOW' 
+                  ? (ClientConfig.appName.isNotEmpty ? ClientConfig.appName.toUpperCase() : 'FITFLOW') 
                   : 'AGENDA OS')));
     final subtitle = config.flavor == Flavor.grillflow 
       ? 'PDV DO SEU\n RESTAURANTE' 
@@ -1167,7 +1185,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           : (config.flavor == Flavor.flowos 
               ? 'FGA OS\n' 
               : (config.flavor == Flavor.fitflow 
-                  ? 'SEU CENTRO de\nTREINAMENTO' 
+                  ? 'ÁREA DO ALUNO\nE DO GESTOR' 
                   : 'ÁREA DO\nMEMBRO')));
     final desc = config.flavor == Flavor.grillflow 
       ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'
@@ -1176,7 +1194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           : (config.flavor == Flavor.flowos 
               ? 'Gestão completa do ecossistema.' 
               : (config.flavor == Flavor.fitflow 
-                  ? 'Acompanhe seus treinos e evolução na palma da mão.' 
+                  ? 'Área exclusiva para alunos acompanharem treinos e gestores gerenciarem o CT' 
                   : 'Acompanhe seus agendamentos e\nfaturamento no seu celular.')));
 
     return GestureDetector(

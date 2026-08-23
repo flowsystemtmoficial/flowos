@@ -30,7 +30,7 @@ mkdir -p "clients/$CLIENT_NAME"
 # Tenta baixar a configuração do backend
 API_URL=${FLOWOS_API_URL:-"http://localhost:4000"}
 echo "🌐 Tentando obter a configuração dinâmica do servidor ($API_URL)..."
-curl -s -f "$API_URL/api/fitflow/whitelabel/config?slug=$CLIENT_NAME" > "$CONFIG_PATH.tmp"
+curl -k -s -f "$API_URL/api/fitflow/whitelabel/config?slug=$CLIENT_NAME" > "$CONFIG_PATH.tmp"
 
 if [ $? -eq 0 ] && [ -s "$CONFIG_PATH.tmp" ]; then
   mv "$CONFIG_PATH.tmp" "$CONFIG_PATH"
@@ -67,6 +67,22 @@ VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
 LOGIN_VIDEO_URL=$(read_config "login_video_url")
 
+# Corrige as URLs caso apontem para a VPS sem a porta 4000 e força protocolo HTTP para a porta 4000
+fix_vps_url() {
+  local url="$1"
+  if [[ "$url" =~ "167.172.136.42" ]]; then
+    # Se não contiver a porta 4000, insere
+    if [[ ! "$url" =~ ":4000" ]]; then
+      url="${url/167.172.136.42/167.172.136.42:4000}"
+    fi
+    # Força usar http:// ao invés de https:// se for a VPS na porta 4000
+    url="${url/https:\/\//http:\/\/}"
+  fi
+  echo "$url"
+}
+
+LOGIN_VIDEO_URL=$(fix_vps_url "$LOGIN_VIDEO_URL")
+
 if [ -z "$ORG_SLUG" ] || [ -z "$PACKAGE_ID" ] || [ -z "$PRIMARY_COLOR" ]; then
   echo "❌ Erro: Parâmetros obrigatórios ausentes no config.json (org_slug, package_id, primary_color)."
   exit 1
@@ -74,11 +90,12 @@ fi
 
 # Tentar baixar o logotipo dinamicamente para usar como ícone do app
 LOGO_URL=$(read_config "logo_url")
+LOGO_URL=$(fix_vps_url "$LOGO_URL")
 CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
 
 if [ -n "$LOGO_URL" ]; then
   echo "🎨 Encontrado logo_url na configuração. Baixando logotipo para o ícone..."
-  curl -s -f "$LOGO_URL" > "$CLIENT_ICON_PATH.tmp"
+  curl -k -s -f "$LOGO_URL" > "$CLIENT_ICON_PATH.tmp"
   if [ $? -eq 0 ] && [ -s "$CLIENT_ICON_PATH.tmp" ]; then
     mv "$CLIENT_ICON_PATH.tmp" "$CLIENT_ICON_PATH"
     echo "✅ Ícone baixado e atualizado com sucesso em $CLIENT_ICON_PATH"
@@ -101,7 +118,7 @@ if [ -n "$LOGIN_VIDEO_URL" ]; then
   fi
   # Cria a pasta de destino caso não exista
   mkdir -p "$(dirname "$LOGIN_VIDEO_PATH")"
-  curl -L -s -f "$LOGIN_VIDEO_URL" > "$LOGIN_VIDEO_PATH.tmp"
+  curl -k -L -s -f "$LOGIN_VIDEO_URL" > "$LOGIN_VIDEO_PATH.tmp"
   if [ $? -eq 0 ] && [ -s "$LOGIN_VIDEO_PATH.tmp" ]; then
     mv "$LOGIN_VIDEO_PATH.tmp" "$LOGIN_VIDEO_PATH"
     HAS_CUSTOM_VIDEO=true
@@ -176,22 +193,34 @@ else
   echo "⚠️  Ícone em '$CLIENT_ICON_PATH' não encontrado. Mantendo ícones padrão."
 fi
 
-# ── Executando Build do Flutter ──────────────────────────────────
-echo "🚀 Compilando o aplicativo com --dart-define..."
-
-flutter build $BUILD_TYPE \
-  --flavor fitflow \
-  -t lib/main_fitflow.dart \
-  --build-name="$VERSION_NAME" \
-  --build-number="$VERSION_CODE" \
-  --dart-define=ORG_SLUG="$ORG_SLUG" \
-  --dart-define=APP_NAME="$APP_NAME" \
-  --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
-  --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
-  --dart-define=SERVER_URL="$SERVER_URL" \
-  --dart-define=LOGO_URL="$LOGO_URL"
-
-BUILD_EXIT_CODE=$?
+# ── Executando Build ou Emulação do Flutter ─────────────────────
+if [ "$BUILD_TYPE" = "run" ]; then
+  echo "📱 Iniciando emulação (flutter run) com --dart-define..."
+  flutter run \
+    --flavor fitflow \
+    -t lib/main_fitflow.dart \
+    --dart-define=ORG_SLUG="$ORG_SLUG" \
+    --dart-define=APP_NAME="$APP_NAME" \
+    --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
+    --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
+    --dart-define=SERVER_URL="$SERVER_URL" \
+    --dart-define=LOGO_URL="$LOGO_URL"
+  BUILD_EXIT_CODE=$?
+else
+  echo "🚀 Compilando o aplicativo com --dart-define..."
+  flutter build $BUILD_TYPE \
+    --flavor fitflow \
+    -t lib/main_fitflow.dart \
+    --build-name="$VERSION_NAME" \
+    --build-number="$VERSION_CODE" \
+    --dart-define=ORG_SLUG="$ORG_SLUG" \
+    --dart-define=APP_NAME="$APP_NAME" \
+    --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
+    --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
+    --dart-define=SERVER_URL="$SERVER_URL" \
+    --dart-define=LOGO_URL="$LOGO_URL"
+  BUILD_EXIT_CODE=$?
+fi
 
 # ── Restauração e Limpeza ────────────────────────────────────────
 echo "🧹 Limpando arquivos temporários..."
@@ -216,13 +245,15 @@ if [ -f "$LOGIN_VIDEO_BACKUP" ]; then
 fi
 
 if [ $BUILD_EXIT_CODE -eq 0 ]; then
-  echo "✅ Sucesso! O build foi concluído com sucesso."
+  echo "✅ Sucesso!"
   if [ "$BUILD_TYPE" = "apk" ]; then
     echo "📂 APK gerado em: build/app/outputs/flutter-apk/app-fitflow-release.apk"
+  elif [ "$BUILD_TYPE" = "run" ]; then
+    echo "📱 Emulação concluída com sucesso."
   else
     echo "📂 AppBundle gerado em: build/app/outputs/bundle/fitflowRelease/app-fitflow-release.aab"
   fi
 else
-  echo "❌ Erro: A compilação falhou com código de saída $BUILD_EXIT_CODE."
+  echo "❌ Erro: A execução ou compilação falhou com código de saída $BUILD_EXIT_CODE."
   exit $BUILD_EXIT_CODE
 fi

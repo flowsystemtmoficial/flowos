@@ -1287,7 +1287,7 @@ export const fitflowMutations = {
     }
     if (serverUrl !== undefined) {
       fields.push(`server_url = $${idx++}`);
-      values.push(serverUrl);
+      values.push('http://167.172.136.42:4000');
     }
     if (loginVideoUrl !== undefined) {
       fields.push(`login_video_url = $${idx++}`);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/client_config.dart';
 
 class LoginHeader extends StatelessWidget {
   const LoginHeader({super.key});
@@ -27,10 +28,19 @@ class LoginHeader extends StatelessWidget {
                 ),
               ],
             ),
-            child: Image.asset(
-              'assets/images/logo-atualizada-padded.png',
-              fit: BoxFit.contain,
-            ),
+            child: ClientConfig.logoUrl.isNotEmpty
+                ? Image.network(
+                    ClientConfig.logoUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => Image.asset(
+                      'assets/images/logo-atualizada-padded.png',
+                      fit: BoxFit.contain,
+                    ),
+                  )
+                : Image.asset(
+                    'assets/images/logo-atualizada-padded.png',
+                    fit: BoxFit.contain,
+                  ),
           ),
         ),
         const SizedBox(height: 24),
@@ -41,10 +51,10 @@ class LoginHeader extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ).createShader(bounds),
-            child: const Text(
-              'FIT FLOW',
+            child: Text(
+              ClientConfig.appName.toUpperCase(),
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 38,
                 fontWeight: FontWeight.w900,
                 color: Colors.white,

@@ -8,6 +8,7 @@ import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import 'widgets/fitflow_command_center_carousel.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -487,7 +488,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 // Header
                 SliverToBoxAdapter(
                   child: FlowCommandCenterHeader(
-                    title: 'FitFlow',
+                    title: ClientConfig.appName,
                   glowColor: const Color(0xFFFF6D00), // Laranja Neon
                   onPlusTap: () => _showAddMenu(context),
                 ),

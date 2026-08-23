@@ -185,9 +185,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         height: 60,
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) {
-                          return const Text(
-                            'FIT FLOW',
-                            style: TextStyle(
+                          return Text(
+                            ClientConfig.appName.toUpperCase(),
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 36,
                               fontWeight: FontWeight.w900,
@@ -196,9 +196,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           );
                         },
                       )
-                    : const Text(
-                        'FIT FLOW',
-                        style: TextStyle(
+                    : Text(
+                        ClientConfig.appName.toUpperCase(),
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 36,
                           fontWeight: FontWeight.w900,
@@ -1147,18 +1147,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 // Logo
                 Row(
                   children: [
-                      SizedBox(
-                        width: 60,
-                        height: 60,
-                        child: Image.asset(
-                          'assets/images/logo-atualizada.png',
-                          fit: BoxFit.contain,
-                        ),
-                      ),
+                    SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: ClientConfig.logoUrl.isNotEmpty
+                          ? Image.network(
+                              ClientConfig.logoUrl,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) => Image.asset(
+                                'assets/images/logo-atualizada.png',
+                                fit: BoxFit.contain,
+                              ),
+                            )
+                          : Image.asset(
+                              'assets/images/logo-atualizada.png',
+                              fit: BoxFit.contain,
+                            ),
+                    ),
                     const SizedBox(width: 12),
-                    const Text(
-                      'FIT FLOW',
-                      style: TextStyle(
+                    Text(
+                      ClientConfig.appName.toUpperCase(),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1242,7 +1251,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         child: SizedBox(
                           width: 130,
                           height: 130,
-                          child: Image.asset('assets/images/logo-atualizada.png', fit: BoxFit.contain),
+                          child: ClientConfig.logoUrl.isNotEmpty
+                              ? Image.network(
+                                  ClientConfig.logoUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) => Image.asset(
+                                    'assets/images/logo-atualizada.png',
+                                    fit: BoxFit.contain,
+                                  ),
+                                )
+                              : Image.asset(
+                                  'assets/images/logo-atualizada.png',
+                                  fit: BoxFit.contain,
+                                ),
                         ),
                       ),
                       const SizedBox(height: 32),

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/config/client_config.dart';
 
 class SplashPage extends ConsumerStatefulWidget {
   const SplashPage({super.key});
@@ -64,10 +65,19 @@ class _SplashPageState extends ConsumerState<SplashPage> with SingleTickerProvid
                     ),
                   ],
                 ),
-                child: Image.asset(
-                  'assets/images/logo-atualizada-padded.png',
-                  fit: BoxFit.contain,
-                ),
+                child: ClientConfig.logoUrl.isNotEmpty
+                    ? Image.network(
+                        ClientConfig.logoUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) => Image.asset(
+                          'assets/images/logo-atualizada-padded.png',
+                          fit: BoxFit.contain,
+                        ),
+                      )
+                    : Image.asset(
+                        'assets/images/logo-atualizada-padded.png',
+                        fit: BoxFit.contain,
+                      ),
               ),
               const SizedBox(height: 24),
               ShaderMask(
@@ -76,9 +86,9 @@ class _SplashPageState extends ConsumerState<SplashPage> with SingleTickerProvid
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ).createShader(bounds),
-                child: const Text(
-                  'FIT FLOW',
-                  style: TextStyle(
+                child: Text(
+                  ClientConfig.appName.toUpperCase(),
+                  style: const TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,

@@ -589,13 +589,15 @@ while true; do
         6)
             clear
             echo -e "\n${BG_CYAN}${BOLD}           🏋️‍♂️ FitFlow           ${NC}\n"
-            echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend"
+            echo -e "  ${CYAN}[1]${NC} 📱 Iniciar Apenas Frontend (Padrão)"
             echo -e "  ${CYAN}[2]${NC} 🚀 Fazer Build Web e Enviar para Vercel"
-            echo -e "  ${CYAN}[3]${NC} 📦 Gerar APK (Flutter)"
+            echo -e "  ${CYAN}[3]${NC} 📦 Gerar APK Padrão (FitFlow)"
+            echo -e "  ${CYAN}[4]${NC} 🏷️  Gerar APK White Label (Cliente Específico)"
+            echo -e "  ${CYAN}[5]${NC} ⚡ Emular White Label via USB (Cliente Específico)"
             echo -e ""
             echo -e "  ${RED}[0]${NC} 🔙 Voltar"
             echo -e ""
-            read -p "👉 Opção [0-3]: " CMD_OPTION
+            read -p "👉 Opção [0-5]: " CMD_OPTION
             
             case $CMD_OPTION in
                 1)
@@ -608,6 +610,40 @@ while true; do
                     ;;
                 3)
                     build_flutter_apk "fitflow" "lib/main_fitflow.dart" "FitFlow"
+                    ;;
+                4)
+                    echo -e ""
+                    read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+                    if [ -n "$WL_SLUG" ]; then
+                        echo -e "${GREEN}Gerando APK White Label para o cliente '$WL_SLUG'...${NC}"
+                        cd "${ROOT_DIR}/frontend" || return 1
+                        export FLOWOS_API_URL="http://167.172.136.42:4000"
+                        ./build_client.sh "$WL_SLUG" apk
+                        local build_status=$?
+                        cd "${ROOT_DIR}"
+                        if [ $build_status -eq 0 ]; then
+                            mkdir -p "$HOME/Desktop"
+                            cp "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk" "$HOME/Desktop/${WL_SLUG}.apk" 2>/dev/null
+                            echo -e "${GREEN}Sucesso! APK White Label copiado para: $HOME/Desktop/${WL_SLUG}.apk${NC}"
+                        fi
+                    else
+                        echo -e "${RED}Slug inválido.${NC}"
+                    fi
+                    read -p "Pressione [Enter] para continuar..."
+                    ;;
+                5)
+                    echo -e ""
+                    read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+                    if [ -n "$WL_SLUG" ]; then
+                        echo -e "${GREEN}Iniciando emulação White Label para o cliente '$WL_SLUG'...${NC}"
+                        cd "${ROOT_DIR}/frontend" || return 1
+                        export FLOWOS_API_URL="http://167.172.136.42:4000"
+                        ./build_client.sh "$WL_SLUG" run
+                        cd "${ROOT_DIR}"
+                    else
+                        echo -e "${RED}Slug inválido.${NC}"
+                    fi
+                    read -p "Pressione [Enter] para continuar..."
                     ;;
                 0)
                     echo -e "Voltando..."
