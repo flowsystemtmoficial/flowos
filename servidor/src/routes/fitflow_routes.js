@@ -352,7 +352,13 @@ export const fitflowQueries = {
       'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
       [studentId]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      // Converte centavos → reais (o banco armazena em centavos como Int)
+      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
+      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
+      return conv;
+    });
   },
 
   // attendance:listByStudentId — presenças/check-ins do aluno
@@ -656,6 +662,48 @@ export const fitflowQueries = {
         `Previsão de recebimentos para o mês: R$ ${expectedRevenue.toFixed(2)}`,
         `Recebido até o momento: R$ ${receivedRevenue.toFixed(2)} (${expectedRevenue > 0 ? ((receivedRevenue/expectedRevenue)*100).toFixed(0) : 0}%)`
       ]
+    };
+  },
+
+  // api:getUserContext — retorna contexto do usuário para o header do FitFlow
+  'api:getUserContext': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return null;
+
+    const userRes = await fitflowPool.query(
+      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url, phone, instagram, bio, specialty FROM users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const user = userRes.rows[0];
+    if (!user) return null;
+
+    const memberRes = await fitflowPool.query(
+      'SELECT * FROM members WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const memberRow = memberRes.rows[0];
+
+    const photoUrl = user.photo_url || (memberRow ? memberRow.photo_url : null);
+
+    const member = {
+      id: memberRow ? memberRow.id : user.id,
+      name: user.name || (memberRow ? memberRow.name : 'Administrador'),
+      email: user.email,
+      photoUrl: photoUrl,
+      phone: user.phone || (memberRow ? memberRow.phone : ''),
+      instagram: user.instagram || (memberRow ? memberRow.instagram : ''),
+      bio: user.bio || (memberRow ? memberRow.bio : ''),
+      specialty: user.specialty || (memberRow ? memberRow.specialty : ''),
+    };
+
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        photoUrl: photoUrl,
+      },
+      member,
     };
   },
 

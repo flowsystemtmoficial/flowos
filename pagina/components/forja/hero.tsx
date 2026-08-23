@@ -21,13 +21,23 @@ export function Hero() {
   return (
     <section id="topo" ref={ref} className="relative h-[100svh] overflow-hidden">
       <motion.div style={{ y: imageY, scale: imageScale }} className="absolute inset-0">
-        <img
-          src={heroImg}
-          alt="Atleta treinando agachamento em academia com iluminação dramática"
-          width={1920}
-          height={1088}
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster={heroImg}
           className="size-full object-cover"
-        />
+        >
+          <source src="/assets/forja/hero-video.mp4" type="video/mp4" />
+          <img
+            src={heroImg}
+            alt="Atleta treinando agachamento em academia com iluminação dramática"
+            width={1920}
+            height={1088}
+            className="size-full object-cover"
+          />
+        </video>
         <div className="absolute inset-0 bg-background/55" />
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/20 to-background/70" />
       </motion.div>

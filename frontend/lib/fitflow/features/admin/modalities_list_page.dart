@@ -126,12 +126,12 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _loadAllData,
-            color: const Color(0xFF00F0FF),
+            color: Theme.of(context).colorScheme.primary,
             backgroundColor: const Color(0xFF09090B),
             child: _isLoading
-                ? const Center(
+                ? Center(
                     child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                      valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                     ),
                   )
                 : _error != null
@@ -171,109 +171,288 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       );
     }
     return GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 4 : (MediaQuery.of(context).size.width >= 800 ? 3 : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          mainAxisExtent: 110,
-        ),
-        itemCount: _modalities.length,
-        itemBuilder: (context, index) {
-          final mod = _modalities[index];
-          // Count how many classes have this modality
-          final classCount = _classes.where((c) {
-            final mods = List<String>.from(c['modalities'] ?? []);
-            return mods.contains(mod);
-          }).length;
+      padding: const EdgeInsets.all(16),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: MediaQuery.of(context).size.width >= 1100
+            ? 4
+            : (MediaQuery.of(context).size.width >= 800
+                ? 3
+                : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 16,
+        mainAxisExtent: 165,
+      ),
+      itemCount: _modalities.length,
+      itemBuilder: (context, index) {
+        final mod = _modalities[index];
+        // Count how many classes have this modality
+        final classCount = _classes.where((c) {
+          final mods = List<String>.from(c['modalities'] ?? []);
+          return mods.contains(mod);
+        }).length;
 
-          return _buildListItem(
-            title: mod,
-            subtitle: '$classCount turmas vinculadas',
-            trailingText: '',
-            icon: Icons.sports_martial_arts,
-            onTap: () => _navigateToModalityDetail(mod),
-          );
-        },
-      );
+        return _buildModalityCard(
+          title: mod,
+          subtitle: classCount == 1 ? '1 turma vinculada' : '$classCount turmas vinculadas',
+          onTap: () => _navigateToModalityDetail(mod),
+        );
+      },
+    );
   }
 
-  Widget _buildListItem({
+  Widget _buildModalityCard({
     required String title,
     required String subtitle,
-    required String trailingText,
-    IconData? icon,
-    String? imageUrl,
-    String? teacherName,
     required VoidCallback onTap,
-    VoidCallback? onLongPress,
   }) {
-    Widget leadingWidget;
-
-    if (imageUrl != null && imageUrl.isNotEmpty) {
-      leadingWidget = CircleAvatar(
-        radius: 22,
-        backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
-        backgroundImage: NetworkImage(imageUrl),
-      );
-    } else if (teacherName != null && teacherName.isNotEmpty && teacherName != 'Sem Instrutor') {
-      final initial = teacherName.trim().substring(0, 1).toUpperCase();
-      leadingWidget = CircleAvatar(
-        radius: 22,
-        backgroundColor: const Color(0xFF00F0FF),
-        child: Text(
-          initial,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-      );
-    } else {
-      leadingWidget = Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon ?? Icons.person_outline, color: const Color(0xFF00F0FF)),
-      );
+    List<Color> gradientColors = [const Color(0xFF1F2937), const Color(0xFF111827), const Color(0xFF000000)];
+    IconData icon = Icons.sports_martial_arts;
+    String? assetPath;
+    final normalized = title.toLowerCase().trim();
+    
+    if (normalized.contains('jiu-jitsu') || normalized.contains('jiujitsu')) {
+      gradientColors = [
+        const Color(0xFF3B0764), // Roxo profundo
+        const Color(0xFF1D0434), // Roxo ultra escuro
+        const Color(0xFF000000), // Preto absoluto
+      ];
+      icon = Icons.sports_martial_arts;
+      assetPath = 'assets/capas/fitflow/jiujitsu.jpeg';
+    } else if (normalized.contains('muay thai') || normalized.contains('muaythai')) {
+      gradientColors = [
+        const Color(0xFF7F1D1D), // Vermelho combate
+        const Color(0xFF450A0A), // Vermelho escuro
+        const Color(0xFF000000),
+      ];
+      icon = Icons.sports_kabaddi;
+      assetPath = 'assets/capas/fitflow/muaythai.jpeg';
+    } else if (normalized.contains('boxe')) {
+      gradientColors = [
+        const Color(0xFF1E293B), // Cinza aço / Azul escuro
+        const Color(0xFF0F172A),
+        const Color(0xFF000000),
+      ];
+      icon = Icons.sports_mma;
+      assetPath = 'assets/capas/fitflow/boxe.jpeg';
+    } else if (normalized.contains('mma')) {
+      gradientColors = [
+        const Color(0xFF064E3B), // Verde selva / UFC escuro
+        const Color(0xFF022C22),
+        const Color(0xFF000000),
+      ];
+      icon = Icons.sports_mma_outlined;
+      assetPath = 'assets/capas/fitflow/mma.jpeg';
+    } else if (normalized.contains('musculação') || normalized.contains('musculacao') || normalized.contains('funcional')) {
+      gradientColors = [
+        const Color(0xFF374151),
+        const Color(0xFF1F2937),
+        const Color(0xFF000000),
+      ];
+      icon = Icons.fitness_center;
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: const Color(0xFFFF6D00).withValues(alpha: 0.12),
+            width: 1.2,
           ),
-          child: Material(color: Colors.transparent, child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            onTap: onTap,
-            onLongPress: onLongPress,
-            leading: leadingWidget,
-            title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-            isThreeLine: true,
-            trailing: trailingText.isNotEmpty
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Icon(Icons.access_time, color: Colors.white38, size: 16),
-                      const SizedBox(height: 4),
-                      Text(trailingText, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF6D00).withValues(alpha: 0.05),
+              blurRadius: 15,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(23),
+          child: Stack(
+            children: [
+              // 1. Base Image or Gradient
+              Positioned.fill(
+                child: assetPath != null
+                    ? Image.asset(
+                        assetPath,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: gradientColors,
+                              stops: const [0.0, 0.45, 1.0],
+                            ),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: gradientColors,
+                            stops: const [0.0, 0.45, 1.0],
+                          ),
+                        ),
+                      ),
+              ),
+              
+              // 2. Custom Painter for technical sporty diagonal lines
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: SportCardTexturePainter(),
+                ),
+              ),
+
+              // 3. Giant Watermark Icon
+              Positioned(
+                right: -24,
+                bottom: -24,
+                child: Transform.rotate(
+                  angle: -0.15,
+                  child: Icon(
+                    icon,
+                    size: 130,
+                    color: Colors.white.withValues(alpha: 0.04),
+                  ),
+                ),
+              ),
+
+              // 4. Soft Orange Glow Overlay (from top-left)
+              Positioned(
+                left: -60,
+                top: -60,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFF6D00).withValues(alpha: 0.06),
+                        blurRadius: 40,
+                        spreadRadius: 20,
+                      ),
                     ],
-                  )
-                : const Icon(Icons.chevron_right, color: Colors.white24),
-          )),
+                  ),
+                ),
+              ),
+              
+              // 5. Gradient overlay for contrast
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.1),
+                        Colors.black.withValues(alpha: 0.4),
+                        Colors.black.withValues(alpha: 0.85),
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+              
+              // 6. Info Content
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.fitness_center,
+                          color: Color(0xFFFF6D00),
+                          size: 14,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // 7. Chevron indicator in top-right
+              Positioned(
+                top: 16,
+                right: 16,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.4),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.chevron_right,
+                    color: Colors.white70,
+                    size: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+// Custom Painter to draw technical sports lines for texturing
+class SportCardTexturePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.02)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    // Drawing parallel diagonal dynamic lines
+    for (double i = -50; i < size.width + 50; i += 32) {
+      canvas.drawLine(
+        Offset(i, 0),
+        Offset(i - 45, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

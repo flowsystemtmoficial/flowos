@@ -1,5 +1,6 @@
 import { barberPool } from '../db_barber.js';
 import { pool } from '../db.js';
+import { fitflowPool } from '../db_fitflow.js';
 import { toConvex, getBarberUserFromRequest, getUserEmailFromRequest, getAppFlavorFromRequest, isTrackerAdmin } from './convex_emu_core.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 import { createPixPayment } from '../mercadopago.js';
@@ -69,6 +70,90 @@ export const barberQueries = {
     console.log(`[Convex Emu] Context requested for: ${email} (flavor: ${appFlavor})`);
 
     // BarberFlow: busca contexto no db_barberflow
+    if (appFlavor === 'fitflow') {
+      // 1. Busca na tabela local do Fitflow
+      const userRes = await fitflowPool.query(
+        'SELECT id, name, email, role, organization_id as "organizationId", photo_url, phone, username, instagram, bio, specialty FROM users WHERE email = $1 LIMIT 1',
+        [email]
+      );
+      const user = userRes.rows[0];
+      if (!user) {
+        // Fallback para auth_users se não estiver no fitflow local
+        const authUserRes = await pool.query(
+          'SELECT id, username, photo_url, role FROM auth_users WHERE email = $1 LIMIT 1',
+          [email]
+        );
+        if (authUserRes.rows.length > 0) {
+          const authRow = authUserRes.rows[0];
+          return {
+            user: {
+              _id: authRow.id.toString(),
+              name: authRow.username || email.split('@')[0],
+              email: email,
+              phone: '',
+              photoUrl: authRow.photo_url || null,
+              role: authRow.role || 'Client',
+            },
+            member: null,
+            organization: null
+          };
+        }
+        return { user: null, organization: null };
+      }
+
+      // 2. Busca o CT (organização)
+      let organization = null;
+      if (user.organizationId) {
+        const ctRes = await fitflowPool.query(
+          'SELECT id, name, slug, subdomain, logo_url, business_type FROM organizations WHERE id = $1 LIMIT 1',
+          [user.organizationId]
+        );
+        const ct = ctRes.rows[0];
+        if (ct) {
+          organization = {
+            _id: ct.id,
+            name: ct.name,
+            slug: ct.slug || ct.subdomain,
+            logoUrl: ct.logo_url || null,
+            businessType: ct.business_type || 'academia'
+          };
+        }
+      }
+
+      // 3. Busca na tabela de members
+      const memberRes = await fitflowPool.query(
+        'SELECT id, name, email, phone, photo_url, birth_date as "birthDate", plan_id as "planId", category_id as "categoryId", gender FROM members WHERE email = $1 LIMIT 1',
+        [email]
+      );
+      const member = memberRes.rows[0];
+
+      const finalPhotoUrl = user.photo_url || member?.photo_url || null;
+
+      return {
+        user: {
+          _id: user.id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone || member?.phone || '',
+          username: user.username || '',
+          role: user.role,
+          photoUrl: finalPhotoUrl,
+        },
+        member: member ? {
+          _id: member.id,
+          name: member.name,
+          email: member.email,
+          phone: member.phone || '',
+          photoUrl: finalPhotoUrl,
+          birthDate: member.birthDate ? new Date(member.birthDate).getTime() : undefined,
+          planId: member.planId,
+          categoryId: member.categoryId,
+          gender: member.gender,
+        } : null,
+        organization: organization
+      };
+    }
+
     if (appFlavor === 'barberflow') {
       if (email.toLowerCase().trim() === 'douglas@flowos.com') {
         console.log('[Convex Emu] Retornando Mock Expirado do Douglas para teste local.');

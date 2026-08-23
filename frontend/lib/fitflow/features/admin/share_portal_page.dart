@@ -180,9 +180,9 @@ class _SharePortalPageState extends ConsumerState<SharePortalPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(
+                Icon(
                   Icons.share_outlined,
-                  color: Color(0xFF00F0FF),
+                  color: Theme.of(context).colorScheme.primary,
                   size: 48,
                 ),
                 const SizedBox(height: 16),
@@ -193,8 +193,8 @@ class _SharePortalPageState extends ConsumerState<SharePortalPage> {
                 ),
                 const SizedBox(height: 48),
                 if (_isFetching)
-                  const Center(
-                    child: CircularProgressIndicator(color: Color(0xFF00F0FF)),
+                  Center(
+                    child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary),
                   )
                 else if (_errorMessage != null)
                   Center(
@@ -207,7 +207,7 @@ class _SharePortalPageState extends ConsumerState<SharePortalPage> {
                   // Botão PDF A4
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00F0FF),
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(vertical: 20),
                       shape: RoundedRectangleBorder(

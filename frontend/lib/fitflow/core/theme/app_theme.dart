@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const primaryColor = Color(0xFF00F0FF); // Ciano Neon
-  static const secondaryColor = Color(0xFFFF6B00); // Laranja Vibrante
+  static const primaryColor = Color(0xFFFF6D00); // Laranja Neon
+  static const secondaryColor = Color(0xFFFF8C00); // Laranja Vibrante / Âmbar
   static const backgroundColor = Color(0xFF000000); // Preto Puro
   static const surfaceColor = Color(0xFF09090B); // Preto Profundo
   static const borderColor = Color(0xFF1F2937); // Bordas

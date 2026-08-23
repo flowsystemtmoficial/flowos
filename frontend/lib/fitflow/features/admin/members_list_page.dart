@@ -8,6 +8,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
+
 class MembersListPage extends ConsumerStatefulWidget {
   final String roleFilter;
   const MembersListPage({super.key, required this.roleFilter});
@@ -16,19 +17,20 @@ class MembersListPage extends ConsumerStatefulWidget {
   ConsumerState<MembersListPage> createState() => _MembersListPageState();
 }
 
-class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTickerProviderStateMixin {
+class _MembersListPageState extends ConsumerState<MembersListPage>
+    with SingleTickerProviderStateMixin {
   final _searchController = TextEditingController();
   Timer? _debounce;
   bool _isLoading = true;
   List<dynamic> _members = [];
   String? _error;
-  String _selectedSort = 'date_desc'; // 'status_late_first', 'date_desc', 'date_asc'
-  
+  String _selectedSort = 'date_desc';
+  bool _isGridView = true;
+
   final ScrollController _scrollController = ScrollController();
   String? _cursor;
   bool _isDone = false;
   bool _isLoadingMore = false;
-
 
   late AnimationController _listAnimationController;
 
@@ -39,19 +41,9 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
       vsync: this,
       duration: const Duration(milliseconds: 1000),
     );
-    _loadSortingPreference().then((_) {
-      _fetchMembers();
-    });
+    _loadPreferences().then((_) => _fetchMembers());
     _searchController.addListener(_onSearchChanged);
     _scrollController.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
-      if (!_isLoading && !_isLoadingMore && !_isDone) {
-        _fetchMoreMembers();
-      }
-    }
   }
 
   @override
@@ -63,6 +55,13 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
     super.dispose();
   }
 
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 300) {
+      if (!_isLoading && !_isLoadingMore && !_isDone) _fetchMoreMembers();
+    }
+  }
+
   void _onSearchChanged() {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
@@ -70,31 +69,45 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
     });
   }
 
-  Future<void> _loadSortingPreference() async {
+  Future<void> _loadPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedSort = prefs.getString('members_sort_preference');
-      if (savedSort != null && mounted) {
+      if (mounted) {
         setState(() {
-          _selectedSort = savedSort;
+          _selectedSort = prefs.getString('members_sort_preference') ?? 'date_desc';
+          _isGridView = prefs.getBool('members_grid_view') ?? true;
         });
       }
-    } catch (e) {
-      debugPrint('Erro ao carregar preferência de ordenação: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _updateSorting(String newSort) async {
-    setState(() {
-      _selectedSort = newSort;
-    });
+    setState(() => _selectedSort = newSort);
     unawaited(_listAnimationController.forward(from: 0.0));
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('members_sort_preference', newSort);
-    } catch (e) {
-      debugPrint('Erro ao salvar preferência de ordenação: $e');
-    }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleView() async {
+    setState(() => _isGridView = !_isGridView);
+    unawaited(_listAnimationController.forward(from: 0.0));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('members_grid_view', _isGridView);
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _buildQueryArgs({String searchQuery = '', String? cursor}) {
+    final args = <String, dynamic>{
+      'paginationOpts': {'numItems': 20, 'cursor': cursor},
+    };
+    if (searchQuery.isNotEmpty) args['search'] = searchQuery;
+    if (widget.roleFilter == 'aluno') args['roleFilter'] = 'student';
+    else if (widget.roleFilter == 'instrutor') args['roleFilter'] = 'instructor';
+    else if (widget.roleFilter == 'admin') args['roleFilter'] = 'admin';
+    return args;
   }
 
   Future<void> _fetchMembers({String searchQuery = ''}) async {
@@ -105,36 +118,14 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
       _isDone = false;
       _members = [];
     });
-
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
       final token = await authProvider.authService.getToken();
       final client = authProvider.authService.client;
-
-      if (token == null) {
-        throw Exception('Token não encontrado.');
-      }
-
-      final Map<String, dynamic> queryArgs = {
-        'token': token,
-        'paginationOpts': {
-          'numItems': 20,
-          'cursor': null,
-        },
-      };
-      if (searchQuery.isNotEmpty) {
-        queryArgs['search'] = searchQuery;
-      }
-      if (widget.roleFilter == 'aluno') {
-        queryArgs['roleFilter'] = 'student';
-      } else if (widget.roleFilter == 'instrutor') {
-        queryArgs['roleFilter'] = 'instructor';
-      } else if (widget.roleFilter == 'admin') {
-        queryArgs['roleFilter'] = 'admin';
-      }
-
-      final result = await client.query('members:listByCTPaginated', queryArgs);
-
+      if (token == null) throw Exception('Token não encontrado.');
+      final args = _buildQueryArgs(searchQuery: searchQuery);
+      args['token'] = token;
+      final result = await client.query('members:listByCTPaginated', args);
       if (mounted) {
         setState(() {
           _members = result['page'] ?? [];
@@ -145,162 +136,297 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
         unawaited(_listAnimationController.forward(from: 0.0));
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString().replaceAll('Exception: ', '');
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() { _error = e.toString().replaceAll('Exception: ', ''); _isLoading = false; });
     }
   }
 
   Future<void> _fetchMoreMembers() async {
     if (_isDone || _isLoadingMore || _cursor == null) return;
-
-    setState(() {
-      _isLoadingMore = true;
-    });
-
+    setState(() => _isLoadingMore = true);
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
       final token = await authProvider.authService.getToken();
       final client = authProvider.authService.client;
-
       if (token == null) throw Exception('Token não encontrado.');
-
-      final Map<String, dynamic> queryArgs = {
-        'token': token,
-        'paginationOpts': {
-          'numItems': 20,
-          'cursor': _cursor,
-        },
-      };
-      if (_searchController.text.trim().isNotEmpty) {
-        queryArgs['search'] = _searchController.text.trim();
-      }
-      if (widget.roleFilter == 'aluno') {
-        queryArgs['roleFilter'] = 'student';
-      } else if (widget.roleFilter == 'instrutor') {
-        queryArgs['roleFilter'] = 'instructor';
-      } else if (widget.roleFilter == 'admin') {
-        queryArgs['roleFilter'] = 'admin';
-      }
-
-      final result = await client.query('members:listByCTPaginated', queryArgs);
-
+      final args = _buildQueryArgs(
+        searchQuery: _searchController.text.trim(),
+        cursor: _cursor,
+      );
+      args['token'] = token;
+      final result = await client.query('members:listByCTPaginated', args);
       if (mounted) {
         setState(() {
-          final newMembers = result['page'] ?? [];
-          _members.addAll(newMembers);
+          _members.addAll(result['page'] ?? []);
           _cursor = result['continueCursor'];
           _isDone = result['isDone'] ?? true;
           _isLoadingMore = false;
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingMore = false;
-        });
-        debugPrint('Error fetching more members: $e');
-      }
+      if (mounted) setState(() => _isLoadingMore = false);
     }
   }
-
 
   void _navigateToMemberDetail(String memberId) async {
     await context.push('/admin/academia/membros/$memberId');
     await _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
+  List<dynamic> _getFilteredMembers(int modalityIndex) {
+    final filtered = _members.where((m) {
+      if (modalityIndex == 0) return true;
+      final mods = (m['modalities'] as List?) ?? [];
+      final hasMartial = mods.contains('Artes Marciais');
+      final hasGym = mods.contains('Musculação');
+      if (modalityIndex == 1) return hasMartial;
+      if (modalityIndex == 2) return hasGym && !hasMartial;
+      return true;
+    }).toList();
 
+    filtered.sort((a, b) {
+      if (_selectedSort == 'status_late_first') {
+        int p(String s) => s == 'late' ? 0 : s == 'pending' ? 1 : 2;
+        final diff = p(a['paymentStatus'] ?? 'pending').compareTo(p(b['paymentStatus'] ?? 'pending'));
+        if (diff != 0) return diff;
+        return (a['name'] ?? '').toString().toLowerCase().compareTo((b['name'] ?? '').toString().toLowerCase());
+      } else if (_selectedSort == 'date_asc') {
+        return (a['createdAt'] ?? a['_creationTime'] ?? 0).compareTo(b['createdAt'] ?? b['_creationTime'] ?? 0);
+      }
+      return (b['createdAt'] ?? b['_creationTime'] ?? 0).compareTo(a['createdAt'] ?? a['_creationTime'] ?? 0);
+    });
+    return filtered;
+  }
+
+  Map<String, dynamic> _getMemberStatus(dynamic member) {
+    final paymentStatus = member['paymentStatus'];
+    final partnership = member['partnershipApprovalStatus'];
+    if (partnership == 'approved') return {'text': 'PARCERIA', 'color': const Color(0xFFA78BFA)};
+    if (partnership == 'pending') return {'text': 'PARCERIA PEND.', 'color': Colors.amber};
+    if (paymentStatus == 'paid') return {'text': 'EM DIA', 'color': Colors.greenAccent};
+    if (paymentStatus == 'late') return {'text': 'ATRASADO', 'color': Colors.redAccent};
+    if (paymentStatus == 'cancelled_month') return {'text': 'CANCELOU/MÊS', 'color': Colors.blueGrey};
+    if (paymentStatus == 'pending') return {'text': 'PENDENTE', 'color': Colors.amber};
+    return {'text': 'ADMIN', 'color': const Color(0xFFFF6D00)};
+  }
+
+  String _getMemberRole(dynamic member) {
+    final rawRoles = (member['roles'] as List?)?.map((r) => r.toString().toUpperCase()).toList() ?? [];
+    if (rawRoles.contains('ADMIN')) return 'ADMIN';
+    if (rawRoles.any((r) => ['INSTRUCTOR', 'INSTRUTOR', 'PROFESSOR'].contains(r))) return 'INSTRUTOR';
+    return 'ALUNO';
+  }
 
   Widget _buildAnimatedItem({required int index, required Widget child}) {
-    // Na web, 150 AnimatedBuilders simultâneos causam lentidão.
-    // Retornamos o item diretamente sem animação de entrada.
     if (kIsWeb) return child;
-
     final animation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _listAnimationController,
         curve: Interval(
-          (index * 50) / 1000 > 0.9 ? 0.9 : (index * 50) / 1000,
-          ((index * 50) + 350) / 1000 > 1.0 ? 1.0 : ((index * 50) + 350) / 1000,
+          ((index * 50) / 1000).clamp(0.0, 0.9),
+          (((index * 50) + 350) / 1000).clamp(0.0, 1.0),
           curve: Curves.easeOutCubic,
         ),
       ),
     );
-
     return AnimatedBuilder(
       animation: animation,
-      builder: (context, widget) {
-        return Opacity(
-          opacity: animation.value,
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - animation.value)),
-            child: widget,
-          ),
-        );
-      },
+      builder: (context, child) => Opacity(
+        opacity: animation.value,
+        child: Transform.translate(
+          offset: Offset(0, 20 * (1 - animation.value)),
+          child: child,
+        ),
+      ),
       child: child,
     );
   }
 
-  List<dynamic> _getFilteredMembers(int modalityIndex) {
-    // 0: Geral (Todos)
-    // 1: Artes Marciais (Apenas Artes Marciais + Ambos)
-    // 2: Musculação (Apenas Musculação) - não misturar os de artes marciais conforme pedido
-    final filteredByModality = _members.where((m) {
-      if (modalityIndex == 0) return true;
-      
-      final List<dynamic> memberModalities = m['modalities'] ?? [];
-      final hasMartialArts = memberModalities.contains('Artes Marciais');
-      final hasBodybuilding = memberModalities.contains('Musculação');
-      
-      if (modalityIndex == 1) {
-        // Artes marciais: alunos que têm artes marciais (podem ter musculação também)
-        return hasMartialArts;
-      } else if (modalityIndex == 2) {
-        // Musculação: APENAS alunos de musculação, não misturar com os que fazem artes marciais
-        return hasBodybuilding && !hasMartialArts;
-      }
-      return true;
-    }).toList();
+  // ─── Grid Card ────────────────────────────────────────────────────────────
+  Widget _buildGridCard(dynamic member, int index) {
+    final name = member['name'] ?? 'Sem Nome';
+    final role = _getMemberRole(member);
+    final status = _getMemberStatus(member);
+    final statusColor = status['color'] as Color;
+    final statusText = status['text'] as String;
+    final modalities = (member['modalities'] as List?)?.join(' · ') ?? '';
 
-    final List<dynamic> list = List.from(filteredByModality);
+    return _buildAnimatedItem(
+      index: index,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _navigateToMemberDetail(member['_id']),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF1F2937)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(height: 16),
+                // Avatar
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: statusColor.withValues(alpha: 0.3),
+                        blurRadius: 12,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: CircleAvatar(
+                    radius: 32,
+                    backgroundColor: statusColor.withValues(alpha: 0.15),
+                    child: member['avatarUrl'] != null && member['avatarUrl'].toString().isNotEmpty
+                        ? ClipOval(
+                            child: Image.network(
+                              member['avatarUrl'].toString(),
+                              width: 64,
+                              height: 64,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Icon(Icons.person, color: statusColor, size: 28),
+                            ),
+                          )
+                        : Icon(Icons.person, color: statusColor, size: 28),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Nome
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                // Role
+                Text(
+                  role,
+                  style: const TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 0.5),
+                ),
+                if (modalities.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      modalities,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white24, fontSize: 9),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                // Status badge
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-    list.sort((a, b) {
-      if (_selectedSort == 'status_late_first') {
-        final statusA = a['paymentStatus'] ?? 'pending';
-        final statusB = b['paymentStatus'] ?? 'pending';
-        
-        int getPriority(String status) {
-          if (status == 'late') return 0;
-          if (status == 'pending') return 1;
-          return 2;
-        }
-        
-        final priorityA = getPriority(statusA);
-        final priorityB = getPriority(statusB);
-        if (priorityA != priorityB) {
-          return priorityA.compareTo(priorityB);
-        }
-        final nameA = (a['name'] ?? '').toString().toLowerCase();
-        final nameB = (b['name'] ?? '').toString().toLowerCase();
-        return nameA.compareTo(nameB);
-      } else if (_selectedSort == 'date_desc') {
-        final dateA = a['createdAt'] ?? a['_creationTime'] ?? 0;
-        final dateB = b['createdAt'] ?? b['_creationTime'] ?? 0;
-        return dateB.compareTo(dateA);
-      } else if (_selectedSort == 'date_asc') {
-        final dateA = a['createdAt'] ?? a['_creationTime'] ?? 0;
-        final dateB = b['createdAt'] ?? b['_creationTime'] ?? 0;
-        return dateA.compareTo(dateB);
-      }
-      return 0;
-    });
+  // ─── List Card ────────────────────────────────────────────────────────────
+  Widget _buildListCard(dynamic member, int index) {
+    final name = member['name'] ?? 'Sem Nome';
+    final role = _getMemberRole(member);
+    final status = _getMemberStatus(member);
+    final statusColor = status['color'] as Color;
+    final statusText = status['text'] as String;
 
-    return list;
+    return _buildAnimatedItem(
+      index: index,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: const Color(0xFF09090B),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => _navigateToMemberDetail(member['_id']),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFF1F2937)),
+              ),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                leading: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: statusColor.withValues(alpha: 0.25), blurRadius: 8)],
+                  ),
+                  child: CircleAvatar(
+                    backgroundColor: statusColor.withValues(alpha: 0.15),
+                    child: member['avatarUrl'] != null && member['avatarUrl'].toString().isNotEmpty
+                        ? ClipOval(
+                            child: Image.network(
+                              member['avatarUrl'].toString(),
+                              width: double.infinity,
+                              height: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Icon(Icons.person, color: statusColor),
+                            ),
+                          )
+                        : Icon(Icons.person, color: statusColor),
+                  ),
+                ),
+                title: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(role, style: const TextStyle(color: Colors.white38, fontSize: 11, letterSpacing: 0.3)),
+                ),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -322,10 +448,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
               decoration: BoxDecoration(
                 color: Colors.transparent,
                 border: Border(
-                  bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    width: 1.0,
-                  ),
+                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
                 ),
               ),
             ),
@@ -334,302 +457,227 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
         title: Text(
           widget.roleFilter == 'aluno' ? 'Alunos' :
           widget.roleFilter == 'instrutor' ? 'Instrutores' :
-          widget.roleFilter == 'admin' ? 'Administradores' :
-          'Todos os Membros',
+          widget.roleFilter == 'admin' ? 'Administradores' : 'Todos os Membros',
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
         actions: [
+          // Toggle grid/lista
+          IconButton(
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Icon(
+                _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                key: ValueKey(_isGridView),
+                color: Colors.white70,
+                size: 22,
+              ),
+            ),
+            onPressed: _toggleView,
+            tooltip: _isGridView ? 'Ver como lista' : 'Ver como grade',
+          ),
+          // Adicionar membro
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
             onPressed: () async {
-              final role = widget.roleFilter == 'instrutor'
-                  ? 'instructor'
-                  : (widget.roleFilter == 'admin' ? 'admin' : 'student');
+              final role = widget.roleFilter == 'instrutor' ? 'instructor' : (widget.roleFilter == 'admin' ? 'admin' : 'student');
               final result = await context.push('/admin/academia/membros/formulario?role=$role');
-              if (result == true) {
-                _fetchMembers(searchQuery: _searchController.text.trim());
-              }
+              if (result == true) _fetchMembers(searchQuery: _searchController.text.trim());
             },
           ),
         ],
       ),
       body: AnimatedBackground(
         child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 0.0), // Removed the extra kToolbarHeight vertical spacing!
-              child: Column(
-                children: [
-                  // Search field (Glassmorphic style) and Sorting Button
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 8.0, sigmaY: 8.0),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.02),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                              ),
-                              child: TextField(
-                                controller: _searchController,
-                                style: const TextStyle(color: Colors.white, fontSize: 15),
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 20),
-                                  hintText: 'Buscar membros...',
-                                  hintStyle: const TextStyle(color: Colors.white30),
-                                  filled: true,
-                                  fillColor: Colors.transparent,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-                                  ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              children: [
+                // Barra de busca + ordenar
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.02),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                            ),
+                            child: TextField(
+                              controller: _searchController,
+                              style: const TextStyle(color: Colors.white, fontSize: 15),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 20),
+                                hintText: 'Buscar membros...',
+                                hintStyle: const TextStyle(color: Colors.white30),
+                                filled: true,
+                                fillColor: Colors.transparent,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      _buildSortButton(),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    _buildSortButton(),
+                  ],
+                ),
+
+                // Contador
+                if (!_isLoading && _error == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10, bottom: 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${filteredList.length} membro${filteredList.length != 1 ? 's' : ''}${_isDone ? '' : '+'}',
+                        style: const TextStyle(color: Colors.white24, fontSize: 12),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  
-                  // List of members
-                  Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () => _fetchMembers(searchQuery: _searchController.text.trim()),
-                      color: const Color(0xFF00F0FF),
-                      backgroundColor: const Color(0xFF09090B),
-                      child: _isLoading
-                          ? const Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
+
+                const SizedBox(height: 6),
+
+                // Lista principal
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => _fetchMembers(searchQuery: _searchController.text.trim()),
+                    color: const Color(0xFFFF6D00),
+                    backgroundColor: const Color(0xFF09090B),
+                    child: _isLoading
+                        ? const Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 48, height: 48,
+                                  child: CircularProgressIndicator(
+                                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                                    strokeWidth: 3,
+                                  ),
+                                ),
+                                SizedBox(height: 16),
+                                Text('Carregando membros...', style: TextStyle(color: Colors.white54, fontSize: 14)),
+                              ],
+                            ),
+                          )
+                        : _error != null
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
                                 children: [
-                                  SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: CircularProgressIndicator(
-                                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-                                      strokeWidth: 3,
+                                  SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                                  Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.all(20),
+                                      margin: const EdgeInsets.symmetric(horizontal: 20),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF09090B),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: const Color(0xFF1F2937)),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                                          const SizedBox(height: 12),
+                                          Text(_error!, style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                  SizedBox(height: 16),
-                                  Text(
-                                    'Carregando membros...',
-                                    style: TextStyle(color: Colors.white54, fontSize: 14),
-                                  ),
                                 ],
-                              ),
-                            )
-                          : _error != null
-                              ? ListView(
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  children: [
-                                    SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                                    Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.all(20),
-                                        margin: const EdgeInsets.symmetric(horizontal: 20),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF09090B),
-                                          borderRadius: BorderRadius.circular(20),
-                                          border: Border.all(color: const Color(0xFF1F2937)),
-                                        ),
+                              )
+                            : filteredList.isEmpty
+                                ? ListView(
+                                    physics: const AlwaysScrollableScrollPhysics(),
+                                    children: [
+                                      SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                                      const Center(
                                         child: Column(
-                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                                            const SizedBox(height: 12),
-                                            Text(
-                                              _error!,
-                                              style: const TextStyle(color: Colors.white70),
-                                              textAlign: TextAlign.center,
-                                            ),
+                                            Icon(Icons.person_search_rounded, color: Colors.white12, size: 56),
+                                            SizedBox(height: 12),
+                                            Text('Nenhum membro encontrado', style: TextStyle(color: Colors.white38)),
                                           ],
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                )
-                              : filteredList.isEmpty
-                                  ? ListView(
-                                      physics: const AlwaysScrollableScrollPhysics(),
-                                      children: [
-                                        SizedBox(height: MediaQuery.of(context).size.height * 0.25),
-                                        const Center(
-                                          child: Text(
-                                            'Nenhum membro encontrado',
-                                            style: TextStyle(color: Colors.white54),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : ListView.builder(
-                                      controller: _scrollController,
-                                      physics: const AlwaysScrollableScrollPhysics(),
-                                      itemCount: filteredList.length + (_isLoadingMore ? 1 : 0),
-                                      itemBuilder: (context, index) {
-                                        if (index == filteredList.length) {
-                                          return const Padding(
-                                            padding: EdgeInsets.symmetric(vertical: 20),
-                                            child: Center(
-                                              child: CircularProgressIndicator(
-                                                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                        final member = filteredList[index];
-                                        final name = member['name'] ?? 'Membro Sem Nome';
-                                        
-                                        // Display role
-                                        final rawRoles = (member['roles'] as List?)?.map((r) => r.toString().toUpperCase()).toList() ?? [];
-                                        String role = 'ALUNO';
-                                        if (rawRoles.contains('ADMIN')) {
-                                          role = 'ADMIN';
-                                        } else if (rawRoles.contains('INSTRUCTOR') || rawRoles.contains('INSTRUTOR') || rawRoles.contains('PROFESSOR')) {
-                                          role = 'INSTRUTOR';
-                                        } else if (rawRoles.contains('STUDENT') || rawRoles.contains('ALUNO') || rawRoles.contains('MEMBER')) {
-                                          role = 'ALUNO';
-                                        } else if (rawRoles.isNotEmpty) {
-                                          role = rawRoles.first;
-                                        }
-                                            
-                                        final paymentStatus = member['paymentStatus'];
-                                        final partnershipApprovalStatus = member['partnershipApprovalStatus'];
-                                        final isPartnershipApproved = partnershipApprovalStatus == 'approved';
-                                        final isPartnershipPending = partnershipApprovalStatus == 'pending';
-                                        final isLate = paymentStatus == 'late';
-                                        final isPaid = paymentStatus == 'paid';
-                                        final isCancelledMonth = paymentStatus == 'cancelled_month';
-                                        final isPending = paymentStatus == 'pending';
-                                        
-                                        final String statusText;
-                                        final Color statusColor;
-                                        if (isPartnershipApproved) {
-                                          statusText = 'PARCERIA';
-                                          statusColor = const Color(0xFFA78BFA);
-                                        } else if (isPartnershipPending) {
-                                          statusText = 'PARCERIA PENDENTE';
-                                          statusColor = Colors.amber;
-                                        } else if (isPaid) {
-                                          statusText = 'EM DIA';
-                                          statusColor = Colors.greenAccent;
-                                        } else if (isLate) {
-                                          statusText = 'ATRASADO';
-                                          statusColor = Colors.redAccent;
-                                        } else if (isCancelledMonth) {
-                                          statusText = 'CANCELOU/MÊS';
-                                          statusColor = Colors.blueGrey;
-                                        } else if (isPending) {
-                                          statusText = 'PENDENTE';
-                                          statusColor = Colors.amber;
-                                        } else {
-                                          statusText = 'ADMIN';
-                                          statusColor = const Color(0xFF00F0FF);
-                                        }
-                                        
-                                        return _buildAnimatedItem(
-                                        index: index,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(bottom: 12),
-                                          child: Material(
-                                            color: const Color(0xFF09090B),
-                                            borderRadius: BorderRadius.circular(24),
-                                            child: InkWell(
-                                              borderRadius: BorderRadius.circular(24),
-                                              onTap: () => _navigateToMemberDetail(member['_id']),
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  borderRadius: BorderRadius.circular(24),
-                                                  border: Border.all(
-                                                    color: const Color(0xFF1F2937),
-                                                    width: 1.0,
-                                                  ),
-                                                ),
-                                                child: Material(color: Colors.transparent, child: ListTile(
-                                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                                  leading: Container(
-                                                    decoration: BoxDecoration(
-                                                      shape: BoxShape.circle,
-                                                      boxShadow: [
-                                                        BoxShadow(
-                                                          color: const Color(0xFF00F0FF).withValues(alpha: 0.2),
-                                                          blurRadius: 8,
-                                                          offset: const Offset(0, 2),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    child: CircleAvatar(
-                                                      backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-                                                      child: member['avatarUrl'] != null && member['avatarUrl'].toString().isNotEmpty
-                                                          ? ClipOval(
-                                                              child: Image.network(
-                                                                member['avatarUrl'].toString(),
-                                                                width: double.infinity,
-                                                                height: double.infinity,
-                                                                fit: BoxFit.cover,
-                                                                errorBuilder: (context, error, stackTrace) => const Icon(
-                                                                  Icons.person,
-                                                                  color: Color(0xFF00F0FF),
-                                                                ),
-                                                              ),
-                                                            )
-                                                          : const Icon(Icons.person, color: Color(0xFF00F0FF)),
-                                                    ),
-                                                  ),
-                                                  title: Text(
-                                                    name,
-                                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                                                  ),
-                                                  subtitle: Padding(
-                                                    padding: const EdgeInsets.only(top: 4),
-                                                    child: Text(
-                                                      role,
-                                                      style: const TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: 0.3),
-                                                    ),
-                                                  ),
-                                                  trailing: Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                                    decoration: BoxDecoration(
-                                                      color: statusColor.withValues(alpha: 0.12),
-                                                      borderRadius: BorderRadius.circular(20),
-                                                      border: Border.all(
-                                                        color: statusColor.withValues(alpha: 0.3),
-                                                        width: 1.0,
-                                                      ),
-                                                    ),
-                                                    child: Text(
-                                                      statusText,
-                                                      style: TextStyle(
-                                                        color: statusColor,
-                                                        fontSize: 10,
-                                                        fontWeight: FontWeight.bold,
-                                                        letterSpacing: 0.5,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                )),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                      },
-                                    ),
-                                  ),
+                                    ],
+                                  )
+                                : _isGridView
+                                    ? _buildGridView(filteredList)
+                                    : _buildListView(filteredList),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildGridView(List<dynamic> list) {
+    return GridView.builder(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.78,
+      ),
+      itemCount: list.length + (_isLoadingMore ? 2 : 0),
+      itemBuilder: (context, index) {
+        if (index >= list.length) {
+          return Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF1F2937)),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 28, height: 28,
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  strokeWidth: 2,
+                ),
+              ),
+            ),
+          );
+        }
+        return _buildGridCard(list[index], index);
+      },
+    );
+  }
+
+  Widget _buildListView(List<dynamic> list) {
+    return ListView.builder(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: list.length + (_isLoadingMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == list.length) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+              ),
+            ),
+          );
+        }
+        return _buildListCard(list[index], index);
+      },
     );
   }
 
@@ -642,11 +690,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         ),
-        child: const Icon(
-          Icons.swap_vert_rounded,
-          color: Colors.white70,
-          size: 20,
-        ),
+        child: const Icon(Icons.swap_vert_rounded, color: Colors.white70, size: 20),
       ),
       tooltip: 'Ordenar',
       offset: const Offset(0, 48),
@@ -657,70 +701,31 @@ class _MembersListPageState extends ConsumerState<MembersListPage> with SingleTi
       ),
       onSelected: _updateSorting,
       itemBuilder: (context) => [
-        PopupMenuItem<String>(
-          value: 'status_late_first',
-          child: Row(
-            children: [
-              Icon(
-                Icons.warning_amber_rounded,
-                color: _selectedSort == 'status_late_first' ? const Color(0xFF00F0FF) : Colors.white54,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Status (Atrasados primeiro)',
-                style: TextStyle(
-                  color: _selectedSort == 'status_late_first' ? const Color(0xFF00F0FF) : Colors.white70,
-                  fontSize: 13,
-                  fontWeight: _selectedSort == 'status_late_first' ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'date_desc',
-          child: Row(
-            children: [
-              Icon(
-                Icons.calendar_today_rounded,
-                color: _selectedSort == 'date_desc' ? const Color(0xFF00F0FF) : Colors.white54,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Mais novos',
-                style: TextStyle(
-                  color: _selectedSort == 'date_desc' ? const Color(0xFF00F0FF) : Colors.white70,
-                  fontSize: 13,
-                  fontWeight: _selectedSort == 'date_desc' ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'date_asc',
-          child: Row(
-            children: [
-              Icon(
-                Icons.history_rounded,
-                color: _selectedSort == 'date_asc' ? const Color(0xFF00F0FF) : Colors.white54,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Mais antigos',
-                style: TextStyle(
-                  color: _selectedSort == 'date_asc' ? const Color(0xFF00F0FF) : Colors.white70,
-                  fontSize: 13,
-                  fontWeight: _selectedSort == 'date_asc' ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
-        ),
+        _buildSortItem('status_late_first', 'Atrasados primeiro', Icons.warning_amber_rounded),
+        _buildSortItem('date_desc', 'Mais novos', Icons.calendar_today_rounded),
+        _buildSortItem('date_asc', 'Mais antigos', Icons.history_rounded),
       ],
+    );
+  }
+
+  PopupMenuItem<String> _buildSortItem(String value, String label, IconData icon) {
+    final isSelected = _selectedSort == value;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, color: isSelected ? const Color(0xFFFF6D00) : Colors.white54, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? const Color(0xFFFF6D00) : Colors.white70,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -26,15 +26,25 @@ export function Hero() {
       ref={ref}
       className="relative flex min-h-svh items-center overflow-hidden"
     >
-      {/* Background image with parallax */}
+      {/* Background video with parallax */}
       <motion.div style={{ y: bgY }} className="absolute inset-0 scale-110">
-        <img
-          src={heroFighter}
-          alt="Lutador executando um chute alto no tatame do HONRA CT sob luz vermelha"
-          width={1920}
-          height={1080}
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster={heroFighter}
           className="h-full w-full object-cover object-center opacity-55"
-        />
+        >
+          <source src="/assets/honra/hero-video.mp4" type="video/mp4" />
+          <img
+            src={heroFighter}
+            alt="Lutador executando um chute alto no tatame do HONRA CT sob luz vermelha"
+            width={1920}
+            height={1080}
+            className="h-full w-full object-cover object-center"
+          />
+        </video>
         <div className="absolute inset-0 bg-gradient-to-r from-background via-background/60 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-background/70" />
       </motion.div>

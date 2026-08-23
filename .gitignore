@@ -1,0 +1,132 @@
+# =========================
+# 🔒 FLOW OS - SECURITY 🔒
+# =========================
+
+# Secrets and Environment Variables (NEVER COMMIT)
+.env
+.env.*
+!.env.*.example
+
+# =========================
+# Node.js / NPM / PNPM / Yarn
+# =========================
+node_modules/
+.pnp/
+.pnp.js
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# =========================
+# Build Outputs
+# =========================
+build/
+.next/
+/out/
+dist/
+coverage/
+.dart_tool/
+.flutter-plugins-dependencies
+.flutter-plugins
+.pub-cache/
+.pub/
+.dart_tool/
+build/
+
+# =========================
+# IDE / Editor
+# =========================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# =========================
+# OS / System
+# =========================
+*.log
+*.tmp
+*.bak
+*.swp
+*.class
+
+# =========================
+# Next.js / Pagina
+# =========================
+pagina/.next/
+pagina/node_modules/
+pagina/out/
+pagina/build/
+pagina/.vercel
+pagina/*.tsbuildinfo
+
+# =========================
+# Frontend / Flutter
+# =========================
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins-dependencies
+frontend/.pub-cache/
+frontend/.pub/
+frontend/android/app/debug/
+frontend/android/app/profile/
+frontend/android/app/release/
+frontend/ios/Flutter/.last_build_id
+frontend/.idea/
+frontend/.vscode/
+frontend/linux/flutter/ephemeral/
+frontend/macos/Flutter/ephemeral/
+frontend/windows/flutter/ephemeral/
+
+# =========================
+# Admin React
+# =========================
+admin_react/node_modules/
+admin_react/.next/
+admin_react/dist/
+admin_react/build/
+admin_react/.vercel
+admin_react/coverage/
+
+# =========================
+# Servidor (API)
+# =========================
+servidor/node_modules/
+servidor/public/uploads/
+servidor/scratch/
+servidor/.env
+servidor/*.log
+servidor/serviceAccountKey.json
+
+# =========================
+# Infra / Deploy
+# =========================
+.vercel*/
+.github/workflows/.vercel/
+*.local
+
+# =========================
+# Native / Android Keys
+# =========================
+*.jks
+*.keystore
+*.p12
+*.cer
+*.cert
+*.mobileprovision
+*.key
+key.properties
+
+# =========================
+# Trae / Agents (Memory)
+# =========================
+.agents/memory/

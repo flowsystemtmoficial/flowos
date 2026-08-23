@@ -10,6 +10,8 @@ import '../../core/auth/fitflow_localization.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
+import '../../../core/auth/auth_provider.dart' show userContextProvider;
 
 class AdminProfilePage extends ConsumerStatefulWidget {
   final String heroTag;
@@ -200,6 +202,10 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
       // 4. Sincronizar o estado local do usuário
       await authProvider.checkAuth();
+
+      // Invalida o cache do profileDataProvider e do userContextProvider para atualizar o header
+      ref.invalidate(userContextProvider);
+      ref.read(profileUpdateProvider.notifier).update((state) => state + 1);
 
       if (mounted) {
         scaffoldMessenger.showSnackBar(
@@ -616,6 +622,12 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                   // Sincronizar o estado local do usuário
                                                   await authProvider
                                                       .checkAuth();
+
+                                                  // Invalida o cache do profileDataProvider e do userContextProvider para atualizar o header
+                                                  ref.invalidate(userContextProvider);
+                                                  ref
+                                                      .read(profileUpdateProvider.notifier)
+                                                      .update((state) => state + 1);
 
                                                   if (mounted) {
                                                     context.pop();

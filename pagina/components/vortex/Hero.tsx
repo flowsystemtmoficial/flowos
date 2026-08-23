@@ -25,13 +25,23 @@ export function Hero() {
       className="relative flex h-screen flex-col items-center justify-center overflow-hidden"
     >
       <motion.div style={{ y: imageY }} className="absolute inset-0 -top-[6%] h-[112%]">
-        <img
-          src="/images/vortex/hero.jpg"
-          alt="Atleta preparando a barra em uma academia escura sob um facho de luz"
-          width={1920}
-          height={1088}
-          className="h-full w-full object-cover opacity-45 grayscale"
-        />
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster="/images/vortex/hero.jpg"
+          className="h-full w-full object-cover opacity-40 grayscale"
+        >
+          <source src="/assets/vortex/hero-video.mp4" type="video/mp4" />
+          <img
+            src="/images/vortex/hero.jpg"
+            alt="Atleta preparando a barra em uma academia escura sob um facho de luz"
+            width={1920}
+            height={1088}
+            className="h-full w-full object-cover"
+          />
+        </video>
       </motion.div>
 
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,var(--coal)_0%,transparent_70%)] opacity-60" />

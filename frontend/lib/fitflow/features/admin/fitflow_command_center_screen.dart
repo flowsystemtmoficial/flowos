@@ -73,7 +73,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Compartilhar Portal',
             subtitle: 'Divulgar autoatendimento',
             icon: Icons.share_outlined,
-            color: const Color(0xFF00F0FF),
+            color: const Color(0xFFFF6D00), // Laranja Neon
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/painel/compartilhar');
@@ -83,7 +83,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Chamada por Foto',
             subtitle: 'Fazer chamada facial',
             icon: Icons.face_retouching_natural,
-            color: Colors.pinkAccent,
+            color: Colors.deepOrangeAccent,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/chamada-foto');
@@ -93,7 +93,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Aluno',
             subtitle: 'Cadastrar membro',
             icon: Icons.person_add_alt_1_outlined,
-            color: const Color(0xFFFF6D00),
+            color: const Color(0xFFFF6D00), // Laranja Neon
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/membros/formulario', extra: null);
@@ -103,7 +103,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Admin',
             subtitle: 'Adicionar administrador',
             icon: Icons.admin_panel_settings_outlined,
-            color: Colors.deepOrangeAccent,
+            color: Colors.deepOrange,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/perfil/configuracoes/admins');
@@ -113,7 +113,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Nova Turma',
             subtitle: 'Gerenciar horários',
             icon: Icons.fitness_center_outlined,
-            color: Colors.greenAccent,
+            color: Colors.orange,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/turmas/formulario', extra: null);
@@ -123,7 +123,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Nova Modalidade',
             subtitle: 'Criar estilo luta',
             icon: Icons.sports_martial_arts_outlined,
-            color: Colors.amberAccent,
+            color: Colors.amber,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/turmas/modalidade/formulario');
@@ -133,7 +133,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Plano',
             subtitle: 'Configurar mensalidade',
             icon: Icons.card_membership_outlined,
-            color: Colors.blueAccent,
+            color: Colors.orangeAccent,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/planos/formulario', extra: null);
@@ -143,7 +143,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Cupom',
             subtitle: 'Criar código desconto',
             icon: Icons.confirmation_number_outlined,
-            color: Colors.purpleAccent,
+            color: Colors.amberAccent,
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/planos/cupons/formulario', extra: null);
@@ -153,7 +153,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Produto',
             subtitle: 'Adicionar à loja',
             icon: Icons.shopping_bag_outlined,
-            color: Colors.tealAccent,
+            color: const Color(0xFFFF8F00), // Amber escuro
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/loja/formulario', extra: null);
@@ -163,7 +163,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             label: 'Novo Evento',
             subtitle: 'Criar graduação/torneio',
             icon: Icons.event_outlined,
-            color: const Color(0xFFFF6D00),
+            color: const Color(0xFFFF6D00), // Laranja Neon
             onTap: () {
               Navigator.pop(context);
               context.push('/admin/academia/eventos/formulario', extra: null);
@@ -341,7 +341,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Controle de alunos, instrutores e administradores',
         eyebrow: 'CONTROLE DA ACADEMIA',
         route: '/admin/academia/membros',
-        glowColor: const Color(0xFF00F0FF), // Cyan Neon
+        glowColor: const Color(0xFFFF6D00), // Laranja Neon
         coverPath: 'assets/capas/fitflow_members.png',
       ),
       _ModuleItem(
@@ -349,7 +349,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Grade de aulas, modalidades e controle de presença',
         eyebrow: 'GRADE E AULAS',
         route: '/admin/academia/turmas',
-        glowColor: const Color(0xFF10B981), // Verde Neon
+        glowColor: const Color(0xFFFF6D00), // Laranja Neon
         coverPath: 'assets/capas/Turmas e Horários.png',
       ),
       _ModuleItem(
@@ -357,7 +357,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Planos, cupons, faturas, pagamentos e caixa da unidade',
         eyebrow: 'MÉTRICAS & CAIXA',
         route: '/admin/financeiro',
-        glowColor: const Color(0xFFEC4899), // Rosa Neon
+        glowColor: const Color(0xFFFF6D00), // Laranja Neon
         coverPath: 'assets/capas/fitflow_admins.png',
       ),
       if (isPro) ...[
@@ -366,7 +366,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
           eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
           route: '/admin/academia/automacao-whatsapp',
-          glowColor: const Color(0xFF25D366), // Verde Neon (WhatsApp)
+          glowColor: const Color(0xFFFF6D00), // Laranja Neon
           coverPath: 'assets/capas/fitflow_whatsapp.png',
         ),
         _ModuleItem(
@@ -374,7 +374,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Vídeos educativos e dicas de marketing para a academia',
           eyebrow: 'SUPORTE E APRENDIZADO',
           route: '/admin/academia/tutoriais',
-          glowColor: const Color(0xFFA855F7), // Roxo Neon
+          glowColor: const Color(0xFFFF6D00), // Laranja Neon
           coverPath: 'assets/capas/tutoriais.png',
         ),
         _ModuleItem(
@@ -387,13 +387,13 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         ),
       ],
       _ModuleItem(
-        title: 'Assinatura FitFlow',
+        title: 'Planos',
         subtitle: isPro 
             ? 'Plano PRO Ativo - Ver detalhes da assinatura'
             : 'Plano BÁSICO Ativo - Clique para fazer upgrade para o PRO',
         eyebrow: 'PLANOS E ASSINATURA',
         route: '/admin/perfil/assinatura',
-        glowColor: isPro ? const Color(0xFFFF6D00) : const Color(0xFFE040FB),
+        glowColor: const Color(0xFFFF6D00), // Laranja Neon
         coverPath: 'assets/capas/fitflow_plans.png',
       ),
     ];
@@ -461,19 +461,33 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 height: 400,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.08), // Luz Cyan
+                  color: const Color(0xFFFF6D00).withValues(alpha: 0.08), // Luz Laranja
                 ),
               ),
             ),
           ),
-          // Scroll principal
-          CustomScrollView(
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              // Header
-              SliverToBoxAdapter(
-                child: FlowCommandCenterHeader(
-                  title: 'FitFlow',
+          // Scroll principal com gesto para baixo para atualizar
+          RefreshIndicator(
+            color: const Color(0xFFFF6D00), // Laranja Neon
+            backgroundColor: const Color(0xFF16161C),
+            strokeWidth: 2.5,
+            onRefresh: () async {
+              try {
+                await Future.wait([
+                  ref.refresh(fitflowCommandCenterStatsProvider.future),
+                  ref.refresh(fitflowFinancialReportProvider.future),
+                ]);
+              } catch (_) {}
+            },
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              slivers: [
+                // Header
+                SliverToBoxAdapter(
+                  child: FlowCommandCenterHeader(
+                    title: 'FitFlow',
                   glowColor: const Color(0xFFFF6D00), // Laranja Neon
                   onPlusTap: () => _showAddMenu(context),
                 ),
@@ -651,6 +665,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 ),
               ),
             ],
+          ),
           ),
         ],
       ),

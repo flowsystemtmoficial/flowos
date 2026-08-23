@@ -111,7 +111,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
 
     Color healthColor;
     if (efficiencyRate >= 90) {
-      healthColor = const Color(0xFF00F0FF); // Cyan Neon (Excelente)
+      healthColor = const Color(0xFFFF6D00); // Laranja Neon (Excelente)
     } else if (efficiencyRate >= 75) {
       healthColor = const Color(0xFFFFB300); // Amber (Estável)
     } else {
@@ -125,7 +125,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
       insightIcon = Icons.notification_important_outlined;
     } else if (pendingStudents > 0) {
       insightText = 'Há $pendingStudents cadastros pendentes de aprovação.';
-      insightIcon = Icons.offline_bolt_outlined;
+      insightIcon = Icons.hourglass_empty_rounded;
     } else {
       insightText = 'Saúde operacional perfeita na academia!';
       insightIcon = Icons.stars_outlined;
@@ -209,7 +209,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                       child: _buildMiniMetric(
                         label: 'Ativos',
                         value: '$active',
-                        color: const Color(0xFF00F0FF),
+                        color: const Color(0xFFFF6D00), // Laranja Neon
                         icon: Icons.people_alt_outlined,
                       ),
                     ),
@@ -218,7 +218,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                       child: _buildMiniMetric(
                         label: 'Modalidades',
                         value: '$activeCategories',
-                        color: const Color(0xFF10B981),
+                        color: const Color(0xFFFFB300), // Amber
                         icon: Icons.fitness_center_outlined,
                       ),
                     ),
@@ -240,7 +240,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                       child: _buildMiniMetric(
                         label: 'Pendentes',
                         value: '$pendingStudents',
-                        color: const Color(0xFFFFB300),
+                        color: const Color(0xFFFF8F00), // Amber escuro
                         icon: Icons.hourglass_empty_rounded,
                       ),
                     ),
@@ -599,7 +599,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.trending_up_rounded, color: Color(0xFF00F0FF), size: 16),
+                    const Icon(Icons.trending_up_rounded, color: Color(0xFFFF6D00), size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'EVOLUÇÃO FINANCEIRA (6M)',
@@ -614,7 +614,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 ),
                 GestureDetector(
                   onTap: () => context.push('/admin/painel/metricas'),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF00F0FF), size: 16),
+                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFFF6D00), size: 16),
                 ),
               ],
             ),
@@ -689,21 +689,21 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                     LineChartBarData(
                       spots: spots,
                       isCurved: true,
-                      color: const Color(0xFF00F0FF),
+                      color: const Color(0xFFFF6D00), // Laranja Neon
                       barWidth: 2.5,
                       isStrokeCapRound: true,
                       dotData: FlDotData(
                         show: true,
                         getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
                           radius: 3.5,
-                          color: const Color(0xFF00F0FF),
+                          color: const Color(0xFFFF6D00),
                           strokeWidth: 1.5,
                           strokeColor: Colors.white,
                         ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                        color: const Color(0xFFFF6D00).withValues(alpha: 0.1),
                       ),
                     ),
                   ],
@@ -726,7 +726,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 Text(
                   _formatCurrency(periodTotal),
                   style: GoogleFonts.outfit(
-                    color: const Color(0xFF00F0FF),
+                    color: const Color(0xFFFF6D00), // Laranja Neon
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),
@@ -856,7 +856,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.category_outlined, color: Color(0xFFE040FB), size: 16),
+                    const Icon(Icons.category_outlined, color: Color(0xFFFF6D00), size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'ALUNOS POR MODALIDADE',
@@ -871,7 +871,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 ),
                 GestureDetector(
                   onTap: () => context.push('/admin/academia/turmas'),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFE040FB), size: 16),
+                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFFF6D00), size: 16),
                 ),
               ],
             ),
@@ -901,11 +901,11 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                             final percentage = maxCount > 0 ? count / maxCount : 0.0;
                             
                             final colorList = [
-                              const Color(0xFF00F0FF), // Cyan
-                              const Color(0xFFE040FB), // Roxo/Magenta
-                              const Color(0xFF10B981), // Verde
-                              const Color(0xFFFFB300), // Laranja/Amarelo
-                              const Color(0xFFEF4444), // Vermelho
+                              const Color(0xFFFF6D00), // Laranja Neon
+                              const Color(0xFFFFB300), // Amber
+                              const Color(0xFFFF8F00), // Amber escuro
+                              const Color(0xFFFFAB40), // Laranja claro
+                              const Color(0xFFFF3D00), // Deep Orange
                             ];
                             final barColor = colorList[index % colorList.length];
 
@@ -972,7 +972,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 Text(
                   '${categories.length}',
                   style: GoogleFonts.outfit(
-                    color: const Color(0xFFE040FB),
+                    color: const Color(0xFFFF6D00), // Laranja Neon
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),

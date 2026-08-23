@@ -174,12 +174,12 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _loadAllData,
-            color: const Color(0xFF00F0FF),
+            color: Theme.of(context).colorScheme.primary,
             backgroundColor: const Color(0xFF09090B),
             child: _isLoading
-                ? const Center(
+                ? Center(
                     child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                      valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                     ),
                   )
                 : _error != null
@@ -263,14 +263,14 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
     if (imageUrl != null && imageUrl.isNotEmpty) {
       leadingWidget = CircleAvatar(
         radius: 22,
-        backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+        backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
         backgroundImage: NetworkImage(imageUrl),
       );
     } else if (teacherName != null && teacherName.isNotEmpty && teacherName != 'Sem Instrutor') {
       final initial = teacherName.trim().substring(0, 1).toUpperCase();
       leadingWidget = CircleAvatar(
         radius: 22,
-        backgroundColor: const Color(0xFF00F0FF),
+        backgroundColor: Theme.of(context).colorScheme.primary,
         child: Text(
           initial,
           style: const TextStyle(
@@ -285,10 +285,10 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon ?? Icons.person_outline, color: const Color(0xFF00F0FF)),
+        child: Icon(icon ?? Icons.person_outline, color: Theme.of(context).colorScheme.primary),
       );
     }
 
