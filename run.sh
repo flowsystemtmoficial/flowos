@@ -41,10 +41,10 @@ run_flutter_app() {
 
     cd "${ROOT_DIR}/frontend" || return
     
-    echo -e "\n${BG_CYAN}${BOLD}     Onde deseja rodar o Frontend?     ${NC}\n"
-    echo -e "  ${CYAN}[1]${NC} 📱 Mobile (Android)"
-    echo -e "  ${CYAN}[2]${NC} 🌐 Web (Chrome)"
-    echo -e "  ${CYAN}[3]${NC} 💻 Desktop (Linux App)"
+    echo -e "\n${BG_CYAN}${BOLD}     Onde deseja rodar?     ${NC}\n"
+    echo -e "  ${CYAN}[1]${NC} 📱 Mobile"
+    echo -e "  ${CYAN}[2]${NC} 🌐 Web"
+    echo -e "  ${CYAN}[3]${NC} 💻 Desktop"
     echo -e ""
     echo -e "  ${RED}[0]${NC} ❌ Cancelar"
     echo -e ""
@@ -65,17 +65,17 @@ run_flutter_app() {
             fi
             ;;
         2)
-            echo -e "${GREEN}Iniciando na Web (Chrome)...${NC}"
+            echo -e "${GREEN}Iniciando na Web...${NC}"
             RESTART_CMD="cd \"$ROOT_DIR/frontend\" && flutter run -d chrome -t \"$target_file\""
             flutter run -d chrome -t "$target_file"
             ;;
         3)
-            echo -e "${GREEN}Iniciando no Desktop (Linux)...${NC}"
+            echo -e "${GREEN}Iniciando no Desktop...${NC}"
             RESTART_CMD="cd \"$ROOT_DIR/frontend\" && flutter run -d linux -t \"$target_file\""
             flutter run -d linux -t "$target_file"
             ;;
         0)
-            echo -e "Execução do Frontend cancelada."
+            echo -e "Execução cancelada."
             RESTART_CMD=""
             ;;
         *)

@@ -373,7 +373,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final dynamic source = member ?? gtClient ?? user;
       roleName = (source?['name'] as String?) ?? 'Usuário';
     } else {
-      roleName = _nameController.text.isNotEmpty ? _nameController.text : 'Carregando...';
+      if (userContextAsync.isLoading) {
+        roleName = _nameController.text.isNotEmpty ? _nameController.text : 'Carregando...';
+      } else {
+        roleName = _nameController.text.isNotEmpty ? _nameController.text : 'Usuário';
+      }
     }
 
     return SingleChildScrollView(

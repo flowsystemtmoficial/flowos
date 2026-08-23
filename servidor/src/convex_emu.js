@@ -11,6 +11,7 @@ import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
 import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitflow_routes.js';
+import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
 
 // ── Banco de Dados: Migrações de Inicialização (Garante colunas dinâmicas) ───
 (async () => {
@@ -116,6 +117,15 @@ const queryHandlers = {
   ...billingQueries,
   ...trackerQueries,
   ...fitflowQueries,
+
+  'api:getUserContext': async (req, args) => {
+    const appFlavor = getAppFlavorFromRequest(req);
+    if (appFlavor === 'fitflow') {
+      return fitflowQueries['api:getUserContext'](req, args);
+    } else {
+      return barberQueries['api:getUserContext'](req, args);
+    }
+  },
 
   'files:getUrl': async (req, args) => {
     const { storageId } = args;
