@@ -191,6 +191,38 @@ async function getFitflowUser(req) {
     }
   }
 
+  // Decodifica o token para verificar se o papel global é flowos_admin (que ignora isolamento)
+  let isGlobalAdmin = false;
+  const authHeader = req.headers['authorization'];
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    try {
+      const payload = jwt.verify(token, JWT_SECRET);
+      if (payload.role === 'flowos_admin') {
+        isGlobalAdmin = true;
+      }
+    } catch (_) {}
+  }
+
+  // 4. Verificação de isolamento Multi-Tenant em nível de getFitflowUser
+  if (user && user.organization_id && !isGlobalAdmin) {
+    if (orgSlugFromHeader && orgSlugFromHeader !== 'fitflow') {
+      const orgRes = await fitflowPool.query(
+        'SELECT subdomain, slug FROM organizations WHERE id = $1 LIMIT 1',
+        [user.organization_id]
+      );
+      const ct = orgRes.rows[0];
+      if (ct) {
+        if (ct.subdomain !== orgSlugFromHeader && ct.slug !== orgSlugFromHeader) {
+          console.warn(`[FitFlow Auth] Bloqueando getFitflowUser de ${user.email} (Org: ${ct.slug}) na White Label: ${orgSlugFromHeader}`);
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
+  }
+
   return user || null;
 }
 

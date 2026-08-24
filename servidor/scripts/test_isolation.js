@@ -35,25 +35,25 @@ async function runTests() {
   );
   console.log('Passwords seeded successfully.\n');
 
-  // Test case 1: checkLoginStatus for student@example.com (only in irongym)
-  console.log('Test Case 1: checkLoginStatus for single-org student');
+  // Test case 1: checkLoginStatus for admin@example.com (only in irongym)
+  console.log('Test Case 1: checkLoginStatus for single-org admin');
   
   // 1a. Query with irongym slug/subdomain
   const res1a = await fitflowQueries['auth:checkLoginStatus'](
     { headers: {} },
-    { email: 'student@example.com', subdomain: 'irongym' }
+    { email: 'admin@example.com', subdomain: 'irongym' }
   );
-  await assert(res1a.exists === true, 'student@example.com should exist in irongym');
-  await assert(res1a.multiple === false, 'student@example.com should not have multiple accounts in irongym');
-  await assert(res1a.accounts.length === 1, 'student@example.com should return exactly 1 account');
+  await assert(res1a.exists === true, 'admin@example.com should exist in irongym');
+  await assert(res1a.multiple === false, 'admin@example.com should not have multiple accounts in irongym');
+  await assert(res1a.accounts.length === 1, 'admin@example.com should return exactly 1 account');
 
   // 1b. Query with goldgym slug/subdomain
   const res1b = await fitflowQueries['auth:checkLoginStatus'](
     { headers: {} },
-    { email: 'student@example.com', subdomain: 'goldgym' }
+    { email: 'admin@example.com', subdomain: 'goldgym' }
   );
-  await assert(res1b.exists === false, 'student@example.com should NOT exist in goldgym');
-  await assert(res1b.accounts.length === 0, 'student@example.com should return 0 accounts for goldgym');
+  await assert(res1b.exists === false, 'admin@example.com should NOT exist in goldgym');
+  await assert(res1b.accounts.length === 0, 'admin@example.com should return 0 accounts for goldgym');
 
   console.log('\n----------------------------------------\n');
 

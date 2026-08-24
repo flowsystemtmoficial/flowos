@@ -12,7 +12,7 @@ dotenv.config({ path: '/home/dass/Desktop/fgaos/servidor/.env' });
 const { Pool } = pg;
 
 const globalPool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: process.env.GUARDIAN_DATABASE_URL,
 });
 
 const fitflowPool = new Pool({

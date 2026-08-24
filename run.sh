@@ -699,9 +699,26 @@ while true; do
                 5)
                     select_organization
                     if [ -n "$WL_SLUG" ]; then
-                        echo -e "${GREEN}Iniciando emulação White Label para o cliente '$WL_SLUG'...${NC}"
+                        echo -e "\n${BG_CYAN}${BOLD}   Qual backend deseja utilizar para emular?   ${NC}\n"
+                        echo -e "  ${CYAN}[1]${NC} 💻 Localhost (Servidor Local — recomendado para rede corporativa/testes)"
+                        echo -e "  ${CYAN}[2]${NC} 🌐 VPS Remota (Produção/Homologação — 167.172.136.42)"
+                        echo -e ""
+                        read -p "👉 Escolha [1-2]: " SERVER_OPT
+                        
                         cd "${ROOT_DIR}/frontend" || return 1
-                        export FLOWOS_API_URL="http://167.172.136.42:4000"
+                        
+                        if [ "$SERVER_OPT" = "1" ]; then
+                            echo -e "${YELLOW}Configurando redirecionamento ADB para a porta 4000...${NC}"
+                            adb reverse tcp:4000 tcp:4000 2>/dev/null || echo -e "${RED}Aviso: adb reverse falhou. Garanta que o dispositivo Android esteja conectado via USB e com Depuração USB ativada.${NC}"
+                            
+                            export FLOWOS_API_URL="http://localhost:4000"
+                            export FLOWOS_SERVER_URL="http://localhost:4000"
+                        else
+                            export FLOWOS_API_URL="http://167.172.136.42:4000"
+                            unset FLOWOS_SERVER_URL
+                        fi
+                        
+                        echo -e "${GREEN}Iniciando emulação White Label para o cliente '$WL_SLUG'...${NC}"
                         ./build_client.sh "$WL_SLUG" run
                         cd "${ROOT_DIR}"
                     fi

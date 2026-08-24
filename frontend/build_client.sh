@@ -30,7 +30,7 @@ mkdir -p "clients/$CLIENT_NAME"
 # Tenta baixar a configuração do backend
 API_URL=${FLOWOS_API_URL:-"http://localhost:4000"}
 echo "🌐 Tentando obter a configuração dinâmica do servidor ($API_URL)..."
-curl -k -s -f "$API_URL/api/fitflow/whitelabel/config?slug=$CLIENT_NAME" > "$CONFIG_PATH.tmp"
+curl -k -L -s -f "$API_URL/api/fitflow/whitelabel/config?slug=$CLIENT_NAME" > "$CONFIG_PATH.tmp"
 
 if [ $? -eq 0 ] && [ -s "$CONFIG_PATH.tmp" ]; then
   mv "$CONFIG_PATH.tmp" "$CONFIG_PATH"
@@ -63,6 +63,10 @@ PACKAGE_ID=$(read_config "package_id")
 PRIMARY_COLOR=$(read_config "primary_color")
 SECONDARY_COLOR=$(read_config "secondary_color")
 SERVER_URL=$(read_config "server_url")
+if [ -n "$FLOWOS_SERVER_URL" ]; then
+  echo "🔧 Usando URL do servidor customizada pelo ambiente: $FLOWOS_SERVER_URL"
+  SERVER_URL="$FLOWOS_SERVER_URL"
+fi
 VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
 LOGIN_VIDEO_URL_ORIGINAL=$(read_config "login_video_url")
@@ -97,13 +101,13 @@ CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
 if [ -n "$LOGO_URL_ORIGINAL" ]; then
   echo "🎨 Encontrado logo_url na configuração. Baixando logotipo para o ícone..."
   # Tenta primeiro a URL original pública (porta 80/443)
-  curl -k -s -f "$LOGO_URL_ORIGINAL" > "$CLIENT_ICON_PATH.tmp"
+  curl -k -L -s -f "$LOGO_URL_ORIGINAL" > "$CLIENT_ICON_PATH.tmp"
   DOWNLOAD_SUCCESS=$?
   
   # Se falhar, tenta a URL corrigida (porta 4000 com HTTP)
   if [ $DOWNLOAD_SUCCESS -ne 0 ] || [ ! -s "$CLIENT_ICON_PATH.tmp" ]; then
     echo "🔄 Tentando download do logotipo com URL alternativa..."
-    curl -k -s -f "$LOGO_URL_FIXED" > "$CLIENT_ICON_PATH.tmp"
+    curl -k -L -s -f "$LOGO_URL_FIXED" > "$CLIENT_ICON_PATH.tmp"
     DOWNLOAD_SUCCESS=$?
   fi
 
