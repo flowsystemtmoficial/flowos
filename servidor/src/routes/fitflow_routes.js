@@ -66,6 +66,9 @@ fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS login_vide
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna phone em users:', err.message);
 });
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_url TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna photo_url em users:', err.message);
+});
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS instagram VARCHAR(100)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna instagram em users:', err.message);
 });
@@ -74,6 +77,19 @@ fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT').catch(e
 });
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS specialty VARCHAR(100)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna specialty em users:', err.message);
+});
+// Garantir constraint UNIQUE em email para suportar ON CONFLICT (email) no UPSERT de foto
+fitflowPool.query(
+  `DO $$ BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'users_email_unique' AND conrelid = 'users'::regclass
+     ) THEN
+       ALTER TABLE users ADD CONSTRAINT users_email_unique UNIQUE (email);
+     END IF;
+   END $$`
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir constraint UNIQUE em users.email:', err.message);
 });
 
 // Garantir colunas de perfil na tabela members
@@ -1586,10 +1602,47 @@ export const fitflowMutations = {
     if (fields.length > 0) {
       values.push(email);
       const emailIndex = paramIndex;
-      await fitflowPool.query(
+      const updateResult = await fitflowPool.query(
         `UPDATE users SET ${fields.join(', ')} WHERE email = $${emailIndex}`,
         values
       );
+      console.log(`[updateMyProfile] UPDATE users rowCount=${updateResult.rowCount} for email=${email}`);
+
+      // Se 0 linhas afetadas, o usuário não existe na tabela fitflow.users.
+      // Isso ocorre quando o usuário foi criado apenas em memória (fallback de getFitflowUser).
+      // Fazemos UPSERT para garantir persistência antes de atualizar.
+      if (updateResult.rowCount === 0) {
+        console.log(`[updateMyProfile] Usuário ${email} não encontrado em users. Realizando UPSERT...`);
+
+        // Busca organização de fallback para associar o usuário
+        let orgId = user.organization_id || user.organizationId;
+        if (!orgId) {
+          const orgRes = await fitflowPool.query('SELECT id FROM organizations LIMIT 1');
+          orgId = orgRes.rows[0]?.id || null;
+        }
+
+        if (orgId) {
+          // Insere ou atualiza o usuário — ON CONFLICT por email
+          await fitflowPool.query(
+            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, photo_url, created_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW())
+             ON CONFLICT (email) DO UPDATE SET
+               photo_url = EXCLUDED.photo_url,
+               name = COALESCE(EXCLUDED.name, users.name)`,
+            [
+              user.id || email,
+              user.name || email.split('@')[0],
+              email,
+              user.role || 'Admin',
+              orgId,
+              photoUrl || null,
+            ]
+          );
+          console.log(`[updateMyProfile] UPSERT realizado para ${email} com photo_url=${photoUrl}`);
+        } else {
+          console.warn(`[updateMyProfile] Nenhuma organização encontrada. Foto não pôde ser salva em users.`);
+        }
+      }
     }
 
     // Se houver um member associado a este email, atualiza também na tabela members
