@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
 
 class ModalitiesListPage extends ConsumerStatefulWidget {
   const ModalitiesListPage({super.key});
@@ -208,6 +210,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
     List<Color> gradientColors = [const Color(0xFF1F2937), const Color(0xFF111827), const Color(0xFF000000)];
     IconData icon = Icons.sports_martial_arts;
     String? assetPath;
+    Color glowColor = const Color(0xFFFF6D00); // Laranja neon default
     final normalized = title.toLowerCase().trim();
     
     if (normalized.contains('jiu-jitsu') || normalized.contains('jiujitsu')) {
@@ -218,6 +221,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       ];
       icon = Icons.sports_martial_arts;
       assetPath = 'assets/capas/fitflow/jiujitsu.jpeg';
+      glowColor = const Color(0xFFC084FC); // Roxo claro/neon
     } else if (normalized.contains('muay thai') || normalized.contains('muaythai')) {
       gradientColors = [
         const Color(0xFF7F1D1D), // Vermelho combate
@@ -226,6 +230,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       ];
       icon = Icons.sports_kabaddi;
       assetPath = 'assets/capas/fitflow/muaythai.jpeg';
+      glowColor = const Color(0xFFF87171); // Vermelho claro/neon
     } else if (normalized.contains('boxe')) {
       gradientColors = [
         const Color(0xFF1E293B), // Cinza aço / Azul escuro
@@ -234,6 +239,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       ];
       icon = Icons.sports_mma;
       assetPath = 'assets/capas/fitflow/boxe.jpeg';
+      glowColor = const Color(0xFF60A5FA); // Azul claro/neon
     } else if (normalized.contains('mma')) {
       gradientColors = [
         const Color(0xFF064E3B), // Verde selva / UFC escuro
@@ -242,6 +248,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       ];
       icon = Icons.sports_mma_outlined;
       assetPath = 'assets/capas/fitflow/mma.jpeg';
+      glowColor = const Color(0xFF4ADE80); // Verde claro/neon
     } else if (normalized.contains('musculação') || normalized.contains('musculacao') || normalized.contains('funcional')) {
       gradientColors = [
         const Color(0xFF374151),
@@ -249,184 +256,171 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
         const Color(0xFF000000),
       ];
       icon = Icons.fitness_center;
+      glowColor = const Color(0xFFFBBF24); // Amarelo/Laranja claro/neon
     }
 
-    return GestureDetector(
+    return TouchScaleEffect(
       onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: const Color(0xFFFF6D00).withValues(alpha: 0.12),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFFF6D00).withValues(alpha: 0.05),
-              blurRadius: 15,
-              offset: const Offset(0, 4),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161C).withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.06),
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 15,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(23),
-          child: Stack(
-            children: [
-              // 1. Base Image or Gradient
-              Positioned.fill(
-                child: assetPath != null
-                    ? Image.asset(
-                        assetPath,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: gradientColors,
-                              stops: const [0.0, 0.45, 1.0],
-                            ),
-                          ),
-                        ),
-                      )
-                    : Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: gradientColors,
-                            stops: const [0.0, 0.45, 1.0],
+            child: Stack(
+              children: [
+                // 0. Gradiente sutil de fundo com base na modalidade
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: gradientColors.map((c) => c.withValues(alpha: 0.15)).toList(),
+                        stops: const [0.0, 0.45, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+                // 1. Imagem de capa à direita com fade se disponível
+                if (assetPath != null)
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FractionallySizedBox(
+                        widthFactor: 0.7,
+                        child: ShaderMask(
+                          shaderCallback: (rect) {
+                            return LinearGradient(
+                              begin: Alignment.centerRight,
+                              end: Alignment.centerLeft,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.55),
+                                Colors.transparent,
+                              ],
+                            ).createShader(rect);
+                          },
+                          blendMode: BlendMode.dstIn,
+                          child: Image.asset(
+                            assetPath,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const SizedBox.shrink();
+                            },
                           ),
                         ),
                       ),
-              ),
-              
-              // 2. Custom Painter for technical sporty diagonal lines
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: SportCardTexturePainter(),
-                ),
-              ),
+                    ),
+                  )
+                else
+                  // Marca d'água gigante no fundo
+                  Positioned(
+                    right: -24,
+                    bottom: -24,
+                    child: Transform.rotate(
+                      angle: -0.15,
+                      child: Icon(
+                        icon,
+                        size: 130,
+                        color: Colors.white.withValues(alpha: 0.02),
+                      ),
+                    ),
+                  ),
 
-              // 3. Giant Watermark Icon
-              Positioned(
-                right: -24,
-                bottom: -24,
-                child: Transform.rotate(
-                  angle: -0.15,
-                  child: Icon(
-                    icon,
-                    size: 130,
-                    color: Colors.white.withValues(alpha: 0.04),
+                // 2. Textura de linhas esportivas
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: SportCardTexturePainter(),
                   ),
                 ),
-              ),
 
-              // 4. Soft Orange Glow Overlay (from top-left)
-              Positioned(
-                left: -60,
-                top: -60,
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFF6D00).withValues(alpha: 0.06),
-                        blurRadius: 40,
-                        spreadRadius: 20,
+                // 3. Conteúdo principal
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                  child: Row(
+                    children: [
+                      // Texto
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // Eyebrow superior neon
+                            Text(
+                              'MODALIDADE',
+                              style: GoogleFonts.inter(
+                                color: glowColor,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            // Título Principal
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            // Descrição / Quantidade de turmas
+                            Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      // Chevron iluminado
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: glowColor.withValues(alpha: 0.1),
+                          border: Border.all(
+                            color: glowColor.withValues(alpha: 0.15),
+                            width: 1,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: glowColor,
+                          size: 20,
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              
-              // 5. Gradient overlay for contrast
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.1),
-                        Colors.black.withValues(alpha: 0.4),
-                        Colors.black.withValues(alpha: 0.85),
-                      ],
-                      stops: const [0.0, 0.5, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              
-              // 6. Info Content
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.4,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.fitness_center,
-                          color: Color(0xFFFF6D00),
-                          size: 14,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            subtitle,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // 7. Chevron indicator in top-right
-              Positioned(
-                top: 16,
-                right: 16,
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      width: 1.0,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.white70,
-                    size: 14,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

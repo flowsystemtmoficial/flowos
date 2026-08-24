@@ -65,7 +65,7 @@ SECONDARY_COLOR=$(read_config "secondary_color")
 SERVER_URL=$(read_config "server_url")
 VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
-LOGIN_VIDEO_URL=$(read_config "login_video_url")
+LOGIN_VIDEO_URL_ORIGINAL=$(read_config "login_video_url")
 
 # Corrige as URLs caso apontem para a VPS sem a porta 4000 e força protocolo HTTP para a porta 4000
 fix_vps_url() {
@@ -81,7 +81,7 @@ fix_vps_url() {
   echo "$url"
 }
 
-LOGIN_VIDEO_URL=$(fix_vps_url "$LOGIN_VIDEO_URL")
+LOGIN_VIDEO_URL_FIXED=$(fix_vps_url "$LOGIN_VIDEO_URL_ORIGINAL")
 
 if [ -z "$ORG_SLUG" ] || [ -z "$PACKAGE_ID" ] || [ -z "$PRIMARY_COLOR" ]; then
   echo "❌ Erro: Parâmetros obrigatórios ausentes no config.json (org_slug, package_id, primary_color)."
@@ -89,14 +89,25 @@ if [ -z "$ORG_SLUG" ] || [ -z "$PACKAGE_ID" ] || [ -z "$PRIMARY_COLOR" ]; then
 fi
 
 # Tentar baixar o logotipo dinamicamente para usar como ícone do app
-LOGO_URL=$(read_config "logo_url")
-LOGO_URL=$(fix_vps_url "$LOGO_URL")
+LOGO_URL_ORIGINAL=$(read_config "logo_url")
+LOGO_URL_FIXED=$(fix_vps_url "$LOGO_URL_ORIGINAL")
+LOGO_URL="$LOGO_URL_FIXED" # Mantido LOGO_URL para compatibilidade com o --dart-define do Flutter
 CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
 
-if [ -n "$LOGO_URL" ]; then
+if [ -n "$LOGO_URL_ORIGINAL" ]; then
   echo "🎨 Encontrado logo_url na configuração. Baixando logotipo para o ícone..."
-  curl -k -s -f "$LOGO_URL" > "$CLIENT_ICON_PATH.tmp"
-  if [ $? -eq 0 ] && [ -s "$CLIENT_ICON_PATH.tmp" ]; then
+  # Tenta primeiro a URL original pública (porta 80/443)
+  curl -k -s -f "$LOGO_URL_ORIGINAL" > "$CLIENT_ICON_PATH.tmp"
+  DOWNLOAD_SUCCESS=$?
+  
+  # Se falhar, tenta a URL corrigida (porta 4000 com HTTP)
+  if [ $DOWNLOAD_SUCCESS -ne 0 ] || [ ! -s "$CLIENT_ICON_PATH.tmp" ]; then
+    echo "🔄 Tentando download do logotipo com URL alternativa..."
+    curl -k -s -f "$LOGO_URL_FIXED" > "$CLIENT_ICON_PATH.tmp"
+    DOWNLOAD_SUCCESS=$?
+  fi
+
+  if [ $DOWNLOAD_SUCCESS -eq 0 ] && [ -s "$CLIENT_ICON_PATH.tmp" ]; then
     mv "$CLIENT_ICON_PATH.tmp" "$CLIENT_ICON_PATH"
     echo "✅ Ícone baixado e atualizado com sucesso em $CLIENT_ICON_PATH"
   else
@@ -110,7 +121,7 @@ LOGIN_VIDEO_PATH="assets/images/video_login.mp4"
 LOGIN_VIDEO_BACKUP="assets/images/video_login.mp4.backup"
 HAS_CUSTOM_VIDEO=false
 
-if [ -n "$LOGIN_VIDEO_URL" ]; then
+if [ -n "$LOGIN_VIDEO_URL_ORIGINAL" ]; then
   echo "📹 Encontrado login_video_url na configuração. Baixando vídeo customizado..."
   if [ -f "$LOGIN_VIDEO_PATH" ] && [ ! -f "$LOGIN_VIDEO_BACKUP" ]; then
     echo "💾 Criando backup do vídeo de login padrão..."
@@ -118,8 +129,19 @@ if [ -n "$LOGIN_VIDEO_URL" ]; then
   fi
   # Cria a pasta de destino caso não exista
   mkdir -p "$(dirname "$LOGIN_VIDEO_PATH")"
-  curl -k -L -s -f "$LOGIN_VIDEO_URL" > "$LOGIN_VIDEO_PATH.tmp"
-  if [ $? -eq 0 ] && [ -s "$LOGIN_VIDEO_PATH.tmp" ]; then
+  
+  # Tenta primeiro a URL original pública (porta 80/443)
+  curl -k -L -s -f "$LOGIN_VIDEO_URL_ORIGINAL" > "$LOGIN_VIDEO_PATH.tmp"
+  DOWNLOAD_SUCCESS=$?
+  
+  # Se falhar, tenta a URL corrigida (porta 4000 com HTTP)
+  if [ $DOWNLOAD_SUCCESS -ne 0 ] || [ ! -s "$LOGIN_VIDEO_PATH.tmp" ]; then
+    echo "🔄 Tentando download do vídeo com URL alternativa..."
+    curl -k -L -s -f "$LOGIN_VIDEO_URL_FIXED" > "$LOGIN_VIDEO_PATH.tmp"
+    DOWNLOAD_SUCCESS=$?
+  fi
+
+  if [ $DOWNLOAD_SUCCESS -eq 0 ] && [ -s "$LOGIN_VIDEO_PATH.tmp" ]; then
     mv "$LOGIN_VIDEO_PATH.tmp" "$LOGIN_VIDEO_PATH"
     HAS_CUSTOM_VIDEO=true
     echo "✅ Vídeo de login baixado e substituído com sucesso!"
@@ -175,7 +197,7 @@ if [ -f "$CLIENT_ICON_PATH" ]; then
   # Cria o arquivo de configuração temporário para flutter_launcher_icons
   cat <<EOT > flutter_launcher_icons-fitflow.yaml
 flutter_launcher_icons:
-  android: "launcher_icon"
+  android: "ic_launcher"
   ios: true
   image_path: "$TEMP_ICON_PATH"
   adaptive_icon_background: "#000000"

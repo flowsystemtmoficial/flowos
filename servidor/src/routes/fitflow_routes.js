@@ -195,6 +195,89 @@ async function getFitflowUser(req) {
 }
 
 export const fitflowQueries = {
+  // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
+  'auth:checkLoginStatus': async (req, args) => {
+    const { email } = args;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // 1. Verifica se existe o usuário global auth_users
+    const authRes = await pool.query(
+      'SELECT id, role FROM auth_users WHERE email = $1 LIMIT 1',
+      [normalizedEmail]
+    );
+
+    if (authRes.rows.length === 0) {
+      return { exists: false, multiple: false, accounts: [] };
+    }
+
+    const authUser = authRes.rows[0];
+    const accountsMap = new Map();
+
+    // A. Busca da tabela `users` (colaboradores/admins locais)
+    const usersRes = await fitflowPool.query(
+      `SELECT u.organization_id, u.role, o.name as ct_name, o.subdomain 
+       FROM users u 
+       JOIN organizations o ON u.organization_id = o.id 
+       WHERE u.email = $1`,
+      [normalizedEmail]
+    );
+
+    for (const row of usersRes.rows) {
+      if (row.organization_id) {
+        const key = `${row.organization_id}_${row.role}`;
+        accountsMap.set(key, {
+          ctName: row.ct_name,
+          role: row.role === 'Admin' ? 'admin' : 'instructor',
+          subdomain: row.subdomain,
+        });
+      }
+    }
+
+    // B. Busca da tabela `members` (alunos)
+    const membersRes = await fitflowPool.query(
+      `SELECT m.organization_id, m.roles, o.name as ct_name, o.subdomain 
+       FROM members m 
+       JOIN organizations o ON m.organization_id = o.id 
+       WHERE m.email = $1`,
+      [normalizedEmail]
+    );
+
+    for (const row of membersRes.rows) {
+      if (row.organization_id) {
+        const roles = row.roles || ['student'];
+        const rolesArray = Array.isArray(roles) ? roles : [roles];
+        for (const role of rolesArray) {
+          const key = `${row.organization_id}_${role}`;
+          accountsMap.set(key, {
+            ctName: row.ct_name,
+            role: role,
+            subdomain: row.subdomain,
+          });
+        }
+      }
+    }
+
+    const accounts = Array.from(accountsMap.values());
+
+    // Fallback: se existe globalmente mas não localmente (pode ser o admin do FlowOS)
+    if (accounts.length === 0 && authUser.role === 'flowos_admin') {
+      const orgRes = await fitflowPool.query('SELECT name, subdomain FROM organizations LIMIT 1');
+      if (orgRes.rows.length > 0) {
+        accounts.push({
+          ctName: orgRes.rows[0].name,
+          role: 'admin',
+          subdomain: orgRes.rows[0].subdomain,
+        });
+      }
+    }
+
+    return {
+      exists: accounts.length > 0,
+      multiple: accounts.length > 1,
+      accounts: accounts,
+    };
+  },
+
   // auth:me — retorna o contexto do usuário logado
   'auth:me': async (req, args) => {
     const email = await getUserEmailFromRequest(req);

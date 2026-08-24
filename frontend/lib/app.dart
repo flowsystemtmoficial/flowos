@@ -40,7 +40,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       final config = ref.read(appConfigProvider);
       final prefsKey = config.flavor == Flavor.barber
           ? 'barber_splash_video_shown'
-          : 'tracker_splash_video_shown';
+          : config.flavor == Flavor.fitflow
+              ? 'fitflow_splash_video_shown'
+              : 'tracker_splash_video_shown';
       final prefs = await SharedPreferences.getInstance();
       final hasShownVideo = prefs.getBool(prefsKey) ?? false;
       if (hasShownVideo) {
@@ -96,7 +98,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       final config = ref.read(appConfigProvider);
       final prefsKey = config.flavor == Flavor.barber
           ? 'barber_splash_video_shown'
-          : 'tracker_splash_video_shown';
+          : config.flavor == Flavor.fitflow
+              ? 'fitflow_splash_video_shown'
+              : 'tracker_splash_video_shown';
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(prefsKey, true);
     } catch (_) {}
@@ -122,12 +126,17 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
 
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
     // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
-    if ((config.flavor == Flavor.tracker || config.flavor == Flavor.barber) && !kIsWeb) {
+    if ((config.flavor == Flavor.tracker || config.flavor == Flavor.barber || config.flavor == Flavor.fitflow) && !kIsWeb) {
       if (!_prefsLoaded) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.dark,
-          darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+          darkTheme: config.flavor == Flavor.fitflow
+              ? fitflow_theme.AppTheme.buildTheme(
+                  primary: config.primaryColor,
+                  secondary: config.primaryColor.withValues(alpha: 0.85),
+                )
+              : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
           onUnknownRoute: (_) => MaterialPageRoute(
             builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
           ),
@@ -143,14 +152,21 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.dark,
-          darkTheme: FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+          darkTheme: config.flavor == Flavor.fitflow
+              ? fitflow_theme.AppTheme.buildTheme(
+                  primary: config.primaryColor,
+                  secondary: config.primaryColor.withValues(alpha: 0.85),
+                )
+              : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
           onUnknownRoute: (_) => MaterialPageRoute(
             builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
           ),
           home: SplashVideoScreen(
             videoPath: config.flavor == Flavor.barber
                 ? 'assets/videos/abertura-agendaOS.mp4'
-                : 'assets/videos/abertura-sentinelaGPS.mp4',
+                : config.flavor == Flavor.fitflow
+                    ? 'assets/images/video_login.mp4'
+                    : 'assets/videos/abertura-sentinelaGPS.mp4',
             onFinished: _onSplashVideoFinished,
           ),
         );
