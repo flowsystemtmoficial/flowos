@@ -72,7 +72,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final result = await authProvider.login(
         email: _emailController.text.trim(),
         password: _passwordController.text,
-        subdomain: _subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim(),
+        subdomain: ClientConfig.isCustomClient
+            ? ClientConfig.orgSlug
+            : (_subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim()),
       );
 
       if (result == 'needs_second_factor') {
@@ -92,7 +94,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final authProvider = ref.read(authNotifierProvider.notifier);
     try {
       final success = await authProvider.loginWithGoogle(
-        subdomain: _subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim(),
+        subdomain: ClientConfig.isCustomClient
+            ? ClientConfig.orgSlug
+            : (_subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim()),
       );
 
       if (!success && mounted) {
@@ -465,7 +469,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         _isCheckingEmail = true;
                       });
                       final emailVal = _emailController.text.trim();
-                      final result = await ref.read(authNotifierProvider.notifier).checkLoginStatus(email: emailVal);
+                      final result = await ref.read(authNotifierProvider.notifier).checkLoginStatus(
+                        email: emailVal,
+                        subdomain: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
+                      );
                       if (!mounted) return;
                       
                       setState(() {
@@ -491,9 +498,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           _loginStep = 2;
                         });
                       } else {
+                        final singleAccount = (result['accounts'] as List?)?.isNotEmpty == true
+                            ? result['accounts'][0]
+                            : null;
                         setState(() {
                           _accounts = [];
-                          _subdomainController.clear();
+                          if (singleAccount != null && singleAccount['subdomain'] != null) {
+                            _subdomainController.text = singleAccount['subdomain'];
+                          } else {
+                            _subdomainController.clear();
+                          }
                           _loginStep = 3;
                         });
                       }

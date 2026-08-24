@@ -199,6 +199,21 @@ export const fitflowQueries = {
   'auth:checkLoginStatus': async (req, args) => {
     const { email } = args;
     const normalizedEmail = email.toLowerCase().trim();
+    const subdomain = args.subdomain || req.headers['x-org-slug'] || null;
+    const isFitflowMain = !subdomain || subdomain === 'fitflow';
+
+    // Se temos um subdomínio específico (White Label), primeiro verificamos se a organização existe
+    let targetOrgId = null;
+    if (!isFitflowMain) {
+      const orgRes = await fitflowPool.query(
+        'SELECT id FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+        [subdomain.trim()]
+      );
+      if (orgRes.rows.length === 0) {
+        return { exists: false, multiple: false, accounts: [] };
+      }
+      targetOrgId = orgRes.rows[0].id;
+    }
 
     // 1. Verifica se existe o usuário global auth_users
     const authRes = await pool.query(
@@ -214,13 +229,18 @@ export const fitflowQueries = {
     const accountsMap = new Map();
 
     // A. Busca da tabela `users` (colaboradores/admins locais)
-    const usersRes = await fitflowPool.query(
-      `SELECT u.organization_id, u.role, o.name as ct_name, o.subdomain 
-       FROM users u 
-       JOIN organizations o ON u.organization_id = o.id 
-       WHERE u.email = $1`,
-      [normalizedEmail]
-    );
+    let usersQuery = `
+      SELECT u.organization_id, u.role, o.name as ct_name, o.subdomain 
+      FROM users u 
+      JOIN organizations o ON u.organization_id = o.id 
+      WHERE u.email = $1
+    `;
+    let queryParams = [normalizedEmail];
+    if (targetOrgId) {
+      usersQuery += ' AND u.organization_id = $2';
+      queryParams.push(targetOrgId);
+    }
+    const usersRes = await fitflowPool.query(usersQuery, queryParams);
 
     for (const row of usersRes.rows) {
       if (row.organization_id) {
@@ -234,13 +254,18 @@ export const fitflowQueries = {
     }
 
     // B. Busca da tabela `members` (alunos)
-    const membersRes = await fitflowPool.query(
-      `SELECT m.organization_id, m.roles, o.name as ct_name, o.subdomain 
-       FROM members m 
-       JOIN organizations o ON m.organization_id = o.id 
-       WHERE m.email = $1`,
-      [normalizedEmail]
-    );
+    let membersQuery = `
+      SELECT m.organization_id, m.roles, o.name as ct_name, o.subdomain 
+      FROM members m 
+      JOIN organizations o ON m.organization_id = o.id 
+      WHERE m.email = $1
+    `;
+    let memberParams = [normalizedEmail];
+    if (targetOrgId) {
+      membersQuery += ' AND m.organization_id = $2';
+      memberParams.push(targetOrgId);
+    }
+    const membersRes = await fitflowPool.query(membersQuery, memberParams);
 
     for (const row of membersRes.rows) {
       if (row.organization_id) {
@@ -261,7 +286,12 @@ export const fitflowQueries = {
 
     // Fallback: se existe globalmente mas não localmente (pode ser o admin do FlowOS)
     if (accounts.length === 0 && authUser.role === 'flowos_admin') {
-      const orgRes = await fitflowPool.query('SELECT name, subdomain FROM organizations LIMIT 1');
+      let orgRes;
+      if (targetOrgId) {
+        orgRes = await fitflowPool.query('SELECT name, subdomain FROM organizations WHERE id = $1 LIMIT 1', [targetOrgId]);
+      } else {
+        orgRes = await fitflowPool.query('SELECT name, subdomain FROM organizations LIMIT 1');
+      }
       if (orgRes.rows.length > 0) {
         accounts.push({
           ctName: orgRes.rows[0].name,
@@ -306,12 +336,21 @@ export const fitflowQueries = {
         `SELECT name, logo_url as "logoUrl", business_type as "businessType",
                 platform_plan as "platformPlan",
                 primary_color as "primaryColor",
-                secondary_color as "secondaryColor"
+                secondary_color as "secondaryColor",
+                subdomain, slug
          FROM organizations WHERE id = $1 LIMIT 1`,
         [orgId]
       );
       const ct = ctRes.rows[0];
       if (ct) {
+        // Verifica isolamento por White Label se aplicável
+        const orgSlugFromHeader = req.headers['x-org-slug'] || null;
+        if (orgSlugFromHeader && orgSlugFromHeader !== 'fitflow') {
+          if (ct.subdomain !== orgSlugFromHeader && ct.slug !== orgSlugFromHeader) {
+            console.warn(`[FitFlow Auth] Bloqueando acesso de ${user.email} (Org: ${ct.slug}) na White Label: ${orgSlugFromHeader}`);
+            return null;
+          }
+        }
         ctName = ct.name;
         ctLogoUrl = ct.logoUrl;
         ctBusinessType = ct.businessType || 'academia';
@@ -1525,6 +1564,8 @@ export const fitflowMutations = {
   'auth:login': async (req, args) => {
     const { email, password } = args;
     const normalizedEmail = email.toLowerCase().trim();
+    const subdomain = args.subdomain || req.headers['x-org-slug'] || null;
+    const isFitflowMain = !subdomain || subdomain === 'fitflow';
 
     // 1. Busca na tabela global auth_users
     const authRes = await pool.query(
@@ -1542,13 +1583,51 @@ export const fitflowMutations = {
       throw new Error('Email ou senha incorretos.');
     }
 
-    // 2. Busca na tabela local do FitFlow
-    const userRes = await fitflowPool.query(
-      'SELECT * FROM users WHERE email = $1 LIMIT 1',
-      [normalizedEmail]
-    );
+    let targetOrgId = null;
+    if (!isFitflowMain) {
+      const orgRes = await fitflowPool.query(
+        'SELECT id FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+        [subdomain.trim()]
+      );
+      if (orgRes.rows.length === 0) {
+        throw new Error('Organização não encontrada.');
+      }
+      targetOrgId = orgRes.rows[0].id;
+    }
 
+    // 2. Busca na tabela local do FitFlow
+    let userQuery = 'SELECT * FROM users WHERE email = $1';
+    let queryParams = [normalizedEmail];
+    if (targetOrgId) {
+      userQuery += ' AND organization_id = $2';
+      queryParams.push(targetOrgId);
+    }
+    userQuery += ' LIMIT 1';
+
+    const userRes = await fitflowPool.query(userQuery, queryParams);
     let localUser = userRes.rows[0];
+
+    if (!localUser) {
+      // Se não encontramos na tabela de usuários e temos um CT específico, vamos verificar se é um membro ativo
+      if (targetOrgId) {
+        const memberRes = await fitflowPool.query(
+          'SELECT * FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1',
+          [normalizedEmail, targetOrgId]
+        );
+        const member = memberRes.rows[0];
+        if (member) {
+          // Cria o registro local no FitFlow
+          const insertRes = await fitflowPool.query(
+            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, NOW())
+             RETURNING *`,
+            [authUser.id.toString(), member.name, normalizedEmail, targetOrgId]
+          );
+          localUser = insertRes.rows[0];
+        }
+      }
+    }
+
     if (!localUser) {
       // Se existe globalmente mas não localmente, cria o registro local se for um admin global
       if (authUser.role === 'flowos_admin') {
@@ -1556,11 +1635,15 @@ export const fitflowMutations = {
           `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
            VALUES (uuid_generate_v4(), $1, $2, $3, 'Admin', null, NOW())
            RETURNING *`,
-          [authUser.id.toString(), authUser.username || authUser.email.split('@')[0], authUser.email, 'Admin']
+          [authUser.id.toString(), authUser.username || authUser.email.split('@')[0], authUser.email]
         );
         localUser = insertRes.rows[0];
       } else {
-        throw new Error('Sua conta não possui permissão para acessar o FitFlow.');
+        if (targetOrgId) {
+          throw new Error('Sua conta não possui permissão para acessar esta organização.');
+        } else {
+          throw new Error('Sua conta não possui permissão para acessar o FitFlow.');
+        }
       }
     }
 
