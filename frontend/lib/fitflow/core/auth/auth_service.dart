@@ -207,6 +207,8 @@ class AuthService {
     String? categoryId,
     List<String>? categoryIds,
     String? planId,
+    String? whatsapp,
+    List<String>? modalities,
   }) async {
     final Map<String, dynamic> args = {
       'name': name,
@@ -220,6 +222,8 @@ class AuthService {
     if (categoryId != null) args['categoryId'] = categoryId;
     if (categoryIds != null) args['categoryIds'] = categoryIds;
     if (planId != null) args['planId'] = planId;
+    if (whatsapp != null) args['whatsapp'] = whatsapp;
+    if (modalities != null) args['modalities'] = modalities;
 
     final result = await client.mutation('auth:register', args, true);
     final String token = result['token'];

@@ -284,7 +284,13 @@ class AdminAvatarButton extends ConsumerWidget {
         image: hasImage
             ? DecorationImage(
                 image: isUrl || kIsWeb
-                    ? NetworkImage(normalizeUrl(imagePath)) as ImageProvider
+                    ? NetworkImage(
+                        () {
+                          final normalized = normalizeUrl(imagePath);
+                          if (normalized.contains('?') || normalized.isEmpty) return normalized;
+                          return '$normalized?t=${imagePath!.hashCode}';
+                        }(),
+                      ) as ImageProvider
                     : FileImage(File(imagePath)),
                 fit: BoxFit.cover,
               )

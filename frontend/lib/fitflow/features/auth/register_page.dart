@@ -29,6 +29,8 @@ enum _RegistrationStep {
   ctCode,
   name,
   phone,
+  whatsapp,
+  modalities,
   ctName,
   subdomain,
   email,
@@ -62,6 +64,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   String _subdomain = '';
   String _name = '';
   String _phone = '';
+  String _whatsapp = '';
+  List<String> _ctModalities = [];
+  final List<String> _selectedModalities = [];
   String _email = '';
   bool _isCorrectingEmail = false;
   String _password = '';
@@ -76,6 +81,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       case _RegistrationStep.ctCode:
         return TextInputType.number;
       case _RegistrationStep.phone:
+      case _RegistrationStep.whatsapp:
         return TextInputType.phone;
       case _RegistrationStep.email:
         return TextInputType.emailAddress;
@@ -92,6 +98,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         return 'Seu nome completo';
       case _RegistrationStep.phone:
         return '(88) 99999-9999';
+      case _RegistrationStep.whatsapp:
+        return '(88) 99999-9999';
+      case _RegistrationStep.modalities:
+        return 'Escolha as opções abaixo';
       case _RegistrationStep.ctName:
         return 'Nome da sua Academia / CT';
       case _RegistrationStep.subdomain:
@@ -113,6 +123,28 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
         QuickReply(label: 'Sou Dono de CT', value: 'owner'),
       ];
+    }
+    if (_step == _RegistrationStep.whatsapp) {
+      return const [
+        QuickReply(label: 'O mesmo do celular', value: 'same', isPrimary: true),
+      ];
+    }
+    if (_step == _RegistrationStep.modalities) {
+      final List<QuickReply> replies = [];
+      for (final mod in _ctModalities) {
+        final isSelected = _selectedModalities.contains(mod);
+        replies.add(QuickReply(
+          label: isSelected ? '✅ $mod' : mod,
+          value: mod,
+          isPrimary: isSelected,
+        ));
+      }
+      replies.add(QuickReply(
+        label: _selectedModalities.isEmpty ? 'Pular etapa' : 'Concluído',
+        value: 'done',
+        isPrimary: _selectedModalities.isNotEmpty,
+      ));
+      return replies;
     }
     return const [];
   }
@@ -214,6 +246,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       case _RegistrationStep.phone:
         await _handlePhone(input);
         break;
+      case _RegistrationStep.whatsapp:
+        await _handleWhatsapp(input);
+        break;
+      case _RegistrationStep.modalities:
+        await _handleModalities(input);
+        break;
       case _RegistrationStep.ctName:
         await _handleCtName(input);
         break;
@@ -271,6 +309,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
       _ctCode = code;
       _ctName = (ct['name'] as String? ?? '').trim();
+      final rawModalities = ct['modalities'];
+      if (rawModalities is List) {
+        _ctModalities = rawModalities.map((e) => e.toString()).toList();
+      } else {
+        _ctModalities = [];
+      }
 
       setState(() => _step = _RegistrationStep.name);
       await _botSays('Sensacional! Encontramos o CT:\n\n🥋 $_ctName\n\nAgora, qual é o seu nome completo?');
@@ -297,7 +341,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     _name = trimmed;
     _userSaid(trimmed);
     setState(() => _step = _RegistrationStep.phone);
-    await _botSays('Oi, $_name! 👋\n\nQual é o seu WhatsApp?');
+    await _botSays('Oi, $_name! 👋\n\nQual é o seu celular?');
   }
 
   Future<void> _handlePhone(String input) async {
@@ -314,8 +358,65 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       setState(() => _step = _RegistrationStep.ctName);
       await _botSays('Qual é o nome da sua academia / CT?');
     } else {
+      setState(() => _step = _RegistrationStep.whatsapp);
+      await _botSays('Qual é o seu WhatsApp?\n(Se for o mesmo do celular, você pode clicar na opção abaixo)');
+    }
+  }
+
+  Future<void> _handleWhatsapp(String input) async {
+    if (input == 'same') {
+      _whatsapp = _phone;
+      _userSaid('Mesmo do celular ($_phone)');
+    } else {
+      final digits = input.replaceAll(RegExp(r'\D'), '');
+      if (digits.length < 10) {
+        _userSaid(input);
+        await _botSays('Informe um número de WhatsApp válido com DDD.');
+        return;
+      }
+      _whatsapp = input.trim();
+      _userSaid(_whatsapp);
+    }
+
+    if (_ctModalities.isNotEmpty) {
+      setState(() => _step = _RegistrationStep.modalities);
+      await _botSays('Selecione as modalidades que você pratica no nosso CT:\n(Você pode selecionar mais de uma)');
+    } else {
       setState(() => _step = _RegistrationStep.email);
       await _botSays('Qual é o seu e-mail?');
+    }
+  }
+
+  Future<void> _handleModalities(String input) async {
+    if (input == 'done') {
+      if (_selectedModalities.isEmpty) {
+        _userSaid('Nenhuma modalidade selecionada');
+      } else {
+        _userSaid('Minhas modalidades: ${_selectedModalities.join(', ')}');
+      }
+      setState(() => _step = _RegistrationStep.email);
+      await _botSays('Perfeito! Para finalizar, qual é o seu e-mail?');
+      return;
+    }
+
+    if (_ctModalities.contains(input)) {
+      setState(() {
+        if (_selectedModalities.contains(input)) {
+          _selectedModalities.remove(input);
+        } else {
+          _selectedModalities.add(input);
+        }
+      });
+    } else {
+      final trimmed = input.trim();
+      if (trimmed.isNotEmpty) {
+        setState(() {
+          if (!_selectedModalities.contains(trimmed)) {
+            _selectedModalities.add(trimmed);
+            _userSaid('Adicionado: $trimmed');
+          }
+        });
+      }
     }
   }
 
@@ -428,6 +529,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         categoryId: null,
         categoryIds: null,
         planId: null,
+        whatsapp: _whatsapp,
+        modalities: _selectedModalities,
       );
     }
 
@@ -797,6 +900,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             _RegistrationStep.ctCode,
             _RegistrationStep.name,
             _RegistrationStep.phone,
+            _RegistrationStep.whatsapp,
+            if (_ctModalities.isNotEmpty) _RegistrationStep.modalities,
             _RegistrationStep.email,
             _RegistrationStep.password,
             _RegistrationStep.confirmPassword,

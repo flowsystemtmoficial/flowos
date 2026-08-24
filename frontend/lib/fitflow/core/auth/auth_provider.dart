@@ -297,6 +297,8 @@ class AuthNotifier extends Notifier<AuthState> {
     String? categoryId,
     List<String>? categoryIds,
     String? planId,
+    String? whatsapp,
+    List<String>? modalities,
   }) async {
     state = state.copyWith(
       status: AuthStatus.loading,
@@ -315,6 +317,8 @@ class AuthNotifier extends Notifier<AuthState> {
         categoryId: categoryId,
         categoryIds: categoryIds,
         planId: planId,
+        whatsapp: whatsapp,
+        modalities: modalities,
       );
       
       // Sincroniza o login no sistema global

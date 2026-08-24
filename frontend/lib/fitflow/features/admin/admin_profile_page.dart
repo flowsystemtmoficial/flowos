@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/fitflow_localization.dart';
 import '../../core/widgets/animated_background.dart';
@@ -12,6 +13,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
 import '../../../core/auth/auth_provider.dart' show userContextProvider;
+import '../../../core/auth/auth_service.dart' show currentUserProvider;
+import '../../../core/config/app_config.dart' show appConfigProvider;
 
 class AdminProfilePage extends ConsumerStatefulWidget {
   final String heroTag;
@@ -27,6 +30,8 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   bool _isUploadingPhoto = false;
   Map<String, dynamic>? _profileData;
   String? _error;
+  // Usado para bustar o cache do Image.network após troca de foto
+  int _photoKey = 0;
 
   late final AnimationController _contentAnimationController;
   late final AnimationController _avatarPulseController;
@@ -71,6 +76,11 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
       // Fetch admin profile
       final profile = await client.query('members:getMe', {'token': token});
+
+      // DEBUG: Imprime o que o backend retornou para diagnóstico
+      final memberDebug = profile?['member'] as Map<String, dynamic>? ?? {};
+      debugPrint('[AdminProfile] members:getMe retornou avatarUrl: ${memberDebug['avatarUrl']}');
+      debugPrint('[AdminProfile] _photoKey atual: $_photoKey');
 
       if (mounted) {
         setState(() {
@@ -195,19 +205,36 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
       final storageId = responseData['storageId'];
 
       // 3. Update member profile with imageStorageId
-      await client.mutation('members:updateMyProfile', {
+      final mutationResult = await client.mutation('members:updateMyProfile', {
         'token': token,
         'imageStorageId': storageId,
       });
+      debugPrint('[AdminProfile] updateMyProfile result: $mutationResult');
 
-      // 4. Sincronizar o estado local do usuário
-      await authProvider.checkAuth();
+      // 4. Limpar o cache do Flutter para forçar re-fetch da imagem
+      imageCache.clear();
+      imageCache.clearLiveImages();
 
-      // Invalida o cache do profileDataProvider e do userContextProvider para atualizar o header
+      // 5. Limpar o SharedPreferences para que o header busque a foto atualizada do backend
+      final appConfig = ref.read(appConfigProvider);
+      final currentUser = ref.read(currentUserProvider);
+      final userEmail = currentUser?.email ?? '';
+      if (userEmail.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final prefix = '${appConfig.flavor.name}_${userEmail}_';
+        await prefs.remove('${prefix}profile_image_path');
+        debugPrint('[AdminProfile] SharedPreferences cache de foto removido para $userEmail');
+      }
+
+      // 6. Invalidar providers para atualizar o header
       ref.invalidate(userContextProvider);
       ref.read(profileUpdateProvider.notifier).update((state) => state + 1);
 
       if (mounted) {
+        // Bump _photoKey para forçar recriação do widget Image.network
+        setState(() {
+          _photoKey = DateTime.now().millisecondsSinceEpoch;
+        });
         scaffoldMessenger.showSnackBar(
           SnackBar(
             content: const Text('Foto de perfil atualizada!'),
@@ -252,13 +279,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     final member = _profileData?['member'] ?? {};
     final nameController = TextEditingController(text: member['name'] ?? '');
     final phoneController = TextEditingController(text: member['phone'] ?? '');
-    final instagramController = TextEditingController(
-      text: member['instagram'] ?? '',
-    );
-    final bioController = TextEditingController(text: member['bio'] ?? '');
-    final specialtyController = TextEditingController(
-      text: member['specialty'] ?? '',
-    );
     final emailController = TextEditingController(text: member['email'] ?? '—');
     final ctNameController = TextEditingController(
       text: member['ct']?['name'] ?? '—',
@@ -270,9 +290,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
           ? '${member['ct']?['subdomain']}.fightflow.com.br'
           : '—',
     );
-    final addressController = TextEditingController(
-      text: member['ct']?['address'] ?? '—',
-    );
+
 
     final formKey = GlobalKey<FormState>();
     bool isSaving = false;
@@ -412,49 +430,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                   Icons.phone_outlined,
                                 ),
                               ),
-                              const SizedBox(height: 16),
-
-                              // Instagram
-                              TextFormField(
-                                controller: instagramController,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                                decoration: _inputDecoration(
-                                  'Instagram (Ex: @seu_perfil)',
-                                  Icons.camera_alt_outlined,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Specialty
-                              TextFormField(
-                                controller: specialtyController,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                                decoration: _inputDecoration(
-                                  'Especialidades (Ex: Jiu-Jitsu, Muay Thai)',
-                                  Icons.workspace_premium_outlined,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Bio
-                              TextFormField(
-                                controller: bioController,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                                maxLines: 3,
-                                decoration: _inputDecoration(
-                                  'Bio / Apresentação',
-                                  Icons.description_outlined,
-                                ),
-                              ),
                               const SizedBox(height: 24),
 
                               // Section 2: Dados da Unidade
@@ -496,23 +471,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                 decoration: _inputDecoration(
                                   'Subdomínio',
                                   Icons.language_outlined,
-                                  enabled: false,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Address (Read-only)
-                              TextFormField(
-                                controller: addressController,
-                                enabled: false,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
-                                ),
-                                maxLines: 2,
-                                decoration: _inputDecoration(
-                                  'Endereço',
-                                  Icons.location_on_outlined,
                                   enabled: false,
                                 ),
                               ),
@@ -606,16 +564,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                       'phone': phoneController
                                                           .text
                                                           .trim(),
-                                                      'instagram':
-                                                          instagramController
-                                                              .text
-                                                              .trim(),
-                                                      'bio': bioController.text
-                                                          .trim(),
-                                                      'specialty':
-                                                          specialtyController
-                                                              .text
-                                                              .trim(),
                                                     },
                                                   );
 
@@ -948,20 +896,30 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                             .toString()
                                             .isNotEmpty
                                   ? ClipOval(
-                                      child: Image.network(
-                                        member['avatarUrl'].toString(),
-                                        width: double.infinity,
-                                        height: double.infinity,
-                                        fit: BoxFit.cover,
-                                        errorBuilder:
-                                            (context, error, stackTrace) =>
-                                                const Icon(
-                                                  Icons.person_outline,
-                                                  size: 44,
-                                                  color: Color(0xFF00F0FF),
-                                                ),
-                                      ),
-                                    )
+                                       child: Builder(
+                                         builder: (context) {
+                                           final rawUrl = member['avatarUrl'].toString();
+                                           final separator = rawUrl.contains('?') ? '&' : '?';
+                                           final cachedUrl = '$rawUrl${separator}t=$_photoKey';
+                                           debugPrint('[AdminProfile] Exibindo avatar URL: $cachedUrl | key: avatar_$_photoKey');
+                                           return Image.network(
+                                             cachedUrl,
+                                             key: ValueKey('avatar_$_photoKey'),
+                                             width: double.infinity,
+                                             height: double.infinity,
+                                             fit: BoxFit.cover,
+                                             errorBuilder: (context, error, stackTrace) {
+                                               debugPrint('[AdminProfile] Erro ao carregar imagem: $error | URL: $cachedUrl');
+                                               return const Icon(
+                                                 Icons.person_outline,
+                                                 size: 44,
+                                                 color: Color(0xFF00F0FF),
+                                               );
+                                             },
+                                           );
+                                         },
+                                       ),
+                                     )
                                   : const Icon(
                                       Icons.person_outline,
                                       size: 44,
@@ -1089,24 +1047,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                       'WhatsApp / Celular',
                       member['phone'] ?? 'Não informado',
                     ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.camera_alt_outlined,
-                      'Instagram',
-                      member['instagram'] ?? 'Não informado',
-                    ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.workspace_premium_outlined,
-                      'Especialidades',
-                      member['specialty'] ?? 'Não informado',
-                    ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.description_outlined,
-                      'Bio',
-                      member['bio'] ?? 'Não informado',
-                    ),
+
                   ],
                 ),
               ),
@@ -1149,12 +1090,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                           ? '${member['ct']?['subdomain']}.fightflow.com.br'
                           : 'Não informado',
                     ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.location_on_outlined,
-                      'Endereço',
-                      member['ct']?['address'] ?? 'Não informado',
-                    ),
+
                   ],
                 ),
               ),

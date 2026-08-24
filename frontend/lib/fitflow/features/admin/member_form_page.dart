@@ -27,6 +27,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
+  late final TextEditingController _whatsappController;
   late final TextEditingController _amountController;
   late final TextEditingController _discountController;
   late final TextEditingController _dueDayController;
@@ -40,6 +41,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   bool _isLoading = false;
   List<dynamic> _categories = [];
   List<dynamic> _plans = [];
+  List<String> _selectedModalities = [];
   String? _error;
 
   String? _imageStorageId;
@@ -66,6 +68,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _nameController = TextEditingController(text: m?['name'] ?? '');
     _emailController = TextEditingController(text: m?['email'] ?? '');
     _phoneController = TextEditingController(text: m?['phone'] ?? '');
+    _whatsappController = TextEditingController(text: m?['whatsapp'] ?? '');
     _amountController = TextEditingController(text: m?['monthlyAmount']?.toString() ?? '0');
     _discountController = TextEditingController(text: m?['discountAmount']?.toString() ?? '0');
     _dueDayController = TextEditingController(text: m?['dueDay']?.toString() ?? DateTime.now().day.toString());
@@ -76,6 +79,13 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _selectedPlan = m?['planId'];
     _imageStorageId = m?['imageStorageId'];
     _avatarUrl = m?['avatarUrl'];
+
+    final rawMods = m?['modalities'];
+    if (rawMods is List) {
+      _selectedModalities = rawMods.map((e) => e.toString()).toList();
+    } else {
+      _selectedModalities = [];
+    }
 
     _selectedRole = widget.initialRole ?? 'student';
     if (m != null) {
@@ -108,6 +118,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _whatsappController.dispose();
     _amountController.dispose();
     _discountController.dispose();
     _dueDayController.dispose();
@@ -590,6 +601,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
       args['email'] = _emailController.text.trim();
       args['phone'] = _phoneController.text.trim();
+      args['whatsapp'] = _whatsappController.text.trim();
+      args['modalities'] = _selectedModalities;
       if (_selectedCategory != null) args['categoryId'] = _selectedCategory;
       if (_selectedPlan != null) args['planId'] = _selectedPlan;
       if (_dueDayController.text.isNotEmpty) args['dueDay'] = int.tryParse(_dueDayController.text);
@@ -817,6 +830,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
+  Set<String> get _allCtModalities {
+    final set = <String>{};
+    for (final cat in _categories) {
+      final rawMods = cat['modalities'];
+      if (rawMods is List) {
+        for (final m in rawMods) {
+          if (m != null) {
+            set.add(m.toString());
+          }
+        }
+      }
+    }
+    return set;
+  }
+
   // STEP 1 CONTENT: Profile picture and personal data
   Widget _buildStep1Content() {
     return SingleChildScrollView(
@@ -868,6 +896,13 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   keyboardType: TextInputType.phone,
                   decoration: _inputDecoration('Telefone', Icons.phone_outlined),
                   validator: (v) => v == null || v.trim().isEmpty ? 'Informe o telefone' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _whatsappController,
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  keyboardType: TextInputType.phone,
+                  decoration: _inputDecoration('WhatsApp (Opcional)', Icons.chat_bubble_outline),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -997,6 +1032,120 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
                     label: Text(
                       'Criar Nova Turma',
+                      style: TextStyle(
+                        color: ClientConfig.primaryColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'MODALIDADES PRATICADAS',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_allCtModalities.isEmpty && _selectedModalities.isEmpty)
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Nenhuma modalidade disponível.',
+                      style: TextStyle(color: Colors.white38, fontSize: 13),
+                    ),
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: { ..._allCtModalities, ..._selectedModalities }.map((modality) {
+                        final isSelected = _selectedModalities.contains(modality);
+                        return FilterChip(
+                          label: Text(modality),
+                          selected: isSelected,
+                          onSelected: (selected) {
+                            setState(() {
+                              if (selected) {
+                                _selectedModalities.add(modality);
+                              } else {
+                                _selectedModalities.remove(modality);
+                              }
+                            });
+                          },
+                          backgroundColor: Colors.white.withValues(alpha: 0.05),
+                          selectedColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
+                          checkmarkColor: ClientConfig.primaryColor,
+                          labelStyle: TextStyle(
+                            color: isSelected ? ClientConfig.primaryColor : Colors.white70,
+                            fontSize: 13,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                          side: BorderSide(
+                            color: isSelected 
+                                ? ClientConfig.primaryColor 
+                                : Colors.white.withValues(alpha: 0.12),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final controller = TextEditingController();
+                      final result = await showDialog<String>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          backgroundColor: const Color(0xFF161616),
+                          title: const Text('Nova Modalidade', style: TextStyle(color: Colors.white)),
+                          content: TextField(
+                            controller: controller,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              hintText: 'Digite o nome da modalidade',
+                              hintStyle: const TextStyle(color: Colors.white30),
+                              enabledBorder: const UnderlineInputBorder(
+                                borderSide: BorderSide(color: Colors.white24),
+                              ),
+                              focusedBorder: UnderlineInputBorder(
+                                borderSide: BorderSide(color: ClientConfig.primaryColor),
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, controller.text.trim()),
+                              child: Text('Adicionar', style: TextStyle(color: ClientConfig.primaryColor)),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (result != null && result.isNotEmpty) {
+                        setState(() {
+                          if (!_selectedModalities.contains(result)) {
+                            _selectedModalities.add(result);
+                          }
+                        });
+                      }
+                    },
+                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+                    label: Text(
+                      'Outra Modalidade',
                       style: TextStyle(
                         color: ClientConfig.primaryColor,
                         fontSize: 12,

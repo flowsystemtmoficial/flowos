@@ -86,6 +86,13 @@ fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS bio TEXT').catch
 fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS specialty VARCHAR(100)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna specialty em members:', err.message);
 });
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS whatsapp VARCHAR(255)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna whatsapp em members:', err.message);
+});
+fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS modalities JSONB DEFAULT \'[]\'::jsonb').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna modalities em members:', err.message);
+});
+
 
 // Helper: busca o usuário FitFlow a partir do request
 async function getFitflowUser(req) {
@@ -462,7 +469,11 @@ export const fitflowQueries = {
     const result = toConvex(member);
     result.planName = planName;
     result.categoryName = categoryName;
-    result.modalities = modalities;
+    result.modalities = (member.modalities && Array.isArray(member.modalities) && member.modalities.length > 0)
+      ? member.modalities
+      : modalities;
+    result.whatsapp = member.whatsapp || '';
+
 
     // Formata a data de nascimento como YYYY-MM-DD para compatibilidade estrita
     if (member.birth_date instanceof Date) {
@@ -496,6 +507,46 @@ export const fitflowQueries = {
     );
     return toConvex(ctRes.rows[0]);
   },
+
+  // unidades:getCtByCode — busca um CT pelo seu código numérico
+  'unidades:getCtByCode': async (req, args) => {
+    const { code } = args;
+    if (!code) throw new Error('Código do CT é obrigatório.');
+    const res = await fitflowPool.query(
+      'SELECT id, name, slug, subdomain, address, status, ct_code as "ctCode", modalities FROM organizations WHERE ct_code = $1 LIMIT 1',
+      [code.trim()]
+    );
+    if (res.rows.length === 0) return null;
+    return toConvex(res.rows[0]);
+  },
+
+  // plans:listPublic — lista os planos de um CT por ctId
+  'plans:listPublic': async (req, args) => {
+    const { ctId } = args;
+    if (!ctId) return [];
+    const result = await fitflowPool.query(
+      'SELECT * FROM fit_plans WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      [ctId]
+    );
+    return result.rows.map(r => {
+      const plan = toConvex(r);
+      plan.amount = (r.price_cents || 0) / 100.0;
+      plan.type = r.duration_days === 1 ? 'daily' : 'monthly';
+      return plan;
+    });
+  },
+
+  // categories:listActivePublic — lista as turmas de um CT por ctId
+  'categories:listActivePublic': async (req, args) => {
+    const { ctId } = args;
+    if (!ctId) return [];
+    const result = await fitflowPool.query(
+      'SELECT * FROM categories WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      [ctId]
+    );
+    return result.rows.map(r => toConvex(r));
+  },
+
 
   // organizations:list — lista todas as organizações do FitFlow (para o admin do FGA)
   'organizations:list': async (req, args) => {
@@ -913,6 +964,8 @@ export const fitflowQueries = {
       instagram: user.instagram || (memberRow ? memberRow.instagram : ''),
       bio: user.bio || (memberRow ? memberRow.bio : ''),
       specialty: user.specialty || (memberRow ? memberRow.specialty : ''),
+      whatsapp: memberRow ? (memberRow.whatsapp || '') : '',
+      modalities: memberRow ? (memberRow.modalities || []) : [],
     };
 
     return {
@@ -964,6 +1017,8 @@ export const fitflowQueries = {
       instagram: user.instagram || (memberRow ? memberRow.instagram : ''),
       bio: user.bio || (memberRow ? memberRow.bio : ''),
       specialty: user.specialty || (memberRow ? memberRow.specialty : ''),
+      whatsapp: memberRow ? (memberRow.whatsapp || '') : '',
+      modalities: memberRow ? (memberRow.modalities || []) : [],
       avatarUrl: avatarUrl,
       paymentStatus: memberRow ? memberRow.payment_status : 'paid',
       finalAmount: memberRow ? Number(memberRow.final_amount) : 0,
@@ -1693,7 +1748,7 @@ export const fitflowMutations = {
 
   // auth:register — cadastra um novo aluno no FitFlow
   'auth:register': async (req, args) => {
-    const { name, email, phone, password, ctCode, subdomain, planId, categoryId } = args;
+    const { name, email, phone, password, ctCode, subdomain, planId, categoryId, whatsapp, modalities } = args;
     const normalizedEmail = email.toLowerCase().trim();
 
     // 1. Verifica se o e-mail já existe globalmente
@@ -1747,9 +1802,9 @@ export const fitflowMutations = {
     // 5. Cria o registro de membro/aluno no FitFlow
     const birthDateValue = args.birthDate ? new Date(args.birthDate) : null;
     await fitflowPool.query(
-      `INSERT INTO members (id, organization_id, name, email, phone, status, plan_id, category_id, birth_date, roles, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, $6, $7, ARRAY['student'], NOW(), NOW())`,
-      [org.id, name, normalizedEmail, phone, planId || null, categoryId || null, birthDateValue]
+      `INSERT INTO members (id, organization_id, name, email, phone, whatsapp, modalities, status, plan_id, category_id, birth_date, roles, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, ARRAY['student'], NOW(), NOW())`,
+      [org.id, name, normalizedEmail, phone, whatsapp || null, JSON.stringify(modalities || []), planId || null, categoryId || null, birthDateValue]
     );
 
     // 6. Cria a permissão na tabela global user_app_access
@@ -1939,7 +1994,7 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId } = args;
+    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities } = args;
 
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
 
@@ -1955,9 +2010,9 @@ export const fitflowMutations = {
 
     await fitflowPool.query(
       `INSERT INTO members 
-       (id, organization_id, name, email, phone, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW(), 'active', $7, $8, $9, $10, $11, NOW(), NOW())`,
-      [user.organization_id, name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student'], photoUrl]
+       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, NOW(), NOW())`,
+      [user.organization_id, name, email, phone, whatsapp || null, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student'], photoUrl]
     );
 
     return { success: true };
@@ -1968,11 +2023,24 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId } = args;
+    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId, whatsapp, modalities } = args;
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
 
     let photoUrlQuery = '';
-    const queryParams = [name, email, phone, cpf, formattedBirthDate, planId, categoryId, notes, status, roles];
+    const queryParams = [
+      name, 
+      email, 
+      phone, 
+      cpf, 
+      formattedBirthDate, 
+      planId, 
+      categoryId, 
+      notes, 
+      status, 
+      roles,
+      whatsapp || null,
+      modalities ? JSON.stringify(modalities) : null
+    ];
     
     if (imageStorageId !== undefined) {
       let photoUrl = null;
@@ -1984,7 +2052,7 @@ export const fitflowMutations = {
         const baseUrl = `${finalProtocol}://${host}`;
         photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
       }
-      photoUrlQuery = `, photo_url = $11`;
+      photoUrlQuery = `, photo_url = $13`;
       queryParams.push(photoUrl);
     }
 
@@ -1995,7 +2063,8 @@ export const fitflowMutations = {
     await fitflowPool.query(
       `UPDATE members SET
          name = $1, email = $2, phone = $3, cpf = $4, birth_date = $5, plan_id = $6, 
-         category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles)
+         category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles),
+         whatsapp = $11, modalities = COALESCE($12, modalities)
          ${photoUrlQuery},
          updated_at = NOW()
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,

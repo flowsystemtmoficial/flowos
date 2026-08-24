@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import 'member_form_page.dart';
 import 'admin_invoice_detail_page.dart';
 import 'package:go_router/go_router.dart';
@@ -298,7 +299,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   }
 
   Future<void> _addProfilePicture() async {
-    final navigator = Navigator.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final authProvider = ref.read(authNotifierProvider.notifier);
     final ImagePicker picker = ImagePicker();
@@ -1503,7 +1503,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withValues(alpha: 0.05),
         ),
       ),
       color: const Color(0xFF1E1E1E),
@@ -1562,10 +1562,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                       }
                     }
                   },
-                  selectedColor: const Color(0xFFC6F432).withOpacity(0.2),
-                  checkmarkColor: const Color(0xFFC6F432),
+                  selectedColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
+                  checkmarkColor: ClientConfig.primaryColor,
                   labelStyle: TextStyle(
-                    color: isSelected ? const Color(0xFFC6F432) : Colors.white70,
+                    color: isSelected ? ClientConfig.primaryColor : Colors.white70,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                   ),
                   backgroundColor: const Color(0xFF2C2C2C),
@@ -1573,7 +1573,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     borderRadius: BorderRadius.circular(8),
                     side: BorderSide(
                       color: isSelected
-                          ? const Color(0xFFC6F432)
+                          ? ClientConfig.primaryColor
                           : Colors.transparent,
                     ),
                   ),
@@ -1590,6 +1590,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     final avatarUrl = _member?['avatarUrl'];
     final email = _member?['email'] as String?;
     final phone = _member?['phone'] as String?;
+    final whatsapp = _member?['whatsapp'] as String?;
     final planName = _member?['planName'] as String?;
     final categoryName = _member?['categoryName'] as String?;
     final birthDate = _member?['birthDate'] as String?;
@@ -1845,6 +1846,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         const SizedBox(height: 16),
         _buildInfoSection(
           phone: phone,
+          whatsapp: whatsapp,
           email: email,
           birthDate: formattedBirthDate,
           categoryName: categoryName,
@@ -1857,6 +1859,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
 
   Widget _buildInfoSection({
     String? phone,
+    String? whatsapp,
     String? email,
     String? birthDate,
     String? categoryName,
@@ -1887,6 +1890,14 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
               icon: Icons.phone_outlined,
               label: 'Telefone',
               value: phone,
+              emptyText: 'Não informado',
+              copyable: true,
+            ),
+            _buildInfoDivider(),
+            _buildInfoRow(
+              icon: Icons.chat_bubble_outline,
+              label: 'WhatsApp',
+              value: whatsapp,
               emptyText: 'Não informado',
               copyable: true,
             ),
