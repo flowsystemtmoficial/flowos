@@ -893,19 +893,12 @@ export const fitflowQueries = {
 
   // api:getUserContext — retorna contexto do usuário para o header do FitFlow
   'api:getUserContext': async (req, args) => {
-    const email = await getUserEmailFromRequest(req);
-    if (!email) return null;
-
-    const userRes = await fitflowPool.query(
-      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url, phone, instagram, bio, specialty FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
+    const user = await getFitflowUser(req);
     if (!user) return null;
 
     const memberRes = await fitflowPool.query(
       'SELECT * FROM members WHERE email = $1 LIMIT 1',
-      [email]
+      [user.email]
     );
     const memberRow = memberRes.rows[0];
 
@@ -935,23 +928,17 @@ export const fitflowQueries = {
 
   // members:getMe
   'members:getMe': async (req, args) => {
-    const email = await getUserEmailFromRequest(req);
-    if (!email) return null;
-
-    // 1. Busca na tabela local do Fitflow
-    const userRes = await fitflowPool.query(
-      'SELECT id, name, email, role, organization_id as "organizationId", username, photo_url, phone, instagram, bio, specialty FROM users WHERE email = $1 LIMIT 1',
-      [email]
-    );
-    const user = userRes.rows[0];
+    const user = await getFitflowUser(req);
     if (!user) return null;
+
+    const orgId = user.organization_id || user.organizationId;
 
     // 2. Busca o CT
     let ct = {};
-    if (user.organizationId) {
+    if (orgId) {
       const ctRes = await fitflowPool.query(
         'SELECT name, slug, subdomain, address, status, ct_code as "ctCode" FROM organizations WHERE id = $1 LIMIT 1',
-        [user.organizationId]
+        [orgId]
       );
       if (ctRes.rows[0]) {
         ct = ctRes.rows[0];
@@ -961,7 +948,7 @@ export const fitflowQueries = {
     // 3. Busca na tabela de members se existir
     const memberRes = await fitflowPool.query(
       'SELECT * FROM members WHERE email = $1 LIMIT 1',
-      [email]
+      [user.email]
     );
     const memberRow = memberRes.rows[0];
 
@@ -1490,8 +1477,10 @@ export const fitflowMutations = {
   },
   // members:updateMyProfile — atualiza a foto do perfil do administrador/usuário logado
   'members:updateMyProfile': async (req, args) => {
-    const email = await getUserEmailFromRequest(req);
-    if (!email) throw new Error('Não autorizado.');
+    const user = await getFitflowUser(req);
+    if (!user) throw new Error('Não autorizado.');
+
+    const email = user.email;
 
     const { imageStorageId, name, phone, instagram, bio, specialty } = args;
 
