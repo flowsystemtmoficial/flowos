@@ -204,7 +204,7 @@ async function getFitflowUser(req) {
           name: email.split('@')[0],
           email: email,
           organization_id: fallbackOrgId,
-          role: 'admin'
+          role: 'Admin'
         };
       } else if (!user.organization_id) {
         user.organization_id = fallbackOrgId;
@@ -1622,6 +1622,19 @@ export const fitflowMutations = {
         }
 
         if (orgId) {
+          // Normaliza o papel (role) para corresponder ao enum 'UserRole' do banco ('Admin', 'Manager', 'Employee')
+          let normalizedRole = 'Admin';
+          if (user.role) {
+            const roleLower = user.role.toLowerCase();
+            if (roleLower === 'admin' || roleLower === 'fitflow_admin') {
+              normalizedRole = 'Admin';
+            } else if (roleLower === 'manager') {
+              normalizedRole = 'Manager';
+            } else if (roleLower === 'employee' || roleLower === 'instrutor') {
+              normalizedRole = 'Employee';
+            }
+          }
+
           // Insere ou atualiza o usuário — ON CONFLICT por email
           await fitflowPool.query(
             `INSERT INTO users (id, token_identifier, name, email, role, organization_id, photo_url, created_at)
@@ -1630,15 +1643,15 @@ export const fitflowMutations = {
                photo_url = EXCLUDED.photo_url,
                name = COALESCE(EXCLUDED.name, users.name)`,
             [
-              user.id || email,
+              user.id && user.id !== 'fallback-user-id' ? user.id : email,
               user.name || email.split('@')[0],
               email,
-              user.role || 'Admin',
+              normalizedRole,
               orgId,
               photoUrl || null,
             ]
           );
-          console.log(`[updateMyProfile] UPSERT realizado para ${email} com photo_url=${photoUrl}`);
+          console.log(`[updateMyProfile] UPSERT realizado para ${email} com role=${normalizedRole} e photo_url=${photoUrl}`);
         } else {
           console.warn(`[updateMyProfile] Nenhuma organização encontrada. Foto não pôde ser salva em users.`);
         }
