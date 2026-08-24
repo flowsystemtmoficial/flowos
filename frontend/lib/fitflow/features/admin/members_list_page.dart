@@ -101,7 +101,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
 
   Map<String, dynamic> _buildQueryArgs({String searchQuery = '', String? cursor}) {
     final args = <String, dynamic>{
-      'paginationOpts': {'numItems': 20, 'cursor': cursor},
+      'paginationOpts': {'numItems': 10, 'cursor': cursor},
     };
     if (searchQuery.isNotEmpty) args['search'] = searchQuery;
     if (widget.roleFilter == 'aluno') args['roleFilter'] = 'student';

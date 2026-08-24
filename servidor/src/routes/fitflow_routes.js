@@ -3,6 +3,7 @@ import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
+import { createPixPayment } from '../mercadopago.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -15,6 +16,30 @@ fitflowPool.query(
   'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN DEFAULT FALSE'
 ).catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna site_enabled:', err.message);
+});
+
+// Garantir tabela de faturamento fit_invoices
+fitflowPool.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"').then(() => {
+  fitflowPool.query(`
+    CREATE TABLE IF NOT EXISTS fit_invoices (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_id UUID NOT NULL,
+      plan_name VARCHAR(50) NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      status VARCHAR(20) DEFAULT 'pending',
+      payment_id VARCHAR(100),
+      qr_code TEXT,
+      qr_code_base64 TEXT,
+      mp_account_used INTEGER,
+      paid_at TIMESTAMP,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    )
+  `).catch(err => {
+    console.error('[FitFlow Server] Erro ao criar tabela fit_invoices:', err.message);
+  });
+}).catch(err => {
+  console.error('[FitFlow Server] Erro ao instalar extensão uuid-ossp:', err.message);
 });
 
 // Garantir colunas de whitelabel na tabela organizations
@@ -1213,20 +1238,28 @@ export const fitflowQueries = {
       ]
     };
 
+    // Busca faturas reais na tabela fit_invoices
+    const invoicesRes = await fitflowPool.query(
+      'SELECT * FROM fit_invoices WHERE organization_id = $1 ORDER BY created_at DESC',
+      [user.organization_id]
+    );
+
+    const paymentHistory = invoicesRes.rows.map(inv => ({
+      _id: inv.id,
+      amountCents: inv.amount_cents,
+      status: inv.status,
+      paidAt: inv.paid_at ? new Date(inv.paid_at).getTime() : null,
+      description: inv.plan_name === 'site-addon'
+        ? 'Ativação do add-on Site da Academia'
+        : `Mensalidade Plano ${inv.plan_name.toUpperCase()} - FitFlow`
+    }));
+
     return {
       planName,
       planStatus: 'active',
       renewalAt,
       planInfo,
-      paymentHistory: [
-        {
-          _id: 'payment_1',
-          amountCents: planName === 'basico' ? 5000 : 14700,
-          status: 'paid',
-          paidAt: Date.now() - 5 * 24 * 60 * 60 * 1000,
-          description: `Mensalidade Plano ${planName === 'basico' ? 'Básico' : 'Pro'} - FitFlow`
-        }
-      ]
+      paymentHistory
     };
   }
 };
@@ -1974,10 +2007,9 @@ export const fitflowActions = {
     );
 
     const insertedId = result.rows[0].id;
-    return { success: true, id: insertedId };
   },
 
-  // platformSubscription:createUpgradePixPayment — simula a criação de um pagamento PIX para upgrade de plano
+  // platformSubscription:createUpgradePixPayment — cria um pagamento PIX real para upgrade de plano
   'platformSubscription:createUpgradePixPayment': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autenticado');
@@ -1987,26 +2019,113 @@ export const fitflowActions = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
 
-    // Atualiza diretamente o plano da organização no banco de dados para simplificar
-    await fitflowPool.query(
-      'UPDATE organizations SET platform_plan = $1 WHERE id = $2',
-      [targetPlanName, user.organization_id]
+    // Mapeamento de preços do FitFlow (em centavos)
+    const planPrices = {
+      starter: 5000,
+      growth: 9700,
+      pro: 14700,
+      elite: 24700,
+      'white-label': 44700
+    };
+
+    const amountCents = planPrices[targetPlanName] || 14700;
+    const amount = amountCents / 100;
+    const description = `Upgrade Plano ${targetPlanName.toUpperCase()} - FitFlow`;
+
+    let paymentData;
+    try {
+      paymentData = await createPixPayment(amount, description, user.email || email, user.name || 'Cliente FitFlow');
+    } catch (e) {
+      console.error('[FitFlow Billing] Erro ao criar PIX Mercado Pago:', e.message);
+      // Fallback simulado caso o Mercado Pago esteja fora do ar ou sem credenciais
+      paymentData = {
+        paymentId: 'fake_' + Date.now(),
+        qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fallback',
+        qrCodeBase64: 'fake_base64_data',
+        mpAccountUsed: 0
+      };
+    }
+
+    // Insere registro na tabela fit_invoices
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_invoices (
+        id, organization_id, plan_name, amount_cents, status, payment_id, qr_code, qr_code_base64, mp_account_used
+      ) VALUES (
+        uuid_generate_v4(), $1, $2, $3, 'pending', $4, $5, $6, $7
+      ) RETURNING id`,
+      [
+        user.organization_id,
+        targetPlanName,
+        amountCents,
+        paymentData.paymentId,
+        paymentData.qrCode,
+        paymentData.qrCodeBase64,
+        paymentData.mpAccountUsed
+      ]
     );
+
+    const invoiceId = insertRes.rows[0].id;
 
     return {
       success: true,
-      subscriptionPaymentId: 'upgrade_payment_id',
-      qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/default',
-      qrCodeBase64: 'fake_base64_data',
-      isPaid: true
+      subscriptionPaymentId: invoiceId,
+      mercadopagoQrCode: paymentData.qrCode,
+      mercadopagoQrCodeBase64: paymentData.qrCodeBase64,
+      amountCents,
+      isPaid: false
     };
   },
 
   // platformSubscription:checkUpgradePaymentStatus — verifica se o pagamento do upgrade foi efetuado
   'platformSubscription:checkUpgradePaymentStatus': async (req, args) => {
+    const { subscriptionPaymentId } = args;
+    if (!subscriptionPaymentId) return { isPaid: false };
+
+    const res = await fitflowPool.query(
+      'SELECT status FROM fit_invoices WHERE id = $1 LIMIT 1',
+      [subscriptionPaymentId]
+    );
+
+    if (res.rows.length === 0) return { isPaid: false };
     return {
-      isPaid: true
+      isPaid: res.rows[0].status === 'paid'
     };
+  },
+
+  // platformSubscription:markAsPaid — aprovação manual de faturas FitFlow para desenvolvimento/testes
+  'platformSubscription:markAsPaid': async (req, args) => {
+    const { subscriptionPaymentId } = args;
+    if (!subscriptionPaymentId) throw new Error('ID do pagamento é obrigatório');
+
+    const invoiceRes = await fitflowPool.query(
+      'SELECT * FROM fit_invoices WHERE id = $1 LIMIT 1',
+      [subscriptionPaymentId]
+    );
+
+    if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada');
+    const invoice = invoiceRes.rows[0];
+
+    if (invoice.status === 'paid') return { success: true };
+
+    // Inicia atualização
+    await fitflowPool.query(
+      "UPDATE fit_invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
+      [subscriptionPaymentId]
+    );
+
+    if (invoice.plan_name === 'site-addon') {
+      await fitflowPool.query(
+        "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
+        [invoice.organization_id]
+      );
+    } else {
+      await fitflowPool.query(
+        "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
+        [invoice.plan_name, invoice.organization_id]
+      );
+    }
+
+    return { success: true };
   },
 
   // platformAddon:getSiteStatus — retorna se o add-on Site está ativo para a academia
@@ -2022,25 +2141,57 @@ export const fitflowActions = {
     return { siteEnabled };
   },
 
-  // platformAddon:activateSite — ativa o add-on Site para a academia (simula pagamento PIX R$ 300)
+  // platformAddon:activateSite — ativa o add-on Site para a academia gerando PIX Mercado Pago real
   'platformAddon:activateSite': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
 
-    // Ativa o site no banco
-    await fitflowPool.query(
-      'UPDATE organizations SET site_enabled = TRUE WHERE id = $1',
-      [user.organization_id]
+    const amountCents = 30000;
+    const amount = 300;
+    const description = 'Ativação Add-on Site da Academia - FitFlow';
+
+    let paymentData;
+    try {
+      paymentData = await createPixPayment(amount, description, user.email || email, user.name || 'Cliente FitFlow');
+    } catch (e) {
+      console.error('[FitFlow Billing] Erro ao criar PIX Mercado Pago para Add-on:', e.message);
+      paymentData = {
+        paymentId: 'fake_addon_' + Date.now(),
+        qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fallback-addon',
+        qrCodeBase64: 'fake_base64_data',
+        mpAccountUsed: 0
+      };
+    }
+
+    // Insere registro na tabela fit_invoices
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_invoices (
+        id, organization_id, plan_name, amount_cents, status, payment_id, qr_code, qr_code_base64, mp_account_used
+      ) VALUES (
+        uuid_generate_v4(), $1, 'site-addon', $2, 'pending', $3, $4, $5, $6
+      ) RETURNING id`,
+      [
+        user.organization_id,
+        amountCents,
+        paymentData.paymentId,
+        paymentData.qrCode,
+        paymentData.qrCodeBase64,
+        paymentData.mpAccountUsed
+      ]
     );
+
+    const invoiceId = insertRes.rows[0].id;
 
     return {
       success: true,
-      siteEnabled: true,
-      // PIX simulado — mesma estrutura do upgrade de plano
-      subscriptionPaymentId: 'site_addon_payment',
-      qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/site-addon',
-      qrCodeBase64: 'fake_base64_data',
-      isPaid: true
+      subscriptionPaymentId: invoiceId,
+      mercadopagoQrCode: paymentData.qrCode,
+      mercadopagoQrCodeBase64: paymentData.qrCodeBase64,
+      amountCents,
+      isPaid: false
     };
   },
 

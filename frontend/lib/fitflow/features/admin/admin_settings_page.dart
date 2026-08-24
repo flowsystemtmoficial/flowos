@@ -1,19 +1,25 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
+import '../../core/auth/auth_provider.dart';
 
-class AdminSettingsPage extends StatelessWidget {
-  final VoidCallback onShowEditProfile;
-  final VoidCallback onShowDeleteAccount;
+class AdminSettingsPage extends ConsumerWidget {
+  final VoidCallback? onShowEditProfile;
+  final VoidCallback? onShowDeleteAccount;
 
   const AdminSettingsPage({
     super.key,
-    required this.onShowEditProfile,
-    required this.onShowDeleteAccount,
+    this.onShowEditProfile,
+    this.onShowDeleteAccount,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authNotifierProvider).currentUser;
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -57,28 +63,17 @@ class AdminSettingsPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'CONTA E SEGURANÇA',
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
               const SizedBox(height: 8),
               _buildGlassContainer(
                 child: Column(
                   children: [
                     _buildActionTile(
-                      title: 'Dados Cadastrais',
-                      subtitle: 'Editar informações de perfil do administrador',
-                      icon: Icons.person_outline,
+                      title: 'Meu Perfil',
+                      subtitle: 'Visualizar perfil completo, foto e bio',
+                      icon: Icons.account_circle_outlined,
                       iconColor: const Color(0xFFFF6D00),
                       onTap: () {
-                        // Fecha a tela de configurações e depois abre o modal
-                        context.pop();
-                        onShowEditProfile();
+                        context.push('/admin/perfil');
                       },
                     ),
                     Divider(
@@ -94,30 +89,17 @@ class AdminSettingsPage extends StatelessWidget {
                         context.push('/admin/perfil/configuracoes/alterar-senha');
                       },
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'GERENCIAMENTO DO CT',
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _buildGlassContainer(
-                child: Column(
-                  children: [
+                    Divider(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      height: 1,
+                    ),
                     _buildActionTile(
-                      title: 'Administradores do CT',
-                      subtitle: 'Gerenciar e adicionar administradores da academia',
-                      icon: Icons.admin_panel_settings_outlined,
-                      iconColor: Colors.deepOrangeAccent,
+                      title: 'Preferências do App',
+                      subtitle: 'Visualização, temas e comportamento',
+                      icon: Icons.tune_outlined,
+                      iconColor: const Color(0xFF00F0FF),
                       onTap: () {
-                        context.push('/admin/perfil/configuracoes/admins');
+                        context.push('/admin/perfil/preferencias');
                       },
                     ),
                     Divider(
@@ -125,25 +107,46 @@ class AdminSettingsPage extends StatelessWidget {
                       height: 1,
                     ),
                     _buildActionTile(
-                      title: 'Configurações do CT',
-                      subtitle: 'Editar dados cadastrais do Centro de Treinamento',
-                      icon: Icons.storefront_outlined,
-                      iconColor: const Color(0xFFFF6D00),
+                      title: 'Planos e Assinatura',
+                      subtitle: (user?['platformPlan'] ?? 'basico') == 'pro'
+                          ? 'Plano PRO Ativo - Ver detalhes da assinatura'
+                          : 'Plano BÁSICO Ativo - Fazer upgrade para o PRO',
+                      icon: Icons.card_membership_outlined,
+                      iconColor: const Color(0xFFFF9F00),
                       onTap: () {
-                        context.push('/admin/perfil/configuracoes/geral');
+                        context.push('/admin/perfil/assinatura');
                       },
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              const Text(
-                'ZONA DE PERIGO',
-                style: TextStyle(
-                  color: Colors.redAccent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
+              const SizedBox(height: 8),
+              _buildGlassContainer(
+                child: Column(
+                  children: [
+                    _buildActionTile(
+                      title: 'Como gerenciar o CT (Tutorial)',
+                      subtitle: 'Rever o tutorial guiado de administração',
+                      icon: Icons.help_outline,
+                      iconColor: Colors.amberAccent,
+                      onTap: () {
+                        context.push('/admin/perfil/onboarding', extra: {'isReplay': true});
+                      },
+                    ),
+                    Divider(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      height: 1,
+                    ),
+                    _buildActionTile(
+                      title: 'Sobre o APP',
+                      subtitle: 'Informações institucionais e versão',
+                      icon: Icons.info_outline_rounded,
+                      iconColor: Colors.blueAccent,
+                      onTap: () {
+                        context.push('/admin/perfil/sobre');
+                      },
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -154,8 +157,12 @@ class AdminSettingsPage extends StatelessWidget {
                   icon: Icons.delete_forever_outlined,
                   iconColor: Colors.redAccent,
                   onTap: () {
-                    context.pop();
-                    onShowDeleteAccount();
+                    if (onShowDeleteAccount != null) {
+                      context.pop();
+                      onShowDeleteAccount!();
+                    } else {
+                      context.push('/admin/perfil');
+                    }
                   },
                 ),
               ),
@@ -170,15 +177,22 @@ class AdminSettingsPage extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
+        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.03),
+            color: const Color(0xFF16161C).withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
+              color: Colors.white.withValues(alpha: 0.06),
               width: 1.0,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 15,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
           child: child,
         ),
@@ -193,49 +207,63 @@ class AdminSettingsPage extends StatelessWidget {
     required Color iconColor,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: iconColor, size: 20),
+    return TouchScaleEffect(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 11,
-                      ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.inter(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: iconColor.withValues(alpha: 0.1),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: 0.15),
+                  width: 1,
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Colors.white24),
-            ],
-          ),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: iconColor,
+                size: 16,
+              ),
+            ),
+          ],
         ),
       ),
     );

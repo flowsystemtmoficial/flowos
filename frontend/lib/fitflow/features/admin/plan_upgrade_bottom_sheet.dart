@@ -132,7 +132,25 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
     }).toList();
 
     final targetPlanId = widget.initialSelectedPlanId;
-    if (targetPlanId != null) {
+    if (targetPlanId == 'site-addon') {
+      final addonPlan = {
+        'id': 'site-addon',
+        'name': 'Add-on Site da Academia',
+        'amountCents': 30000,
+        'priceLabel': 'R\$ 300 pago único',
+        'description': 'Site de divulgação completo e integrado',
+        'highlighted': false,
+        'features': [
+          'Site institucional próprio',
+          'Domínio personalizado ou subdomínio',
+          'Integrado com quadro de horários',
+          'Grade de turmas atualizada em tempo real',
+        ],
+      };
+      _upgradePlans.clear();
+      _upgradePlans.add(addonPlan);
+      _selectedIndex = 0;
+    } else if (targetPlanId != null) {
       final globalPlan = _kPlans.firstWhere((p) => p['id'] == targetPlanId, orElse: () => _kPlans.first);
       final hasPlan = _upgradePlans.any((p) => p['id'] == targetPlanId);
       if (!hasPlan) {
@@ -172,6 +190,8 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
         return const Color(0xFF059669);
       case 'white-label':
         return const Color(0xFFFFD700);
+      case 'site-addon':
+        return const Color(0xFFFF6D00);
       default:
         return const Color(0xFFFF6D00);
     }
@@ -585,7 +605,9 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
           ),
           const SizedBox(height: 4),
           Text(
-            'Plano ${_selected['name']} · Mensal',
+            _selected['id'] == 'site-addon'
+                ? 'Ativação Add-on Site · Único'
+                : 'Plano ${_selected['name']} · Mensal',
             style: const TextStyle(color: Colors.white38, fontSize: 13),
             textAlign: TextAlign.center,
           ),
@@ -706,13 +728,17 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
             child: const Icon(Icons.check, color: Colors.greenAccent, size: 40),
           ),
           const SizedBox(height: 20),
-          const Text(
-            'Upgrade Confirmado!',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22),
+          Text(
+            _selected['id'] == 'site-addon'
+                ? 'Add-on Ativado!'
+                : 'Upgrade Confirmado!',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22),
           ),
           const SizedBox(height: 10),
           Text(
-            'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
+            _selected['id'] == 'site-addon'
+                ? 'O add-on Site da Academia foi ativado com sucesso.'
+                : 'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
             style: const TextStyle(color: Colors.white60, fontSize: 14),
             textAlign: TextAlign.center,
           ),

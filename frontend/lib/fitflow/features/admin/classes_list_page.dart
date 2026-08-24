@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 
 class ClassesListPage extends ConsumerStatefulWidget {
@@ -17,6 +18,19 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
   bool _isLoading = true;
   List<dynamic> _classes = [];
   String? _error;
+
+  // Variáveis para o Calendário Semanal
+  bool _isWeeklyView = true;
+  int _selectedDayIndex = DateTime.now().weekday; // 1 (Segunda) a 7 (Domingo)
+  final List<String> _weekDays = [
+    'Segunda',
+    'Terça',
+    'Quarta',
+    'Quinta',
+    'Sexta',
+    'Sábado',
+    'Domingo'
+  ];
 
   @override
   void initState() {
@@ -155,15 +169,23 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
             ),
           ),
         ),
-        title: const Text(
-          'Lista de Turmas',
-          style: TextStyle(
+        title: Text(
+          _isWeeklyView ? 'Grade Semanal' : 'Lista de Turmas',
+          style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.2,
           ),
         ),
         actions: [
+          IconButton(
+            icon: Icon(
+              _isWeeklyView ? Icons.grid_view : Icons.calendar_view_week,
+              color: Colors.white,
+            ),
+            tooltip: _isWeeklyView ? 'Visualização em Grid' : 'Visualização Semanal',
+            onPressed: () => setState(() => _isWeeklyView = !_isWeeklyView),
+          ),
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
             onPressed: () => _navigateToClassForm(),
@@ -174,12 +196,12 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _loadAllData,
-            color: Theme.of(context).colorScheme.primary,
+            color: ClientConfig.primaryColor,
             backgroundColor: const Color(0xFF09090B),
             child: _isLoading
                 ? Center(
                     child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
+                      valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                     ),
                   )
                 : _error != null
@@ -196,7 +218,17 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
                           ),
                         ],
                       )
-                    : _buildClassesList(),
+                    : _isWeeklyView
+                        ? LayoutBuilder(
+                            builder: (context, constraints) {
+                              if (constraints.maxWidth >= 900) {
+                                return _buildWeeklyGridDesktop();
+                              } else {
+                                return _buildWeeklyGridMobile();
+                              }
+                            },
+                          )
+                        : _buildClassesList(),
           ),
         ),
       ),
@@ -219,12 +251,12 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
       );
     }
     return GridView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16, top: 64),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 4 : (MediaQuery.of(context).size.width >= 800 ? 3 : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          mainAxisExtent: 110,
+          mainAxisExtent: 130,
         ),
         itemCount: _classes.length,
         itemBuilder: (context, index) {
@@ -322,6 +354,427 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
                   )
                 : const Icon(Icons.chevron_right, color: Colors.white24),
           )),
+        ),
+      ),
+    );
+  }
+
+  // === MÉTODOS AUXILIARES E INTERFACE DA GRADE HORÁRIA SEMANAL ===
+
+  bool _isClassOnDay(Map<String, dynamic> item, int dayIndex) {
+    // dayIndex: 1 para Segunda, 2 para Terça, etc.
+    final daysField = item['days'];
+    if (daysField is List && daysField.isNotEmpty) {
+      return daysField.contains(dayIndex);
+    }
+    
+    // Fallback baseado na string schedule (case insensitive)
+    final schedule = (item['schedule'] ?? '').toString().toLowerCase();
+    if (dayIndex == 1 && (schedule.contains('seg') || schedule.contains('2ª') || schedule.contains('2a'))) return true;
+    if (dayIndex == 2 && (schedule.contains('ter') || schedule.contains('3ª') || schedule.contains('3a'))) return true;
+    if (dayIndex == 3 && (schedule.contains('qua') || schedule.contains('4ª') || schedule.contains('4a'))) return true;
+    if (dayIndex == 4 && (schedule.contains('qui') || schedule.contains('5ª') || schedule.contains('5a'))) return true;
+    if (dayIndex == 5 && (schedule.contains('sex') || schedule.contains('6ª') || schedule.contains('6a'))) return true;
+    if (dayIndex == 6 && (schedule.contains('sab') || schedule.contains('sáb'))) return true;
+    if (dayIndex == 7 && (schedule.contains('dom'))) return true;
+    if (schedule.contains('diari') || schedule.contains('todos os dias') || (schedule.contains('segunda a sexta') && dayIndex <= 5)) return true;
+    if (schedule.contains('segunda a sábado') && dayIndex <= 6) return true;
+    
+    return false;
+  }
+
+  List<dynamic> _getClassesForDay(int dayIndex) {
+    final filtered = _classes.where((c) => _isClassOnDay(c, dayIndex)).toList();
+    // Ordena por horário (time)
+    filtered.sort((a, b) {
+      final timeA = a['time'] ?? '00:00';
+      final timeB = b['time'] ?? '00:00';
+      return timeA.compareTo(timeB);
+    });
+    return filtered;
+  }
+
+  Widget _buildWeeklyGridDesktop() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 64.0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: List.generate(7, (index) {
+            final dayIndex = index + 1; // 1 a 7
+            final dayName = _weekDays[index];
+            final dayClasses = _getClassesForDay(dayIndex);
+            final isToday = DateTime.now().weekday == dayIndex;
+
+            return Container(
+              width: 280,
+              margin: const EdgeInsets.only(right: 16),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.015),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: isToday 
+                      ? ClientConfig.primaryColor.withValues(alpha: 0.25)
+                      : Colors.white.withValues(alpha: 0.05),
+                  width: isToday ? 1.5 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Day Header
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: isToday 
+                          ? ClientConfig.primaryColor.withValues(alpha: 0.1) 
+                          : Colors.transparent,
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.05),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          dayName,
+                          style: TextStyle(
+                            color: isToday ? ClientConfig.primaryColor : Colors.white70,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (isToday)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: ClientConfig.primaryColor,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'HOJE',
+                              style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  // Classes List
+                  if (dayClasses.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(
+                        child: Text(
+                          'Sem turmas',
+                          style: TextStyle(color: Colors.white30, fontSize: 13),
+                        ),
+                      ),
+                    )
+                  else
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(12),
+                      itemCount: dayClasses.length,
+                      itemBuilder: (context, idx) {
+                        final item = dayClasses[idx];
+                        return _buildCompactClassCard(item);
+                      },
+                    ),
+                ],
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeeklyGridMobile() {
+    final dayClasses = _getClassesForDay(_selectedDayIndex);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 64.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildMobileDaySelector(),
+          const SizedBox(height: 12),
+          Expanded(
+            child: dayClasses.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.calendar_today_outlined, size: 48, color: Colors.white24),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Nenhuma turma agendada para ${_weekDays[_selectedDayIndex - 1]}',
+                          style: const TextStyle(color: Colors.white38, fontSize: 14),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  )
+                : _buildMobileTimeline(dayClasses),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileDaySelector() {
+    return SizedBox(
+      height: 72,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: 7,
+        itemBuilder: (context, index) {
+          final dayIndex = index + 1;
+          final dayName = _weekDays[index];
+          final isSelected = _selectedDayIndex == dayIndex;
+          final isToday = DateTime.now().weekday == dayIndex;
+          final classesCount = _getClassesForDay(dayIndex).length;
+
+          // Versão curta do nome (ex: Seg, Ter)
+          final shortName = dayName.substring(0, 3);
+
+          return GestureDetector(
+            onTap: () => setState(() => _selectedDayIndex = dayIndex),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              width: 60,
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                gradient: isSelected
+                    ? LinearGradient(
+                        colors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      )
+                    : null,
+                color: isSelected 
+                    ? null 
+                    : Colors.white.withValues(alpha: 0.03),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isSelected
+                      ? Colors.white.withValues(alpha: 0.1)
+                      : (isToday 
+                          ? ClientConfig.primaryColor.withValues(alpha: 0.3) 
+                          : Colors.white.withValues(alpha: 0.05)),
+                  width: 1.2,
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: ClientConfig.primaryColor.withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    shortName,
+                    style: TextStyle(
+                      color: isSelected ? Colors.black : (isToday ? ClientConfig.primaryColor : Colors.white70),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  if (isToday && !isSelected)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: ClientConfig.primaryColor,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  else
+                    Text(
+                      '$classesCount',
+                      style: TextStyle(
+                        color: isSelected ? Colors.black54 : Colors.white38,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMobileTimeline(List<dynamic> dayClasses) {
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: dayClasses.length,
+      itemBuilder: (context, index) {
+        final item = dayClasses[index];
+        final isLast = index == dayClasses.length - 1;
+
+        final name = item['name'] ?? 'Turma Sem Nome';
+        final teacher = item['teacher'] ?? 'Sem Instrutor';
+        final time = item['time'] ?? '--:--';
+        final schedule = item['schedule'] ?? 'Dias não configurados';
+        final imageUrl = item['instructorPhotoUrl'] as String?;
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Timeline line and bullet
+              Column(
+                children: [
+                  // Bullet point
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: ClientConfig.primaryColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.black, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: ClientConfig.primaryColor.withValues(alpha: 0.5),
+                          blurRadius: 6,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Line
+                  if (!isLast)
+                    Expanded(
+                      child: Container(
+                        width: 2,
+                        color: ClientConfig.primaryColor.withValues(alpha: 0.2),
+                      ),
+                    )
+                  else
+                    const Expanded(child: SizedBox(height: 20)),
+                ],
+              ),
+              const SizedBox(width: 16),
+              // Card Content
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _buildListItem(
+                    title: name,
+                    subtitle: 'Instrutor: $teacher\n$schedule',
+                    trailingText: time,
+                    imageUrl: imageUrl,
+                    teacherName: teacher,
+                    icon: Icons.fitness_center,
+                    onTap: () => _navigateToClassDetail(item),
+                    onLongPress: () => _showClassOptions(item),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactClassCard(Map<String, dynamic> item) {
+    final name = item['name'] ?? 'Turma Sem Nome';
+    final teacher = item['teacher'] ?? 'Sem Instrutor';
+    final time = item['time'] ?? '--:--';
+    final imageUrl = item['instructorPhotoUrl'] as String?;
+
+    return Card(
+      color: Colors.white.withValues(alpha: 0.02),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _navigateToClassDetail(item),
+        onLongPress: () => _showClassOptions(item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: ClientConfig.primaryColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      time,
+                      style: TextStyle(
+                        color: ClientConfig.primaryColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (imageUrl != null && imageUrl.isNotEmpty)
+                    CircleAvatar(
+                      radius: 9,
+                      backgroundImage: NetworkImage(imageUrl),
+                    )
+                  else
+                    const Icon(Icons.person_outline, size: 10, color: Colors.white38),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      teacher,
+                      style: const TextStyle(color: Colors.white54, fontSize: 10),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

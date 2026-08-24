@@ -316,7 +316,7 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                             settingsRoute = '/grillflow/configuracoes';
                             break;
                           case Flavor.fitflow:
-                            settingsRoute = '/admin/perfil';
+                            settingsRoute = '/admin/perfil/configuracoes';
                             break;
                           case Flavor.flowos:
                             settingsRoute = '/admin/settings';

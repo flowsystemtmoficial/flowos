@@ -343,7 +343,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                 },
               ),
               _AddMenuItemData(
-                label: 'Novo Aluno',
+                label: 'Novo Membro',
                 subtitle: 'Cadastrar membro',
                 icon: Icons.person_add_alt_1_outlined,
                 color: const Color(0xFFFF6D00),

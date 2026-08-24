@@ -719,96 +719,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
       },
     );
   }
-
-  void _showDeleteAccountDialog() {
-    final loc = ref.watch(fitflowLocalizationProvider);
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF09090B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        title: const Text(
-          'Excluir Conta',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: Text(
-          'Atenção: Esta ação é irreversível e excluirá permanentemente todos os seus dados. Se você for o único administrador deste ${loc.academyOrCtAbbr}, a ${loc.academyOrCt} também será excluída.\n\nDeseja realmente prosseguir?',
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => context.pop(),
-            child: const Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              // final navigator = Navigator.of(context); // unused
-              final scaffoldMessenger = ScaffoldMessenger.of(context);
-              context.pop();
-
-              // Mostrar indicador de carregamento
-              unawaited(
-                showDialog(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (context) => const Center(
-                    child: CircularProgressIndicator(color: Color(0xFFFF3D00)),
-                  ),
-                ),
-              );
-
-              try {
-                final authProvider = ref.read(authNotifierProvider.notifier);
-                await authProvider.deleteAccount();
-                if (mounted) {
-                  // Fechar indicador de carregamento
-                  context.pop();
-                  // Voltar para a tela inicial / login
-                  context.go('/');
-                  scaffoldMessenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('Sua conta foi excluída com sucesso.'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  // Fechar indicador de carregamento
-                  context.pop();
-                  scaffoldMessenger.showSnackBar(
-                    SnackBar(
-                      content: Text('Erro ao excluir conta: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF3D00),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Excluir',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  
 
   InputDecoration _inputDecoration(
     String label,
@@ -966,8 +877,6 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     final member = _profileData?['member'] ?? {};
     final name = member['name'] ?? 'Administrador';
 
-
-
     return SafeArea(
       child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
@@ -999,16 +908,16 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: const Color(
-                                      0xFF00F0FF,
-                                    ).withValues(alpha: 0.6),
+                                    color: const Color(0xFF00F0FF).withValues(
+                                      alpha: 0.6,
+                                    ),
                                     width: ringWidth,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(
-                                        0xFF00F0FF,
-                                      ).withValues(alpha: 0.3),
+                                      color: const Color(0xFF00F0FF).withValues(
+                                        alpha: 0.3,
+                                      ),
                                       blurRadius: 16,
                                       spreadRadius: 2,
                                     ),
@@ -1136,125 +1045,155 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
             const SizedBox(height: 24),
 
-            // CT Settings and account actions
+            // INFORMAÇÕES PESSOAIS
             _buildAnimatedWidget(
-              delay: 220,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'SISTEMA E SEGURANÇA',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
+              delay: 150,
+              child: _buildGlassContainer(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'INFORMAÇÕES PESSOAIS',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            color: Color(0xFF00F0FF),
+                            size: 18,
+                          ),
+                          onPressed: _showEditProfileDialog,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 5 : (MediaQuery.of(context).size.width >= 800 ? 4 : (MediaQuery.of(context).size.width >= 550 ? 3 : 2)),
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: MediaQuery.of(context).size.width < 450 ? 0.9 : 1.05,
-                    children: [
-                      _buildLinkCard(
-                        title: 'Configurações',
-                        subtitle: 'Dados cadastrais, CT, senha e conta',
-                        icon: Icons.settings_outlined,
-                        color: Colors.white70,
-                        imagePath: 'assets/capas/configuração.png',
-                        onTap: () {
-                        context.push(
-                            '/admin/perfil/configuracoes',
-                            extra: {
-                              'onShowEditProfile': _showEditProfileDialog,
-                              'onShowDeleteAccount': _showDeleteAccountDialog,
-                            },
-                          );
-                        },
-                      ),
-                      _buildLinkCard(
-                        title: 'Integrações e Pagamentos',
-                        subtitle: 'Configurar Mercado Pago e Pix',
-                        icon: Icons.payment_outlined,
-                        color: Colors.greenAccent,
-                        imagePath: 'assets/capas/integrações.png',
-                        onTap: () {
-                          context.push('/admin/perfil/integracoes');
-                        },
-                      ),
-                      _buildLinkCard(
-                        title: 'Preferências',
-                        subtitle: 'Visualização, temas e comportamento',
-                        icon: Icons.tune_outlined,
-                        color: const Color(0xFF00F0FF),
-                        onTap: () {
-                          context.push('/admin/perfil/preferencias');
-                        },
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    _buildInfoRow(
+                      Icons.email_outlined,
+                      'E-mail',
+                      member['email'] ?? 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.phone_outlined,
+                      'WhatsApp / Celular',
+                      member['phone'] ?? 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.camera_alt_outlined,
+                      'Instagram',
+                      member['instagram'] ?? 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.workspace_premium_outlined,
+                      'Especialidades',
+                      member['specialty'] ?? 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.description_outlined,
+                      'Bio',
+                      member['bio'] ?? 'Não informado',
+                    ),
+                  ],
+                ),
               ),
             ),
 
             const SizedBox(height: 24),
 
-            // Help & Tutorials
+            // DADOS DA UNIDADE
             _buildAnimatedWidget(
-              delay: 250,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'AJUDA E TUTORIAIS',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
+              delay: 200,
+              child: _buildGlassContainer(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'DADOS DA UNIDADE',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 5 : (MediaQuery.of(context).size.width >= 800 ? 4 : (MediaQuery.of(context).size.width >= 550 ? 3 : 2)),
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: MediaQuery.of(context).size.width < 450 ? 0.9 : 1.05,
-                    children: [
-                      _buildLinkCard(
-                        title: 'Como gerenciar o CT (Tutorial)',
-                        subtitle: 'Rever o tutorial guiado de administração',
-                        icon: Icons.help_outline,
-                        color: Colors.amberAccent,
-                        imagePath: 'assets/capas/tutorial-app.png',
-                        onTap: () {
-                          context.push('/admin/perfil/onboarding', extra: {'isReplay': true});
-                        },
-                      ),
-                      _buildLinkCard(
-                        title: 'Sobre o APP',
-                        subtitle: 'Informações institucionais e versão',
-                        icon: Icons.info_outline_rounded,
-                        color: Colors.blueAccent,
-                        imagePath: 'assets/capas/sobre-app.png',
-                        onTap: () {
-                          context.push('/admin/perfil/sobre');
-                        },
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 16),
+                    _buildInfoRow(
+                      Icons.storefront_outlined,
+                      'Nome do CT',
+                      member['ct']?['name'] ?? 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.language_outlined,
+                      'Subdomínio',
+                      member['ct']?['subdomain'] != null &&
+                              member['ct']?['subdomain']
+                                  .toString()
+                                  .isNotEmpty ==
+                                  true
+                          ? '${member['ct']?['subdomain']}.fightflow.com.br'
+                          : 'Não informado',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildInfoRow(
+                      Icons.location_on_outlined,
+                      'Endereço',
+                      member['ct']?['address'] ?? 'Não informado',
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildInfoRow(IconData icon, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: const Color(0xFF00F0FF), size: 18),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white38,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1282,134 +1221,4 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     );
   }
 
-
-
-  Widget _buildLinkCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    String? badgeText,
-    Color? badgeColor,
-    String? imagePath,
-    required VoidCallback onTap,
-  }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: const Color(0xFF1F2937),
-              width: 1.0,
-            ),
-            image: imagePath != null
-                ? DecorationImage(
-                    image: AssetImage(imagePath),
-                    fit: BoxFit.cover,
-                    opacity: 0.15,
-                  )
-                : null,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(24),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(icon, color: color, size: 28),
-                        ),
-                        if (badgeText != null)
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: (badgeColor ?? color).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: (badgeColor ?? color).withValues(alpha: 0.2),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                badgeText,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: badgeColor ?? color,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.03),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.05),
-                                width: 1,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.chevron_right_rounded,
-                              color: Colors.white54,
-                              size: 20,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Flexible(
-                      child: Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11,
-                          height: 1.2,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

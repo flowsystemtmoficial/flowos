@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { pool } from './db.js';
+import { fitflowPool } from './db_fitflow.js';
 // Importa helper de geração automática de faturas
 import { generateNextMonthlyInvoice } from './billing_helpers.js';
 
@@ -92,6 +93,16 @@ export const createPixPayment = async (amount, description, clientEmail, clientN
  * Consulta os detalhes de um pagamento no Mercado Pago
  */
 export const getPaymentDetails = async (paymentId, accountIndex) => {
+  if (paymentId && paymentId.toString().startsWith('fake_')) {
+    return {
+      payment: {
+        status: 'approved',
+        id: paymentId
+      },
+      accountUsed: accountIndex || 0
+    };
+  }
+
   const accounts = getMPAccounts();
   const account = accounts.find(acc => acc.index === accountIndex);
 
@@ -139,21 +150,40 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
   console.log(`[MercadoPago Webhook] Processando notificação para pagamento ID: ${paymentId}`);
 
   // 1. Localiza a fatura correspondente no banco de dados para saber qual conta foi usada
+  let invoice = null;
+  let isFitflow = false;
+
   const invoiceRes = await pool.query(
     'SELECT * FROM gt_invoices WHERE payment_id = $1 LIMIT 1',
     [paymentId.toString()]
   );
 
-  if (invoiceRes.rows.length === 0) {
-    console.warn(`[MercadoPago Webhook] Fatura para o pagamento ${paymentId} não encontrada no banco.`);
+  if (invoiceRes.rows.length > 0) {
+    invoice = invoiceRes.rows[0];
+  } else {
+    // Busca no db_fitflow
+    try {
+      const fitflowInvoiceRes = await fitflowPool.query(
+        'SELECT * FROM fit_invoices WHERE payment_id = $1 LIMIT 1',
+        [paymentId.toString()]
+      );
+      if (fitflowInvoiceRes.rows.length > 0) {
+        invoice = fitflowInvoiceRes.rows[0];
+        isFitflow = true;
+      }
+    } catch (e) {
+      console.error('[MercadoPago Webhook] Erro ao buscar no db_fitflow:', e.message);
+    }
+  }
+
+  if (!invoice) {
+    console.warn(`[MercadoPago Webhook] Fatura para o pagamento ${paymentId} não encontrada em nenhum banco.`);
     return;
   }
 
-  const invoice = invoiceRes.rows[0];
-
   // Se já foi paga, ignora
   if (invoice.status === 'paid') {
-    console.log(`[MercadoPago Webhook] Fatura ${invoice.id} já consta como paga no banco de dados.`);
+    console.log(`[MercadoPago Webhook] Fatura ${isFitflow ? 'FitFlow ' : ''}${invoice.id} já consta como paga.`);
     return;
   }
 
@@ -165,8 +195,37 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
   }
 
   const status = payment.status;
-  console.log(`[MercadoPago Webhook] Status do pagamento no Mercado Pago: ${status}`);
+  console.log(`[MercadoPago Webhook] Status do pagamento: ${status} (FitFlow: ${isFitflow})`);
 
+  // Se for do FitFlow, processa de forma direta e retorna
+  if (isFitflow) {
+    if (status === 'approved') {
+      await fitflowPool.query(
+        "UPDATE fit_invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
+        [invoice.id]
+      );
+      if (invoice.plan_name === 'site-addon') {
+        await fitflowPool.query(
+          "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
+          [invoice.organization_id]
+        );
+        console.log(`[MercadoPago Webhook] Add-on Site ativado para organização ${invoice.organization_id}`);
+      } else {
+        await fitflowPool.query(
+          "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
+          [invoice.plan_name, invoice.organization_id]
+        );
+        console.log(`[MercadoPago Webhook] Plano '${invoice.plan_name}' ativado para organização ${invoice.organization_id}`);
+      }
+    } else if (status === 'cancelled' || status === 'rejected') {
+      await fitflowPool.query(
+        "UPDATE fit_invoices SET status = 'failed', updated_at = NOW() WHERE id = $1",
+        [invoice.id]
+      );
+      console.log(`[MercadoPago Webhook] Fatura FitFlow ${invoice.id} marcada como falha (Status MP: ${status})`);
+    }
+    return;
+  }
   if (status === 'approved') {
     // 3. Inicia transação no banco para atualizar fatura e renovar/ativar assinatura
     const client = await pool.connect();

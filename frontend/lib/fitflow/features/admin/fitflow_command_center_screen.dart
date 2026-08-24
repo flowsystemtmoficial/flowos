@@ -67,7 +67,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
   void _showAddMenu(BuildContext context) {
     final options = [
       _DialogOption(
-        label: 'Novo Aluno',
+        label: 'Novo Membro',
         subtitle: 'Cadastrar membro',
         icon: Icons.person_add_alt_1_outlined,
         color: ClientConfig.primaryColor,
@@ -369,7 +369,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         title: 'Membros da Equipe',
         subtitle: 'Controle de alunos, instrutores e administradores',
         eyebrow: 'CONTROLE DA ACADEMIA',
-        route: '/admin/academia/membros',
+        route: '/admin/academia/membros/lista/todos',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_members.png',
       ),
@@ -415,16 +415,6 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           coverPath: 'assets/capas/fitflow_dashboard.png',
         ),
       ],
-      _ModuleItem(
-        title: 'Planos',
-        subtitle: isPro 
-            ? 'Plano PRO Ativo - Ver detalhes da assinatura'
-            : 'Plano BÁSICO Ativo - Clique para fazer upgrade para o PRO',
-        eyebrow: 'PLANOS E ASSINATURA',
-        route: '/admin/perfil/assinatura',
-        glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/fitflow_plans.png',
-      ),
     ];
 
     // Quick Actions (Ações Rápidas)
@@ -454,61 +444,21 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     */
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFF070709),
       body: AnimatedBackground(
-        child: Stack(
-          children: [
-            // Grade digital sutil
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _TechGridPainter(),
-              ),
-            ),
-          // Luzes de profundidade
-          Positioned(
-            top: -100,
-            left: screenWidth * 0.1,
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 90, sigmaY: 90),
-              child: Container(
-                width: 300,
-                height: 300,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ClientConfig.primaryColor.withValues(alpha: 0.10), // Luz Laranja
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -100,
-            right: screenWidth * 0.1,
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 100, sigmaY: 100),
-              child: Container(
-                width: 400,
-                height: 400,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ClientConfig.primaryColor.withValues(alpha: 0.08), // Luz Laranja
-                ),
-              ),
-            ),
-          ),
-          // Scroll principal com gesto para baixo para atualizar
-          RefreshIndicator(
-            color: ClientConfig.primaryColor, // Laranja Neon
-            backgroundColor: const Color(0xFF16161C),
-            strokeWidth: 2.5,
-            onRefresh: () async {
-              try {
-                await Future.wait([
-                  ref.refresh(fitflowCommandCenterStatsProvider.future),
-                  ref.refresh(fitflowFinancialReportProvider.future),
-                ]);
-              } catch (_) {}
-            },
-            child: CustomScrollView(
+        child: RefreshIndicator(
+          color: ClientConfig.primaryColor, // Laranja Neon
+          backgroundColor: const Color(0xFF16161C),
+          strokeWidth: 2.5,
+          onRefresh: () async {
+            try {
+              await Future.wait([
+                ref.refresh(fitflowCommandCenterStatsProvider.future),
+                ref.refresh(fitflowFinancialReportProvider.future),
+              ]);
+            } catch (_) {}
+          },
+          child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
@@ -695,12 +645,10 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
               ),
             ],
           ),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 }
 
 class _ModuleItem {
@@ -734,27 +682,6 @@ class _QuickActionItem {
   });
 }
 */
-
-class _TechGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = ClientConfig.primaryColor.withValues(alpha: 0.035)
-      ..strokeWidth = 0.8;
-
-    const double step = 42.0;
-
-    for (double x = 0; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (double y = 0; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 class _DialogOption {
   final String label;

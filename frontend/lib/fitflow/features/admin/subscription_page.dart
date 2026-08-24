@@ -582,25 +582,32 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       final token = await auth.authService.getToken();
       if (token == null) throw Exception('Sessão expirada.');
       final client = auth.authService.client;
-      await client.action('platformAddon:activateSite', {'token': token}, true);
+      final res = await client.action('platformAddon:activateSite', {'token': token}, true);
+
       if (mounted) {
-        setState(() {
-          _siteEnabled = true;
-          _siteLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('\u2705 Site ativado com sucesso!'),
-            backgroundColor: Color(0xFF059669),
-          ),
-        );
+        setState(() => _siteLoading = false);
+        final map = res as Map?;
+        if (map != null && map['success'] == true) {
+          final subscriptionPaymentId = map['subscriptionPaymentId'] as String?;
+          final pixData = {
+            'mercadopagoQrCode': map['mercadopagoQrCode'],
+            'mercadopagoQrCodeBase64': map['mercadopagoQrCodeBase64'],
+            'amountCents': map['amountCents'],
+          };
+          
+          _openUpgradeSheet(
+            initialPixData: pixData,
+            initialSubscriptionPaymentId: subscriptionPaymentId,
+            initialSelectedPlanId: 'site-addon',
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
         setState(() => _siteLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erro ao ativar site: $e'),
+            content: Text('Erro ao iniciar ativação do site: $e'),
             backgroundColor: Colors.redAccent,
           ),
         );

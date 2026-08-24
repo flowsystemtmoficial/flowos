@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
@@ -156,10 +157,10 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: Color(0xFF00F0FF),
+            colorScheme: ColorScheme.dark(
+              primary: ClientConfig.primaryColor,
               onPrimary: Colors.white,
-              surface: Color(0xFF161616),
+              surface: const Color(0xFF161616),
               onSurface: Colors.white,
             ),
           ),
@@ -247,7 +248,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Cupom ${selectedCoupon['code']} aplicado com sucesso!'),
-            backgroundColor: const Color(0xFF00F0FF),
+            backgroundColor: ClientConfig.primaryColor,
           ),
         );
       }
@@ -301,9 +302,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Novo plano selecionado com sucesso!'),
-              backgroundColor: Color(0xFF00F0FF),
+            SnackBar(
+              content: const Text('Novo plano selecionado com sucesso!'),
+              backgroundColor: ClientConfig.primaryColor,
             ),
           );
         }
@@ -347,9 +348,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Nova turma selecionada com sucesso!'),
-              backgroundColor: Color(0xFF00F0FF),
+            SnackBar(
+              content: const Text('Nova turma selecionada com sucesso!'),
+              backgroundColor: ClientConfig.primaryColor,
             ),
           );
         }
@@ -474,12 +475,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.8),
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.8),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                    color: ClientConfig.primaryColor.withValues(alpha: 0.15),
                     blurRadius: 16,
                     spreadRadius: 2,
                   ),
@@ -487,9 +488,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               ),
               child: ClipOval(
                 child: _isUploadingAvatar
-                    ? const Center(
+                    ? Center(
                         child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                          valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                           strokeWidth: 2,
                         ),
                       )
@@ -505,10 +506,10 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                           )
                         : Container(
                             color: Colors.white.withValues(alpha: 0.05),
-                            child: const Icon(
+                            child: Icon(
                               Icons.camera_alt_outlined,
                               size: 32,
-                              color: Color(0xFF00F0FF),
+                              color: ClientConfig.primaryColor,
                             ),
                           ),
               ),
@@ -548,8 +549,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 onTap: _pickProfileImage,
                 child: Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF00F0FF),
+                  decoration: BoxDecoration(
+                    color: ClientConfig.primaryColor,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -685,9 +686,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           ),
         ),
         title: FlowAppBarTitle(
-          title: isEdit ? 'Editar Membro' : 'Novo Aluno',
+          title: isEdit ? 'Editar Membro' : 'Novo Membro',
           icon: isEdit ? Icons.edit_outlined : Icons.person_add_outlined,
-          gradientColors: const [Color(0xFF00F0FF), Color(0xFF007788)],
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -696,7 +697,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -704,12 +705,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                        valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                         strokeWidth: 3,
                       ),
                     ),
-                    SizedBox(height: 16),
-                    Text(
+                    const SizedBox(height: 16),
+                    const Text(
                       'Salvando dados...',
                       style: TextStyle(color: Colors.white54, fontSize: 14),
                     ),
@@ -749,30 +750,14 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   // Neon Glowing Custom Stepper
   Widget _buildStepper() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.015),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
-      ),
-      child: Row(
-        children: [
-          _buildStepIndicator(0, 'Cadastro', Icons.person_outline),
-          _buildStepConnector(0),
-          _buildStepIndicator(1, 'Matrícula', Icons.fitness_center_outlined),
-          _buildStepConnector(1),
-          _buildStepIndicator(2, 'Financeiro', Icons.monetization_on_outlined),
-        ],
-      ),
-    );
+    return const SizedBox.shrink();
   }
 
   Widget _buildStepIndicator(int index, String label, IconData icon) {
     final isActive = _currentStep == index;
     final isCompleted = _currentStep > index;
     final color = isActive
-        ? const Color(0xFF00F0FF)
+        ? ClientConfig.primaryColor
         : (isCompleted ? const Color(0xFF10B981) : Colors.white38);
 
     return Expanded(
@@ -786,7 +771,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isActive
-                  ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
+                  ? ClientConfig.primaryColor.withValues(alpha: 0.1)
                   : Colors.transparent,
               border: Border.all(
                 color: color,
@@ -795,7 +780,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               boxShadow: isActive
                   ? [
                       BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                        color: ClientConfig.primaryColor.withValues(alpha: 0.25),
                         blurRadius: 10,
                         spreadRadius: 1,
                       ),
@@ -804,7 +789,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             ),
             child: Icon(
               isCompleted ? Icons.check_rounded : icon,
-              color: isActive ? const Color(0xFF00F0FF) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
+              color: isActive ? ClientConfig.primaryColor : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
               size: 16,
             ),
           ),
@@ -975,11 +960,11 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
                     onPressed: _navigateToCreatePlan,
-                    icon: const Icon(Icons.add, size: 14, color: Color(0xFF00F0FF)),
-                    label: const Text(
+                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+                    label: Text(
                       'Criar Novo Plano',
                       style: TextStyle(
-                        color: Color(0xFF00F0FF),
+                        color: ClientConfig.primaryColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1009,11 +994,11 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
                     onPressed: _navigateToCreateClass,
-                    icon: const Icon(Icons.add, size: 14, color: Color(0xFF00F0FF)),
-                    label: const Text(
+                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+                    label: Text(
                       'Criar Nova Turma',
                       style: TextStyle(
-                        color: Color(0xFF00F0FF),
+                        color: ClientConfig.primaryColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1082,8 +1067,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     icon: const Icon(Icons.confirmation_number_outlined, size: 18),
                     label: const Text('APLICAR CUPOM'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF00F0FF),
-                      side: const BorderSide(color: Color(0xFF00F0FF)),
+                      foregroundColor: ClientConfig.primaryColor,
+                      side: BorderSide(color: ClientConfig.primaryColor),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -1118,19 +1103,19 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.015),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.12)),
+        border: Border.all(color: ClientConfig.primaryColor.withValues(alpha: 0.12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.receipt_long_outlined, color: Color(0xFF00F0FF), size: 18),
+              Icon(Icons.receipt_long_outlined, color: ClientConfig.primaryColor, size: 18),
               const SizedBox(width: 8),
               Text(
                 'RESUMO DA MATRÍCULA',
                 style: TextStyle(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.9),
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.9),
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.0,
@@ -1158,13 +1143,13 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               ),
               Text(
                 'R\$ ${total.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: Color(0xFF00F0FF),
+                style: TextStyle(
+                  color: ClientConfig.primaryColor,
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
                   shadows: [
                     Shadow(
-                      color: Color(0xFF00F0FF),
+                      color: ClientConfig.primaryColor,
                       blurRadius: 8,
                     ),
                   ],
@@ -1222,7 +1207,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.25),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -1231,7 +1216,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             child: ElevatedButton(
               onPressed: isLast ? _saveMember : _nextStep,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF00F0FF),
+                backgroundColor: ClientConfig.primaryColor,
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -1277,15 +1262,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   InputDecoration _inputDecoration(String label, IconData icon) {
     return InputDecoration(
-      prefixIcon: Icon(icon, color: const Color(0xFF00F0FF).withValues(alpha: 0.7), size: 20),
+      prefixIcon: Icon(icon, color: ClientConfig.primaryColor.withValues(alpha: 0.7), size: 20),
       labelText: label,
       labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-      floatingLabelStyle: const TextStyle(color: Color(0xFF00F0FF), fontSize: 14),
+      floatingLabelStyle: TextStyle(color: ClientConfig.primaryColor, fontSize: 14),
       enabledBorder: UnderlineInputBorder(
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFF00F0FF)),
+      focusedBorder: UnderlineInputBorder(
+        borderSide: BorderSide(color: ClientConfig.primaryColor),
       ),
       errorBorder: UnderlineInputBorder(
         borderSide: BorderSide(color: Colors.redAccent.withValues(alpha: 0.5)),
