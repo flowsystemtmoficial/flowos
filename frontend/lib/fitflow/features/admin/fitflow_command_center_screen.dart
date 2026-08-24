@@ -65,213 +65,241 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
   }
 
   void _showAddMenu(BuildContext context) {
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.6),
-      builder: (context) {
-        final options = [
-          _DialogOption(
-            label: 'Compartilhar Portal',
-            subtitle: 'Divulgar autoatendimento',
-            icon: Icons.share_outlined,
-            color: const Color(0xFFFF6D00), // Laranja Neon
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/painel/compartilhar');
-            },
-          ),
-          _DialogOption(
-            label: 'Chamada por Foto',
-            subtitle: 'Fazer chamada facial',
-            icon: Icons.face_retouching_natural,
-            color: Colors.deepOrangeAccent,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/chamada-foto');
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Aluno',
-            subtitle: 'Cadastrar membro',
-            icon: Icons.person_add_alt_1_outlined,
-            color: const Color(0xFFFF6D00), // Laranja Neon
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/membros/formulario', extra: null);
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Admin',
-            subtitle: 'Adicionar administrador',
-            icon: Icons.admin_panel_settings_outlined,
-            color: Colors.deepOrange,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/perfil/configuracoes/admins');
-            },
-          ),
-          _DialogOption(
-            label: 'Nova Turma',
-            subtitle: 'Gerenciar horários',
-            icon: Icons.fitness_center_outlined,
-            color: Colors.orange,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/turmas/formulario', extra: null);
-            },
-          ),
-          _DialogOption(
-            label: 'Nova Modalidade',
-            subtitle: 'Criar estilo luta',
-            icon: Icons.sports_martial_arts_outlined,
-            color: Colors.amber,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/turmas/modalidade/formulario');
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Plano',
-            subtitle: 'Configurar mensalidade',
-            icon: Icons.card_membership_outlined,
-            color: Colors.orangeAccent,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/planos/formulario', extra: null);
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Cupom',
-            subtitle: 'Criar código desconto',
-            icon: Icons.confirmation_number_outlined,
-            color: Colors.amberAccent,
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/planos/cupons/formulario', extra: null);
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Produto',
-            subtitle: 'Adicionar à loja',
-            icon: Icons.shopping_bag_outlined,
-            color: const Color(0xFFFF8F00), // Amber escuro
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/loja/formulario', extra: null);
-            },
-          ),
-          _DialogOption(
-            label: 'Novo Evento',
-            subtitle: 'Criar graduação/torneio',
-            icon: Icons.event_outlined,
-            color: const Color(0xFFFF6D00), // Laranja Neon
-            onTap: () {
-              Navigator.pop(context);
-              context.push('/admin/academia/eventos/formulario', extra: null);
-            },
-          ),
-        ];
+    final options = [
+      _DialogOption(
+        label: 'Novo Aluno',
+        subtitle: 'Cadastrar membro',
+        icon: Icons.person_add_alt_1_outlined,
+        color: ClientConfig.primaryColor,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/academia/membros/formulario', extra: null);
+        },
+      ),
+      _DialogOption(
+        label: 'Novo Admin',
+        subtitle: 'Adicionar administrador',
+        icon: Icons.admin_panel_settings_outlined,
+        color: Colors.deepOrange,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/perfil/configuracoes/admins');
+        },
+      ),
+      _DialogOption(
+        label: 'Nova Turma',
+        subtitle: 'Gerenciar horários',
+        icon: Icons.fitness_center_outlined,
+        color: Colors.orange,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/academia/turmas/formulario', extra: null);
+        },
+      ),
+      _DialogOption(
+        label: 'Nova Modalidade',
+        subtitle: 'Criar estilo luta',
+        icon: Icons.sports_martial_arts_outlined,
+        color: Colors.amber,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/academia/turmas/modalidade/formulario');
+        },
+      ),
+      _DialogOption(
+        label: 'Novo Plano',
+        subtitle: 'Configurar mensalidade',
+        icon: Icons.card_membership_outlined,
+        color: Colors.orangeAccent,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/academia/planos/formulario', extra: null);
+        },
+      ),
+      _DialogOption(
+        label: 'Novo Cupom',
+        subtitle: 'Criar código desconto',
+        icon: Icons.confirmation_number_outlined,
+        color: Colors.amberAccent,
+        onTap: () {
+          Navigator.pop(context);
+          context.push('/admin/academia/planos/cupons/formulario', extra: null);
+        },
+      ),
+    ];
 
-        return Dialog(
-          backgroundColor: const Color(0xFF09090B),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: Color(0xFF1F2937), width: 1.0),
-          ),
-          child: Container(
-            width: 480,
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Criação Rápida',
-                      style: GoogleFonts.outfit(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.7),
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.72,
+          minChildSize: 0.4,
+          maxChildSize: 0.92,
+          expand: false,
+          builder: (context, scrollController) {
+            return ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(32),
+              ),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF09090B).withValues(alpha: 0.95),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(32),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white54),
-                      onPressed: () => Navigator.pop(context),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 1.0,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Flexible(
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      mainAxisExtent: 72,
+                  ),
+                  child: SingleChildScrollView(
+                    controller: scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      16,
+                      24,
+                      MediaQuery.of(context).viewInsets.bottom + 32,
                     ),
-                    itemCount: options.length,
-                    itemBuilder: (context, index) {
-                      final opt = options[index];
-                      return TouchScaleEffect(
-                        onTap: opt.onTap,
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.03),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: opt.color.withValues(alpha: 0.15),
-                              width: 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Handle bar
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 24),
+                            decoration: BoxDecoration(
+                              color: Colors.white24,
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
-                          child: Row(
-                            children: [
-                              Container(
+                        ),
+
+                        // Header
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Criação Rápida',
+                              style: GoogleFonts.outfit(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => Navigator.pop(context),
+                              child: Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: opt.color.withValues(alpha: 0.08),
-                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                  ),
                                 ),
-                                child: Icon(opt.icon, color: opt.color, size: 20),
+                                child: const Icon(
+                                  Icons.close,
+                                  color: Colors.white54,
+                                  size: 18,
+                                ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Adicione rapidamente itens ao sistema.',
+                          style: GoogleFonts.inter(
+                            color: Colors.white38,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Grid de opções
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            mainAxisExtent: 72,
+                          ),
+                          itemCount: options.length,
+                          itemBuilder: (context, index) {
+                            final opt = options[index];
+                            return TouchScaleEffect(
+                              onTap: opt.onTap,
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.03),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: opt.color.withValues(alpha: 0.18),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      opt.label,
-                                      style: GoogleFonts.inter(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: opt.color.withValues(alpha: 0.1),
+                                        shape: BoxShape.circle,
                                       ),
+                                      child: Icon(opt.icon, color: opt.color, size: 18),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      opt.subtitle,
-                                      style: GoogleFonts.inter(
-                                        color: Colors.white38,
-                                        fontSize: 10,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            opt.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            opt.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.inter(
+                                              color: Colors.white38,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -280,8 +308,8 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
   @override
   Widget build(BuildContext context) {
     if (_isLoading || !_imagesLoaded) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF000000),
+      return Scaffold(
+        backgroundColor: const Color(0xFF000000),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -289,16 +317,16 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
               SizedBox(
                 width: 180,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                  borderRadius: const BorderRadius.all(Radius.circular(10)),
                   child: LinearProgressIndicator(
                     minHeight: 5,
-                    backgroundColor: Color(0xFF16161C),
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)), // Laranja Neon
+                    backgroundColor: const Color(0xFF16161C),
+                    valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                   ),
                 ),
               ),
-              SizedBox(height: 16),
-              Text(
+              const SizedBox(height: 16),
+              const Text(
                 'INICIALIZANDO CENTRAL DE COMANDO...',
                 style: TextStyle(
                   color: Colors.white60,
@@ -342,7 +370,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Controle de alunos, instrutores e administradores',
         eyebrow: 'CONTROLE DA ACADEMIA',
         route: '/admin/academia/membros',
-        glowColor: const Color(0xFFFF6D00), // Laranja Neon
+        glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_members.png',
       ),
       _ModuleItem(
@@ -350,7 +378,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Grade de aulas, modalidades e controle de presença',
         eyebrow: 'GRADE E AULAS',
         route: '/admin/academia/turmas',
-        glowColor: const Color(0xFFFF6D00), // Laranja Neon
+        glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/Turmas e Horários.png',
       ),
       _ModuleItem(
@@ -358,7 +386,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Planos, cupons, faturas, pagamentos e caixa da unidade',
         eyebrow: 'MÉTRICAS & CAIXA',
         route: '/admin/financeiro',
-        glowColor: const Color(0xFFFF6D00), // Laranja Neon
+        glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_admins.png',
       ),
       if (isPro) ...[
@@ -367,7 +395,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
           eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
           route: '/admin/academia/automacao-whatsapp',
-          glowColor: const Color(0xFFFF6D00), // Laranja Neon
+          glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fitflow_whatsapp.png',
         ),
         _ModuleItem(
@@ -375,7 +403,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Vídeos educativos e dicas de marketing para a academia',
           eyebrow: 'SUPORTE E APRENDIZADO',
           route: '/admin/academia/tutoriais',
-          glowColor: const Color(0xFFFF6D00), // Laranja Neon
+          glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/tutoriais.png',
         ),
         _ModuleItem(
@@ -383,7 +411,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Indicadores de faturamento, novos alunos e gráficos estratégicos',
           eyebrow: 'CENTRAL DE INTELIGÊNCIA',
           route: '/admin/painel/metricas',
-          glowColor: const Color(0xFFFF6D00), // Laranja Neon
+          glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fitflow_dashboard.png',
         ),
       ],
@@ -394,7 +422,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
             : 'Plano BÁSICO Ativo - Clique para fazer upgrade para o PRO',
         eyebrow: 'PLANOS E ASSINATURA',
         route: '/admin/perfil/assinatura',
-        glowColor: const Color(0xFFFF6D00), // Laranja Neon
+        glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_plans.png',
       ),
     ];
@@ -447,7 +475,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 height: 300,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFFFF6D00).withValues(alpha: 0.10), // Luz Laranja
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.10), // Luz Laranja
                 ),
               ),
             ),
@@ -462,14 +490,14 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 height: 400,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFFFF6D00).withValues(alpha: 0.08), // Luz Laranja
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.08), // Luz Laranja
                 ),
               ),
             ),
           ),
           // Scroll principal com gesto para baixo para atualizar
           RefreshIndicator(
-            color: const Color(0xFFFF6D00), // Laranja Neon
+            color: ClientConfig.primaryColor, // Laranja Neon
             backgroundColor: const Color(0xFF16161C),
             strokeWidth: 2.5,
             onRefresh: () async {
@@ -489,7 +517,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 SliverToBoxAdapter(
                   child: FlowCommandCenterHeader(
                     title: ClientConfig.appName,
-                  glowColor: const Color(0xFFFF6D00), // Laranja Neon
+                  glowColor: ClientConfig.primaryColor,
                   onPlusTap: () => _showAddMenu(context),
                 ),
               ),
@@ -711,7 +739,7 @@ class _TechGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFFFF6D00).withValues(alpha: 0.035) // Laranja sutil
+      ..color = ClientConfig.primaryColor.withValues(alpha: 0.035)
       ..strokeWidth = 0.8;
 
     const double step = 42.0;

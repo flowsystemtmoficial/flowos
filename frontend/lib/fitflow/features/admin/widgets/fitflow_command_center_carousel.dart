@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../../core/config/client_config.dart';
 import '../../../../core/widgets/glass_container.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/providers/providers.dart';
@@ -111,7 +112,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
 
     Color healthColor;
     if (efficiencyRate >= 90) {
-      healthColor = const Color(0xFFFF6D00); // Laranja Neon (Excelente)
+      healthColor = ClientConfig.primaryColor; // Cor primária do cliente (Excelente)
     } else if (efficiencyRate >= 75) {
       healthColor = const Color(0xFFFFB300); // Amber (Estável)
     } else {
@@ -140,7 +141,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
         nativeBgColor: const Color(0xFF16161C).withValues(alpha: 0.85),
         blurSigma: 12.0,
         border: Border.all(
-          color: const Color(0xFFFF6D00).withValues(alpha: 0.15),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.15),
           width: 1.5,
         ),
         boxShadow: [
@@ -160,7 +161,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.analytics_outlined, color: Color(0xFFFF6D00), size: 16),
+                    Icon(Icons.analytics_outlined, color: ClientConfig.primaryColor, size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'DIAGNÓSTICO DA ACADEMIA',
@@ -209,7 +210,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                       child: _buildMiniMetric(
                         label: 'Ativos',
                         value: '$active',
-                        color: const Color(0xFFFF6D00), // Laranja Neon
+                        color: ClientConfig.primaryColor,
                         icon: Icons.people_alt_outlined,
                       ),
                     ),
@@ -395,7 +396,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
         nativeBgColor: const Color(0xFF16161C).withValues(alpha: 0.85),
         blurSigma: 12.0,
         border: Border.all(
-          color: const Color(0xFFFF6D00).withValues(alpha: 0.15),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.15),
           width: 1.5,
         ),
         boxShadow: [
@@ -415,7 +416,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.pie_chart_outline, color: Color(0xFFFF6D00), size: 16),
+                    Icon(Icons.pie_chart_outline, color: ClientConfig.primaryColor, size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'DISTRIBUIÇÃO FINANCEIRA / MÊS',
@@ -430,7 +431,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 ),
                 GestureDetector(
                   onTap: () => context.push('/admin/financeiro'),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFFF6D00), size: 16),
+                  child: Icon(Icons.arrow_forward_rounded, color: ClientConfig.primaryColor, size: 16),
                 ),
               ],
             ),
@@ -540,7 +541,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
           nativeBgColor: const Color(0xFF16161C).withValues(alpha: 0.85),
           blurSigma: 12.0,
           border: Border.all(
-            color: const Color(0xFFFF6D00).withValues(alpha: 0.15),
+            color: ClientConfig.primaryColor.withValues(alpha: 0.15),
             width: 1.5,
           ),
           padding: const EdgeInsets.all(16),
@@ -578,7 +579,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
         nativeBgColor: const Color(0xFF16161C).withValues(alpha: 0.85),
         blurSigma: 12.0,
         border: Border.all(
-          color: const Color(0xFFFF6D00).withValues(alpha: 0.15),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.15),
           width: 1.5,
         ),
         boxShadow: [
@@ -599,7 +600,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.trending_up_rounded, color: Color(0xFFFF6D00), size: 16),
+                    Icon(Icons.trending_up_rounded, color: ClientConfig.primaryColor, size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'EVOLUÇÃO FINANCEIRA (6M)',
@@ -614,7 +615,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 ),
                 GestureDetector(
                   onTap: () => context.push('/admin/painel/metricas'),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFFF6D00), size: 16),
+                  child: Icon(Icons.arrow_forward_rounded, color: ClientConfig.primaryColor, size: 16),
                 ),
               ],
             ),
@@ -689,21 +690,21 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                     LineChartBarData(
                       spots: spots,
                       isCurved: true,
-                      color: const Color(0xFFFF6D00), // Laranja Neon
+                      color: ClientConfig.primaryColor,
                       barWidth: 2.5,
                       isStrokeCapRound: true,
                       dotData: FlDotData(
                         show: true,
                         getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
                           radius: 3.5,
-                          color: const Color(0xFFFF6D00),
+                          color: ClientConfig.primaryColor,
                           strokeWidth: 1.5,
                           strokeColor: Colors.white,
                         ),
                       ),
                       belowBarData: BarAreaData(
                         show: true,
-                        color: const Color(0xFFFF6D00).withValues(alpha: 0.1),
+                        color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                       ),
                     ),
                   ],
@@ -726,7 +727,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 Text(
                   _formatCurrency(periodTotal),
                   style: GoogleFonts.outfit(
-                    color: const Color(0xFFFF6D00), // Laranja Neon
+                    color: ClientConfig.primaryColor,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),
@@ -802,7 +803,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               ),
               const SizedBox(height: 12),
               IconButton(
-                icon: const Icon(Icons.refresh_rounded, color: Color(0xFFFF6D00), size: 18),
+                icon: Icon(Icons.refresh_rounded, color: ClientConfig.primaryColor, size: 18),
                 onPressed: () {
                   ref.invalidate(fitflowCommandCenterStatsProvider);
                   ref.invalidate(fitflowFinancialReportProvider);
@@ -836,7 +837,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
         nativeBgColor: const Color(0xFF16161C).withValues(alpha: 0.85),
         blurSigma: 12.0,
         border: Border.all(
-          color: const Color(0xFFFF6D00).withValues(alpha: 0.15),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.15),
           width: 1.5,
         ),
         boxShadow: [
@@ -856,7 +857,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.category_outlined, color: Color(0xFFFF6D00), size: 16),
+                    Icon(Icons.category_outlined, color: ClientConfig.primaryColor, size: 16),
                     const SizedBox(width: 8),
                     Text(
                       'ALUNOS POR MODALIDADE',
@@ -871,7 +872,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 ),
                 GestureDetector(
                   onTap: () => context.push('/admin/academia/turmas'),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFFFF6D00), size: 16),
+                  child: Icon(Icons.arrow_forward_rounded, color: ClientConfig.primaryColor, size: 16),
                 ),
               ],
             ),
@@ -901,11 +902,11 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                             final percentage = maxCount > 0 ? count / maxCount : 0.0;
                             
                             final colorList = [
-                              const Color(0xFFFF6D00), // Laranja Neon
-                              const Color(0xFFFFB300), // Amber
-                              const Color(0xFFFF8F00), // Amber escuro
-                              const Color(0xFFFFAB40), // Laranja claro
-                              const Color(0xFFFF3D00), // Deep Orange
+                              ClientConfig.primaryColor,
+                              ClientConfig.primaryColor.withValues(alpha: 0.8),
+                              ClientConfig.primaryColor.withValues(alpha: 0.6),
+                              ClientConfig.primaryColor.withValues(alpha: 0.4),
+                              ClientConfig.primaryColor.withValues(alpha: 0.2),
                             ];
                             final barColor = colorList[index % colorList.length];
 
@@ -972,7 +973,7 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
                 Text(
                   '${categories.length}',
                   style: GoogleFonts.outfit(
-                    color: const Color(0xFFFF6D00), // Laranja Neon
+                    color: ClientConfig.primaryColor,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),

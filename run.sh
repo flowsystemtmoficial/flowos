@@ -388,6 +388,74 @@ build_flutter_aab() {
     read -p "Pressione [Enter] para voltar ao menu..."
 }
 
+# Selecionar ou digitar o Slug da organização (CT) do FitFlow
+select_organization() {
+    local slugs=()
+    local names=()
+    local count=0
+    
+    echo -e "${CYAN}Carregando organizações do banco de dados...${NC}"
+    
+    # Executa o script JS e captura as linhas
+    local org_list
+    org_list=$(node servidor/scripts/get_orgs.js 2>/dev/null)
+    local exit_status=$?
+    
+    if [ $exit_status -eq 0 ] && [ -n "$org_list" ]; then
+        while IFS='|' read -r slug name; do
+            if [ -n "$slug" ]; then
+                slugs+=("$slug")
+                names+=("$name")
+                count=$((count+1))
+            fi
+        done <<< "$org_list"
+    fi
+
+    if [ $count -gt 0 ]; then
+        echo -e "\n${BG_CYAN}${BOLD}     Selecione a Organização (CT) FitFlow:     ${NC}\n"
+        for ((i=0; i<count; i++)); do
+            echo -e "  ${CYAN}[$((i+1))]${NC} ${slugs[i]} (${names[i]})"
+        done
+        echo -e "  ${CYAN}[M]${NC} ⌨️  Digitar slug manualmente"
+        echo -e ""
+        echo -e "  ${RED}[0]${NC} ❌ Cancelar"
+        echo -e ""
+        
+        while true; do
+            read -p "👉 Opção [1-$count, M, 0]: " ORG_OPT
+            if [[ "$ORG_OPT" =~ ^[0-9]+$ ]] && [ "$ORG_OPT" -ge 1 ] && [ "$ORG_OPT" -le "$count" ]; then
+                local idx=$((ORG_OPT-1))
+                WL_SLUG="${slugs[idx]}"
+                return 0
+            elif [[ "$ORG_OPT" =~ ^[mM]$ ]]; then
+                echo -e ""
+                read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+                if [ -n "$WL_SLUG" ]; then
+                    return 0
+                else
+                    echo -e "${RED}Slug inválido.${NC}"
+                    return 1
+                fi
+            elif [ "$ORG_OPT" = "0" ]; then
+                WL_SLUG=""
+                return 1
+            else
+                echo -e "${RED}Opção inválida.${NC}"
+            fi
+        done
+    else
+        echo -e "${YELLOW}Aviso: Não foi possível conectar ao banco de dados ou nenhuma organização foi encontrada.${NC}"
+        echo -e ""
+        read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+        if [ -n "$WL_SLUG" ]; then
+            return 0
+        else
+            echo -e "${RED}Slug inválido.${NC}"
+            return 1
+        fi
+    fi
+}
+
 while true; do
     clear
     echo -e "${CYAN}${BOLD}"
@@ -612,8 +680,7 @@ while true; do
                     build_flutter_apk "fitflow" "lib/main_fitflow.dart" "FitFlow"
                     ;;
                 4)
-                    echo -e ""
-                    read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+                    select_organization
                     if [ -n "$WL_SLUG" ]; then
                         echo -e "${GREEN}Gerando APK White Label para o cliente '$WL_SLUG'...${NC}"
                         cd "${ROOT_DIR}/frontend" || return 1
@@ -626,22 +693,17 @@ while true; do
                             cp "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk" "$HOME/Desktop/${WL_SLUG}.apk" 2>/dev/null
                             echo -e "${GREEN}Sucesso! APK White Label copiado para: $HOME/Desktop/${WL_SLUG}.apk${NC}"
                         fi
-                    else
-                        echo -e "${RED}Slug inválido.${NC}"
                     fi
                     read -p "Pressione [Enter] para continuar..."
                     ;;
                 5)
-                    echo -e ""
-                    read -p "👉 Digite o Slug do Cliente (ex: ctjhowntopteam): " WL_SLUG
+                    select_organization
                     if [ -n "$WL_SLUG" ]; then
                         echo -e "${GREEN}Iniciando emulação White Label para o cliente '$WL_SLUG'...${NC}"
                         cd "${ROOT_DIR}/frontend" || return 1
                         export FLOWOS_API_URL="http://167.172.136.42:4000"
                         ./build_client.sh "$WL_SLUG" run
                         cd "${ROOT_DIR}"
-                    else
-                        echo -e "${RED}Slug inválido.${NC}"
                     fi
                     read -p "Pressione [Enter] para continuar..."
                     ;;
