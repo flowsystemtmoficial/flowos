@@ -693,6 +693,31 @@ export const fitflowQueries = {
     return result.rows.map(r => toConvex(r));
   },
 
+  // attendance:getMyAttendance — presenças/check-ins do aluno logado
+  'attendance:getMyAttendance': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return [];
+
+    // Busca o aluno/membro pelo email
+    const memberRes = await fitflowPool.query(
+      'SELECT id FROM members WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const member = memberRes.rows[0];
+    if (!member) return [];
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM checkins WHERE member_id = $1 ORDER BY checked_at DESC',
+      [member.id]
+    );
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      // Mapeia checkedAt para timestamp (em milissegundos) para compatibilidade com o app do aluno
+      conv.timestamp = r.checked_at instanceof Date ? r.checked_at.getTime() : new Date(r.checked_at).getTime();
+      return conv;
+    });
+  },
+
   // tutorials:listAdmin — tutoriais da academia
   'tutorials:listAdmin': async (req, args) => {
     const user = await getFitflowUser(req);

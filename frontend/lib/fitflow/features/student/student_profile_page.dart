@@ -11,6 +11,7 @@ import 'student_onboarding_page.dart';
 import 'about_app_page.dart';
 import 'student_tutorials_page.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 class StudentProfilePage extends ConsumerStatefulWidget {
   const StudentProfilePage({super.key});
@@ -95,9 +96,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                 ),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: Color(0xFFFF6D00),
+                  color: ClientConfig.primaryColor,
                 ),
                 title: const Text(
                   'Escolher da Galeria',
@@ -106,9 +107,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                 onTap: () => context.pop(ImageSource.gallery),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: Color(0xFFFF6D00),
+                  color: ClientConfig.primaryColor,
                 ),
                 title: const Text(
                   'Tirar Foto',
@@ -356,7 +357,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF6D00),
+                    backgroundColor: ClientConfig.primaryColor,
                   ),
                   child: isUpdating
                       ? const SizedBox(
@@ -392,7 +393,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+        borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
       ),
     );
   }
@@ -411,9 +412,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
         centerTitle: true,
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
               ),
             )
           : _error != null
@@ -469,20 +470,18 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                       children: [
                         CircleAvatar(
                           radius: 38,
-                          backgroundColor: const Color(
-                            0xFFFF6D00,
-                          ).withValues(alpha: 0.1),
+                          backgroundColor: ClientConfig.primaryColor.withValues(alpha: 0.1),
                           child: CircleAvatar(
                             radius: 36,
                             backgroundColor: const Color(0xFF1A1A1A),
                             child: _isUploadingPhoto
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.0,
                                       valueColor: AlwaysStoppedAnimation<Color>(
-                                        Color(0xFFFF6D00),
+                                        ClientConfig.primaryColor,
                                       ),
                                     ),
                                   )
@@ -496,17 +495,17 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                                       fit: BoxFit.cover,
                                       errorBuilder:
                                           (context, error, stackTrace) =>
-                                              const Icon(
+                                              Icon(
                                                 Icons.person,
                                                 size: 40,
-                                                color: Color(0xFFFF6D00),
+                                                color: ClientConfig.primaryColor,
                                               ),
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.person,
                                     size: 40,
-                                    color: Color(0xFFFF6D00),
+                                    color: ClientConfig.primaryColor,
                                   ),
                           ),
                         ),
@@ -516,12 +515,12 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                             right: 0,
                             child: Container(
                               padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFFF6D00),
+                              decoration: BoxDecoration(
+                                color: ClientConfig.primaryColor,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
-                                Icons.camera_alt_outlined,
+                               Icons.camera_alt_outlined,
                                 size: 12,
                                 color: Colors.white,
                               ),
@@ -540,9 +539,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Aluno FightFlow',
-                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                  Text(
+                    'Aluno ${ClientConfig.appName}',
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                   const SizedBox(height: 12),
                   // CT Code and Name Badge
@@ -606,7 +605,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: const Text('Código do CT copiado!'),
-                                backgroundColor: const Color(0xFFFF6D00),
+                                backgroundColor: ClientConfig.primaryColor,
                                 behavior: SnackBarBehavior.floating,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -668,9 +667,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
           Card(
             color: const Color(0xFF121212),
             child: Material(color: Colors.transparent, child: ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.receipt_long_outlined,
-                color: Color(0xFFFF6D00),
+                color: ClientConfig.primaryColor,
               ),
               title: const Text(
                 'Minhas Faturas / Mensalidades',
@@ -713,7 +712,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                       hasFaceId ? Icons.face : Icons.face_retouching_off,
                       color: hasFaceId
                           ? Colors.greenAccent
-                          : const Color(0xFFFF6D00),
+                          : ClientConfig.primaryColor,
                     ),
                     title: const Text(
                       'Reconhecimento Facial (Face ID)',
@@ -772,9 +771,9 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                 if (isActualAdmin) ...[
                   const Divider(color: Colors.white10, height: 1),
                   Material(color: Colors.transparent, child: ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.admin_panel_settings_outlined,
-                      color: Color(0xFFFF6D00),
+                      color: ClientConfig.primaryColor,
                     ),
                     title: const Text(
                       'Voltar para Admin',
@@ -838,7 +837,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                               _handleLogout();
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF6D00),
+                              backgroundColor: ClientConfig.primaryColor,
                             ),
                             child: const Text(
                               'Sair',
@@ -903,7 +902,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                     color: Colors.redAccent,
                   ),
                   title: Text(
-                    'Aluno Fit Flow',
+                    'Aluno ${ClientConfig.appName}',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.5),
                       fontSize: 13,

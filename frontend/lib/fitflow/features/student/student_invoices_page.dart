@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 class StudentInvoicesPage extends ConsumerStatefulWidget {
   const StudentInvoicesPage({super.key});
@@ -192,11 +193,11 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: Colors.white10),
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.refresh, color: Color(0xFFFF6D00)),
-            SizedBox(width: 10),
-            Text(
+            Icon(Icons.refresh, color: ClientConfig.primaryColor),
+            const SizedBox(width: 10),
+            const Text(
               'Reiniciar Pagamento',
               style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
             ),
@@ -216,9 +217,9 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
           ),
           TextButton(
             onPressed: () => context.pop(true),
-            child: const Text(
+            child: Text(
               'Reiniciar',
-              style: TextStyle(color: Color(0xFFFF6D00), fontWeight: FontWeight.bold),
+              style: TextStyle(color: ClientConfig.primaryColor, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -268,11 +269,11 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: Colors.white10),
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.payments, color: Color(0xFFFF6D00)),
-              SizedBox(width: 10),
-              Text(
+              Icon(Icons.payments, color: ClientConfig.primaryColor),
+              const SizedBox(width: 10),
+              const Text(
                 'Pagamento no CT',
                 style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
               ),
@@ -326,9 +327,9 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
           actions: [
             TextButton(
               onPressed: () => context.pop(),
-              child: const Text(
+              child: Text(
                 'Entendi',
-                style: TextStyle(color: Color(0xFFFF6D00), fontWeight: FontWeight.bold),
+                style: TextStyle(color: ClientConfig.primaryColor, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -411,7 +412,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
             ),
           ),
           _isLoading
-              ? const Center(
+              ? Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -419,12 +420,12 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                         width: 48,
                         height: 48,
                         child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                          valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                           strokeWidth: 3,
                         ),
                       ),
-                      SizedBox(height: 16),
-                      Text(
+                      const SizedBox(height: 16),
+                      const Text(
                         'Carregando financeiro...',
                         style: TextStyle(color: Colors.white54, fontSize: 14),
                       ),
@@ -465,7 +466,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                                     icon: const Icon(Icons.refresh),
                                     label: const Text('Tentar Novamente'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFFF6D00),
+                                      backgroundColor: ClientConfig.primaryColor,
                                     ),
                                   ),
                                 ],
@@ -477,7 +478,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                     )
                   : RefreshIndicator(
                       onRefresh: _loadData,
-                      color: const Color(0xFFFF6D00),
+                      color: ClientConfig.primaryColor,
                       backgroundColor: const Color(0xFF231F1C),
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -813,7 +814,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF6D00),
+                    backgroundColor: ClientConfig.primaryColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
@@ -893,7 +894,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                     ),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF6D00),
+                    backgroundColor: ClientConfig.primaryColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(

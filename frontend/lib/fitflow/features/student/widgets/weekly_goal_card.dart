@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/training_goal_provider.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/config/client_config.dart';
 
 class WeeklyGoalCard extends ConsumerWidget {
   final int classesAttendedThisWeek;
@@ -69,12 +70,12 @@ class WeeklyGoalCard extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: (isGoalReached ? Colors.greenAccent : const Color(0xFFFFC107)).withValues(alpha: 0.1),
+                      color: (isGoalReached ? Colors.greenAccent : ClientConfig.secondaryColor).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       isGoalReached ? Icons.workspace_premium_rounded : Icons.trending_up_rounded,
-                      color: isGoalReached ? Colors.greenAccent : const Color(0xFFFFC107),
+                      color: isGoalReached ? Colors.greenAccent : ClientConfig.secondaryColor,
                       size: 24,
                     ),
                   ),
@@ -119,12 +120,12 @@ class WeeklyGoalCard extends ConsumerWidget {
                           gradient: LinearGradient(
                             colors: isGoalReached 
                               ? [Colors.greenAccent, Colors.tealAccent]
-                              : [const Color(0xFFFFC107), const Color(0xFFFF6D00)],
+                              : [ClientConfig.secondaryColor, ClientConfig.primaryColor],
                           ),
                           borderRadius: BorderRadius.circular(4),
                           boxShadow: [
                             BoxShadow(
-                              color: (isGoalReached ? Colors.greenAccent : const Color(0xFFFFC107)).withValues(alpha: 0.3),
+                              color: (isGoalReached ? Colors.greenAccent : ClientConfig.secondaryColor).withValues(alpha: 0.3),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -180,10 +181,10 @@ class WeeklyGoalCard extends ConsumerWidget {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFFF6D00) : Colors.white.withValues(alpha: 0.05),
+                          color: isSelected ? ClientConfig.primaryColor : Colors.white.withValues(alpha: 0.05),
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: isSelected ? const Color(0xFFFF6D00) : Colors.white10,
+                            color: isSelected ? ClientConfig.primaryColor : Colors.white10,
                           ),
                         ),
                         child: Center(

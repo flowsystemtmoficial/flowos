@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../graduation_journey_page.dart';
+import '../../../core/config/client_config.dart';
 
 class GraduationProgress extends StatelessWidget {
   const GraduationProgress({super.key});
@@ -56,17 +57,17 @@ class GraduationProgress extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFF6D00).withValues(alpha: 0.1),
+                        color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFFF6D00).withValues(alpha: 0.15), width: 1),
+                        border: Border.all(color: ClientConfig.primaryColor.withValues(alpha: 0.15), width: 1),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.auto_awesome_rounded, size: 12, color: Color(0xFFFF6D00)),
-                          SizedBox(width: 6),
+                          Icon(Icons.auto_awesome_rounded, size: 12, color: ClientConfig.primaryColor),
+                          const SizedBox(width: 6),
                           Text(
                             'Ver Jornada',
-                            style: TextStyle(color: Color(0xFFFF6D00), fontSize: 10, fontWeight: FontWeight.w900),
+                            style: TextStyle(color: ClientConfig.primaryColor, fontSize: 10, fontWeight: FontWeight.w900),
                           ),
                         ],
                       ),
@@ -104,13 +105,13 @@ class GraduationProgress extends StatelessWidget {
                           height: 10,
                           width: constraints.maxWidth * progress,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFFF6D00), Color(0xFFFFC107)],
+                            gradient: LinearGradient(
+                              colors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
                             ),
                             borderRadius: BorderRadius.circular(5),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+                                color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                                 blurRadius: 10,
                                 offset: const Offset(0, 2),
                               ),
@@ -141,11 +142,11 @@ class GraduationProgress extends StatelessWidget {
                     ),
                     Text(
                       '${(progress * 100).toInt()}%',
-                      style: const TextStyle(
-                        color: Color(0xFFFF6D00), 
+                      style: TextStyle(
+                        color: ClientConfig.primaryColor, 
                         fontSize: 15, 
                         fontWeight: FontWeight.w900,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 
 
 class StudentAttendancePage extends ConsumerStatefulWidget {
@@ -121,9 +122,9 @@ class _StudentAttendancePageState extends ConsumerState<StudentAttendancePage> {
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
               ),
             )
           : _error != null
@@ -157,7 +158,7 @@ class _StudentAttendancePageState extends ConsumerState<StudentAttendancePage> {
 
     return RefreshIndicator(
       onRefresh: _loadData,
-      color: const Color(0xFFFF6D00),
+      color: ClientConfig.primaryColor,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20.0),
@@ -181,7 +182,7 @@ class _StudentAttendancePageState extends ConsumerState<StudentAttendancePage> {
                     Icon(
                       checkedInToday ? Icons.check_circle : Icons.sports_mma_outlined,
                       size: 64,
-                      color: checkedInToday ? Colors.greenAccent : const Color(0xFFFF6D00),
+                      color: checkedInToday ? Colors.greenAccent : ClientConfig.primaryColor,
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -293,10 +294,10 @@ class _StudentAttendancePageState extends ConsumerState<StudentAttendancePage> {
                         leading: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF6D00).withValues(alpha: 0.1),
+                            color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.fitness_center_outlined, color: Color(0xFFFF6D00), size: 20),
+                          child: Icon(Icons.fitness_center_outlined, color: ClientConfig.primaryColor, size: 20),
                         ),
                         title: Text(
                           capitalizedDate,

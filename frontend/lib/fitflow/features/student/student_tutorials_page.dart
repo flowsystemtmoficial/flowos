@@ -4,7 +4,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_provider.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 
 class StudentTutorialsPage extends ConsumerStatefulWidget {
@@ -136,7 +136,7 @@ class _StudentTutorialsPageState extends ConsumerState<StudentTutorialsPage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppTheme.primaryColor.withValues(alpha: 0.10),
+                    ClientConfig.primaryColor.withValues(alpha: 0.10),
                     Colors.transparent,
                   ],
                 ),
@@ -145,7 +145,7 @@ class _StudentTutorialsPageState extends ConsumerState<StudentTutorialsPage> {
           ),
 
           _isLoading
-              ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(AppTheme.primaryColor)))
+              ? Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(ClientConfig.primaryColor)))
               : _error != null
                   ? Center(
                       child: Padding(
@@ -163,7 +163,7 @@ class _StudentTutorialsPageState extends ConsumerState<StudentTutorialsPage> {
                             const SizedBox(height: 24),
                             ElevatedButton(
                               onPressed: _loadTutorials,
-                              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
+                              style: ElevatedButton.styleFrom(backgroundColor: ClientConfig.primaryColor),
                               child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
                             ),
                           ],
@@ -218,7 +218,7 @@ class _StudentTutorialsPageState extends ConsumerState<StudentTutorialsPage> {
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isFavorite 
-                                      ? AppTheme.primaryColor.withValues(alpha: 0.2) 
+                                      ? ClientConfig.primaryColor.withValues(alpha: 0.2) 
                                       : Colors.white.withValues(alpha: 0.05),
                                   width: 1,
                                 ),
@@ -300,7 +300,7 @@ class _StudentTutorialsPageState extends ConsumerState<StudentTutorialsPage> {
                                                   onTap: () => _toggleFavorite(id),
                                                   child: Icon(
                                                     isFavorite ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                                                    color: isFavorite ? AppTheme.primaryColor : Colors.white24,
+                                                    color: isFavorite ? ClientConfig.primaryColor : Colors.white24,
                                                     size: 20,
                                                   ),
                                                 ),
@@ -509,9 +509,9 @@ class _VideoPlayerWebViewPageState extends ConsumerState<VideoPlayerWebViewPage>
               children: [
                 WebViewWidget(controller: _controller),
                 if (_isLoading)
-                  const Center(
-                    child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(AppTheme.primaryColor)),
-                  ),
+                                  Center(
+                                    child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(ClientConfig.primaryColor)),
+                                  ),
               ],
             ),
           ),

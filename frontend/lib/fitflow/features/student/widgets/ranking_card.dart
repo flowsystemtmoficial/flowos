@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/config/client_config.dart';
 
 class RankingCard extends StatelessWidget {
   const RankingCard({super.key});
@@ -40,7 +41,7 @@ class RankingCard extends StatelessWidget {
                       letterSpacing: 1.5,
                     ),
                   ),
-                  const Icon(Icons.emoji_events_outlined, size: 16, color: Color(0xFFFFC107)),
+                  Icon(Icons.emoji_events_outlined, size: 16, color: ClientConfig.secondaryColor),
                 ],
               ),
               const SizedBox(height: 16),
@@ -53,7 +54,7 @@ class RankingCard extends StatelessWidget {
                       height: 24,
                       decoration: BoxDecoration(
                         color: (item['pos'] as int) <= 3 
-                            ? const Color(0xFFFFC107).withValues(alpha: 0.15) 
+                            ? ClientConfig.secondaryColor.withValues(alpha: 0.15) 
                             : Colors.white.withValues(alpha: 0.05),
                         shape: BoxShape.circle,
                       ),
@@ -61,7 +62,7 @@ class RankingCard extends StatelessWidget {
                         child: Text(
                           '${item['pos']}',
                           style: TextStyle(
-                            color: (item['pos'] as int) <= 3 ? const Color(0xFFFFC107) : Colors.white54,
+                            color: (item['pos'] as int) <= 3 ? ClientConfig.secondaryColor : Colors.white54,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -73,7 +74,7 @@ class RankingCard extends StatelessWidget {
                       child: Text(
                         item['name'] as String,
                         style: TextStyle(
-                          color: item['isMe'] == true ? const Color(0xFFFF6D00) : Colors.white70,
+                          color: item['isMe'] == true ? ClientConfig.primaryColor : Colors.white70,
                           fontWeight: item['isMe'] == true ? FontWeight.bold : FontWeight.normal,
                           fontSize: 14,
                         ),

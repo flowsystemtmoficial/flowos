@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 class GraduationJourneyPage extends StatelessWidget {
   const GraduationJourneyPage({super.key});
@@ -53,12 +54,12 @@ class GraduationJourneyPage extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [const Color(0xFFFF6D00).withValues(alpha: 0.2), Colors.transparent],
+          colors: [ClientConfig.primaryColor.withValues(alpha: 0.2), Colors.transparent],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFFF6D00).withValues(alpha: 0.2)),
+        border: Border.all(color: ClientConfig.primaryColor.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -136,24 +137,24 @@ class GraduationJourneyPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFC107).withValues(alpha: 0.05),
+        color: ClientConfig.secondaryColor.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFFFC107).withValues(alpha: 0.2)),
+        border: Border.all(color: ClientConfig.secondaryColor.withValues(alpha: 0.2)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.lightbulb_outline_rounded, color: Color(0xFFFFC107), size: 28),
-          SizedBox(width: 16),
+          Icon(Icons.lightbulb_outline_rounded, color: ClientConfig.secondaryColor, size: 28),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Dica do Mestre',
-                  style: TextStyle(color: Color(0xFFFFC107), fontSize: 14, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: ClientConfig.secondaryColor, fontSize: 14, fontWeight: FontWeight.bold),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   'Foque na repetição básica das quedas. Uma boa base começa por saber cair com segurança.',
                   style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
                 ),

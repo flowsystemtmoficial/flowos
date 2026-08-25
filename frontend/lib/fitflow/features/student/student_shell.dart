@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/notifications/push_notification_service.dart';
 import 'student_onboarding_page.dart';
+import '../../core/config/client_config.dart';
 
 class StudentShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -131,11 +132,11 @@ class _StudentShellState extends ConsumerState<StudentShell> {
     debugPrint('StudentShell: building. isViewingAsStudent=$isViewingAsStudent, isLoadingOnboarding=$_isLoadingOnboarding');
 
     if (_isLoadingOnboarding) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF000000),
+      return Scaffold(
+        backgroundColor: const Color(0xFF000000),
         body: Center(
           child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+            valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
           ),
         ),
       );
@@ -155,7 +156,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
 
     final adminBanner = (isActualAdmin && isViewingAsStudent)
         ? Container(
-            color: const Color(0xFFFF6D00),
+            color: ClientConfig.primaryColor,
             width: double.infinity,
             padding: EdgeInsets.only(
               top: MediaQuery.of(context).padding.top + 6,
@@ -363,15 +364,17 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                     height: 34,
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF6D00),
+                      color: ClientConfig.primaryColor,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Image.asset('assets/images/logo-atualizada.png', fit: BoxFit.contain),
+                    child: ClientConfig.logoUrl.isNotEmpty
+                        ? Image.network(ClientConfig.logoUrl, fit: BoxFit.contain)
+                        : Image.asset('assets/images/logo-atualizada.png', fit: BoxFit.contain),
                   ),
                   const SizedBox(width: 10),
-                  const Text(
-                    'FIT FLOW',
-                    style: TextStyle(
+                  Text(
+                    ClientConfig.appName.toUpperCase(),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
@@ -406,7 +409,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? const Color(0xFF00F0FF).withValues(alpha: 0.12)
+                            ? ClientConfig.primaryColor.withValues(alpha: 0.12)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -415,7 +418,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                           Icon(
                             isSelected ? item.activeIcon : item.icon,
                             color: isSelected
-                                ? const Color(0xFF00F0FF)
+                                ? ClientConfig.primaryColor
                                 : Colors.white38,
                             size: 22,
                           ),
@@ -424,7 +427,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                             item.label,
                             style: TextStyle(
                               color: isSelected
-                                  ? const Color(0xFF00F0FF)
+                                  ? ClientConfig.primaryColor
                                   : Colors.white54,
                               fontWeight: isSelected
                                   ? FontWeight.bold
@@ -437,8 +440,8 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                             Container(
                               width: 4,
                               height: 4,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF00F0FF),
+                              decoration: BoxDecoration(
+                                color: ClientConfig.primaryColor,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -480,13 +483,13 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: isSelected
-                  ? const Color(0xFF00F0FF).withValues(alpha: 0.12)
+                  ? ClientConfig.primaryColor.withValues(alpha: 0.12)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
               isSelected ? activeIcon : icon,
-              color: isSelected ? const Color(0xFF00F0FF) : Colors.white38,
+              color: isSelected ? ClientConfig.primaryColor : Colors.white38,
               size: 24,
             ),
           ),
@@ -496,7 +499,7 @@ class _StudentShellState extends ConsumerState<StudentShell> {
             style: TextStyle(
               fontSize: 10,
               fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-              color: isSelected ? const Color(0xFF00F0FF) : Colors.white38,
+              color: isSelected ? ClientConfig.primaryColor : Colors.white38,
               letterSpacing: 0.2,
             ),
             child: Text(label),

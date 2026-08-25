@@ -75,6 +75,7 @@ import '../../features/admin/sponsor_plan_edit_page.dart';
 // Student Imports
 import '../../features/student/student_shell.dart';
 import '../../features/student/student_dashboard_page.dart';
+import '../../features/student/student_command_center_screen.dart';
 import '../../features/student/student_attendance_page.dart';
 import '../../features/student/student_events_page.dart';
 import '../../features/student/student_store_page.dart';
@@ -588,8 +589,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/aluno/painel',
-                builder: (context, state) => const StudentDashboardPage(),
+                builder: (context, state) => const StudentCommandCenterScreen(),
                 routes: [
+                  GoRoute(
+                    path: 'dashboard',
+                    builder: (context, state) => const StudentDashboardPage(),
+                  ),
                   GoRoute(
                     path: 'notificacoes',
                     builder: (context, state) => const NotificationsPage(),

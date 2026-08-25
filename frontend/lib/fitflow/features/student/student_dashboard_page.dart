@@ -4,17 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/notifications/notifications_page.dart';
+import '../../core/config/client_config.dart';
 import '../../core/network/error_handler.dart';
 import '../../core/services/cache_service.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/greeting_widget.dart';
 import '../../core/widgets/app_shimmer.dart';
-import 'widgets/financial_card.dart';
 import 'widgets/modality_card.dart';
-import 'widgets/graduation_progress.dart';
-import 'widgets/weekly_goal_card.dart';
-import 'widgets/announcement_carousel.dart';
-import 'widgets/ranking_card.dart';
 import 'package:go_router/go_router.dart';
 
 class StudentDashboardPage extends ConsumerStatefulWidget {
@@ -164,7 +160,7 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    backgroundColor: const Color(0xFFFF6D00),
+                    backgroundColor: ClientConfig.primaryColor,
                     child: const Icon(Icons.notifications_outlined, color: Colors.white70),
                   )
                 : const Icon(Icons.notifications_outlined, color: Colors.white70),
@@ -202,7 +198,7 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
                         _handleLogout();
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF6D00),
+                        backgroundColor: ClientConfig.primaryColor,
                       ),
                       child: const Text('Sair'),
                     ),
@@ -250,7 +246,7 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
                                     icon: const Icon(Icons.refresh),
                                     label: const Text('Tentar Novamente'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFFF6D00),
+                                      backgroundColor: ClientConfig.primaryColor,
                                     ),
                                   ),
                                 ],
@@ -262,7 +258,7 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
                     )
                   : RefreshIndicator(
                       onRefresh: _fetchProfile,
-                      color: const Color(0xFFFF6D00),
+                      color: ClientConfig.primaryColor,
                       backgroundColor: const Color(0xFF231F1C),
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -289,50 +285,12 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
                             ),
                             const SizedBox(height: 24),
                             
-                            // NEW: Announcement Wall
-                            _buildAnimatedWidget(
-                              delay: 80,
-                              child: const AnnouncementCarousel(),
-                            ),
-                            const SizedBox(height: 24),
-
-                            // NEW: Weekly Training Goal
-                            _buildAnimatedWidget(
-                              delay: 100,
-                              child: const WeeklyGoalCard(classesAttendedThisWeek: 2), // Mock value
-                            ),
-                            const SizedBox(height: 16),
-                            
-                            // Financial Status Card
-                            _buildAnimatedWidget(
-                              delay: 120,
-                              child: FinancialCard(
-                                member: _profile?['member'] ?? {},
-                                onRefresh: _fetchProfile,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            
                             // Class Info Card
                             _buildAnimatedWidget(
                               delay: 200,
                               child: ModalityCard(
                                 member: _profile?['member'] ?? {},
                               ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // NEW: Attendance Ranking
-                            _buildAnimatedWidget(
-                              delay: 210,
-                              child: const RankingCard(),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Graduation Progress
-                            _buildAnimatedWidget(
-                              delay: 220,
-                              child: const GraduationProgress(),
                             ),
                           ],
                         ),
@@ -413,14 +371,14 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFF6D00), Color(0xFFFFC107)],
+            gradient: LinearGradient(
+              colors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+                color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -435,8 +393,8 @@ class _StudentDashboardPageState extends ConsumerState<StudentDashboardPage> wit
             child: (member['avatarUrl'] == null || member['avatarUrl'].toString().isEmpty)
                 ? Text(
                     name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'A',
-                    style: const TextStyle(
-                      color: Color(0xFFFF6D00),
+                    style: TextStyle(
+                      color: ClientConfig.primaryColor,
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
                     ),

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/services/face_recognition_service.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 
 class FaceRegistrationPage extends ConsumerStatefulWidget {
@@ -161,7 +161,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
         actions: [
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             ),
@@ -220,7 +220,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
               Center(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
+                    backgroundColor: ClientConfig.primaryColor,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
                   ),
@@ -281,7 +281,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppTheme.primaryColor.withValues(alpha: 0.12),
+                    ClientConfig.primaryColor.withValues(alpha: 0.12),
                     Colors.transparent,
                   ],
                 ),
@@ -333,8 +333,8 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+                        CircularProgressIndicator(
+                          valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                         ),
                         const SizedBox(height: 24),
                         Text(
@@ -379,13 +379,13 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.face_unlock_outlined,
                 size: 80,
-                color: AppTheme.primaryColor,
+                color: ClientConfig.primaryColor,
               ),
             ),
           ),
@@ -427,7 +427,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
             builder: (context, loaded, child) {
               return ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
+                  backgroundColor: ClientConfig.primaryColor,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
@@ -450,10 +450,10 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withValues(alpha: 0.1),
+            color: ClientConfig.primaryColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: AppTheme.primaryColor, size: 24),
+          child: Icon(icon, color: ClientConfig.primaryColor, size: 24),
         ),
         const SizedBox(width: 16),
         Expanded(
@@ -494,10 +494,10 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
                   color: isCompleted
                       ? Colors.greenAccent
                       : isActive
-                          ? AppTheme.primaryColor
+                          ? ClientConfig.primaryColor
                           : Colors.white.withValues(alpha: 0.1),
                   boxShadow: isActive
-                      ? [BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: 1)]
+                      ? [BoxShadow(color: ClientConfig.primaryColor.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: 1)]
                       : null,
                 ),
               );
@@ -519,11 +519,11 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
                             color: Colors.black,
                             borderRadius: BorderRadius.circular(180),
                             border: Border.all(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.8),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.8),
                               width: 4,
                             ),
                             boxShadow: [
-                              BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.2), blurRadius: 20, spreadRadius: 5)
+                              BoxShadow(color: ClientConfig.primaryColor.withValues(alpha: 0.2), blurRadius: 20, spreadRadius: 5)
                             ]
                           ),
                           child: ClipRRect(
@@ -552,7 +552,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
                         ),
                       ],
                     )
-                  : const CircularProgressIndicator(color: AppTheme.primaryColor),
+                  : CircularProgressIndicator(color: ClientConfig.primaryColor),
             ),
           ),
 
@@ -575,7 +575,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
 
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
@@ -617,7 +617,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
     return Icon(
       iconData,
       size: size,
-      color: AppTheme.primaryColor,
+      color: ClientConfig.primaryColor,
     );
   }
 
@@ -693,7 +693,7 @@ class _FaceRegistrationPageState extends ConsumerState<FaceRegistrationPage> {
 
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),

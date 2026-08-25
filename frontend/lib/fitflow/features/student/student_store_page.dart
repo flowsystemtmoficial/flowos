@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 class StudentStorePage extends ConsumerStatefulWidget {
   const StudentStorePage({super.key});
@@ -197,7 +198,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF6D00),
+                    backgroundColor: ClientConfig.primaryColor,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -342,7 +343,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                             _purchaseProduct(product, qty);
                           },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6D00),
+                      backgroundColor: ClientConfig.primaryColor,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
@@ -423,7 +424,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: currentIndex == index
-                              ? const Color(0xFFFF6D00)
+                              ? ClientConfig.primaryColor
                               : Colors.white38,
                         ),
                       ),
@@ -469,9 +470,9 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
               ),
             )
           : _error != null
@@ -492,7 +493,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                         ElevatedButton(
                           onPressed: _loadStoreData,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF6D00),
+                            backgroundColor: ClientConfig.primaryColor,
                             foregroundColor: Colors.white,
                           ),
                           child: const Text('Tentar Novamente'),
@@ -560,7 +561,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                                 child: Image.network(
                                   imageUrls.first,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => const Icon(Icons.shopping_bag_outlined, color: Color(0xFFFF6D00), size: 30),
+                                  errorBuilder: (context, error, stackTrace) => Icon(Icons.shopping_bag_outlined, color: ClientConfig.primaryColor, size: 30),
                                 ),
                               ),
                               if (imageUrls.length > 1)
@@ -582,7 +583,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                                 ),
                             ],
                           )
-                        : const Icon(Icons.shopping_bag_outlined, color: Color(0xFFFF6D00), size: 30),
+                        : Icon(Icons.shopping_bag_outlined, color: ClientConfig.primaryColor, size: 30),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -621,7 +622,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                               ElevatedButton(
                                 onPressed: hasStock ? () => _openPurchaseModal(product) : null,
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFFF6D00),
+                                  backgroundColor: ClientConfig.primaryColor,
                                   foregroundColor: Colors.white,
                                   disabledBackgroundColor: Colors.white10,
                                   disabledForegroundColor: Colors.white30,

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/config/client_config.dart';
 
 class ModalityCard extends StatelessWidget {
   final Map<String, dynamic> member;
@@ -41,16 +42,16 @@ class ModalityCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          const Color(0xFFFF6D00).withValues(alpha: 0.2),
-                          const Color(0xFFFF6D00).withValues(alpha: 0.1),
+                          ClientConfig.primaryColor.withValues(alpha: 0.2),
+                          ClientConfig.primaryColor.withValues(alpha: 0.1),
                         ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFFF6D00).withValues(alpha: 0.2), width: 1),
+                      border: Border.all(color: ClientConfig.primaryColor.withValues(alpha: 0.2), width: 1),
                     ),
-                    child: const Icon(Icons.sports_mma_outlined, color: Color(0xFFFF6D00), size: 26),
+                    child: Icon(Icons.sports_mma_outlined, color: ClientConfig.primaryColor, size: 26),
                   ),
                   const SizedBox(width: 18),
                   Expanded(

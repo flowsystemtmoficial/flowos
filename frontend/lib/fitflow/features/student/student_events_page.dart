@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:add_2_calendar/add_2_calendar.dart';
 import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
+import '../../core/config/client_config.dart';
 
 class StudentEventsPage extends ConsumerStatefulWidget {
   const StudentEventsPage({super.key});
@@ -18,7 +19,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
   List<dynamic> _events = [];
   bool _isBusy = false;
 
-  static const _orange = Color(0xFFFF6D00);
+  Color get _orange => ClientConfig.primaryColor;
 
   static const Map<String, Map<String, dynamic>> _typeMeta = {
     'graduation': {'label': 'Graduação', 'icon': Icons.military_tech_outlined, 'color': Color(0xFFFF6D00)},
@@ -220,7 +221,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
                 _buildHeader(),
                 Expanded(
                   child: _isLoading
-                      ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(_orange)))
+                      ? Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(_orange)))
                       : _error != null
                           ? _buildError()
                           : RefreshIndicator(
@@ -250,7 +251,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: _orange.withValues(alpha: 0.25)),
             ),
-            child: const Icon(Icons.event_note_outlined, color: _orange, size: 22),
+            child: Icon(Icons.event_note_outlined, color: _orange, size: 22),
           ),
           const SizedBox(width: 14),
           const Column(
@@ -280,7 +281,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
               decoration: BoxDecoration(shape: BoxShape.circle,
                 color: _orange.withValues(alpha: 0.08),
                 border: Border.all(color: _orange.withValues(alpha: 0.2))),
-              child: const Icon(Icons.event_outlined, color: _orange, size: 40)),
+              child: Icon(Icons.event_outlined, color: _orange, size: 40)),
             const SizedBox(height: 20),
             const Text('Nenhum evento agendado', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
@@ -370,7 +371,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
                     Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: _orange.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
                       child: Text('R\$ ${(priceCents / 100).toStringAsFixed(2)}',
-                          style: const TextStyle(color: _orange, fontSize: 10, fontWeight: FontWeight.bold)))
+                          style: TextStyle(color: _orange, fontSize: 10, fontWeight: FontWeight.bold)))
                   else
                     Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: const Color(0xFF66BB6A).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
