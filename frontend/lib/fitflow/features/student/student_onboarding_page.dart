@@ -8,7 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/config/client_config.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/services/face_recognition_service.dart';
 import 'package:go_router/go_router.dart';
@@ -593,19 +593,34 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(
-                              Icons.bolt,
-                              color: AppTheme.primaryColor,
-                              size: 18,
-                            ),
+                            child: ClientConfig.logoUrl.isNotEmpty
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Image.network(
+                                      ClientConfig.logoUrl,
+                                      width: 18,
+                                      height: 18,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (context, error, stackTrace) => Icon(
+                                        Icons.bolt,
+                                        color: ClientConfig.primaryColor,
+                                        size: 18,
+                                      ),
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.bolt,
+                                    color: ClientConfig.primaryColor,
+                                    size: 18,
+                                  ),
                           ),
                           const SizedBox(width: 8),
-                          const Text(
-                            'FightFlow',
-                            style: TextStyle(
+                          Text(
+                            ClientConfig.appName,
+                            style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
@@ -683,7 +698,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(3),
                                 color: _currentPage == index
-                                    ? AppTheme.primaryColor
+                                    ? ClientConfig.primaryColor
                                     : Colors.white.withValues(alpha: 0.15),
                               ),
                             ),
@@ -699,14 +714,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             child: ElevatedButton(
                               onPressed: _nextPage,
                               style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primaryColor,
+                              backgroundColor: ClientConfig.primaryColor,
                               foregroundColor: Colors.white,
                               padding: EdgeInsets.zero,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               elevation: 8,
-                              shadowColor: AppTheme.primaryColor.withValues(alpha: 0.4),
+                              shadowColor: ClientConfig.primaryColor.withValues(alpha: 0.4),
                             ),
                             child: isLastPage
                                 ? Row(
@@ -715,7 +730,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                     children: [
                                       Text(
                                         widget.isReplay ? 'Entrar' : 'Finalizar',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -783,7 +798,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                   child: Text(
                     slide.title,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
                       fontSize: 26,
                       fontWeight: FontWeight.bold,
@@ -864,7 +879,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 const Text(
-                  'Falta bem pouco! 🥋',
+                  'Falta bem pouco!',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
@@ -902,10 +917,10 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.cake_rounded, size: 80, color: AppTheme.primaryColor),
+          Icon(Icons.cake_rounded, size: 80, color: ClientConfig.primaryColor),
           const SizedBox(height: 24),
           const Text(
-            'Sua data de nascimento 📅',
+            'Sua data de nascimento',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
           ),
@@ -926,10 +941,10 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                 builder: (context, child) {
                   return Theme(
                     data: Theme.of(context).copyWith(
-                      colorScheme: const ColorScheme.dark(
-                        primary: AppTheme.primaryColor,
+                      colorScheme: ColorScheme.dark(
+                        primary: ClientConfig.primaryColor,
                         onPrimary: Colors.white,
-                        surface: Color(0xFF161616),
+                        surface: const Color(0xFF161616),
                         onSurface: Colors.white,
                       ),
                     ),
@@ -949,7 +964,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                 color: const Color(0xFF161616),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: _birthDate.isNotEmpty ? AppTheme.primaryColor : Colors.white10,
+                  color: _birthDate.isNotEmpty ? ClientConfig.primaryColor : Colors.white10,
                   width: 1.5,
                 ),
               ),
@@ -982,7 +997,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Sua foto de perfil 📸',
+            'Sua foto de perfil',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
@@ -1011,14 +1026,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: _profilePhotoPath != null
-                          ? AppTheme.primaryColor
+                          ? ClientConfig.primaryColor
                           : Colors.white24,
                       width: 3.0,
                     ),
                     boxShadow: _profilePhotoPath != null
                         ? [
                             BoxShadow(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                               blurRadius: 20,
                               spreadRadius: 2,
                             )
@@ -1086,7 +1101,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.camera_alt_outlined, color: AppTheme.primaryColor),
+                  icon: Icon(Icons.camera_alt_outlined, color: ClientConfig.primaryColor),
                   label: const Text(
                     'Tirar Foto',
                     style: TextStyle(fontWeight: FontWeight.bold),
@@ -1106,7 +1121,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.photo_library_outlined, color: AppTheme.primaryColor),
+                  icon: Icon(Icons.photo_library_outlined, color: ClientConfig.primaryColor),
                   label: const Text(
                     'Galeria',
                     style: TextStyle(fontWeight: FontWeight.bold),
@@ -1147,7 +1162,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Selecione seu Plano 💳',
+            'Selecione seu Plano',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
           ),
@@ -1160,7 +1175,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           const SizedBox(height: 24),
           Expanded(
             child: _isLoadingData
-                ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor))
+                ? Center(child: CircularProgressIndicator(color: ClientConfig.primaryColor))
                 : _dataErrorMessage != null
                     ? _buildErrorWidget()
                     : _plans.isEmpty
@@ -1171,7 +1186,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             itemBuilder: (context, index) {
                               final plan = _plans[index];
                               final isSelected = _selectedPlan?['_id'] == plan['_id'];
-                              final price = plan['amount'] as double;
+                              final price = (plan['amount'] as num?)?.toDouble() ?? 0.0;
                               final priceStr = price.toStringAsFixed(2).replaceAll('.', ',');
 
                               return GestureDetector(
@@ -1188,11 +1203,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                   padding: const EdgeInsets.all(16),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? AppTheme.primaryColor.withValues(alpha: 0.1)
+                                        ? ClientConfig.primaryColor.withValues(alpha: 0.1)
                                         : const Color(0xFF161616),
                                     borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
-                                      color: isSelected ? AppTheme.primaryColor : Colors.white12,
+                                      color: isSelected ? ClientConfig.primaryColor : Colors.white12,
                                       width: 1.5,
                                     ),
                                   ),
@@ -1204,7 +1219,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                           children: [
                                             Text(
                                               plan['name'] ?? '',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 16,
                                                 fontWeight: FontWeight.bold,
@@ -1215,7 +1230,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                               const SizedBox(height: 4),
                                               Text(
                                                 plan['description'],
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   color: Colors.white54,
                                                   fontSize: 12,
                                                 ),
@@ -1229,7 +1244,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                       const SizedBox(width: 16),
                                       Text(
                                         'R\$ $priceStr',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
@@ -1280,9 +1295,9 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           ),
           const SizedBox(height: 24),
           if (_isLoadingData)
-            const Expanded(
+            Expanded(
               child: Center(
-                child: CircularProgressIndicator(color: AppTheme.primaryColor),
+                child: CircularProgressIndicator(color: ClientConfig.primaryColor),
               ),
             )
           else if (_dataErrorMessage != null)
@@ -1335,14 +1350,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                       ),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppTheme.primaryColor.withValues(alpha: 0.12)
+                            ? ClientConfig.primaryColor.withValues(alpha: 0.12)
                             : wouldExceed
                                 ? const Color(0xFF111111)
                                 : const Color(0xFF161616),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isSelected
-                              ? AppTheme.primaryColor
+                              ? ClientConfig.primaryColor
                               : wouldExceed
                                   ? Colors.white12.withValues(alpha: 0.04)
                                   : Colors.white12,
@@ -1351,7 +1366,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                         boxShadow: isSelected
                             ? [
                                 BoxShadow(
-                                  color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                                  color: ClientConfig.primaryColor.withValues(alpha: 0.2),
                                   blurRadius: 12,
                                   offset: const Offset(0, 4),
                                 ),
@@ -1367,14 +1382,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                               height: 44,
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? AppTheme.primaryColor.withValues(alpha: 0.2)
+                                    ? ClientConfig.primaryColor.withValues(alpha: 0.2)
                                     : Colors.white.withValues(alpha: 0.06),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
                                 _modalityIcon(modality),
                                 color: isSelected
-                                    ? AppTheme.primaryColor
+                                    ? ClientConfig.primaryColor
                                     : Colors.white54,
                                 size: 22,
                               ),
@@ -1395,10 +1410,10 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             AnimatedSwitcher(
                               duration: const Duration(milliseconds: 200),
                               child: isSelected
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_circle_rounded,
                                       key: ValueKey('checked'),
-                                      color: AppTheme.primaryColor,
+                                      color: ClientConfig.primaryColor,
                                       size: 26,
                                     )
                                   : Icon(
@@ -1499,12 +1514,12 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             runSpacing: 6,
             alignment: WrapAlignment.center,
             children: chosenList.map((m) => Chip(
-              label: Text(m, style: const TextStyle(color: Colors.white, fontSize: 12)),
-              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.18),
-              side: const BorderSide(color: AppTheme.primaryColor, width: 1),
+              label: Text(m, style: TextStyle(color: Colors.white, fontSize: 12)),
+              backgroundColor: ClientConfig.primaryColor.withValues(alpha: 0.18),
+              side: BorderSide(color: ClientConfig.primaryColor, width: 1),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.sports_martial_arts_rounded, color: AppTheme.primaryColor, size: 14),
+              avatar: Icon(Icons.sports_martial_arts_rounded, color: ClientConfig.primaryColor, size: 14),
             )).toList(),
           ),
           const SizedBox(height: 12),
@@ -1515,7 +1530,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
               decoration: BoxDecoration(
                 color: const Color(0xFF1A1A1A),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
+                border: Border.all(color: ClientConfig.primaryColor.withValues(alpha: 0.3)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -1542,7 +1557,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           if (maxCat > 0 || maxMod > 0) const SizedBox(height: 12),
           Expanded(
             child: _isLoadingData
-                ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor))
+                ? Center(child: CircularProgressIndicator(color: ClientConfig.primaryColor))
                 : _dataErrorMessage != null
                     ? _buildErrorWidget()
                     : filteredCategories.isEmpty
@@ -1592,14 +1607,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                   padding: const EdgeInsets.all(16),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? AppTheme.primaryColor.withValues(alpha: 0.1)
+                                        ? ClientConfig.primaryColor.withValues(alpha: 0.1)
                                         : isDisabled
                                             ? const Color(0xFF111111)
                                             : const Color(0xFF161616),
                                     borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
                                       color: isSelected
-                                          ? AppTheme.primaryColor
+                                          ? ClientConfig.primaryColor
                                           : isDisabled
                                               ? Colors.white12.withValues(alpha: 0.04)
                                               : Colors.white12,
@@ -1616,7 +1631,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                             children: [
                                               Text(
                                                 cat['name'] ?? '',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   color: Colors.white,
                                                   fontSize: 16,
                                                   fontWeight: FontWeight.bold,
@@ -1629,7 +1644,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                                   [schedule ?? '', time ?? '']
                                                       .where((s) => s.isNotEmpty)
                                                       .join(' - '),
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     color: Colors.white54,
                                                     fontSize: 12,
                                                   ),
@@ -1646,15 +1661,15 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                                           padding: const EdgeInsets.symmetric(
                                                               horizontal: 8, vertical: 3),
                                                           decoration: BoxDecoration(
-                                                            color: AppTheme.primaryColor
+                                                            color: ClientConfig.primaryColor
                                                                 .withValues(alpha: 0.15),
                                                             borderRadius:
                                                                 BorderRadius.circular(6),
                                                           ),
                                                           child: Text(
                                                             m,
-                                                            style: const TextStyle(
-                                                              color: AppTheme.primaryColor,
+                                                            style: TextStyle(
+                                                              color: ClientConfig.primaryColor,
                                                               fontSize: 10,
                                                               fontWeight: FontWeight.bold,
                                                             ),
@@ -1675,7 +1690,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                                                   ? Icons.block_rounded
                                                   : Icons.check_box_outline_blank_rounded,
                                           color: isSelected
-                                              ? AppTheme.primaryColor
+                                              ? ClientConfig.primaryColor
                                               : isDisabled
                                                   ? Colors.white24
                                                   : Colors.white24,
@@ -1701,7 +1716,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     required IconData icon,
   }) {
     final isAtLimit = current >= max;
-    final color = isAtLimit ? Colors.orangeAccent : AppTheme.primaryColor;
+    final color = isAtLimit ? Colors.orangeAccent : ClientConfig.primaryColor;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1720,7 +1735,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
               ),
               TextSpan(
                 text: ' / $max $label',
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white54,
                   fontSize: 12,
                 ),
@@ -1735,84 +1750,88 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   Widget _buildConfirmationStep() {
     final birthDateStr = _birthDate.split('-').reversed.join('/');
     final planName = _selectedPlan?['name'] ?? '';
-    final planPrice = _selectedPlan?['amount'] as double?;
+    final planPrice = (_selectedPlan?['amount'] as num?)?.toDouble();
     final planPriceStr = planPrice != null
         ? 'R\$ ${planPrice.toStringAsFixed(2).replaceAll('.', ',')}'
         : '';
     final categoriesStr = _selectedCategories.map((c) => c['name'] as String).join(', ');
 
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_isSubmitting) ...[
-            const Center(
-              child: Column(
-                children: [
-                  CircularProgressIndicator(color: AppTheme.primaryColor),
-                  SizedBox(height: 24),
-                  Text(
-                    'Salvando sua matrícula...',
-                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ],
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_isSubmitting) ...[
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: ClientConfig.primaryColor),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Salvando sua matrícula...',
+                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ] else ...[
-            const Icon(Icons.check_circle_outline_rounded, size: 80, color: Colors.greenAccent),
-            const SizedBox(height: 20),
-            const Text(
-              'Tudo Pronto! 🚀',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Confirme seus dados antes de finalizar o cadastro.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
-            ),
-            const SizedBox(height: 28),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF111111),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildSummaryRow('Nascimento', birthDateStr),
-                  const Divider(color: Colors.white10, height: 24),
-                  _buildSummaryRow('Plano', '$planName ($planPriceStr)'),
-                  const Divider(color: Colors.white10, height: 24),
-                  _buildSummaryRow('Turmas', categoriesStr),
-                  const Divider(color: Colors.white10, height: 24),
-                  _buildSummaryRow(
-                    'Foto de Perfil',
-                    _profilePhotoPath != null ? 'Adicionada ✅' : 'Não selecionada ❌',
-                  ),
-                  const Divider(color: Colors.white10, height: 24),
-                  _buildSummaryRow(
-                    'Biometria Facial',
-                    _faceCapturedDescriptors.isNotEmpty ? 'Cadastrado ✅' : 'Não Cadastrado ❌',
-                  ),
-                ],
-              ),
-            ),
-            if (_submitErrorMessage != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                _submitErrorMessage!,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ] else ...[
+              const Icon(Icons.check_circle_outline_rounded, size: 80, color: Colors.greenAccent),
+              const SizedBox(height: 20),
+              const Text(
+                'Tudo Pronto!',
                 textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Confirme seus dados antes de finalizar o cadastro.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13),
+              ),
+              const SizedBox(height: 28),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF111111),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildSummaryRow('Nascimento', birthDateStr),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildSummaryRow('Plano', '$planName ($planPriceStr)'),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildSummaryRow('Turmas', categoriesStr),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildSummaryRow(
+                      'Foto de Perfil',
+                      _profilePhotoPath != null ? 'Adicionada ✅' : 'Não selecionada ❌',
+                    ),
+                    const Divider(color: Colors.white10, height: 24),
+                    _buildSummaryRow(
+                      'Biometria Facial',
+                      _faceCapturedDescriptors.isNotEmpty ? 'Cadastrado ✅' : 'Não Cadastrado ❌',
+                    ),
+                  ],
+                ),
+              ),
+              if (_submitErrorMessage != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  _submitErrorMessage!,
+                  style: TextStyle(color: Colors.redAccent, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1823,12 +1842,12 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
       children: [
         Text(
           label.toUpperCase(),
-          style: const TextStyle(color: AppTheme.primaryColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1),
+          style: TextStyle(color: ClientConfig.primaryColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1),
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
+          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500),
         ),
       ],
     );
@@ -1843,7 +1862,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           const SizedBox(height: 12),
           Text(
             _dataErrorMessage ?? 'Erro ao carregar dados.',
-            style: const TextStyle(color: Colors.white70, fontSize: 14),
+            style: TextStyle(color: Colors.white70, fontSize: 14),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
@@ -1865,7 +1884,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           const SizedBox(height: 12),
           Text(
             text,
-            style: const TextStyle(color: Colors.white30, fontSize: 14),
+            style: TextStyle(color: Colors.white30, fontSize: 14),
           ),
         ],
       ),
@@ -1964,12 +1983,12 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           message.contains('Nenhum rosto')
               ? 'Certifique-se de estar em um local bem iluminado, posicione seu rosto no centro e evite acessórios.'
               : message,
-          style: const TextStyle(color: Colors.white70),
+          style: TextStyle(color: Colors.white70),
         ),
         actions: [
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
             ),
@@ -2004,11 +2023,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CircularProgressIndicator(color: AppTheme.primaryColor),
+                      CircularProgressIndicator(color: ClientConfig.primaryColor),
                       const SizedBox(height: 24),
                       Text(
                         _faceStatusMessage,
-                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                        style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
@@ -2037,13 +2056,13 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.face_unlock_outlined,
                 size: 80,
-                color: AppTheme.primaryColor,
+                color: ClientConfig.primaryColor,
               ),
             ),
           ),
@@ -2085,7 +2104,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             builder: (context, loaded, child) {
               return ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
+                  backgroundColor: ClientConfig.primaryColor,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
@@ -2097,7 +2116,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                     : null,
                 child: Text(
                   loaded ? 'Iniciar Cadastro' : 'Carregando Modelos AI...',
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                 ),
               );
             },
@@ -2113,19 +2132,19 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withValues(alpha: 0.1),
+            color: ClientConfig.primaryColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: AppTheme.primaryColor, size: 24),
+          child: Icon(icon, color: ClientConfig.primaryColor, size: 24),
         ),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+              Text(title, style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(subtitle, style: TextStyle(color: Colors.white70, fontSize: 12)),
             ],
           ),
         )
@@ -2156,10 +2175,10 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                   color: isCompleted
                       ? Colors.greenAccent
                       : isActive
-                          ? AppTheme.primaryColor
+                          ? ClientConfig.primaryColor
                           : Colors.white.withValues(alpha: 0.1),
                   boxShadow: isActive
-                      ? [BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: 1)]
+                      ? [BoxShadow(color: ClientConfig.primaryColor.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: 1)]
                       : null,
                 ),
               );
@@ -2180,11 +2199,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             color: Colors.black,
                             borderRadius: BorderRadius.circular(180),
                             border: Border.all(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.8),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.8),
                               width: 4,
                             ),
                             boxShadow: [
-                              BoxShadow(color: AppTheme.primaryColor.withValues(alpha: 0.2), blurRadius: 20, spreadRadius: 5)
+                              BoxShadow(color: ClientConfig.primaryColor.withValues(alpha: 0.2), blurRadius: 20, spreadRadius: 5)
                             ]
                           ),
                           child: ClipRRect(
@@ -2212,14 +2231,14 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                         ),
                       ],
                     )
-                  : const CircularProgressIndicator(color: AppTheme.primaryColor),
+                  : CircularProgressIndicator(color: ClientConfig.primaryColor),
             ),
           ),
 
           const SizedBox(height: 24),
           Text(
             info['title']!,
-            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+            style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
@@ -2227,7 +2246,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             padding: const EdgeInsets.symmetric(horizontal: 20.0),
             child: Text(
               info['desc']!,
-              style: const TextStyle(color: Colors.white54, fontSize: 13, height: 1.4),
+              style: TextStyle(color: Colors.white54, fontSize: 13, height: 1.4),
               textAlign: TextAlign.center,
             ),
           ),
@@ -2235,7 +2254,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
 
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
@@ -2277,7 +2296,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     return Icon(
       iconData,
       size: size,
-      color: AppTheme.primaryColor,
+      color: ClientConfig.primaryColor,
     );
   }
 
@@ -2335,7 +2354,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             color: Colors.black.withValues(alpha: 0.6),
                             child: Text(
                               ['Frente', 'Esquerda', 'Direita', 'Cima', 'Baixo'][index],
-                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -2352,7 +2371,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
 
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: ClientConfig.primaryColor,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
@@ -2411,61 +2430,23 @@ class WelcomeIllustration extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return SizedBox(
-      width: 200,
-      height: 200,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 140,
-            height: 140,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.primaryColor.withValues(alpha: 0.1),
-              border: Border.all(
-                color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                width: 1.5,
-              ),
-            ),
-          ),
-          Container(
-            width: 170,
-            height: 170,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppTheme.primaryColor.withValues(alpha: 0.05),
-                width: 1.0,
-              ),
-            ),
-          ),
-          Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFF6D00), Color(0xFFFFC107)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.4),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.sports_mma_rounded,
-              color: Colors.black,
-              size: 50,
-            ),
-          ),
-        ],
-      ),
+    if (ClientConfig.logoUrl.isNotEmpty) {
+      return Image.network(
+        ClientConfig.logoUrl,
+        width: 120,
+        height: 120,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => Icon(
+          Icons.sports_mma_rounded,
+          color: ClientConfig.primaryColor,
+          size: 80,
+        ),
+      );
+    }
+    return Icon(
+      Icons.sports_mma_rounded,
+      color: ClientConfig.primaryColor,
+      size: 80,
     );
   }
 }

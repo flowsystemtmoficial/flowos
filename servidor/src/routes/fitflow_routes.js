@@ -446,6 +446,7 @@ export const fitflowQueries = {
       memberBirthDate: member?.birthDate ? new Date(member.birthDate).getTime() : undefined,
       memberPlanId: member?.planId,
       memberCategoryId: member?.categoryId,
+      onboardingCompleted: !!(member && member.birthDate && member.planId && member.categoryId),
     };
   },
 
@@ -1503,6 +1504,38 @@ export const fitflowQueries = {
 };
 
 export const fitflowMutations = {
+  // students:completeStudentOnboarding — finaliza o onboarding do aluno salvando data de nascimento, plano e modalidade
+  'students:completeStudentOnboarding': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user) throw new Error('Não autorizado.');
+
+    const { birthDate, planId, categoryIds } = args;
+    if (!birthDate) throw new Error('Data de nascimento é obrigatória.');
+    if (!planId) throw new Error('Plano é obrigatório.');
+    if (!categoryIds || categoryIds.length === 0) throw new Error('Selecione pelo menos uma modalidade.');
+
+    const birthDateValue = new Date(birthDate);
+    const firstCategoryId = categoryIds[0];
+    const modalitiesJson = JSON.stringify(categoryIds);
+
+    await fitflowPool.query(
+      `UPDATE members 
+       SET birth_date = $1, plan_id = $2, category_id = $3, modalities = $4, updated_at = NOW()
+       WHERE email = $5 AND organization_id = $6`,
+      [birthDateValue, planId, firstCategoryId, modalitiesJson, user.email, user.organization_id]
+    );
+
+    return { success: true };
+  },
+
+  // students:completeStudentOnboardingBypass — contorna o onboarding do aluno se ele já estiver pré-registrado
+  'students:completeStudentOnboardingBypass': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user) throw new Error('Não autorizado.');
+
+    return { success: true };
+  },
+
   // organizations:updateBranding — atualiza as cores e o nome de uma organização no FitFlow (para o admin do FGA)
   'organizations:updateBranding': async (req, args) => {
     const {
