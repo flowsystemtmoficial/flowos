@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/config/client_config.dart';
 
 class ChatBubble extends ConsumerStatefulWidget {
   final String message;
@@ -74,7 +74,7 @@ class _ChatBubbleState extends ConsumerState<ChatBubble>
               decoration: BoxDecoration(
                 color: widget.isBot
                     ? const Color(0xFF1C1C1E)
-                    : AppTheme.primaryColor,
+                    : ClientConfig.primaryColor,
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(18),
                   topRight: const Radius.circular(18),

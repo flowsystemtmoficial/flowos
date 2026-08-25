@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/config/client_config.dart';
 
 class QuickReply {
   final String label;
@@ -185,7 +185,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
                     height: 46,
                     decoration: BoxDecoration(
                       color: (_hasText && !widget.isLoading)
-                          ? AppTheme.primaryColor
+                          ? ClientConfig.primaryColor
                           : Colors.white.withValues(alpha: 0.08),
                       shape: BoxShape.circle,
                     ),
@@ -256,7 +256,7 @@ class _QuickRepliesRow extends StatelessWidget {
                       horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: isPrimary
-                        ? AppTheme.primaryColor
+                        ? ClientConfig.primaryColor
                         : const Color(0xFF2C2C2E),
                     borderRadius: BorderRadius.circular(20),
                     border: isPrimary

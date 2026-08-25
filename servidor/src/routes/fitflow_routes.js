@@ -374,7 +374,7 @@ export const fitflowQueries = {
 
     // Busca dados do aluno/membro se houver
     const memberRes = await fitflowPool.query(
-      'SELECT id, birth_date as "birthDate", plan_id as "planId", category_id as "categoryId" FROM members WHERE email = $1 LIMIT 1',
+      'SELECT id, birth_date as "birthDate", plan_id as "planId", category_id as "categoryId", roles FROM members WHERE email = $1 LIMIT 1',
       [email]
     );
     const member = memberRes.rows[0] || null;
@@ -415,11 +415,24 @@ export const fitflowQueries = {
       }
     }
 
+    let userRole = user.role.toLowerCase();
+    if (member) {
+      const memberRoles = member.roles || ['student'];
+      const rolesArray = Array.isArray(memberRoles) ? memberRoles : [memberRoles];
+      if (rolesArray.includes('student') || rolesArray.includes('aluno')) {
+        userRole = 'student';
+      } else if (rolesArray.includes('instructor') || rolesArray.includes('instrutor') || rolesArray.includes('professor')) {
+        userRole = 'instructor';
+      } else if (rolesArray.includes('admin') || rolesArray.includes('owner')) {
+        userRole = 'admin';
+      }
+    }
+
     return {
       _id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role.toLowerCase(), // frontend espera em minúsculas
+      role: userRole, // frontend espera em minúsculas
       ctId: orgId,
       ctName,
       ctLogoUrl,
@@ -1771,12 +1784,17 @@ export const fitflowMutations = {
         );
         const member = memberRes.rows[0];
         if (member) {
+          const roles = member.roles || ['student'];
+          const rolesArray = Array.isArray(roles) ? roles : [roles];
+          const isAdmin = rolesArray.includes('admin') || rolesArray.includes('owner') || rolesArray.includes('dono');
+          const localRole = isAdmin ? 'Admin' : 'Employee';
+
           // Cria o registro local no FitFlow
           const insertRes = await fitflowPool.query(
             `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
-             VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, NOW())
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())
              RETURNING *`,
-            [authUser.id.toString(), member.name, normalizedEmail, targetOrgId]
+            [authUser.id.toString(), member.name, normalizedEmail, localRole, targetOrgId]
           );
           localUser = insertRes.rows[0];
         }
@@ -1814,13 +1832,32 @@ export const fitflowMutations = {
       { expiresIn: '24h' }
     );
 
+    // Busca a role do membro para retornar a correta ao frontend (ex: student, instructor, admin)
+    const memberCheck = await fitflowPool.query(
+      'SELECT roles FROM members WHERE email = $1 LIMIT 1',
+      [normalizedEmail]
+    );
+    const memberRow = memberCheck.rows[0];
+    let userRole = localUser.role.toLowerCase();
+    if (memberRow) {
+      const memberRoles = memberRow.roles || ['student'];
+      const rolesArray = Array.isArray(memberRoles) ? memberRoles : [memberRoles];
+      if (rolesArray.includes('student') || rolesArray.includes('aluno')) {
+        userRole = 'student';
+      } else if (rolesArray.includes('instructor') || rolesArray.includes('instrutor') || rolesArray.includes('professor')) {
+        userRole = 'instructor';
+      } else if (rolesArray.includes('admin') || rolesArray.includes('owner')) {
+        userRole = 'admin';
+      }
+    }
+
     return {
       token,
       user: {
         _id: localUser.id,
         email: localUser.email,
         name: localUser.name,
-        role: localUser.role.toLowerCase()
+        role: userRole
       }
     };
   },
@@ -1869,7 +1906,7 @@ export const fitflowMutations = {
     );
     const authId = authRes.rows[0].id;
 
-    // 4. Cria o usuário local no FitFlow
+    // 4. Cria o usuário local no FitFlow (usando 'Employee' para bater no enum UserRole do Postgres)
     const localUserRes = await fitflowPool.query(
       `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, NOW())

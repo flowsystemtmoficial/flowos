@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'dart:ui';
+import 'package:go_router/go_router.dart';
 
 import 'package:video_player/video_player.dart';
 
@@ -1083,11 +1084,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       if (!_isForgotPasswordMode && config.flavor != Flavor.tracker && config.flavor != Flavor.barber && config.flavor != Flavor.flowos)
                         GestureDetector(
                           onTap: () {
-                            setState(() {
-                              _isLoginMode = !_isLoginMode;
-                              _step = 1;
-                              _errorMsg = null;
-                            });
+                            if (config.flavor == Flavor.fitflow) {
+                              context.push('/cadastro');
+                            } else {
+                              setState(() {
+                                _isLoginMode = !_isLoginMode;
+                                _step = 1;
+                                _errorMsg = null;
+                              });
+                            }
                           },
                           child: RichText(
                             text: TextSpan(

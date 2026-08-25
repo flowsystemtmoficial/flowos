@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
-import '../../core/theme/app_theme.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
 import 'package:go_router/go_router.dart';
@@ -787,7 +786,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   width: 60,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor,
+                    color: ClientConfig.primaryColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -923,11 +922,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: AppTheme.primaryColor,
+              color: ClientConfig.primaryColor,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                   blurRadius: 8,
                   spreadRadius: 1,
                 ),
@@ -1054,7 +1053,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             child: LinearProgressIndicator(
               value: _step == _RegistrationStep.done ? 1.0 : progress,
               backgroundColor: Colors.white.withValues(alpha: 0.1),
-              valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+              valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
               minHeight: 3,
             ),
           ),
@@ -1104,7 +1103,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           icon: const Icon(Icons.refresh_rounded),
           label: const Text('Tentar novamente'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.primaryColor,
+            backgroundColor: ClientConfig.primaryColor,
             foregroundColor: Colors.white,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1122,13 +1121,13 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 16,
             height: 16,
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor:
-                  AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+                  AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
             ),
           ),
           const SizedBox(width: 10),
