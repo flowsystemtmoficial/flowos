@@ -24,7 +24,7 @@ export const categorias = [
   },
   {
     titulo: "NO-GI",
-    faixa: "Iniciante → Avançado",
+    faixa: " ",
     desc: "Sem kimono, ritmo alto. Regras submission-only nas finais.",
   },
   {
@@ -36,11 +36,6 @@ export const categorias = [
     titulo: "ABSOLUTO",
     faixa: "Faixa preta",
     desc: "Chave aberta sem limite de peso. O cinturão e R$ 30 mil na mesa.",
-  },
-  {
-    titulo: "MASTER",
-    faixa: "30+ anos",
-    desc: "Master 1 a 5, gi e no-gi, com chaves separadas por década.",
   },
   {
     titulo: "SUPERLUTAS",

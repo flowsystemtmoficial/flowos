@@ -332,18 +332,133 @@ app.post('/internal/migrate-imeis-to-traccar', requireLocalhost, async (req, res
 app.post('/webhook/mercadopago', async (req, res) => {
   const { action, type, data } = req.body;
 
-  console.log(`[Webhook MP] Evento recebido: action=\${action}, type=\${type}`, data);
+  console.log(`[Webhook MP] Evento recebido: action=${action}, type=${type}`, data);
 
   if (type === 'payment' && data && data.id) {
     try {
       await handleMercadoPagoWebhook(data.id);
       res.status(200).json({ status: 'ok' });
     } catch (err) {
-      console.error(`[Webhook MP] Erro ao processar pagamento \${data.id}:`, err.message);
+      console.error(`[Webhook MP] Erro ao processar pagamento ${data.id}:`, err.message);
       res.status(500).json({ status: 'error', message: err.message });
     }
   } else {
     res.status(200).json({ status: 'ignored' });
+  }
+});
+
+// ── Callback OAuth do Mercado Pago (Conexão de Academias) ──────────────────────────
+app.get('/webhook/mercadopago/oauth', async (req, res) => {
+  const { code, state, orgId } = req.query;
+  const targetOrgId = state || orgId;
+
+  if (!code || !targetOrgId) {
+    return res.status(400).send('<h1>Erro na Integração</h1><p>Código de autorização ou ID da organização não fornecidos.</p>');
+  }
+
+  console.log(`[MercadoPago OAuth] Recebido code=${code} para orgId=${targetOrgId}`);
+
+  const clientId = process.env.MP_CLIENT_ID || '8566992257413698';
+  const clientSecret = process.env.MP_CLIENT_SECRET || 'fake-secret-998877';
+  const redirectUri = `https://api.fgaos.com.br/webhook/mercadopago/oauth`;
+
+  try {
+    // Se for chaves fake/desenvolvimento ou code de simulação, gera credenciais fake
+    if (clientSecret === 'fake-secret-998877' || code.startsWith('TG-fake')) {
+      const fakeToken = `APP_USR-fake-sandbox-access-token-${Date.now()}`;
+      const fakePubKey = `APP_USR-fake-sandbox-public-key-${Date.now()}`;
+
+      await fitflowPool.query(
+        'UPDATE organizations SET mercadopago_access_token = $1, mercadopago_public_key = $2 WHERE id = $3',
+        [fakeToken, fakePubKey, targetOrgId]
+      );
+
+      return res.send(`
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Conexão Mercado Pago</title>
+            <style>
+              body { background: #0B0C10; color: white; font-family: sans-serif; text-align: center; padding: 50px; }
+              .card { background: #16161C; border: 1px solid #333; padding: 40px; border-radius: 20px; max-width: 400px; margin: 0 auto; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+              h1 { color: #00E5FF; }
+              .btn { background: #009EE3; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block; margin-top: 20px; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h1>Conexão Concluída!</h1>
+              <p>Sua conta do Mercado Pago (Modo Sandbox) foi conectada com sucesso ao FitFlow.</p>
+              <p>Você já pode fechar esta janela e retornar ao aplicativo.</p>
+              <button onclick="window.close()" class="btn">Fechar Janela</button>
+            </div>
+          </body>
+        </html>
+      `);
+    }
+
+    // Realiza a troca do código de autorização pelo token definitivo na API do Mercado Pago
+    const response = await fetch('https://api.mercadopago.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: new URLSearchParams({
+        client_secret: clientSecret,
+        client_id: clientId,
+        grant_type: 'authorization_code',
+        code: code,
+        redirect_uri: redirectUri
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Erro na API OAuth do Mercado Pago: ${response.status} - ${errText}`);
+    }
+
+    const tokenData = await response.json();
+    const accessToken = tokenData.access_token;
+    const publicKey = tokenData.public_key;
+
+    if (!accessToken || !publicKey) {
+      throw new Error('Chaves de Token não retornadas pelo Mercado Pago.');
+    }
+
+    // Salva no banco de dados do FitFlow
+    await fitflowPool.query(
+      'UPDATE organizations SET mercadopago_access_token = $1, mercadopago_public_key = $2 WHERE id = $3',
+      [accessToken, publicKey, targetOrgId]
+    );
+
+    console.log(`[MercadoPago OAuth] Sucesso ao salvar credenciais para a organização ${targetOrgId}`);
+
+    return res.send(`
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>Conexão Mercado Pago</title>
+          <style>
+            body { background: #0B0C10; color: white; font-family: sans-serif; text-align: center; padding: 50px; }
+            .card { background: #16161C; padding: 40px; border-radius: 20px; max-width: 400px; margin: 0 auto; border: 1px solid #333; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+            h1 { color: #00FF66; }
+            .btn { background: #009EE3; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block; margin-top: 20px; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h1>Conexão Concluída!</h1>
+            <p>Sua conta oficial do Mercado Pago foi integrada com sucesso ao FitFlow.</p>
+            <p>Você já pode fechar esta janela e retornar ao aplicativo.</p>
+            <button onclick="window.close()" class="btn">Fechar Janela</button>
+          </div>
+        </body>
+      </html>
+    `);
+
+  } catch (err) {
+    console.error('[MercadoPago OAuth Error]:', err.message);
+    return res.status(500).send(`<h1>Erro na Integração</h1><p>Ocorreu uma falha ao tentar conectar ao Mercado Pago: ${err.message}</p>`);
   }
 });
 

@@ -1587,7 +1587,7 @@ export const fitflowQueries = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
     const clientId = process.env.MP_CLIENT_ID || '8566992257413698';
-    const redirectUri = encodeURIComponent(`https://api.fgaos.com.br/webhook/mercadopago/oauth?orgId=${user.organization_id}`);
+    const redirectUri = encodeURIComponent('https://api.fgaos.com.br/webhook/mercadopago/oauth');
     return `https://auth.mercadopago.com/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${user.organization_id}&redirect_uri=${redirectUri}`;
   }
 };

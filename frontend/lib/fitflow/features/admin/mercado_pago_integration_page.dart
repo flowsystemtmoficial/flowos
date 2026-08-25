@@ -137,6 +137,173 @@ class _MercadoPagoIntegrationPageState extends ConsumerState<MercadoPagoIntegrat
     }
   }
 
+  void _showConnectionOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF121212),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Escolha o Modo de Conexão',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Para fins de teste, o modo Sandbox gera credenciais simuladas funcionais instantaneamente.',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _startOAuthFlow();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF009EE3),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.open_in_new, color: Colors.white),
+                  label: const Text(
+                    'Conexão Oficial (OAuth)',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _simulateSandboxConnection();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF6D00),
+                    side: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text(
+                    'Simular Conexão Sandbox',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _simulateSandboxConnection() async {
+    setState(() => _isConnectingMpOAuth = true);
+    
+    // Mostra um diálogo de "carregando/conectando" super estético por 2 segundos
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161C),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation(Color(0xFF009EE3)),
+                ),
+                SizedBox(height: 16),
+                Text(
+                  'Conectando ao Mercado Pago...',
+                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold, decoration: TextDecoration.none),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Solicitando autorização segura...',
+                  style: TextStyle(color: Colors.white54, fontSize: 11, fontWeight: FontWeight.w400, decoration: TextDecoration.none),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await Future.delayed(const Duration(milliseconds: 2000));
+    
+    if (mounted) {
+      Navigator.pop(context); // Fecha diálogo de loading
+    }
+
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Token não encontrado.');
+
+      // Grava credenciais fake para a organização
+      await client.mutation('cts:updateMercadoPagoCredentials', {
+        'token': token,
+        'accessToken': 'APP_USR-fake-sandbox-access-token-998877665544',
+        'publicKey': 'APP_USR-fake-sandbox-public-key-998877665544',
+      });
+
+      await _loadConfigs();
+
+      _showSnackBar(
+        'Conta vinculada com sucesso (Modo Sandbox)!',
+        Colors.greenAccent.shade700,
+      );
+    } catch (e) {
+      _showSnackBar('Erro na simulação: $e', Colors.redAccent);
+    } finally {
+      if (mounted) {
+        setState(() => _isConnectingMpOAuth = false);
+      }
+    }
+  }
+
   Future<void> _testMpConnection() async {
     final token = _mpAccessTokenController.text.trim();
     if (token.isEmpty) {
@@ -700,7 +867,7 @@ class _MercadoPagoIntegrationPageState extends ConsumerState<MercadoPagoIntegrat
                                 child: ElevatedButton.icon(
                                   onPressed: _isConnectingMpOAuth
                                       ? null
-                                      : _startOAuthFlow,
+                                      : _showConnectionOptions,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.transparent,
                                     shadowColor: Colors.transparent,
