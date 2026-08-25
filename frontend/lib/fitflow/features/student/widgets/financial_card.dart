@@ -118,21 +118,21 @@ class FinancialCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              if (!isPaid) ...[
-                const SizedBox(height: 20),
-                Container(
-                  height: 1,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0.0),
-                        Colors.white.withValues(alpha: 0.08),
-                        Colors.white.withValues(alpha: 0.0),
-                      ],
-                    ),
+              const SizedBox(height: 20),
+              Container(
+                height: 1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0.0),
+                      Colors.white.withValues(alpha: 0.08),
+                      Colors.white.withValues(alpha: 0.0),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 16),
+              if (!isPaid) ...[
                 ElevatedButton(
                   onPressed: () {
                     Navigator.of(context).push(
@@ -169,7 +169,42 @@ class FinancialCard extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
               ],
+              OutlinedButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const StudentInvoicesPage(),
+                    ),
+                  ).then((_) {
+                    onRefresh();
+                  });
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.receipt_long_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text(
+                      'Histórico de Faturas',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

@@ -681,6 +681,32 @@ export const fitflowQueries = {
     });
   },
 
+  // payments:listMyPayments — faturas do aluno logado
+  'payments:listMyPayments': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return [];
+
+    // Busca o aluno/membro pelo email
+    const memberRes = await fitflowPool.query(
+      'SELECT id FROM members WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const member = memberRes.rows[0];
+    if (!member) return [];
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
+      [member.id]
+    );
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      // Converte centavos → reais (o banco armazena em centavos como Int)
+      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
+      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
+      return conv;
+    });
+  },
+
   // attendance:listByStudentId — presenças/check-ins do aluno
   'attendance:listByStudentId': async (req, args) => {
     const { studentId } = args;

@@ -96,6 +96,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
         precacheImage(const AssetImage('assets/capas/eventos.png'), context),
         precacheImage(const AssetImage('assets/capas/Loja.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_perfil.jpeg'), context),
+        precacheImage(const AssetImage('assets/capas/Planos.png'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -247,6 +248,14 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
           coverPath: 'assets/capas/Loja.png',
         ),
       ],
+      _ModuleItem(
+        title: 'Minhas Faturas',
+        subtitle: 'Histórico de pagamentos, mensalidades e faturas',
+        eyebrow: 'FINANCEIRO',
+        route: '/aluno/perfil/faturas',
+        glowColor: ClientConfig.primaryColor,
+        coverPath: 'assets/capas/Planos.png',
+      ),
       _ModuleItem(
         title: 'Meu Perfil',
         subtitle: 'Dados pessoais, biometria facial e faturas',
@@ -400,7 +409,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                     final mod = modules[index];
                     return TouchScaleEffect(
                       onTap: () {
-                        if (mod.route.startsWith('/aluno/painel/')) {
+                        if (mod.route.startsWith('/aluno/painel/') || mod.route == '/aluno/perfil/faturas') {
                           context.push(mod.route);
                         } else {
                           context.go(mod.route);
@@ -463,7 +472,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                                     color: Colors.transparent,
                                     child: InkWell(
                                       onTap: () {
-                                        if (mod.route.startsWith('/aluno/painel/')) {
+                                        if (mod.route.startsWith('/aluno/painel/') || mod.route == '/aluno/perfil/faturas') {
                                           context.push(mod.route);
                                         } else {
                                           context.go(mod.route);
