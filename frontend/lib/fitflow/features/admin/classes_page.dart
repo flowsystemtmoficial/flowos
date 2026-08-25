@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 
 class ClassesPage extends ConsumerStatefulWidget {
@@ -146,26 +148,22 @@ class _ClassesPageState extends ConsumerState<ClassesPage> {
             ),
           ),
         ),
-        title: Text(
-          'Turmas e Modalidades',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
+        title: FlowAppBarTitle(
+          title: 'Turmas e Modalidades',
+          icon: Icons.fitness_center_outlined,
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
         ),
-        actions: const [],
       ),
       body: AnimatedBackground(
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _loadAllData,
-            color: const Color(0xFF00F0FF),
+            color: ClientConfig.primaryColor,
             backgroundColor: const Color(0xFF09090B),
             child: (_isLoading || !_imagesLoaded)
-                ? const Center(
+                ? Center(
                     child: CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                      valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                     ),
                   )
                 : _error != null
@@ -192,7 +190,7 @@ class _ClassesPageState extends ConsumerState<ClassesPage> {
                           _buildLinkCard(
                             title: 'Turmas',
                             subtitle: 'Ver, editar, configurar horários e gerenciar aulas',
-                            color: const Color(0xFF00F0FF), // Cyan Neon
+                            color: ClientConfig.primaryColor,
                             badgeText: '$_classesCount ativas',
                             imagePath: 'assets/capas/fitflow_classes.png',
                             onTap: _navigateToClassesList,
@@ -201,7 +199,7 @@ class _ClassesPageState extends ConsumerState<ClassesPage> {
                           _buildLinkCard(
                             title: 'Modalidades',
                             subtitle: 'Gerenciar estilos e categorias de lutas oferecidas',
-                            color: const Color(0xFF10B981), // Verde Neon
+                            color: Colors.amber,
                             badgeText: '$_modalitiesCount cadastradas',
                             imagePath: 'assets/capas/fitflow_modalities.png',
                             onTap: _navigateToModalitiesList,
@@ -322,7 +320,7 @@ class _ClassesPageState extends ConsumerState<ClassesPage> {
                                           ),
                                           child: Text(
                                             badgeText,
-                                            style: TextStyle(
+                                            style: GoogleFonts.outfit(
                                               color: badgeColor ?? color,
                                               fontSize: 10,
                                               fontWeight: FontWeight.bold,

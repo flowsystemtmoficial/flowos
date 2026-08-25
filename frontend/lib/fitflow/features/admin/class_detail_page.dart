@@ -6,6 +6,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'class_form_page.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 class ClassDetailPage extends ConsumerStatefulWidget {
   final Map<String, dynamic> category;
@@ -183,7 +184,7 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final name = _classData?['name'] ?? 'Turma Sem Nome';
+    final name = (_classData?['name'] ?? 'Turma Sem Nome').toString().replaceAll(RegExp(r'\s*-\s*\d{2}:\d{2}$'), '');
     final teacher = _classData?['teacher'] ?? 'Sem Instrutor';
     final instructorPhotoUrl = _classData?['instructorPhotoUrl'] as String?;
     final startTime = _classData?['startTime'] ?? '--:--';
@@ -255,7 +256,7 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: Color(0xFF00F0FF)))
+            ? Center(child: CircularProgressIndicator(color: ClientConfig.primaryColor))
             : SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(20.0, MediaQuery.of(context).padding.top + kToolbarHeight + 20.0, 20.0, 40.0),
                 child: Column(
@@ -324,10 +325,10 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
                               return Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: isSelected ? const Color(0xFF00F0FF).withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.05),
+                                  color: isSelected ? ClientConfig.primaryColor.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.05),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: isSelected ? const Color(0xFF00F0FF).withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.1),
+                                    color: isSelected ? ClientConfig.primaryColor.withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.1),
                                   ),
                                 ),
                                 child: Text(
@@ -351,21 +352,37 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
                     const SizedBox(height: 12),
                     _buildGlassCard(
                       child: modalities.isEmpty
-                          ? const Center(child: Text('Nenhuma modalidade vinculada', style: TextStyle(color: Colors.white30, fontSize: 13)))
-                          : Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
+                          ? const Center(
+                              child: Text(
+                                'Nenhuma modalidade vinculada',
+                                style: TextStyle(color: Colors.white30, fontSize: 13),
+                              ),
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: modalities.map((mod) {
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: const Color(0xFF00F0FF).withValues(alpha: 0.3)),
-                                  ),
-                                  child: Text(
-                                    mod,
-                                    style: const TextStyle(color: Color(0xFF00F0FF), fontSize: 12, fontWeight: FontWeight.bold),
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4.0),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: ClientConfig.primaryColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        mod,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 );
                               }).toList(),
@@ -384,14 +401,14 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
     if (photoUrl != null && photoUrl.isNotEmpty) {
       avatarWidget = CircleAvatar(
         radius: 36,
-        backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+        backgroundColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
         backgroundImage: NetworkImage(photoUrl),
       );
     } else if (teacher.isNotEmpty && teacher != 'Sem Instrutor') {
       final initial = teacher.trim().substring(0, 1).toUpperCase();
       avatarWidget = CircleAvatar(
         radius: 36,
-        backgroundColor: const Color(0xFF00F0FF),
+        backgroundColor: ClientConfig.primaryColor,
         child: Text(
           initial,
           style: const TextStyle(
@@ -405,10 +422,10 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
       avatarWidget = Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.1),
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.fitness_center, color: Color(0xFF00F0FF), size: 40),
+        child: Icon(Icons.fitness_center, color: ClientConfig.primaryColor, size: 40),
       );
     }
 

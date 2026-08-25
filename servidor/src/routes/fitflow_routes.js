@@ -536,6 +536,19 @@ export const fitflowQueries = {
     return toConvex(res.rows[0]);
   },
 
+  // unidades:getCtBySlug — busca um CT pelo seu slug/subdomain
+  'unidades:getCtBySlug': async (req, args) => {
+    const { slug } = args;
+    if (!slug) throw new Error('Slug do CT é obrigatório.');
+    const res = await fitflowPool.query(
+      'SELECT id, name, slug, subdomain, address, status, ct_code as "ctCode", modalities FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+      [slug.trim().toLowerCase()]
+    );
+    if (res.rows.length === 0) return null;
+    return toConvex(res.rows[0]);
+  },
+
+
   // plans:listPublic — lista os planos de um CT por ctId
   'plans:listPublic': async (req, args) => {
     const { ctId } = args;
@@ -1814,7 +1827,7 @@ export const fitflowMutations = {
 
   // auth:register — cadastra um novo aluno no FitFlow
   'auth:register': async (req, args) => {
-    const { name, email, phone, password, ctCode, subdomain, planId, categoryId, whatsapp, modalities } = args;
+    const { name, email, phone, password, ctCode, subdomain, planId, categoryId, whatsapp, modalities, isInstructor } = args;
     const normalizedEmail = email.toLowerCase().trim();
 
     // 1. Verifica se o e-mail já existe globalmente
@@ -1867,10 +1880,11 @@ export const fitflowMutations = {
 
     // 5. Cria o registro de membro/aluno no FitFlow
     const birthDateValue = args.birthDate ? new Date(args.birthDate) : null;
+    const memberRoles = isInstructor ? ['instructor'] : ['student'];
     await fitflowPool.query(
       `INSERT INTO members (id, organization_id, name, email, phone, whatsapp, modalities, status, plan_id, category_id, birth_date, roles, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, ARRAY['student'], NOW(), NOW())`,
-      [org.id, name, normalizedEmail, phone, whatsapp || null, JSON.stringify(modalities || []), planId || null, categoryId || null, birthDateValue]
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, NOW(), NOW())`,
+      [org.id, name, normalizedEmail, phone, whatsapp || null, JSON.stringify(modalities || []), planId || null, categoryId || null, birthDateValue, memberRoles]
     );
 
     // 6. Cria a permissão na tabela global user_app_access

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/auth/fitflow_localization.dart';
+import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 
 class AboutAppPage extends ConsumerWidget {
@@ -40,7 +40,7 @@ class AboutAppPage extends ConsumerWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    AppTheme.primaryColor.withValues(alpha: 0.12),
+                    ClientConfig.primaryColor.withValues(alpha: 0.12),
                     Colors.transparent,
                   ],
                 ),
@@ -65,9 +65,9 @@ class AboutAppPage extends ConsumerWidget {
                           height: 120,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                            color: ClientConfig.primaryColor.withValues(alpha: 0.05),
                             border: Border.all(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.15),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.15),
                               width: 1,
                             ),
                           ),
@@ -79,27 +79,41 @@ class AboutAppPage extends ConsumerWidget {
                             shape: BoxShape.circle,
                             color: const Color(0xFF1A1A1A),
                             border: Border.all(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                               width: 1.5,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                                color: ClientConfig.primaryColor.withValues(alpha: 0.2),
                                 blurRadius: 15,
                                 offset: const Offset(0, 5),
                               ),
                             ],
                           ),
                           padding: const EdgeInsets.all(16),
-                          child: Image.asset(
-                            'assets/images/logo-atualizada.png',
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) => const Icon(
-                              Icons.sports_mma_rounded,
-                              color: AppTheme.primaryColor,
-                              size: 48,
-                            ),
-                          ),
+                          child: ClientConfig.logoUrl.isNotEmpty
+                              ? Image.network(
+                                  ClientConfig.logoUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) => Image.asset(
+                                    'assets/images/logo-atualizada.png',
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (context, error, stackTrace) => Icon(
+                                      Icons.sports_mma_rounded,
+                                      color: ClientConfig.primaryColor,
+                                      size: 48,
+                                    ),
+                                  ),
+                                )
+                              : Image.asset(
+                                  'assets/images/logo-atualizada.png',
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) => Icon(
+                                    Icons.sports_mma_rounded,
+                                    color: ClientConfig.primaryColor,
+                                    size: 48,
+                                  ),
+                                ),
                         ),
                       ],
                     ),
@@ -108,7 +122,7 @@ class AboutAppPage extends ConsumerWidget {
                   
                   // App Name & Version
                   Text(
-                    loc.appName,
+                    ClientConfig.appName,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -145,8 +159,8 @@ class AboutAppPage extends ConsumerWidget {
                         const SizedBox(height: 10),
                         Text(
                           loc.isMartialArts
-                              ? 'O FightFlow é o sistema definitivo para a evolução e gestão de Centros de Treinamento de Artes Marciais. Conectamos alunos e professores de forma moderna, inteligente e 100% digital.'
-                              : 'O FitFlow é o sistema definitivo para a evolução e gestão de academias. Conectamos alunos e instrutores de forma moderna, inteligente e 100% digital.',
+                              ? 'O ${ClientConfig.appName} é o sistema definitivo para a evolução e gestão de Centros de Treinamento de Artes Marciais. Conectamos alunos e professores de forma moderna, inteligente e 100% digital.'
+                              : 'O ${ClientConfig.appName} é o sistema definitivo para a evolução e gestão de academias. Conectamos alunos e instrutores de forma moderna, inteligente e 100% digital.',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 13,
@@ -166,7 +180,7 @@ class AboutAppPage extends ConsumerWidget {
                         _buildInfoTile(
                           icon: Icons.developer_mode_rounded,
                           title: 'Desenvolvido por',
-                          value: 'Flow System',
+                          value: 'FGA',
                         ),
                         _buildDivider(),
                         _buildInfoTile(
@@ -190,7 +204,7 @@ class AboutAppPage extends ConsumerWidget {
                         _buildInfoTile(
                           icon: Icons.alternate_email_rounded,
                           title: 'Suporte Técnico',
-                          value: 'suporte@fightflow.com',
+                          value: 'suporte@fgaos.com.br',
                           onTap: () {
                             // Can trigger email launcher
                           },
@@ -202,7 +216,7 @@ class AboutAppPage extends ConsumerWidget {
 
                   // Copyright Footer
                   Text(
-                    '© 2026 ${loc.appName}. Todos os direitos reservados.',
+                    '© 2026 ${ClientConfig.appName}. Todos os direitos reservados.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.3),
@@ -245,10 +259,10 @@ class AboutAppPage extends ConsumerWidget {
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppTheme.primaryColor.withValues(alpha: 0.08),
+          color: ClientConfig.primaryColor.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, color: AppTheme.primaryColor, size: 18),
+        child: Icon(icon, color: ClientConfig.primaryColor, size: 18),
       ),
       title: Text(
         title,

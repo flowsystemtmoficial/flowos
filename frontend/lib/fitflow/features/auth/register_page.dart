@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/config/client_config.dart';
 
 // ─── Data model ─────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   // Collected data
   bool _isOwner = false;
+  bool _isInstructor = false;
+  bool _isLoadingCt = false;
   String _ctCode = '';
   String _ctName = '';
   String _subdomain = '';
@@ -119,6 +122,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   List<QuickReply> get _quickRepliesForStep {
     if (_step == _RegistrationStep.roleSelection) {
+      if (ClientConfig.isCustomClient) {
+        return const [
+          QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
+          QuickReply(label: 'Sou Instrutor', value: 'instructor'),
+        ];
+      }
       return const [
         QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
         QuickReply(label: 'Sou Dono de CT', value: 'owner'),
@@ -154,9 +163,43 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _step != _RegistrationStep.done &&
       _step != _RegistrationStep.error;
 
+  Future<void> _loadCustomClientCt() async {
+    if (!ClientConfig.isCustomClient) return;
+
+    setState(() => _isLoadingCt = true);
+    try {
+      final authNotifier = ref.read(authNotifierProvider.notifier);
+      final ct = await authNotifier.authService.lookupCtBySlug(ClientConfig.orgSlug);
+      if (ct != null && mounted) {
+        setState(() {
+          _ctCode = (ct['ctCode'] as String? ?? '').trim();
+          _ctName = (ct['name'] as String? ?? '').trim();
+          final rawModalities = ct['modalities'];
+          if (rawModalities is List) {
+            _ctModalities = rawModalities.map((e) => e.toString()).toList();
+          } else {
+            _ctModalities = [];
+          }
+        });
+        debugPrint('RegisterPage: CT carregado com sucesso via White Label: $_ctName (Código: $_ctCode)');
+      } else {
+        debugPrint('RegisterPage: CT nao encontrado para o slug: ${ClientConfig.orgSlug}');
+      }
+    } catch (e) {
+      debugPrint('RegisterPage: Erro ao buscar CT via White Label: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingCt = false);
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (ClientConfig.isCustomClient) {
+      _loadCustomClientCt();
+    }
     // Send the first bot message after a short delay
     Future.delayed(const Duration(milliseconds: 600), _sendFirstMessage);
   }
@@ -226,10 +269,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return;
     }
 
-    await _botSays(
-      'Olá! Seja bem-vindo(a) ao Fit Flow. 🥋\n\nVocê é Aluno ou Dono de CT?',
-      delayMs: 400,
-    );
+    if (ClientConfig.isCustomClient) {
+      await _botSays(
+        'Olá! Seja bem-vindo(a) ao app da ${ClientConfig.appName}. 🥋\n\nComo você deseja se cadastrar na nossa academia?',
+        delayMs: 400,
+      );
+    } else {
+      await _botSays(
+        'Olá! Seja bem-vindo(a) ao Fit Flow. 🥋\n\nVocê é Aluno ou Dono de CT?',
+        delayMs: 400,
+      );
+    }
   }
 
   Future<void> _handleInput(String input) async {
@@ -273,15 +323,39 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _handleRoleSelection(String choice) async {
-    _userSaid(choice == 'owner' ? 'Sou Dono de CT' : 'Sou Aluno');
-    if (choice == 'owner') {
-      _isOwner = true;
-      setState(() => _step = _RegistrationStep.name);
-      await _botSays('Sensacional! Vamos criar a conta de administrador para o seu CT. 🚀\n\nQual é o seu nome completo (dono do CT)?');
-    } else {
+    if (ClientConfig.isCustomClient) {
       _isOwner = false;
-      setState(() => _step = _RegistrationStep.ctCode);
-      await _botSays('Olá! Vamos iniciar a sua matrícula. 📝\n\nPrimeiro, digite o código do seu Centro de Treinamento (CT):');
+      _isInstructor = choice == 'instructor';
+      _userSaid(_isInstructor ? 'Sou Instrutor' : 'Sou Aluno');
+
+      if (_isLoadingCt) {
+        setState(() => _showTyping = true);
+        int attempts = 0;
+        while (_isLoadingCt && attempts < 15) {
+          await Future.delayed(const Duration(milliseconds: 200));
+          attempts++;
+        }
+        setState(() => _showTyping = false);
+      }
+
+      setState(() => _step = _RegistrationStep.name);
+      if (_isInstructor) {
+        await _botSays('Que excelente ter você na equipe da $_ctName! 🥋\n\nQual é o seu nome completo?');
+      } else {
+        await _botSays('Excelente! Vamos iniciar o seu cadastro na $_ctName. 📝\n\nQual é o seu nome completo?');
+      }
+    } else {
+      _isInstructor = false;
+      _userSaid(choice == 'owner' ? 'Sou Dono de CT' : 'Sou Aluno');
+      if (choice == 'owner') {
+        _isOwner = true;
+        setState(() => _step = _RegistrationStep.name);
+        await _botSays('Sensacional! Vamos criar a conta de administrador para o seu CT. 🚀\n\nQual é o seu nome completo (dono do CT)?');
+      } else {
+        _isOwner = false;
+        setState(() => _step = _RegistrationStep.ctCode);
+        await _botSays('Olá! Vamos iniciar a sua matrícula. 📝\n\nPrimeiro, digite o código do seu Centro de Treinamento (CT):');
+      }
     }
   }
 
@@ -525,12 +599,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         email: _email,
         birthDate: null,
         password: _password,
-        ctCode: _ctCode,
+        ctCode: ClientConfig.isCustomClient ? null : _ctCode,
+        subdomain: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
         categoryId: null,
         categoryIds: null,
         planId: null,
         whatsapp: _whatsapp,
         modalities: _selectedModalities,
+        isInstructor: ClientConfig.isCustomClient ? _isInstructor : null,
       );
     }
 
@@ -538,8 +614,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
     if (success) {
       setState(() => _step = _RegistrationStep.done);
+      final appName = ClientConfig.isCustomClient ? ClientConfig.appName : 'Fit Flow';
       await _botSays(
-        '✅ Conta criada com sucesso!\n\nBem-vindo(a) ao Fit Flow, $_name! Sua jornada começa agora. 🥋',
+        '✅ Conta criada com sucesso!\n\nBem-vindo(a) ao $appName, $_name! Sua jornada começa agora. 🥋',
         delayMs: 500,
       );
       // Auto navigate after short pause
@@ -656,15 +733,36 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     SizedBox(
                       width: 60,
                       height: 60,
-                      child: Image.asset(
-                        'assets/images/logo-atualizada-padded.png',
-                        fit: BoxFit.contain,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: ClientConfig.isCustomClient && ClientConfig.logoUrl.isNotEmpty
+                            ? (ClientConfig.logoUrl.startsWith('http')
+                                ? Image.network(
+                                    ClientConfig.logoUrl,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (context, error, stackTrace) => Image.asset(
+                                      'assets/images/logo-atualizada-padded.png',
+                                      fit: BoxFit.contain,
+                                    ),
+                                  )
+                                : Image.asset(
+                                    ClientConfig.logoUrl,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (context, error, stackTrace) => Image.asset(
+                                      'assets/images/logo-atualizada-padded.png',
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ))
+                            : Image.asset(
+                                'assets/images/logo-atualizada-padded.png',
+                                fit: BoxFit.contain,
+                              ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Text(
-                      'FIT FLOW',
-                      style: TextStyle(
+                    Text(
+                      ClientConfig.isCustomClient ? ClientConfig.appName.toUpperCase() : 'FIT FLOW',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -705,7 +803,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 ),
                 const SizedBox(height: 48),
                 Text(
-                  'DESENVOLVIDO POR FLOW SYSTEM',
+                  'DESENVOLVIDO POR FGA',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.35),
                     fontSize: 11,
@@ -835,10 +933,32 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.sports_martial_arts,
-              color: Colors.white,
-              size: 20,
+            child: ClipOval(
+              child: ClientConfig.isCustomClient && ClientConfig.logoUrl.isNotEmpty
+                  ? (ClientConfig.logoUrl.startsWith('http')
+                      ? Image.network(
+                          ClientConfig.logoUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const Icon(
+                            Icons.sports_martial_arts,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        )
+                      : Image.asset(
+                          ClientConfig.logoUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const Icon(
+                            Icons.sports_martial_arts,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ))
+                  : const Icon(
+                      Icons.sports_martial_arts,
+                      color: Colors.white,
+                      size: 20,
+                    ),
             ),
           ),
 
@@ -846,9 +966,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Fit Flow',
-                style: TextStyle(
+              Text(
+                ClientConfig.isCustomClient ? ClientConfig.appName : 'Fit Flow',
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
@@ -897,7 +1017,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           ]
         : [
             _RegistrationStep.roleSelection,
-            _RegistrationStep.ctCode,
+            if (!ClientConfig.isCustomClient) _RegistrationStep.ctCode,
             _RegistrationStep.name,
             _RegistrationStep.phone,
             _RegistrationStep.whatsapp,

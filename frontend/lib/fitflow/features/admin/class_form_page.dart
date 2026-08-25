@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../../../core/widgets/flow_app_bar_title.dart';
+import '../../core/config/client_config.dart';
 import 'modality_form_page.dart';
 import 'package:go_router/go_router.dart';
 
@@ -93,12 +94,6 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
 
     if (details.isNotEmpty) {
       parts.add('(${details.join(' - ')})');
-    }
-
-    // Time
-    final startTime = _startTimeController.text.trim();
-    if (startTime.isNotEmpty) {
-      parts.add('- $startTime');
     }
 
     return parts.join(' ');
@@ -218,10 +213,10 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
       builder: (context, child) {
         return Theme(
           data: ThemeData.dark().copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: Color(0xFF00F0FF),
+            colorScheme: ColorScheme.dark(
+              primary: ClientConfig.primaryColor,
               onPrimary: Colors.black,
-              surface: Color(0xFF0B0C10),
+              surface: const Color(0xFF0B0C10),
               onSurface: Colors.white,
             ),
             dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF0B0C10)),
@@ -442,7 +437,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
         title: FlowAppBarTitle(
           title: isEdit ? 'Editar Turma' : 'Nova Turma', 
           icon: Icons.calendar_month_outlined,
-          gradientColors: const [Color(0xFF00F0FF), Color(0xFF0083B0)],
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -458,7 +453,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -466,12 +461,12 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                       width: 48,
                       height: 48,
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                        valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                         strokeWidth: 3,
                       ),
                     ),
-                    SizedBox(height: 16),
-                    Text(
+                    const SizedBox(height: 16),
+                    const Text(
                       'Processando...',
                       style: TextStyle(color: Colors.white54, fontSize: 14),
                     ),
@@ -535,7 +530,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
     final isActive = _currentStep == index;
     final isCompleted = _currentStep > index;
     final color = isActive
-        ? const Color(0xFF00F0FF)
+        ? ClientConfig.primaryColor
         : (isCompleted ? const Color(0xFF10B981) : Colors.white38);
 
     return Expanded(
@@ -549,7 +544,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isActive
-                  ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
+                  ? ClientConfig.primaryColor.withValues(alpha: 0.1)
                   : Colors.transparent,
               border: Border.all(
                 color: color,
@@ -558,7 +553,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
               boxShadow: isActive
                   ? [
                       BoxShadow(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+                        color: ClientConfig.primaryColor.withValues(alpha: 0.25),
                         blurRadius: 10,
                         spreadRadius: 1,
                       ),
@@ -567,7 +562,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
             ),
             child: Icon(
               isCompleted ? Icons.check_rounded : icon,
-              color: isActive ? const Color(0xFF00F0FF) : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
+              color: isActive ? ClientConfig.primaryColor : (isCompleted ? const Color(0xFF10B981) : Colors.white54),
               size: 16,
             ),
           ),
@@ -641,7 +636,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   return ChoiceChip(
                     label: Text(entry.value),
                     selected: isSelected,
-                    selectedColor: const Color(0xFF00F0FF),
+                    selectedColor: ClientConfig.primaryColor,
                     backgroundColor: Colors.white.withValues(alpha: 0.05),
                     labelStyle: TextStyle(
                       color: isSelected ? Colors.white : Colors.white54,
@@ -691,17 +686,6 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                 ),
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        _buildSectionHeader('VAGAS'),
-        const SizedBox(height: 12),
-        _buildGlassCard(
-          child: TextFormField(
-            controller: _maxStudentsController,
-            keyboardType: TextInputType.number,
-            style: const TextStyle(color: Colors.white, fontSize: 15),
-            decoration: _inputDecoration('Limite de Vagas (Vazio = Ilimitado)', Icons.groups_outlined),
           ),
         ),
       ],
@@ -796,7 +780,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   const Text('Modalidades Associadas', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
                   IconButton(
                     onPressed: _addNewModality,
-                    icon: const Icon(Icons.add_circle_outline, color: Color(0xFF00F0FF), size: 22),
+                    icon: Icon(Icons.add_circle_outline, color: ClientConfig.primaryColor, size: 22),
                     tooltip: 'Nova Modalidade',
                   ),
                 ],
@@ -813,7 +797,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                     return FilterChip(
                       label: Text(mod),
                       selected: isSelected,
-                      selectedColor: const Color(0xFF00F0FF),
+                      selectedColor: ClientConfig.primaryColor,
                       checkmarkColor: Colors.white,
                       backgroundColor: Colors.white.withValues(alpha: 0.05),
                       labelStyle: TextStyle(
@@ -934,7 +918,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   return FilterChip(
                     label: Text(aud),
                     selected: isSelected,
-                    selectedColor: const Color(0xFF00F0FF),
+                    selectedColor: ClientConfig.primaryColor,
                     checkmarkColor: Colors.white,
                     backgroundColor: Colors.white.withValues(alpha: 0.05),
                     labelStyle: TextStyle(
@@ -968,7 +952,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   return FilterChip(
                     label: Text(g),
                     selected: isSelected,
-                    selectedColor: const Color(0xFF00F0FF),
+                    selectedColor: ClientConfig.primaryColor,
                     checkmarkColor: Colors.white,
                     backgroundColor: Colors.white.withValues(alpha: 0.05),
                     labelStyle: TextStyle(
@@ -1007,7 +991,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                 avatar: Icon(opt['icon'] as IconData, size: 16, color: isSelected ? Colors.white : Colors.white54),
                 label: Text(opt['label'] as String),
                 selected: isSelected,
-                selectedColor: const Color(0xFF00F0FF),
+                selectedColor: ClientConfig.primaryColor,
                 backgroundColor: Colors.white.withValues(alpha: 0.05),
                 labelStyle: TextStyle(
                   color: isSelected ? Colors.white : Colors.white54,
@@ -1037,8 +1021,8 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                 title: const Text('Turma Ativa', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
                 subtitle: const Text('Permitir chamadas e check-ins', style: TextStyle(color: Colors.white54, fontSize: 12)),
                 value: _isActive,
-                activeThumbColor: const Color(0xFF00F0FF),
-                activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+                activeThumbColor: ClientConfig.primaryColor,
+                activeTrackColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
                 inactiveThumbColor: Colors.white54,
                 inactiveTrackColor: Colors.white10,
                 onChanged: (val) => setState(() => _isActive = val),
@@ -1067,9 +1051,9 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                   },
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 18),
-                    side: BorderSide(color: const Color(0xFF00F0FF).withValues(alpha: 0.5)),
+                    side: BorderSide(color: ClientConfig.primaryColor.withValues(alpha: 0.5)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    foregroundColor: const Color(0xFF00F0FF),
+                    foregroundColor: ClientConfig.primaryColor,
                   ),
                   child: const Text('Anterior', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 ),
@@ -1080,14 +1064,14 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
+                  gradient: LinearGradient(
+                    colors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                      color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                       blurRadius: 16,
                       offset: const Offset(0, 6),
                     ),
@@ -1182,7 +1166,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
       prefixIcon: Icon(icon, color: Colors.white54, size: 20),
       labelText: label,
       labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-      floatingLabelStyle: const TextStyle(color: Color(0xFF00F0FF), fontSize: 14),
+      floatingLabelStyle: TextStyle(color: ClientConfig.primaryColor, fontSize: 14),
       filled: true,
       fillColor: Colors.white.withValues(alpha: 0.02),
       contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
@@ -1192,7 +1176,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+        borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

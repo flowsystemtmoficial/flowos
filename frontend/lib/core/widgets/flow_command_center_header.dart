@@ -9,7 +9,6 @@ import '../config/app_config.dart';
 import '../auth/auth_service.dart';
 import '../notifications/notifications_provider.dart';
 import '../utils/url_helper.dart';
-import '../config/app_config.dart';
 import 'admin_avatar_button.dart' show profileDataProvider;
 import 'touch_scale_effect.dart';
 import 'status_pulse_led.dart';
@@ -203,12 +202,18 @@ class FlowCommandCenterHeader extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  greeting != null ? computedGreeting : '$computedGreeting, $firstName',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontWeight: FontWeight.w500,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    greeting != null ? computedGreeting : '$computedGreeting, $firstName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 1),
@@ -285,7 +290,18 @@ class FlowCommandCenterHeader extends ConsumerWidget {
                       const SizedBox(width: 2),
                     ],
                     TouchScaleEffect(
-                      onTap: () => context.push('/notifications'),
+                      onTap: () {
+                        String notificationsRoute = '/notifications';
+                        if (appConfig.flavor == Flavor.fitflow) {
+                          final state = GoRouterState.of(context);
+                          if (state.matchedLocation.startsWith('/aluno')) {
+                            notificationsRoute = '/aluno/painel/notificacoes';
+                          } else {
+                            notificationsRoute = '/admin/painel/notificacoes';
+                          }
+                        }
+                        context.push(notificationsRoute);
+                      },
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [

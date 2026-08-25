@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
@@ -136,7 +137,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
         title: FlowAppBarTitle(
           title: isEdit ? 'Editar Plano' : 'Novo Plano', 
           icon: Icons.card_membership_outlined,
-          gradientColors: const [Color(0xFF00F0FF), Color(0xFF0083B0)],
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -145,9 +146,9 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                  valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                 ),
               )
             : SafeArea(
@@ -228,14 +229,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
                                     ),
                                     const SizedBox(height: 18),
 
-                                    // Description
-                                    TextFormField(
-                                      controller: _descController,
-                                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                                      maxLines: 2,
-                                      decoration: _inputDecoration('Descrição (Opcional)', Icons.description_outlined),
-                                    ),
-                                    const SizedBox(height: 18),
+
 
                                     Row(
                                       children: [
@@ -271,41 +265,6 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 18),
-
-                                    Row(
-                                      children: [
-                                        // Max Modalities
-                                        Expanded(
-                                          child: TextFormField(
-                                            controller: _maxModalitiesController,
-                                            style: const TextStyle(color: Colors.white, fontSize: 15),
-                                            keyboardType: TextInputType.number,
-                                            decoration: _inputDecoration('Limite Modalidades', Icons.fitness_center),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        // Max Categories
-                                        Expanded(
-                                          child: TextFormField(
-                                            controller: _maxCategoriesController,
-                                            style: const TextStyle(color: Colors.white, fontSize: 15),
-                                            keyboardType: TextInputType.number,
-                                            decoration: _inputDecoration('Limite Turmas', Icons.calendar_month),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 24),
-
-                                    // Allows Catch All Switch
-                                    _buildSwitchTile(
-                                      title: 'Permite Qualquer Horário',
-                                      subtitle: 'Alunos com este plano podem treinar em qualquer horário flexível',
-                                      value: _allowsCatchAll,
-                                      onChanged: (val) => setState(() => _allowsCatchAll = val),
-                                    ),
-
                                     if (isEdit) ...[
                                       const SizedBox(height: 12),
                                       // Active Switch
@@ -323,14 +282,14 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
                                     Container(
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(16),
-                                        gradient: const LinearGradient(
-                                          colors: [Color(0xFF00F0FF), Color(0xFF0083B0)],
+                                        gradient: LinearGradient(
+                                          colors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
                                           begin: Alignment.centerLeft,
                                           end: Alignment.centerRight,
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                                            color: ClientConfig.primaryColor.withValues(alpha: 0.3),
                                             blurRadius: 16,
                                             offset: const Offset(0, 6),
                                           ),
@@ -386,8 +345,8 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
           title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
           subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
           value: value,
-          activeThumbColor: const Color(0xFF00F0FF),
-          activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.2),
+          activeThumbColor: ClientConfig.primaryColor,
+          activeTrackColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
           inactiveThumbColor: Colors.white54,
           inactiveTrackColor: Colors.white10,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -411,7 +370,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+        borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

@@ -175,6 +175,12 @@ class AuthService {
     return result != null ? Map<String, dynamic>.from(result) : null;
   }
 
+  /// Looks up a Training Center by its slug/subdomain.
+  Future<Map<String, dynamic>?> lookupCtBySlug(String slug) async {
+    final result = await client.query('unidades:getCtBySlug', {'slug': slug}, true);
+    return result != null ? Map<String, dynamic>.from(result) : null;
+  }
+
   /// Looks up active plans for a given Training Center ID.
   Future<List<Map<String, dynamic>>> lookupPlansByCtId(String ctId) async {
     final result = await client.query('plans:listPublic', {'ctId': ctId}, true);
@@ -209,6 +215,7 @@ class AuthService {
     String? planId,
     String? whatsapp,
     List<String>? modalities,
+    bool? isInstructor,
   }) async {
     final Map<String, dynamic> args = {
       'name': name,
@@ -224,6 +231,7 @@ class AuthService {
     if (planId != null) args['planId'] = planId;
     if (whatsapp != null) args['whatsapp'] = whatsapp;
     if (modalities != null) args['modalities'] = modalities;
+    if (isInstructor != null) args['isInstructor'] = isInstructor;
 
     final result = await client.mutation('auth:register', args, true);
     final String token = result['token'];

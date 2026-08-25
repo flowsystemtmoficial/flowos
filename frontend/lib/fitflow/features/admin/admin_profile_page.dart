@@ -15,6 +15,8 @@ import '../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvid
 import '../../../core/auth/auth_provider.dart' show userContextProvider;
 import '../../../core/auth/auth_service.dart' show currentUserProvider;
 import '../../../core/config/app_config.dart' show appConfigProvider;
+import '../../core/config/client_config.dart';
+import '../../../core/widgets/touch_scale_effect.dart';
 
 class AdminProfilePage extends ConsumerStatefulWidget {
   final String heroTag;
@@ -136,9 +138,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                 ),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: Color(0xFF00F0FF),
+                  color: ClientConfig.primaryColor,
                 ),
                 title: const Text(
                   'Escolher da Galeria',
@@ -147,9 +149,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                 onTap: () => context.pop(ImageSource.gallery),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: Color(0xFF00F0FF),
+                  color: ClientConfig.primaryColor,
                 ),
                 title: const Text(
                   'Tirar Foto',
@@ -510,17 +512,15 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                     child: Container(
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(16),
-                                        gradient: const LinearGradient(
+                                        gradient: LinearGradient(
                                           colors: [
-                                            Color(0xFF00F0FF),
-                                            Color(0xFFFF3D00),
+                                            ClientConfig.primaryColor,
+                                            ClientConfig.primaryColor.withValues(alpha: 0.8),
                                           ],
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: const Color(
-                                              0xFF00F0FF,
-                                            ).withValues(alpha: 0.25),
+                                            color: ClientConfig.primaryColor.withValues(alpha: 0.25),
                                             blurRadius: 12,
                                             offset: const Offset(0, 4),
                                           ),
@@ -538,6 +538,8 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                 setDialogState(
                                                   () => isSaving = true,
                                                 );
+
+                                                final navigator = Navigator.of(context);
 
                                                 try {
                                                   final token =
@@ -578,7 +580,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                       .update((state) => state + 1);
 
                                                   if (mounted) {
-                                                    context.pop();
+                                                    navigator.pop();
                                                     scaffoldMessenger.showSnackBar(
                                                       SnackBar(
                                                         content: const Text(
@@ -699,9 +701,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.04)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
-      ),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
+                              ),
     );
   }
 
@@ -739,42 +741,11 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        title: Text(
-          'Perfil',
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
-        ),
-        flexibleSpace: ClipRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                border: Border(
-                  bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    width: 1.0,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                  valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                 ),
               )
             : _error != null
@@ -802,7 +773,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                       ElevatedButton(
                         onPressed: _loadData,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00F0FF),
+                          backgroundColor: ClientConfig.primaryColor,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -824,279 +795,392 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
   Widget _buildProfileContent() {
     final member = _profileData?['member'] ?? {};
     final name = member['name'] ?? 'Administrador';
+    final topPadding = MediaQuery.of(context).padding.top;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 40.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Hero Photo / Name Card
-            _buildAnimatedWidget(
-              delay: 0,
-              child: _buildGlassContainer(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    GestureDetector(
-                      onTap: _isUploadingPhoto ? null : _changeProfilePhoto,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // Glowing Pulsing Outer Ring
-                          AnimatedBuilder(
-                            animation: _avatarPulseController,
-                            builder: (context, child) {
-                              final ringWidth =
-                                  4.0 + (_avatarPulseController.value * 2.0);
-                              return Container(
-                                width: 92,
-                                height: 92,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: const Color(0xFF00F0FF).withValues(
-                                      alpha: 0.6,
-                                    ),
-                                    width: ringWidth,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF00F0FF).withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      blurRadius: 16,
-                                      spreadRadius: 2,
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                          Hero(
-                            tag: widget.heroTag,
-                            child: CircleAvatar(
-                              radius: 40,
-                              backgroundColor: const Color(0xFF09090B),
-                              child: _isUploadingPhoto
-                                  ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                              Color(0xFF00F0FF),
-                                            ),
-                                      ),
-                                    )
-                                  : member['avatarUrl'] != null &&
-                                        member['avatarUrl']
-                                            .toString()
-                                            .isNotEmpty
-                                  ? ClipOval(
-                                       child: Builder(
-                                         builder: (context) {
-                                           final rawUrl = member['avatarUrl'].toString();
-                                           final separator = rawUrl.contains('?') ? '&' : '?';
-                                           final cachedUrl = '$rawUrl${separator}t=$_photoKey';
-                                           debugPrint('[AdminProfile] Exibindo avatar URL: $cachedUrl | key: avatar_$_photoKey');
-                                           return Image.network(
-                                             cachedUrl,
-                                             key: ValueKey('avatar_$_photoKey'),
-                                             width: double.infinity,
-                                             height: double.infinity,
-                                             fit: BoxFit.cover,
-                                             errorBuilder: (context, error, stackTrace) {
-                                               debugPrint('[AdminProfile] Erro ao carregar imagem: $error | URL: $cachedUrl');
-                                               return const Icon(
-                                                 Icons.person_outline,
-                                                 size: 44,
-                                                 color: Color(0xFF00F0FF),
-                                               );
-                                             },
-                                           );
-                                         },
-                                       ),
-                                     )
-                                  : const Icon(
-                                      Icons.person_outline,
-                                      size: 44,
-                                      color: Color(0xFF00F0FF),
-                                    ),
-                            ),
-                          ),
-                          if (!_isUploadingPhoto)
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF00F0FF),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.camera_alt_outlined,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header com Imagem de Capa, Botão Voltar e Avatar (Overlap)
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              // Imagem de Capa com Gradiente
+              Container(
+                height: 180,
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  image: DecorationImage(
+                    image: AssetImage('assets/capas/fitflow_perfil.jpeg'),
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.4),
+                        Colors.black.withValues(alpha: 0.8),
+                      ],
                     ),
-                    const SizedBox(height: 18),
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.2,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 6),
-                    // Administrator Badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: const Color(
-                            0xFF00F0FF,
-                          ).withValues(alpha: 0.25),
-                          width: 1,
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.shield_outlined,
-                            color: Color(0xFF00F0FF),
-                            size: 13,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'ADMINISTRADOR',
-                            style: TextStyle(
-                              color: Color(0xFF00F0FF),
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
+              // Botão de Voltar Flutuante com Glassmorphism
+              Positioned(
+                top: topPadding > 0 ? topPadding + 10 : 20,
+                left: 20,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+                    child: Container(
+                      height: 40,
+                      width: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => context.pop(),
+                          child: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Avatar com Efeito de Overlap (Posicionado na parte inferior do Stack)
+              Positioned(
+                bottom: -45,
+                child: GestureDetector(
+                  onTap: _isUploadingPhoto ? null : _changeProfilePhoto,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Anel luminoso pulsante
+                      AnimatedBuilder(
+                        animation: _avatarPulseController,
+                        builder: (context, child) {
+                          final ringWidth = 3.0 + (_avatarPulseController.value * 2.0);
+                          return Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: ClientConfig.primaryColor.withValues(alpha: 0.8),
+                                width: ringWidth,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: ClientConfig.primaryColor.withValues(alpha: 0.35),
+                                  blurRadius: 18,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                      Hero(
+                        tag: widget.heroTag,
+                        child: CircleAvatar(
+                          radius: 43,
+                          backgroundColor: const Color(0xFF09090B),
+                          child: _isUploadingPhoto
+                              ? SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      ClientConfig.primaryColor,
+                                    ),
+                                  ),
+                                )
+                              : member['avatarUrl'] != null &&
+                                      member['avatarUrl'].toString().isNotEmpty
+                                  ? ClipOval(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final rawUrl = member['avatarUrl'].toString();
+                                          final separator = rawUrl.contains('?') ? '&' : '?';
+                                          final cachedUrl = '$rawUrl${separator}t=$_photoKey';
+                                          return Image.network(
+                                            cachedUrl,
+                                            key: ValueKey('avatar_$_photoKey'),
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context, error, stackTrace) {
+                                              return Icon(
+                                                Icons.person_outline,
+                                                size: 46,
+                                                color: ClientConfig.primaryColor,
+                                              );
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.person_outline,
+                                      size: 46,
+                                      color: ClientConfig.primaryColor,
+                                    ),
+                        ),
+                      ),
+                      if (!_isUploadingPhoto)
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: ClientConfig.primaryColor,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.4),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                )
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_outlined,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          
+          // Espaço para compensar o overlap do avatar
+          const SizedBox(height: 56),
+
+          // Nome e Info do Administrador
+          _buildAnimatedWidget(
+            delay: 50,
+            child: Column(
+              children: [
+                Text(
+                  name,
+                  style: GoogleFonts.outfit(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: -0.2,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ClientConfig.primaryColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: ClientConfig.primaryColor.withValues(alpha: 0.25),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        color: ClientConfig.primaryColor,
+                        size: 13,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'ADMINISTRADOR',
+                        style: GoogleFonts.inter(
+                          color: ClientConfig.primaryColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
+          ),
 
-            const SizedBox(height: 24),
+          const SizedBox(height: 30),
 
-            // INFORMAÇÕES PESSOAIS
-            _buildAnimatedWidget(
-              delay: 150,
-              child: _buildGlassContainer(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // INFORMAÇÕES PESSOAIS
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildAnimatedWidget(
+                  delay: 150,
+                  child: _buildGlassContainer(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'INFORMAÇÕES PESSOAIS',
-                          style: TextStyle(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'INFORMAÇÕES PESSOAIS',
+                              style: GoogleFonts.inter(
+                                color: Colors.white54,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                color: ClientConfig.primaryColor,
+                                size: 18,
+                              ),
+                              onPressed: _showEditProfileDialog,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        _buildInfoRow(
+                          Icons.email_outlined,
+                          'E-mail',
+                          member['email'] ?? 'Não informado',
+                        ),
+                        const Divider(color: Colors.white10, height: 24),
+                        _buildInfoRow(
+                          Icons.phone_outlined,
+                          'WhatsApp / Celular',
+                          member['phone'] ?? 'Não informado',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // DADOS DA UNIDADE
+                _buildAnimatedWidget(
+                  delay: 200,
+                  child: _buildGlassContainer(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'DADOS DA UNIDADE',
+                          style: GoogleFonts.inter(
                             color: Colors.white54,
-                            fontSize: 11,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.2,
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.edit_outlined,
-                            color: Color(0xFF00F0FF),
-                            size: 18,
-                          ),
-                          onPressed: _showEditProfileDialog,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
+                        const SizedBox(height: 16),
+                        _buildInfoRow(
+                          Icons.storefront_outlined,
+                          'Nome do CT',
+                          member['ct']?['name'] ?? 'Não informado',
+                        ),
+                        const Divider(color: Colors.white10, height: 24),
+                        _buildInfoRow(
+                          Icons.language_outlined,
+                          'Subdomínio',
+                          member['ct']?['subdomain'] != null &&
+                                  member['ct']?['subdomain']
+                                      .toString()
+                                      .isNotEmpty ==
+                                      true
+                              ? '${member['ct']?['subdomain']}.fightflow.com.br'
+                              : 'Não informado',
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildInfoRow(
-                      Icons.email_outlined,
-                      'E-mail',
-                      member['email'] ?? 'Não informado',
-                    ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.phone_outlined,
-                      'WhatsApp / Celular',
-                      member['phone'] ?? 'Não informado',
-                    ),
-
-                  ],
+                  ),
                 ),
-              ),
-            ),
+                const SizedBox(height: 20),
 
-            const SizedBox(height: 24),
-
-            // DADOS DA UNIDADE
-            _buildAnimatedWidget(
-              delay: 200,
-              child: _buildGlassContainer(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'DADOS DA UNIDADE',
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2,
-                      ),
+                // CONFIGURAÇÕES E SEGURANÇA
+                _buildAnimatedWidget(
+                  delay: 250,
+                  child: _buildGlassContainer(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                          child: Text(
+                            'CONFIGURAÇÕES E SEGURANÇA',
+                            style: GoogleFonts.inter(
+                              color: Colors.white54,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ),
+                        _buildActionTile(
+                          title: 'Alterar Senha de Acesso',
+                          subtitle: 'Renovar credenciais de login',
+                          icon: Icons.vpn_key_outlined,
+                          iconColor: Colors.blueAccent,
+                          onTap: () {
+                            context.push('/admin/perfil/configuracoes/alterar-senha');
+                          },
+                        ),
+                        Divider(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          height: 1,
+                        ),
+                        _buildActionTile(
+                          title: 'Encerrar e Excluir Conta',
+                          subtitle: 'Excluir permanentemente todos os dados',
+                          icon: Icons.delete_forever_outlined,
+                          iconColor: Colors.redAccent,
+                          onTap: _showDeleteAccountDialog,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildInfoRow(
-                      Icons.storefront_outlined,
-                      'Nome do CT',
-                      member['ct']?['name'] ?? 'Não informado',
-                    ),
-                    const Divider(color: Colors.white10, height: 24),
-                    _buildInfoRow(
-                      Icons.language_outlined,
-                      'Subdomínio',
-                      member['ct']?['subdomain'] != null &&
-                              member['ct']?['subdomain']
-                                  .toString()
-                                  .isNotEmpty ==
-                                  true
-                          ? '${member['ct']?['subdomain']}.fightflow.com.br'
-                          : 'Não informado',
-                    ),
-
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 40),
+        ],
       ),
     );
   }
@@ -1105,7 +1189,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: const Color(0xFF00F0FF), size: 18),
+        Icon(icon, color: ClientConfig.primaryColor, size: 18),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1130,6 +1214,153 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
           ),
         ),
       ],
+    );
+  }
+
+  void _showDeleteAccountDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF09090B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        title: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+            const SizedBox(width: 8),
+            Text(
+              'Atenção!',
+              style: GoogleFonts.outfit(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Esta ação é permanente e irreversível. Todos os seus dados, cadastros, históricos de pagamentos e treinos vinculados a esta conta serão excluídos definitivamente. Deseja mesmo continuar?',
+          style: GoogleFonts.inter(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => context.pop(),
+            child: Text(
+              'Cancelar',
+              style: GoogleFonts.inter(color: Colors.white54),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              context.pop();
+              setState(() {
+                _isLoading = true;
+              });
+              try {
+                await ref.read(authNotifierProvider.notifier).deleteAccount();
+                navigator.popUntil((route) => route.isFirst);
+              } catch (e) {
+                if (mounted) {
+                  setState(() {
+                    _isLoading = false;
+                  });
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Erro ao excluir conta: $e'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              'Excluir Permanentemente',
+              style: GoogleFonts.inter(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionTile({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return TouchScaleEffect(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.inter(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: iconColor.withValues(alpha: 0.1),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: 0.15),
+                  width: 1,
+                ),
+              ),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: iconColor,
+                size: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

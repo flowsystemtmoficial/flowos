@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 
@@ -231,7 +232,7 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
       body: AnimatedBackground(
         child: SafeArea(
           child: _isLoading
-              ? const Center(
+              ? Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -240,13 +241,13 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
                         height: 48,
                         child: CircularProgressIndicator(
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            Color(0xFFFF6D00),
+                            ClientConfig.primaryColor,
                           ),
                           strokeWidth: 3,
                         ),
                       ),
-                      SizedBox(height: 16),
-                      Text(
+                      const SizedBox(height: 16),
+                      const Text(
                         'Carregando...',
                         style: TextStyle(color: Colors.white54, fontSize: 14),
                       ),
@@ -499,10 +500,8 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
                                       ),
                                     ),
                                     value: _isActive,
-                                    activeThumbColor: const Color(0xFFFF6D00),
-                                    activeTrackColor: const Color(
-                                      0xFFFF6D00,
-                                    ).withValues(alpha: 0.3),
+                                    activeThumbColor: ClientConfig.primaryColor,
+                                    activeTrackColor: ClientConfig.primaryColor.withValues(alpha: 0.3),
                                     onChanged: (val) =>
                                         setState(() => _isActive = val),
                                     contentPadding: const EdgeInsets.symmetric(
@@ -519,19 +518,17 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
                                   height: 58,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(16),
-                                    gradient: const LinearGradient(
+                                    gradient: LinearGradient(
                                       colors: [
-                                        Color(0xFFFF6D00),
-                                        Color(0xFFFF3D00),
+                                        ClientConfig.primaryColor,
+                                        ClientConfig.primaryColor.withValues(alpha: 0.8),
                                       ],
                                       begin: Alignment.centerLeft,
                                       end: Alignment.centerRight,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: const Color(
-                                          0xFFFF6D00,
-                                        ).withValues(alpha: 0.4),
+                                        color: ClientConfig.primaryColor.withValues(alpha: 0.4),
                                         blurRadius: 16,
                                         offset: const Offset(0, 6),
                                       ),
@@ -581,8 +578,8 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
       prefixIcon: Icon(icon, color: Colors.white54, size: 20),
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white30, fontSize: 14),
-      floatingLabelStyle: const TextStyle(
-        color: Color(0xFFFF6D00),
+      floatingLabelStyle: TextStyle(
+        color: ClientConfig.primaryColor,
         fontWeight: FontWeight.bold,
       ),
       hintText: hint,
@@ -596,7 +593,7 @@ class _CouponFormPageState extends ConsumerState<CouponFormPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+        borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

@@ -3,9 +3,12 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/glass_card.dart';
+import '../../../../core/widgets/flow_app_bar_title.dart';
 
 class PlansListPage extends ConsumerStatefulWidget {
   const PlansListPage({super.key});
@@ -106,9 +109,9 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
 
   Widget _buildPlansTab() {
     if (_isLoadingPlans) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+          valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
         ),
       );
     }
@@ -136,13 +139,13 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
           if (index == 0) {
             return _buildAnimatedItem(
               index: 0,
-              child: const Padding(
-                padding: EdgeInsets.only(bottom: 24, left: 4, right: 4),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 24, left: 4, right: 4),
                 child: Text(
                   'Gerencie os planos cadastrados na sua academia. '
                   'Alunos novos poderão selecionar estes planos no '
                   'portal de matrículas.',
-                  style: TextStyle(
+                  style: GoogleFonts.outfit(
                     color: Colors.white60,
                     fontSize: 14,
                     height: 1.5,
@@ -174,20 +177,20 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
                   leading: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withValues(
+                      color: ClientConfig.primaryColor.withValues(
                         alpha: 0.12,
                       ),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.card_membership_rounded,
-                      color: Color(0xFF00F0FF),
+                      color: ClientConfig.primaryColor,
                       size: 24,
                     ),
                   ),
                   title: Text(
                     name,
-                    style: const TextStyle(
+                    style: GoogleFonts.outfit(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -197,7 +200,7 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
                     description,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: GoogleFonts.outfit(
                       color: Colors.white54,
                       fontSize: 12,
                     ),
@@ -208,8 +211,8 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
                     children: [
                       Text(
                         'R\$ ${amount.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: Colors.greenAccent,
+                        style: GoogleFonts.outfit(
+                          color: ClientConfig.primaryColor,
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
                         ),
@@ -226,7 +229,7 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
                         ),
                         child: Text(
                           type,
-                          style: const TextStyle(
+                          style: GoogleFonts.outfit(
                             color: Colors.white38,
                             fontWeight: FontWeight.bold,
                             fontSize: 9,
@@ -261,11 +264,11 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
             child: Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Color(0xFF1F2937),
+                    color: Colors.white.withValues(alpha: 0.08),
                     width: 1.0,
                   ),
                 ),
@@ -273,13 +276,10 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
             ),
           ),
         ),
-        title: const Text(
-          'Lista de Planos',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
+        title: FlowAppBarTitle(
+          title: 'Lista de Planos',
+          icon: Icons.card_membership_outlined,
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
         ),
         actions: [
           IconButton(
@@ -292,7 +292,7 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _fetchPlans,
-            color: const Color(0xFF00F0FF),
+            color: ClientConfig.primaryColor,
             backgroundColor: const Color(0xFF09090B),
             child: _buildPlansTab(),
           ),

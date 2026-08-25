@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 
 import '../../core/providers/visibility_provider.dart';
 import '../../core/widgets/animated_background.dart';
@@ -18,9 +19,8 @@ import '../../core/widgets/animated_background.dart';
 const _kOrange = Color(0xFFFF6B00);
 const _kGreen = Color(0xFF00E676);
 const _kRed = Color(0xFFFF1744);
-const _kBlue = Color(0xFF00F0FF);
+Color get _kBlue => ClientConfig.primaryColor;
 const _kPurple = Color(0xFFE040FB);
-const _kAmber = Color(0xFFFFD740);
 
 // ─────────────────────────────────────────────────────────────────
 // ROOT PAGE
@@ -49,8 +49,6 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
   Map<String, dynamic>? _report;
   late String _selectedMonth;
   late List<Map<String, String>> _monthOptions;
-
-  int _unreadNotificationsCount = 0;
 
   // ── Animação ─────────────────────────────────────────────────
   late AnimationController _fadeController;
@@ -107,25 +105,6 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     )..repeat(reverse: true);
 
     _fetchAll();
-    _fetchUnreadCount();
-  }
-
-  Future<void> _fetchUnreadCount() async {
-    if (!mounted) return;
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      if (token != null) {
-        final count = await authProvider.authService.client.query('notifications:getUnreadCount', {'token': token});
-        if (mounted) {
-          setState(() {
-            _unreadNotificationsCount = (count as num).toInt();
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('Erro ao buscar notificações: $e');
-    }
   }
 
   @override
@@ -245,7 +224,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     unawaited(showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _LoadingDialog(),
+      builder: (_) => _LoadingDialog(),
     ));
 
     try {
@@ -328,7 +307,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
       body: AnimatedBackground(
         child: SafeArea(
           child: _isLoading
-              ? const _FullScreenLoader()
+              ? _FullScreenLoader()
               : _error != null
                   ? _buildError()
                   : _buildContent(),
@@ -338,8 +317,6 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
   }
 
   AppBar _buildAppBar() {
-    final user = ref.watch(authNotifierProvider).currentUser;
-
     return AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -369,118 +346,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
           letterSpacing: 0.2,
         ),
       ),
-        actions: [
-          // Notificações
-          IconButton(
-            icon: _unreadNotificationsCount > 0
-                ? Badge(
-                    label: Text(
-                      _unreadNotificationsCount.toString(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    backgroundColor: const Color(0xFFFF6D00),
-                    child: const Icon(Icons.notifications_outlined, color: Colors.white70),
-                  )
-                : const Icon(Icons.notifications_outlined, color: Colors.white70),
-            onPressed: () {
-              context.push('/admin/painel/notificacoes').then((_) {
-                _fetchUnreadCount();
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            offset: const Offset(16, 50),
-            color: const Color(0xFF09090B),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-            ),
-            onSelected: (value) {
-              if (value == 'config') {
-                context.push('/admin/perfil/configuracoes/geral');
-              } else if (value == 'logout') {
-                ref.read(authNotifierProvider.notifier).logout();
-              }
-            },
-            itemBuilder: (BuildContext context) => [
-              const PopupMenuItem(
-                value: 'config',
-                child: Row(
-                  children: [
-                    Icon(Icons.settings_outlined, color: Colors.white70, size: 20),
-                    SizedBox(width: 12),
-                    Text('Configurações', style: TextStyle(color: Colors.white)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(Icons.logout, color: Colors.redAccent, size: 20),
-                    SizedBox(width: 12),
-                    Text('Sair', style: TextStyle(color: Colors.redAccent)),
-                  ],
-                ),
-              ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16.0),
-              child: Center(
-                child: Hero(
-                  tag: 'admin-avatar-finance',
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-                      child: user?['ctLogoUrl'] != null && user!['ctLogoUrl'].toString().isNotEmpty
-                          ? ClipOval(
-                              child: Image.network(
-                                user['ctLogoUrl'].toString(),
-                                width: double.infinity,
-                                height: double.infinity,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) {
-                                  final displayUnitName = user['ctName'] ?? 'U';
-                                  return Text(
-                                    displayUnitName.toString().isNotEmpty ? displayUnitName.toString().substring(0, 1).toUpperCase() : 'U',
-                                    style: const TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 16),
-                                  );
-                                },
-                              ),
-                            )
-                          : Builder(
-                              builder: (context) {
-                                final displayUnitName = user?['ctName'] ?? 'U';
-                                return Text(
-                                  displayUnitName.toString().isNotEmpty ? displayUnitName.toString().substring(0, 1).toUpperCase() : 'U',
-                                  style: const TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 16),
-                                );
-                              }
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
+    );
   }
 
   Widget _buildError() {
@@ -541,10 +407,8 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
 
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-          // ── Seção 5: Breakdown por Tipo e Método ────────────
-          SliverToBoxAdapter(child: _buildBreakdownSection()),
-
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          // ── Seção 5 Removida (Breakdown) ────────────────────
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
           // ── Seção 6 Removida (Insights) ────────────────────────
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -872,89 +736,6 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // SEÇÃO 5 — BREAKDOWN POR TIPO E MÉTODO
-  // ─────────────────────────────────────────────────────────────
-  Widget _buildBreakdownSection() {
-    final byType = (_report?['byType'] as List<dynamic>?) ?? [];
-    final byMethod = (_report?['byMethod'] as List<dynamic>?) ?? [];
-    if (byType.isEmpty && byMethod.isEmpty) return const SizedBox.shrink();
-
-    // total por tipo
-    final totalType = byType.fold<double>(
-        0.0, (s, i) => s + ((i['received'] is num) ? (i['received'] as num).toDouble() : 0.0));
-    final totalMethod = byMethod.fold<double>(
-        0.0, (s, i) => s + ((i['received'] is num) ? (i['received'] as num).toDouble() : 0.0));
-
-    return _FadeInWidget(
-      controller: _fadeController,
-      delay: 0.5,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (byType.isNotEmpty) ...[
-              const _SectionLabel(
-                  label: 'RECEITAS POR TIPO',
-                  icon: Icons.category_rounded),
-              const SizedBox(height: 12),
-              _GlassCard(
-                child: Column(
-                  children: byType.asMap().entries.map<Widget>((e) {
-                    final label = e.value['label'] ?? 'Outros';
-                    final val = (e.value['received'] is num)
-                        ? (e.value['received'] as num).toDouble()
-                        : 0.0;
-                    final pct = totalType > 0 ? val / totalType : 0.0;
-                    final colors = [_kBlue, _kBlue, _kPurple, _kGreen, _kAmber];
-                    final color = colors[e.key % colors.length];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: _ProgressRow(
-                          label: label,
-                          value: _fmtCurrency(val),
-                          progress: pct,
-                          color: color),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-            if (byMethod.isNotEmpty) ...[
-              const _SectionLabel(
-                  label: 'MÉTODOS DE PAGAMENTO',
-                  icon: Icons.payments_rounded),
-              const SizedBox(height: 12),
-              _GlassCard(
-                child: Column(
-                  children: byMethod.asMap().entries.map<Widget>((e) {
-                    final label = e.value['label'] ?? 'Outros';
-                    final val = (e.value['received'] is num)
-                        ? (e.value['received'] as num).toDouble()
-                        : 0.0;
-                    final pct = totalMethod > 0 ? val / totalMethod : 0.0;
-                    final colors = [_kGreen, _kBlue, _kPurple, _kAmber, _kRed];
-                    final color = colors[e.key % colors.length];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: _ProgressRow(
-                          label: label,
-                          value: _fmtCurrency(val),
-                          progress: pct,
-                          color: color),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
 
 
   // ─────────────────────────────────────────────────────────────
@@ -1032,7 +813,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
                               border: Border.all(
                                   color: _kBlue.withValues(alpha: 0.3)),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Atual',
                               style: TextStyle(
                                 color: _kBlue,
@@ -1713,7 +1494,7 @@ class _EvolutionChart extends StatelessWidget {
               getTooltipItems: (spots) => spots.map((s) {
                 return LineTooltipItem(
                   'R\$ ${s.y.toStringAsFixed(2)}',
-                  const TextStyle(
+                  TextStyle(
                       color: _kBlue, fontWeight: FontWeight.bold),
                 );
               }).toList(),
@@ -1721,84 +1502,6 @@ class _EvolutionChart extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Row com progress bar
-class _ProgressRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final double progress;
-  final Color color;
-
-  const _ProgressRow({
-    required this.label,
-    required this.value,
-    required this.progress,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = (progress * 100).toStringAsFixed(0);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                          color: color.withValues(alpha: 0.4),
-                          blurRadius: 6)
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(label,
-                    style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500)),
-              ],
-            ),
-            Row(
-              children: [
-                Text('$pct%',
-                    style: TextStyle(
-                        color: color,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold)),
-                const SizedBox(width: 8),
-                Text(value,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13)),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 5,
-            backgroundColor: Colors.white.withValues(alpha: 0.06),
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1897,7 +1600,7 @@ class _FullScreenLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1905,8 +1608,8 @@ class _FullScreenLoader extends StatelessWidget {
             valueColor: AlwaysStoppedAnimation<Color>(_kBlue),
             strokeWidth: 3,
           ),
-          SizedBox(height: 20),
-          Text(
+          const SizedBox(height: 20),
+          const Text(
             'Carregando financeiro…',
             style: TextStyle(color: Colors.white38, fontSize: 13),
           ),
@@ -1930,8 +1633,8 @@ class _LoadingDialog extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
         ),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 36, horizontal: 28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1939,14 +1642,14 @@ class _LoadingDialog extends StatelessWidget {
                 valueColor: AlwaysStoppedAnimation<Color>(_kBlue),
                 strokeWidth: 3,
               ),
-              SizedBox(height: 20),
-              Text('Gerando mensagem…',
+              const SizedBox(height: 20),
+              const Text('Gerando mensagem…',
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 15,
                       fontWeight: FontWeight.w600)),
-              SizedBox(height: 6),
-              Text('Sincronizando com automação…',
+              const SizedBox(height: 6),
+              const Text('Sincronizando com automação…',
                   style: TextStyle(color: Colors.white38, fontSize: 12)),
             ],
           ),

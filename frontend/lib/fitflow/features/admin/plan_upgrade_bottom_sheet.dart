@@ -169,6 +169,10 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
       _pixData = widget.initialPixData;
       _subscriptionPaymentId = widget.initialSubscriptionPaymentId;
       _startPolling();
+    } else if (widget.initialSelectedPlanId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _generatePix();
+      });
     }
   }
 
@@ -289,6 +293,38 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
 
   // ── Build ─────────────────────────────────────────────
 
+  Widget _buildLoadingPixView() {
+    final accent = _planAccent(_selected['id'] as String);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 40,
+            height: 40,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              valueColor: AlwaysStoppedAnimation(accent),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Gerando pagamento PIX...',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Estamos gerando o QR Code para o plano ${_selected['name']}. Por favor, aguarde.',
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -322,7 +358,9 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
                     ? _buildAlreadyMax()
                     : _pixData != null
                         ? _buildPixView()
-                        : _buildPlanSelector(),
+                        : (_loadingPix && widget.initialSelectedPlanId != null)
+                            ? _buildLoadingPixView()
+                            : _buildPlanSelector(),
               ),
             ),
           ],

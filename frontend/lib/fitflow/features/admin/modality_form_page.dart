@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../core/config/client_config.dart';
+import '../../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 
 class ModalityFormPage extends ConsumerStatefulWidget {
@@ -138,9 +140,10 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
             ),
           ),
         ),
-        title: const Text(
-          'Nova Modalidade',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+        title: FlowAppBarTitle(
+          title: 'Nova Modalidade',
+          icon: Icons.sports_martial_arts_outlined,
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -149,9 +152,9 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                 ),
               )
             : SingleChildScrollView(
@@ -254,19 +257,19 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFFFF6D00).withValues(alpha: 0.15)
+              ? ClientConfig.primaryColor.withValues(alpha: 0.15)
               : const Color(0xFF09090B).withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFFFF6D00)
+                ? ClientConfig.primaryColor
                 : const Color(0xFF1F2937),
             width: 1.5,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: const Color(0xFFFF6D00).withValues(alpha: 0.25),
+                    color: ClientConfig.primaryColor.withValues(alpha: 0.25),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   )
@@ -277,7 +280,7 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, color: isSelected ? const Color(0xFFFF6D00) : Colors.white54, size: 16),
+              Icon(icon, color: isSelected ? ClientConfig.primaryColor : Colors.white54, size: 16),
               const SizedBox(width: 8),
             ],
             Text(
@@ -355,15 +358,15 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
 
   InputDecoration _inputDecoration(String label, IconData icon) {
     return InputDecoration(
-      prefixIcon: Icon(icon, color: const Color(0xFFFF6D00).withValues(alpha: 0.7), size: 20),
+      prefixIcon: Icon(icon, color: ClientConfig.primaryColor.withValues(alpha: 0.7), size: 20),
       labelText: label,
       labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14),
-      floatingLabelStyle: const TextStyle(color: Color(0xFFFF6D00), fontSize: 14),
+      floatingLabelStyle: TextStyle(color: ClientConfig.primaryColor, fontSize: 14),
       enabledBorder: UnderlineInputBorder(
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      focusedBorder: const UnderlineInputBorder(
-        borderSide: BorderSide(color: Color(0xFFFF6D00)),
+      focusedBorder: UnderlineInputBorder(
+        borderSide: BorderSide(color: ClientConfig.primaryColor),
       ),
       filled: false,
       contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -374,26 +377,31 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          colors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: ClientConfig.primaryColor.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: ElevatedButton(
         onPressed: _saveModality,
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFFFF6D00),
+          backgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 18),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 0,
         ),
         child: const Text(
           'Adicionar Modalidade',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.5),
         ),
       ),
     );
@@ -424,6 +432,10 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
       assetPath = 'assets/capas/fitflow/mma.jpeg';
       gradientColors = [const Color(0xFF064E3B), const Color(0xFF022C22), const Color(0xFF000000)];
       icon = Icons.sports_mma_outlined;
+    } else if (normalized.contains('kickboxing') || normalized.contains('kick boxing')) {
+      assetPath = 'assets/capas/kickboxing.jpeg';
+      gradientColors = [const Color(0xFF7C2D12), const Color(0xFF431407), const Color(0xFF000000)];
+      icon = Icons.sports_martial_arts_outlined;
     } else if (normalized.contains('musculação') || normalized.contains('musculacao') || normalized.contains('funcional')) {
       gradientColors = [const Color(0xFF374151), const Color(0xFF1F2937), const Color(0xFF000000)];
       icon = Icons.fitness_center;
@@ -442,14 +454,14 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: hasCover 
-                  ? const Color(0xFFFF6D00).withValues(alpha: 0.25)
+                  ? ClientConfig.primaryColor.withValues(alpha: 0.25)
                   : const Color(0xFF1F2937),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
                 color: hasCover
-                    ? const Color(0xFFFF6D00).withValues(alpha: 0.08)
+                    ? ClientConfig.primaryColor.withValues(alpha: 0.08)
                     : Colors.black.withValues(alpha: 0.3),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
@@ -550,7 +562,7 @@ class _ModalityFormPageState extends ConsumerState<ModalityFormPage> {
                         children: [
                           Icon(
                             hasCover ? Icons.image_rounded : Icons.gradient_rounded,
-                            color: const Color(0xFFFF6D00),
+                            color: ClientConfig.primaryColor,
                             size: 14,
                           ),
                           const SizedBox(width: 6),

@@ -62,6 +62,17 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         setState(() {
           _classes = classesResult ?? [];
           _isLoading = false;
+
+          // Ajusta automaticamente o _selectedDayIndex se o dia atual selecionado não tiver aulas
+          final activeDays = _getActiveDays();
+          if (activeDays.isNotEmpty && !activeDays.contains(_selectedDayIndex)) {
+            final today = DateTime.now().weekday;
+            if (activeDays.contains(today)) {
+              _selectedDayIndex = today;
+            } else {
+              _selectedDayIndex = activeDays.first;
+            }
+          }
         });
       }
     } catch (e) {
@@ -261,7 +272,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         itemCount: _classes.length,
         itemBuilder: (context, index) {
           final item = _classes[index];
-          final name = item['name'] ?? 'Turma Sem Nome';
+          final name = (item['name'] ?? 'Turma Sem Nome').toString().replaceAll(RegExp(r'\s*-\s*\d{2}:\d{2}$'), '');
           final teacher = item['teacher'] ?? 'Sem Instrutor';
           final time = item['time'] ?? '--:--';
           final schedule = item['schedule'] ?? 'Dias não configurados';
@@ -273,11 +284,31 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
             imageUrl: item['instructorPhotoUrl'] as String?,
             teacherName: teacher,
             icon: Icons.fitness_center,
+            modalities: List<String>.from(item['modalities'] ?? []),
             onTap: () => _navigateToClassDetail(item),
             onLongPress: () => _showClassOptions(item),
           );
         },
       );
+  }
+
+  String? _getModalityCover(List<dynamic>? modalities) {
+    if (modalities == null || modalities.isEmpty) return null;
+    for (final mod in modalities) {
+      final normalized = mod.toString().toLowerCase().trim();
+      if (normalized.contains('jiu-jitsu') || normalized.contains('jiujitsu')) {
+        return 'assets/capas/fitflow/jiujitsu.jpeg';
+      } else if (normalized.contains('muay thai') || normalized.contains('muaythai')) {
+        return 'assets/capas/fitflow/muaythai.jpeg';
+      } else if (normalized.contains('boxe')) {
+        return 'assets/capas/fitflow/boxe.jpeg';
+      } else if (normalized.contains('mma')) {
+        return 'assets/capas/fitflow/mma.jpeg';
+      } else if (normalized.contains('kickboxing') || normalized.contains('kick boxing')) {
+        return 'assets/capas/kickboxing.jpeg';
+      }
+    }
+    return null;
   }
 
   Widget _buildListItem({
@@ -287,6 +318,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
     IconData? icon,
     String? imageUrl,
     String? teacherName,
+    List<String>? modalities,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
@@ -324,36 +356,72 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
       );
     }
 
+    final coverAsset = _getModalityCover(modalities);
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF09090B),
+            color: const Color(0xFF09090B).withValues(alpha: coverAsset != null ? 0.75 : 1.0),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
           ),
-          child: Material(color: Colors.transparent, child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            onTap: onTap,
-            onLongPress: onLongPress,
-            leading: leadingWidget,
-            title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-            isThreeLine: true,
-            trailing: trailingText.isNotEmpty
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Icon(Icons.access_time, color: Colors.white38, size: 16),
-                      const SizedBox(height: 4),
-                      Text(trailingText, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-                    ],
-                  )
-                : const Icon(Icons.chevron_right, color: Colors.white24),
-          )),
+          child: Stack(
+            children: [
+              if (coverAsset != null)
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.65,
+                      child: ShaderMask(
+                        shaderCallback: (rect) {
+                          return LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.55),
+                              Colors.transparent,
+                            ],
+                          ).createShader(rect);
+                        },
+                        blendMode: BlendMode.dstIn,
+                        child: Image.asset(
+                          coverAsset,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Material(
+                color: Colors.transparent,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+                  onTap: onTap,
+                  onLongPress: onLongPress,
+                  leading: leadingWidget,
+                  title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  isThreeLine: true,
+                  trailing: trailingText.isNotEmpty
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const Icon(Icons.access_time, color: Colors.white38, size: 16),
+                            const SizedBox(height: 4),
+                            Text(trailingText, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
+                          ],
+                        )
+                      : const Icon(Icons.chevron_right, color: Colors.white24),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -393,105 +461,119 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
     });
     return filtered;
   }
-
+  List<int> _getActiveDays() {
+    final List<int> activeDays = [];
+    for (int i = 1; i <= 7; i++) {
+      if (_getClassesForDay(i).isNotEmpty) {
+        activeDays.add(i);
+      }
+    }
+    return activeDays;
+  }
   Widget _buildWeeklyGridDesktop() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 64.0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: List.generate(7, (index) {
-            final dayIndex = index + 1; // 1 a 7
-            final dayName = _weekDays[index];
-            final dayClasses = _getClassesForDay(dayIndex);
-            final isToday = DateTime.now().weekday == dayIndex;
+    final activeDays = _getActiveDays();
 
-            return Container(
-              width: 280,
-              margin: const EdgeInsets.only(right: 16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.015),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isToday 
-                      ? ClientConfig.primaryColor.withValues(alpha: 0.25)
-                      : Colors.white.withValues(alpha: 0.05),
-                  width: isToday ? 1.5 : 1,
-                ),
+    if (activeDays.isEmpty) {
+      return const SizedBox(
+        height: 300,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 48, color: Colors.white24),
+              SizedBox(height: 16),
+              Text(
+                'Nenhuma turma cadastrada para esta semana.',
+                style: TextStyle(color: Colors.white38, fontSize: 15),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Day Header
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isToday 
-                          ? ClientConfig.primaryColor.withValues(alpha: 0.1) 
-                          : Colors.transparent,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.05),
-                        ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: activeDays.map((dayIndex) {
+          final dayName = _weekDays[dayIndex - 1];
+          final dayClasses = _getClassesForDay(dayIndex);
+          final isToday = DateTime.now().weekday == dayIndex;
+
+          return Container(
+            width: 280,
+            margin: const EdgeInsets.only(right: 16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.015),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: isToday 
+                    ? ClientConfig.primaryColor.withValues(alpha: 0.25)
+                    : Colors.white.withValues(alpha: 0.05),
+                width: isToday ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Day Header
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isToday 
+                        ? ClientConfig.primaryColor.withValues(alpha: 0.1) 
+                        : Colors.transparent,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.05),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          dayName,
-                          style: TextStyle(
-                            color: isToday ? ClientConfig.primaryColor : Colors.white70,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                        if (isToday)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: ClientConfig.primaryColor,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Text(
-                              'HOJE',
-                              style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                      ],
                     ),
                   ),
-                  // Classes List
-                  if (dayClasses.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(
-                        child: Text(
-                          'Sem turmas',
-                          style: TextStyle(color: Colors.white30, fontSize: 13),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        dayName,
+                        style: TextStyle(
+                          color: isToday ? ClientConfig.primaryColor : Colors.white70,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
                         ),
                       ),
-                    )
-                  else
-                    ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(12),
-                      itemCount: dayClasses.length,
-                      itemBuilder: (context, idx) {
-                        final item = dayClasses[idx];
-                        return _buildCompactClassCard(item);
-                      },
-                    ),
-                ],
-              ),
-            );
-          }),
-        ),
+                      if (isToday)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: ClientConfig.primaryColor,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'HOJE',
+                            style: TextStyle(color: Colors.black, fontSize: 8, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // Classes List
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(12),
+                  itemCount: dayClasses.length,
+                  itemBuilder: (context, idx) {
+                    final item = dayClasses[idx];
+                    return _buildCompactClassCard(item);
+                  },
+                ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -499,12 +581,10 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
   Widget _buildWeeklyGridMobile() {
     final dayClasses = _getClassesForDay(_selectedDayIndex);
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 64.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildMobileDaySelector(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildMobileDaySelector(),
           const SizedBox(height: 12),
           Expanded(
             child: dayClasses.isEmpty
@@ -525,21 +605,23 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
                 : _buildMobileTimeline(dayClasses),
           ),
         ],
-      ),
-    );
+      );
   }
 
   Widget _buildMobileDaySelector() {
+    final activeDays = _getActiveDays();
+    if (activeDays.isEmpty) return const SizedBox.shrink();
+
     return SizedBox(
       height: 72,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: 7,
+        itemCount: activeDays.length,
         itemBuilder: (context, index) {
-          final dayIndex = index + 1;
-          final dayName = _weekDays[index];
+          final dayIndex = activeDays[index];
+          final dayName = _weekDays[dayIndex - 1];
           final isSelected = _selectedDayIndex == dayIndex;
           final isToday = DateTime.now().weekday == dayIndex;
           final classesCount = _getClassesForDay(dayIndex).length;
@@ -631,7 +713,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         final item = dayClasses[index];
         final isLast = index == dayClasses.length - 1;
 
-        final name = item['name'] ?? 'Turma Sem Nome';
+        final name = (item['name'] ?? 'Turma Sem Nome').toString().replaceAll(RegExp(r'\s*-\s*\d{2}:\d{2}$'), '');
         final teacher = item['teacher'] ?? 'Sem Instrutor';
         final time = item['time'] ?? '--:--';
         final schedule = item['schedule'] ?? 'Dias não configurados';
@@ -685,6 +767,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
                     imageUrl: imageUrl,
                     teacherName: teacher,
                     icon: Icons.fitness_center,
+                    modalities: List<String>.from(item['modalities'] ?? []),
                     onTap: () => _navigateToClassDetail(item),
                     onLongPress: () => _showClassOptions(item),
                   ),
@@ -698,10 +781,12 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
   }
 
   Widget _buildCompactClassCard(Map<String, dynamic> item) {
-    final name = item['name'] ?? 'Turma Sem Nome';
+    final name = (item['name'] ?? 'Turma Sem Nome').toString().replaceAll(RegExp(r'\s*-\s*\d{2}:\d{2}$'), '');
     final teacher = item['teacher'] ?? 'Sem Instrutor';
     final time = item['time'] ?? '--:--';
     final imageUrl = item['instructorPhotoUrl'] as String?;
+    final modalities = List<String>.from(item['modalities'] ?? []);
+    final coverAsset = _getModalityCover(modalities);
 
     return Card(
       color: Colors.white.withValues(alpha: 0.02),
@@ -710,71 +795,105 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
         side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
       ),
       margin: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _navigateToClassDetail(item),
-        onLongPress: () => _showClassOptions(item),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: ClientConfig.primaryColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      time,
-                      style: TextStyle(
-                        color: ClientConfig.primaryColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 10,
+        child: Stack(
+          children: [
+            if (coverAsset != null)
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.65,
+                    child: ShaderMask(
+                      shaderCallback: (rect) {
+                        return LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.6),
+                            Colors.transparent,
+                          ],
+                        ).createShader(rect);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: Image.asset(
+                        coverAsset,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (imageUrl != null && imageUrl.isNotEmpty)
-                    CircleAvatar(
-                      radius: 9,
-                      backgroundImage: NetworkImage(imageUrl),
-                    )
-                  else
-                    const Icon(Icons.person_outline, size: 10, color: Colors.white38),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      teacher,
-                      style: const TextStyle(color: Colors.white54, fontSize: 10),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _navigateToClassDetail(item),
+              onLongPress: () => _showClassOptions(item),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: ClientConfig.primaryColor.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            time,
+                            style: TextStyle(
+                              color: ClientConfig.primaryColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        if (imageUrl != null && imageUrl.isNotEmpty)
+                          CircleAvatar(
+                            radius: 9,
+                            backgroundImage: NetworkImage(imageUrl),
+                          )
+                        else
+                          const Icon(Icons.person_outline, size: 10, color: Colors.white38),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            teacher,
+                            style: const TextStyle(color: Colors.white54, fontSize: 10),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

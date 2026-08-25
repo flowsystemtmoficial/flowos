@@ -249,6 +249,15 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       icon = Icons.sports_mma_outlined;
       assetPath = 'assets/capas/fitflow/mma.jpeg';
       glowColor = const Color(0xFF4ADE80); // Verde claro/neon
+    } else if (normalized.contains('kickboxing') || normalized.contains('kick boxing')) {
+      gradientColors = [
+        const Color(0xFF7C2D12), // Marrom escuro / Bronze
+        const Color(0xFF431407), // Terracota escuro
+        const Color(0xFF000000),
+      ];
+      icon = Icons.sports_martial_arts_outlined;
+      assetPath = 'assets/capas/kickboxing.jpeg';
+      glowColor = const Color(0xFFFB923C); // Laranja claro / Neon
     } else if (normalized.contains('musculação') || normalized.contains('musculacao') || normalized.contains('funcional')) {
       gradientColors = [
         const Color(0xFF374151),

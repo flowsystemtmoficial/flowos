@@ -3,8 +3,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../auth/auth_provider.dart';
+import '../config/client_config.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
   const NotificationsPage({super.key});
@@ -96,17 +99,13 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
-          'Notificações',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-            letterSpacing: 0.5,
-          ),
+        title: FlowAppBarTitle(
+          title: 'Notificações',
+          icon: Icons.notifications_none_rounded,
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
         ),
         flexibleSpace: ClipRect(
           child: BackdropFilter(
@@ -131,9 +130,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
           
           
           _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                    valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
                   ),
                 )
               : _error != null
@@ -149,8 +148,8 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
   Widget _buildNotificationsList() {
     return RefreshIndicator(
       onRefresh: _fetchNotifications,
-      color: const Color(0xFFFF6D00),
-      backgroundColor: const Color(0xFF231F1C),
+      color: ClientConfig.primaryColor,
+      backgroundColor: const Color(0xFF16161C),
       child: ListView.builder(
         padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 16, 16, 40),
         itemCount: _notifications!.length,
@@ -194,10 +193,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: isRead ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFFF6D00).withValues(alpha: 0.08),
+          color: isRead ? Colors.white.withValues(alpha: 0.03) : ClientConfig.primaryColor.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isRead ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFFF6D00).withValues(alpha: 0.2),
+            color: isRead ? Colors.white.withValues(alpha: 0.06) : ClientConfig.primaryColor.withValues(alpha: 0.2),
           ),
         ),
         child: ClipRRect(
@@ -216,12 +215,12 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isRead ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFFF6D00).withValues(alpha: 0.15),
+                        color: isRead ? Colors.white.withValues(alpha: 0.05) : ClientConfig.primaryColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
                         isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
-                        color: isRead ? Colors.white54 : const Color(0xFFFF6D00),
+                        color: isRead ? Colors.white54 : ClientConfig.primaryColor,
                         size: 22,
                       ),
                     ),
@@ -236,7 +235,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
                               Expanded(
                                 child: Text(
                                   title,
-                                  style: TextStyle(
+                                  style: GoogleFonts.outfit(
                                     color: isRead ? Colors.white70 : Colors.white,
                                     fontWeight: isRead ? FontWeight.w500 : FontWeight.bold,
                                     fontSize: 16,
@@ -252,7 +251,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
                           const SizedBox(height: 6),
                           Text(
                             body,
-                            style: TextStyle(
+                            style: GoogleFonts.inter(
                               color: isRead ? Colors.white38 : Colors.white70,
                               fontSize: 14,
                               height: 1.3,
@@ -289,18 +288,18 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
             ),
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Nenhuma notificação',
-            style: TextStyle(
+            style: GoogleFonts.outfit(
               color: Colors.white,
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Você está em dia com tudo!',
-            style: TextStyle(
+            style: GoogleFonts.inter(
               color: Colors.white38,
               fontSize: 14,
             ),
@@ -308,8 +307,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
           const SizedBox(height: 32),
           TextButton.icon(
             onPressed: _fetchNotifications,
-            icon: const Icon(Icons.refresh_rounded, color: Color(0xFFFF6D00)),
-            label: const Text('Atualizar', style: TextStyle(color: Color(0xFFFF6D00))),
+            icon: Icon(Icons.refresh_rounded, color: ClientConfig.primaryColor),
+            label: Text(
+              'Atualizar',
+              style: GoogleFonts.outfit(color: ClientConfig.primaryColor, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -328,17 +330,20 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
             Text(
               _error!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 14),
+              style: GoogleFonts.inter(color: Colors.white70, fontSize: 14),
             ),
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: _fetchNotifications,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF6D00),
+                backgroundColor: ClientConfig.primaryColor,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Text('Tentar novamente'),
+              child: Text(
+                'Tentar novamente',
+                style: GoogleFonts.outfit(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),

@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'plan_upgrade_bottom_sheet.dart';
@@ -716,7 +715,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
               child: Image.asset(
                 coverAsset,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(color: planColor.withValues(alpha: 0.12)),
+                errorBuilder: (context, error, stackTrace) => Container(color: planColor.withValues(alpha: 0.12)),
               ),
             ),
             // ─── Gradiente sobreposto na capa (transição para o conteúdo escuro) ───
