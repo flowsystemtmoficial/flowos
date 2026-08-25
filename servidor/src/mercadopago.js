@@ -152,6 +152,7 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
   // 1. Localiza a fatura correspondente no banco de dados para saber qual conta foi usada
   let invoice = null;
   let isFitflow = false;
+  let isFitflowMember = false;
 
   const invoiceRes = await pool.query(
     'SELECT * FROM gt_invoices WHERE payment_id = $1 LIMIT 1',
@@ -161,7 +162,7 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
   if (invoiceRes.rows.length > 0) {
     invoice = invoiceRes.rows[0];
   } else {
-    // Busca no db_fitflow
+    // Busca no db_fitflow (invoices de assinatura)
     try {
       const fitflowInvoiceRes = await fitflowPool.query(
         'SELECT * FROM fit_invoices WHERE payment_id = $1 LIMIT 1',
@@ -170,6 +171,16 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
       if (fitflowInvoiceRes.rows.length > 0) {
         invoice = fitflowInvoiceRes.rows[0];
         isFitflow = true;
+      } else {
+        // Busca na tabela de pagamentos de alunos do FitFlow
+        const fitflowMemberPaymentRes = await fitflowPool.query(
+          'SELECT * FROM payments WHERE mercadopago_payment_id = $1 LIMIT 1',
+          [paymentId.toString()]
+        );
+        if (fitflowMemberPaymentRes.rows.length > 0) {
+          invoice = fitflowMemberPaymentRes.rows[0];
+          isFitflowMember = true;
+        }
       }
     } catch (e) {
       console.error('[MercadoPago Webhook] Erro ao buscar no db_fitflow:', e.message);
@@ -183,21 +194,78 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
 
   // Se já foi paga, ignora
   if (invoice.status === 'paid') {
-    console.log(`[MercadoPago Webhook] Fatura ${isFitflow ? 'FitFlow ' : ''}${invoice.id} já consta como paga.`);
+    console.log(`[MercadoPago Webhook] Fatura ${isFitflow ? 'FitFlow ' : (isFitflowMember ? 'FitFlow Member ' : '')}${invoice.id} já consta como paga.`);
     return;
   }
 
   // 2. Consulta os detalhes do pagamento no Mercado Pago
-  const { payment } = await getPaymentDetails(paymentId, invoice.mp_account_used);
+  // Se for pagamento de aluno, tenta obter o token do Mercado Pago configurado na própria academia
+  let orgToken = null;
+  if (isFitflowMember) {
+    try {
+      const orgRes = await fitflowPool.query(
+        'SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1',
+        [invoice.organization_id]
+      );
+      orgToken = orgRes.rows[0]?.mercadopago_access_token;
+    } catch (e) {
+      console.error('[MercadoPago Webhook] Erro ao buscar token da organização:', e.message);
+    }
+  }
+
+  let paymentDetails = null;
+  if (isFitflowMember && orgToken) {
+    if (paymentId.startsWith('fake_')) {
+      paymentDetails = { payment: { status: 'approved', id: paymentId } };
+    } else {
+      try {
+        const paymentData = await checkPaymentWithToken(paymentId, orgToken);
+        if (paymentData) {
+          paymentDetails = { payment: paymentData };
+        }
+      } catch (e) {
+        console.error('[MercadoPago Webhook] Erro ao consultar pagamento com token da org:', e.message);
+      }
+    }
+  }
+
+  if (!paymentDetails) {
+    paymentDetails = await getPaymentDetails(paymentId, invoice.mp_account_used);
+  }
+
+  const payment = paymentDetails?.payment;
 
   if (!payment) {
     throw new Error(`Não foi possível recuperar dados de pagamento do Mercado Pago.`);
   }
 
   const status = payment.status;
-  console.log(`[MercadoPago Webhook] Status do pagamento: ${status} (FitFlow: ${isFitflow})`);
+  console.log(`[MercadoPago Webhook] Status do pagamento: ${status} (FitFlow Subscription: ${isFitflow}, FitFlow Member: ${isFitflowMember})`);
 
-  // Se for do FitFlow, processa de forma direta e retorna
+  // Se for mensalidade do aluno do FitFlow, processa e atualiza o membro correspondente
+  if (isFitflowMember) {
+    if (status === 'approved') {
+      await fitflowPool.query(
+        "UPDATE payments SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
+        [invoice.id]
+      );
+      // Atualiza status do aluno para active/paid no sistema
+      await fitflowPool.query(
+        "UPDATE members SET payment_status = 'paid', updated_at = NOW() WHERE id = $1",
+        [invoice.member_id]
+      );
+      console.log(`[MercadoPago Webhook] Mensalidade do aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+    } else if (status === 'cancelled' || status === 'rejected') {
+      await fitflowPool.query(
+        "UPDATE payments SET status = 'cancelled', updated_at = NOW() WHERE id = $1",
+        [invoice.id]
+      );
+      console.log(`[MercadoPago Webhook] Fatura do aluno ${invoice.id} marcada como cancelada.`);
+    }
+    return;
+  }
+
+  // Se for assinatura do FitFlow, processa de forma direta e retorna
   if (isFitflow) {
     if (status === 'approved') {
       await fitflowPool.query(

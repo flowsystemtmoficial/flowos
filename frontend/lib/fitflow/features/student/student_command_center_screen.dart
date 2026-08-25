@@ -256,14 +256,6 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/Planos.png',
       ),
-      _ModuleItem(
-        title: 'Meu Perfil',
-        subtitle: 'Dados pessoais, biometria facial e faturas',
-        eyebrow: 'MINHA CONTA',
-        route: '/aluno/perfil',
-        glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/fitflow_perfil.jpeg',
-      ),
     ];
 
     // Obtém o estado das notificações para o badge no customActions do Header
@@ -296,7 +288,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
       ),
       const SizedBox(width: 2),
       TouchScaleEffect(
-        onTap: () => context.go('/aluno/perfil'),
+        onTap: () => context.push('/aluno/perfil'),
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: const BoxDecoration(shape: BoxShape.circle),
@@ -370,12 +362,13 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
             ),
 
             // Carrossel Estratégico do Aluno (Meta da Semana e Avisos do CT)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 16.0),
-                child: StudentCommandCenterCarousel(padding: padding),
+            if (platformPlan != 'basico')
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16.0),
+                  child: StudentCommandCenterCarousel(padding: padding),
+                ),
               ),
-            ),
 
             // Situação Financeira (Mensalidade Pendente/Atrasada)
             if (_profile != null && _profile!['member'] != null)

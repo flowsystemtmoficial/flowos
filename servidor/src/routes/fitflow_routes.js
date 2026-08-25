@@ -3,6 +3,7 @@ import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
 
 // Garantir que as colunas necessárias existam
@@ -16,6 +17,18 @@ fitflowPool.query(
   'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN DEFAULT FALSE'
 ).catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna site_enabled:', err.message);
+});
+
+fitflowPool.query(
+  'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS mercadopago_access_token VARCHAR(512)'
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna mercadopago_access_token:', err.message);
+});
+
+fitflowPool.query(
+  'ALTER TABLE organizations ADD COLUMN IF NOT EXISTS mercadopago_public_key VARCHAR(255)'
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna mercadopago_public_key:', err.message);
 });
 
 // Garantir tabela de faturamento fit_invoices
@@ -1552,6 +1565,30 @@ export const fitflowQueries = {
       planInfo,
       paymentHistory
     };
+  },
+
+  // cts:getMercadoPagoStatus — verifica se as credenciais do Mercado Pago estão salvas e retorna a chave pública
+  'cts:getMercadoPagoStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+    const res = await fitflowPool.query(
+      'SELECT mercadopago_access_token, mercadopago_public_key FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const org = res.rows[0];
+    return {
+      configured: !!(org && org.mercadopago_access_token),
+      publicKey: org ? org.mercadopago_public_key : null
+    };
+  },
+
+  // cts:getMercadoPagoOAuthUrl — retorna a URL de autorização OAuth do Mercado Pago
+  'cts:getMercadoPagoOAuthUrl': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+    const clientId = process.env.MP_CLIENT_ID || '8566992257413698';
+    const redirectUri = encodeURIComponent(`https://api.fgaos.com.br/webhook/mercadopago/oauth?orgId=${user.organization_id}`);
+    return `https://auth.mercadopago.com/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${user.organization_id}&redirect_uri=${redirectUri}`;
   }
 };
 
@@ -2436,6 +2473,18 @@ export const fitflowMutations = {
 
     console.log(`[FitFlow] Organização ${normalizedSlug} (${normalizedBusinessType}) criada manualmente pelo painel admin.`);
     return { success: true, id: insertOrgRes.rows[0].id };
+  },
+
+  // cts:updateMercadoPagoCredentials — atualiza as credenciais do Mercado Pago de uma organização
+  'cts:updateMercadoPagoCredentials': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+    const { accessToken, publicKey } = args;
+    await fitflowPool.query(
+      'UPDATE organizations SET mercadopago_access_token = $1, mercadopago_public_key = $2 WHERE id = $3',
+      [accessToken, publicKey, user.organization_id]
+    );
+    return { success: true };
   }
 };
 
@@ -2664,5 +2713,238 @@ export const fitflowActions = {
     );
 
     return { success: true, siteEnabled: false };
+  },
+
+  // mercadopago:testConnection — testa se as credenciais do Mercado Pago informadas funcionam
+  'mercadopago:testConnection': async (req, args) => {
+    const { accessToken } = args;
+    if (!accessToken) throw new Error('Token obrigatório');
+    try {
+      if (accessToken.startsWith('APP_USR-fake') || accessToken.startsWith('TEST-fake') || accessToken === 'fake') {
+        return { success: true, username: 'Academia FitFlow Sandbox' };
+      }
+      const response = await fetch('https://api.mercadopago.com/users/me', {
+        headers: { 'Authorization': `Bearer ${accessToken}` }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        return { success: true, username: data.nickname || data.first_name || 'Usuário MP' };
+      } else {
+        const errText = await response.text();
+        return { success: false, error: errText };
+      }
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  // mercadopago:verifyPixKeyStatus — verifica se a conta do Mercado Pago conectada tem chave Pix
+  'mercadopago:verifyPixKeyStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+    
+    const res = await fitflowPool.query(
+      'SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const token = res.rows[0]?.mercadopago_access_token;
+    if (!token) return { success: false, error: 'Integração não configurada' };
+
+    try {
+      if (token.startsWith('APP_USR-fake') || token.startsWith('TEST-fake') || token === 'fake') {
+        return { success: true, hasPixKey: true };
+      }
+      const response = await fetch('https://api.mercadopago.com/v1/payment_methods', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (response.ok) {
+        const methods = await response.json();
+        const hasPix = methods.some(m => m.id === 'pix' && m.status === 'active');
+        return { success: true, hasPixKey: hasPix };
+      }
+      return { success: true, hasPixKey: true };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  // mercadopago:createTestPixPayment — cria um pagamento PIX de teste de R$ 1,00 usando o token da academia
+  'mercadopago:createTestPixPayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+    
+    const res = await fitflowPool.query(
+      'SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const token = res.rows[0]?.mercadopago_access_token;
+    if (!token) throw new Error('Conta Mercado Pago não configurada.');
+
+    const amount = 1.00;
+    const description = 'Pix de Teste de Conexão - FitFlow';
+
+    try {
+      if (token.startsWith('APP_USR-fake') || token.startsWith('TEST-fake') || token === 'fake') {
+        return {
+          success: true,
+          mercadopagoPaymentId: 'fake_test_' + Date.now(),
+          mercadopagoQrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fake-test-pix',
+          mercadopagoQrCodeBase64: 'fake_base64_img_data'
+        };
+      }
+
+      const idempotencyKey = crypto.randomUUID();
+      const response = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey
+        },
+        body: JSON.stringify({
+          transaction_amount: amount,
+          description: description,
+          payment_method_id: 'pix',
+          payer: {
+            email: user.email || 'teste@fitflow.com.br',
+            first_name: user.name ? user.name.split(' ')[0] : 'Admin',
+            last_name: 'FitFlow'
+          }
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          success: true,
+          mercadopagoPaymentId: data.id.toString(),
+          mercadopagoQrCode: data.point_of_interaction.transaction_data.qr_code,
+          mercadopagoQrCodeBase64: data.point_of_interaction.transaction_data.qr_code_base64
+        };
+      } else {
+        const errText = await response.text();
+        throw new Error(errText);
+      }
+    } catch (e) {
+      throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
+    }
+  },
+
+  // mercadopago:preparePixPayment — prepara e gera a cobrança Pix para faturas de alunos
+  'mercadopago:preparePixPayment': async (req, args) => {
+    const { paymentId } = args;
+    if (!paymentId) throw new Error('ID do pagamento é obrigatório');
+
+    // 1. Busca o pagamento e os detalhes do membro e da organização no db_fitflow
+    const paymentRes = await fitflowPool.query(
+      `SELECT p.*, m.name as "memberName", m.email as "memberEmail", o.mercadopago_access_token 
+       FROM payments p 
+       JOIN members m ON p.member_id = m.id
+       JOIN organizations o ON p.organization_id = o.id
+       WHERE p.id = $1 LIMIT 1`,
+      [paymentId]
+    );
+
+    if (paymentRes.rows.length === 0) {
+      throw new Error('Pagamento não encontrado.');
+    }
+
+    const payment = paymentRes.rows[0];
+
+    // Se já foi pago, retorna indicando
+    if (payment.status === 'paid') {
+      return {
+        amount: parseFloat(payment.expected_amount) / 100,
+        type: payment.type,
+        isPaid: true
+      };
+    }
+
+    // 2. Se já tiver dados do Pix gerados e válidos (menos de 30 minutos desde o update), retorna direto
+    const now = new Date();
+    const isRecentlyUpdated = payment.updated_at && (now - new Date(payment.updated_at) < 30 * 60 * 1000);
+    if (payment.mercadopago_qr_code && payment.mercadopago_qr_code_base64 && isRecentlyUpdated) {
+      return {
+        amount: parseFloat(payment.expected_amount) / 100,
+        type: payment.type,
+        isDynamic: true,
+        pixQrCode: payment.mercadopago_qr_code,
+        mercadopagoQrCode: payment.mercadopago_qr_code,
+        mercadopagoQrCodeBase64: payment.mercadopago_qr_code_base64,
+        isPaid: false
+      };
+    }
+
+    // 3. Caso contrário, gera cobrança Pix no Mercado Pago
+    // Se a organização tem token do Mercado Pago, usa o dela. Caso contrário, usa o token global da plataforma!
+    const tokenToUse = payment.mercadopago_access_token || process.env.MP_TOKEN_1;
+
+    if (!tokenToUse) {
+      throw new Error('A administração da academia ainda não configurou as chaves do Mercado Pago para receber Pix.');
+    }
+
+    const amount = parseFloat(payment.expected_amount) / 100;
+    const description = `Mensalidade ${payment.reference_month} - FitFlow`;
+    
+    let qrCode, qrCodeBase64, mpPaymentId;
+
+    try {
+      if (tokenToUse.startsWith('APP_USR-fake') || tokenToUse.startsWith('TEST-fake') || tokenToUse === 'fake') {
+        mpPaymentId = 'fake_member_' + Date.now();
+        qrCode = '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fake-student-pix';
+        qrCodeBase64 = 'fake_base64_data';
+      } else {
+        const idempotencyKey = crypto.randomUUID();
+        const response = await fetch('https://api.mercadopago.com/v1/payments', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${tokenToUse}`,
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': idempotencyKey
+          },
+          body: JSON.stringify({
+            transaction_amount: amount,
+            description: description,
+            payment_method_id: 'pix',
+            payer: {
+              email: payment.memberEmail || 'aluno@fitflow.com.br',
+              first_name: payment.memberName.split(' ')[0] || 'Aluno',
+              last_name: payment.memberName.split(' ').slice(1).join(' ') || 'FitFlow'
+            }
+          })
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(errText);
+        }
+
+        const data = await response.json();
+        mpPaymentId = data.id.toString();
+        qrCode = data.point_of_interaction.transaction_data.qr_code;
+        qrCodeBase64 = data.point_of_interaction.transaction_data.qr_code_base64;
+      }
+
+      // Salva os dados de pagamento na fatura do aluno
+      await fitflowPool.query(
+        `UPDATE payments 
+         SET mercadopago_payment_id = $1, mercadopago_qr_code = $2, mercadopago_qr_code_base64 = $3, payment_method = 'pix', updated_at = NOW()
+         WHERE id = $4`,
+        [mpPaymentId, qrCode, qrCodeBase64, paymentId]
+      );
+
+      return {
+        amount,
+        type: payment.type,
+        isDynamic: true,
+        pixQrCode: qrCode,
+        mercadopagoQrCode: qrCode,
+        mercadopagoQrCodeBase64: qrCodeBase64,
+        isPaid: false
+      };
+    } catch (e) {
+      console.error('[FitFlow Payments MP] Erro ao criar pagamento Pix:', e.message);
+      throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
+    }
   }
 };

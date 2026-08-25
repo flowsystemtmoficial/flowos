@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Anton, Space_Grotesk, Manrope, Plus_Jakarta_Sans, Bebas_Neue, Inter } from "next/font/google";
+import { Geist, Geist_Mono, Anton, Space_Grotesk, Manrope, Plus_Jakarta_Sans, Bebas_Neue, Inter, Barlow } from "next/font/google";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -44,6 +44,12 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+const barlow = Barlow({
+  variable: "--font-barlow",
+  weight: ["300", "400", "500", "600", "700"],
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: "Crush Burger | Cardápio Digital",
   description: "O melhor hambúrguer artesanal da cidade. Faça seu pedido pelo WhatsApp!",
@@ -57,7 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} ${anton.variable} ${spaceGrotesk.variable} ${manrope.variable} ${plusJakartaSans.variable} ${bebasNeue.variable} ${inter.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${anton.variable} ${spaceGrotesk.variable} ${manrope.variable} ${plusJakartaSans.variable} ${bebasNeue.variable} ${inter.variable} ${barlow.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         {children}

@@ -57,6 +57,8 @@ model Organization {
   foundedYear             Int?     @map("founded_year")
   customDomain            String?  @map("custom_domain") @db.VarChar(255)
   customDomainStatus      String?  @map("custom_domain_status") @db.VarChar(50)
+  mercadopagoAccessToken  String?  @map("mercadopago_access_token") @db.VarChar(512)
+  mercadopagoPublicKey    String?  @map("mercadopago_public_key") @db.VarChar(255)
 
   users        User[]
   members      Member[]

@@ -99,6 +99,16 @@ class AdminSettingsPage extends ConsumerWidget {
               const SizedBox(height: 16),
               _buildFeaturedCard(
                 context: context,
+                category: 'INTEGRAÇÃO FINANCEIRA',
+                title: 'Conexão Mercado Pago',
+                subtitle: 'Conecte sua conta para receber mensalidades de alunos diretamente',
+                imagePath: 'assets/capas/fitflow_financeiro.jpeg',
+                accentColor: const Color(0xFF009EE3),
+                onTap: () => context.push('/admin/perfil/integracoes/mercado-pago'),
+              ),
+              const SizedBox(height: 16),
+              _buildFeaturedCard(
+                context: context,
                 category: 'SOBRE O SISTEMA',
                 title: 'Sobre o APP',
                 subtitle: 'Informações institucionais, licenças e versão',

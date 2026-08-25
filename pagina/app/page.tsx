@@ -2,13 +2,13 @@
 
 import React from "react";
 import Link from "next/link";
-import { 
-  Dumbbell, 
-  Flame, 
-  CalendarDays, 
-  Utensils, 
-  TrendingUp, 
-  ArrowRight, 
+import {
+  Dumbbell,
+  Flame,
+  CalendarDays,
+  Utensils,
+  TrendingUp,
+  ArrowRight,
   Sparkles,
   Swords
 } from "lucide-react";
@@ -79,6 +79,16 @@ const ROUTES: RouteCard[] = [
     icon: <TrendingUp className="w-6 h-6" />,
     themeColor: "from-emerald-400 to-teal-600",
     glowColor: "rgba(52, 211, 153, 0.15)"
+  },
+  {
+    title: "Opem Itapipoca",
+    description: "Landing page e painel de inscrição para campeonatos de Jiu-Jitsu. Design dark agressivo, interações imersivas e contagem regressiva ativa.",
+    path: "/on-itapipoca",
+    category: "fitness",
+    badge: "Novo",
+    icon: <Swords className="w-6 h-6" />,
+    themeColor: "from-red-700 to-amber-600",
+    glowColor: "rgba(185, 28, 28, 0.22)"
   }
 ];
 
@@ -90,7 +100,7 @@ export default function PortalPage() {
       <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-red-900/10 blur-[120px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto relative z-10">
-        
+
         {/* Header / Intro */}
         <header className="text-center max-w-3xl mx-auto mb-20 space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md mb-2">
@@ -99,11 +109,11 @@ export default function PortalPage() {
               FlowOS Showcase
             </span>
           </div>
-          
+
           <h1 className="text-4xl md:text-6xl font-black tracking-tight leading-none bg-gradient-to-b from-white to-slate-400 bg-clip-text text-transparent">
             Nossas Interfaces <br />& Demonstrações
           </h1>
-          
+
           <p className="text-sm md:text-base text-slate-400 font-medium max-w-xl mx-auto leading-relaxed">
             Selecione uma das demonstrações ativas abaixo para interagir com os templates e sistemas integrados no ecossistema FlowOS.
           </p>
@@ -122,7 +132,7 @@ export default function PortalPage() {
               } as React.CSSProperties}
             >
               {/* Card Inner Glow Effect on Hover */}
-              <div 
+              <div
                 className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-750 pointer-events-none"
                 style={{
                   background: `radial-gradient(400px circle at 50% 100%, ${route.glowColor}, transparent 60%)`
@@ -135,7 +145,7 @@ export default function PortalPage() {
                   <div className={`p-3 rounded-2xl bg-gradient-to-br ${route.themeColor} text-black font-bold flex items-center justify-center shadow-lg shadow-black/20`}>
                     {route.icon}
                   </div>
-                  
+
                   {route.badge && (
                     <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md bg-white/10 border border-white/10 text-white animate-pulse">
                       {route.badge}
