@@ -1058,7 +1058,7 @@ export const fitflowQueries = {
     let ct = {};
     if (orgId) {
       const ctRes = await fitflowPool.query(
-        'SELECT name, slug, subdomain, address, status, ct_code as "ctCode" FROM organizations WHERE id = $1 LIMIT 1',
+        'SELECT name, slug, subdomain, address, status, ct_code as "ctCode", platform_plan as "platformPlan" FROM organizations WHERE id = $1 LIMIT 1',
         [orgId]
       );
       if (ctRes.rows[0]) {
@@ -1096,6 +1096,7 @@ export const fitflowQueries = {
         subdomain: ct.subdomain || '',
         address: ct.address || '',
         ctCode: ct.ctCode || '',
+        platformPlan: ct.platformPlan || 'premium',
         facialAttendanceEnabled: false
       },
       faceDescriptors: memberRow ? memberRow.face_descriptors : []

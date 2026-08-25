@@ -215,32 +215,38 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
     final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
     final double childAspectRatio = cellWidth / cardHeight;
 
+    final member = _profile?['member'];
+    final ct = member?['ct'];
+    final platformPlan = ct?['platformPlan']?.toString() ?? 'premium';
+
     // Lista de Módulos Principais do Aluno
     final modules = [
-      _ModuleItem(
-        title: 'Treinar & Frequência',
-        subtitle: 'Check-in por QR Code, presença e histórico de aulas',
-        eyebrow: 'MARCAR PRESENÇA',
-        route: '/aluno/treinar',
-        glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/Turmas e Horários.png',
-      ),
-      _ModuleItem(
-        title: 'Eventos & Seminários',
-        subtitle: 'Calendário de graduações, competições e workshops',
-        eyebrow: 'COMPROMISSOS',
-        route: '/aluno/eventos',
-        glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/eventos.png',
-      ),
-      _ModuleItem(
-        title: 'Loja Oficial',
-        subtitle: 'Roupas, acessórios, suplementos e produtos oficiais',
-        eyebrow: 'EQUIPAMENTOS',
-        route: '/aluno/loja',
-        glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/Loja.png',
-      ),
+      if (platformPlan != 'basico') ...[
+        _ModuleItem(
+          title: 'Treinar & Frequência',
+          subtitle: 'Check-in por QR Code, presença e histórico de aulas',
+          eyebrow: 'MARCAR PRESENÇA',
+          route: '/aluno/treinar',
+          glowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/Turmas e Horários.png',
+        ),
+        _ModuleItem(
+          title: 'Eventos & Seminários',
+          subtitle: 'Calendário de graduações, competições e workshops',
+          eyebrow: 'COMPROMISSOS',
+          route: '/aluno/eventos',
+          glowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/eventos.png',
+        ),
+        _ModuleItem(
+          title: 'Loja Oficial',
+          subtitle: 'Roupas, acessórios, suplementos e produtos oficiais',
+          eyebrow: 'EQUIPAMENTOS',
+          route: '/aluno/loja',
+          glowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/Loja.png',
+        ),
+      ],
       _ModuleItem(
         title: 'Meu Perfil',
         subtitle: 'Dados pessoais, biometria facial e faturas',
