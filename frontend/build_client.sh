@@ -192,7 +192,7 @@ fi
 
 # ── Gerenciamento do Nome do App (strings.xml) ──────────────────
 CLIENT_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml"
-BACKUP_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml.backup"
+BACKUP_STRINGS_PATH="android/app/src/fitflow/strings.xml.backup"
 HAS_CUSTOM_STRINGS=false
 
 if [ -n "$APP_NAME" ]; then

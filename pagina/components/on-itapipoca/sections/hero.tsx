@@ -51,7 +51,7 @@ export function Hero() {
 
       <motion.div
         style={{ y: contentY, opacity: contentOpacity }}
-        className="relative z-10 flex h-full flex-col items-center justify-center px-6 text-center"
+        className="relative z-10 flex h-full flex-col items-center justify-center px-6 pt-20 text-center"
       >
         <motion.p
           initial={{ opacity: 0, letterSpacing: "0.6em" }}

@@ -686,7 +686,7 @@ while true; do
                         cd "${ROOT_DIR}/frontend" || return 1
                         export FLOWOS_API_URL="http://167.172.136.42:4000"
                         ./build_client.sh "$WL_SLUG" apk
-                        local build_status=$?
+                        build_status=$?
                         cd "${ROOT_DIR}"
                         if [ $build_status -eq 0 ]; then
                             mkdir -p "$HOME/Desktop"
