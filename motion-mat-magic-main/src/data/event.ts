@@ -137,7 +137,7 @@ export const mapa = {
 export const horarios = [
   { dia: "Sexta, 13 NOV", horario: "14h — 22h", nota: "Check-in e pesagem" },
   { dia: "Sábado, 14 NOV", horario: "07h — 23h", nota: "Dia 1 — Gi" },
-  { dia: "Domingo, 15 NOV", horario: "08h — 22h", nota: "Dia 2 — No-Gi" },
+  { dia: "Domingo, 15 NOV", horario: "08h — 12h", nota: "Dia 2 — No-Gi" },
   { dia: "Secretaria do evento", horario: "Seg a Sex, 09h — 18h", nota: "Atendimento por WhatsApp" },
 ];
 

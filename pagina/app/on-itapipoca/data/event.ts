@@ -124,7 +124,7 @@ export const mapa = {
 };
 
 export const horarios = [
-  { dia: "Domingo, 15 NOV", horario: "08h — 18h", nota: "Campeonato e Pesagem" },
+  { dia: "Domingo, 15 NOV", horario: "08h — 12h", nota: "Campeonato e Pesagem" },
   { dia: "Secretaria do evento", horario: "Seg a Sex, 09h — 18h", nota: "Atendimento por WhatsApp" },
 ];
 

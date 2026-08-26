@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useScroll, useTransform } from "motion/react";
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
 import { categorias, numeros, programacao } from "@/app/on-itapipoca/data/event";
 import {
   Counter,
@@ -94,9 +94,35 @@ export function Categorias() {
 
 export function Programacao() {
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const [scrollRange, setScrollRange] = useState(0);
+
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const x = useTransform(scrollYProgress, [0, 1], ["2%", "-50%"]);
+  const x = useTransform(scrollYProgress, [0, 1], [0, -scrollRange]);
   const barra = useTransform(scrollYProgress, [0, 1], ["0%", "100%"]);
+
+  useEffect(() => {
+    const calculateScrollRange = () => {
+      if (listRef.current) {
+        const totalWidth = listRef.current.scrollWidth;
+        const viewportWidth = window.innerWidth;
+        const leftPadding = parseFloat(getComputedStyle(listRef.current).paddingLeft) || 24;
+        const range = totalWidth - viewportWidth + leftPadding;
+        setScrollRange(Math.max(0, range));
+      }
+    };
+
+    calculateScrollRange();
+    
+    // Use a small timeout to ensure layout has settled and padding style is resolved
+    const timer = setTimeout(calculateScrollRange, 100);
+
+    window.addEventListener("resize", calculateScrollRange);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", calculateScrollRange);
+    };
+  }, []);
 
   const blocosProgramacao = [
     {
@@ -143,7 +169,11 @@ export function Programacao() {
           </div>
         </div>
 
-        <motion.ol style={{ x }} className="flex gap-8 pl-6 sm:pl-[max(1.5rem,calc(50vw-36rem))]">
+        <motion.ol
+          ref={listRef}
+          style={{ x }}
+          className="flex gap-8 pl-6 sm:pl-[max(1.5rem,calc(50vw-36rem))]"
+        >
           {blocosProgramacao.map((b, idx) => (
             <li
               key={idx}
