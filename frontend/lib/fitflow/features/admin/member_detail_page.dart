@@ -301,12 +301,13 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   Future<void> _addProfilePicture() async {
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final authProvider = ref.read(authNotifierProvider.notifier);
+    final primaryColor = Theme.of(context).colorScheme.primary;
     final ImagePicker picker = ImagePicker();
 
     final ImageSource? source = await showModalBottomSheet<ImageSource>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: const Color(0xFF09090B),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -335,9 +336,9 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                 ),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: Color(0xFF00F0FF),
+                  color: primaryColor,
                 ),
                 title: const Text(
                   'Escolher da Galeria',
@@ -346,9 +347,9 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                 onTap: () => context.pop(ImageSource.gallery),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: Color(0xFF00F0FF),
+                  color: primaryColor,
                 ),
                 title: const Text(
                   'Tirar Foto',
@@ -479,10 +480,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
 
   Future<void> _resetPassword() async {
     final passwordController = TextEditingController();
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final surfaceColor = Theme.of(context).colorScheme.surface;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1A17),
+        backgroundColor: surfaceColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: Color(0xFF1F2937)),
@@ -514,8 +517,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     color: Colors.white.withValues(alpha: 0.1),
                   ),
                 ),
-                focusedBorder: const UnderlineInputBorder(
-                  borderSide: BorderSide(color: Color(0xFF00F0FF)),
+                focusedBorder: UnderlineInputBorder(
+                  borderSide: BorderSide(color: primaryColor),
                 ),
               ),
             ),
@@ -532,8 +535,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           ElevatedButton(
             onPressed: () => context.pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00F0FF),
-              foregroundColor: Colors.white,
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -582,10 +585,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     required String content,
     bool isDestructive = false,
   }) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final surfaceColor = Theme.of(context).colorScheme.surface;
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1A17),
+        backgroundColor: surfaceColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: Color(0xFF1F2937)),
@@ -611,8 +616,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
             style: ElevatedButton.styleFrom(
               backgroundColor: isDestructive
                   ? Colors.redAccent
-                  : const Color(0xFF00F0FF),
-              foregroundColor: Colors.white,
+                  : primaryColor,
+              foregroundColor: isDestructive ? Colors.white : Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -657,7 +662,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           ElevatedButton(
             onPressed: () => context.pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00F0FF),
+              backgroundColor: Theme.of(context).colorScheme.primary,
               foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -717,6 +722,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     DateTime selectedDueDate = DateTime.now();
     DateTime selectedRefDate = DateTime.now();
     bool isSubmitting = false;
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -749,12 +755,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                                color: primaryColor.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.receipt_long_rounded,
-                                color: Color(0xFF00F0FF),
+                                color: primaryColor,
                                 size: 22,
                               ),
                             ),
@@ -788,7 +794,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.attach_money, color: Color(0xFF00F0FF)),
+                        prefixIcon: Icon(Icons.attach_money, color: primaryColor),
                         hintText: '0.00',
                         hintStyle: const TextStyle(color: Colors.white38),
                         filled: true,
@@ -803,7 +809,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF00F0FF)),
+                          borderSide: BorderSide(color: primaryColor),
                         ),
                       ),
                     ),
@@ -825,10 +831,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           builder: (context, child) {
                             return Theme(
                               data: Theme.of(context).copyWith(
-                                colorScheme: const ColorScheme.dark(
-                                  primary: Color(0xFF00F0FF),
-                                  onPrimary: Colors.white,
-                                  surface: Color(0xFF09090B),
+                                colorScheme: ColorScheme.dark(
+                                  primary: primaryColor,
+                                  onPrimary: Colors.black,
+                                  surface: const Color(0xFF09090B),
                                   onSurface: Colors.white,
                                 ),
                               ),
@@ -857,7 +863,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                               DateFormat('dd/MM/yyyy').format(selectedDueDate),
                               style: const TextStyle(color: Colors.white, fontSize: 15),
                             ),
-                            const Icon(Icons.calendar_month, color: Color(0xFF00F0FF), size: 20),
+                            Icon(Icons.calendar_month, color: primaryColor, size: 20),
                           ],
                         ),
                       ),
@@ -880,10 +886,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           builder: (context, child) {
                             return Theme(
                               data: Theme.of(context).copyWith(
-                                colorScheme: const ColorScheme.dark(
-                                  primary: Color(0xFF00F0FF),
-                                  onPrimary: Colors.white,
-                                  surface: Color(0xFF09090B),
+                                colorScheme: ColorScheme.dark(
+                                  primary: primaryColor,
+                                  onPrimary: Colors.black,
+                                  surface: const Color(0xFF09090B),
                                   onSurface: Colors.white,
                                 ),
                               ),
@@ -912,7 +918,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                               DateFormat('MM/yyyy').format(selectedRefDate),
                               style: const TextStyle(color: Colors.white, fontSize: 15),
                             ),
-                            const Icon(Icons.calendar_today, color: Color(0xFF00F0FF), size: 20),
+                            Icon(Icons.calendar_today, color: primaryColor, size: 20),
                           ],
                         ),
                       ),
@@ -943,7 +949,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF00F0FF)),
+                          borderSide: BorderSide(color: primaryColor),
                         ),
                       ),
                     ),
@@ -952,7 +958,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     // Botão Submit
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00F0FF),
+                        backgroundColor: primaryColor,
+                        foregroundColor: Colors.black,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -1023,7 +1030,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           : const Text(
                               'Confirmar e Gerar Fatura',
                               style: TextStyle(
-                                color: Colors.white,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
                               ),
@@ -1050,6 +1056,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     String paymentStatus = 'paid';
     String paymentMethod = 'pix';
     bool isSubmitting = false;
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1082,12 +1089,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                                color: primaryColor.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.today_rounded,
-                                color: Color(0xFF00F0FF),
+                                color: primaryColor,
                                 size: 22,
                               ),
                             ),
@@ -1097,7 +1104,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 18,
+                                  fontSize: 18,
                               ),
                             ),
                           ],
@@ -1121,7 +1128,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.attach_money, color: Color(0xFF00F0FF)),
+                        prefixIcon: Icon(Icons.attach_money, color: primaryColor),
                         hintText: '0.00',
                         hintStyle: const TextStyle(color: Colors.white38),
                         filled: true,
@@ -1136,7 +1143,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF00F0FF)),
+                          borderSide: BorderSide(color: primaryColor),
                         ),
                       ),
                     ),
@@ -1158,10 +1165,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           builder: (context, child) {
                             return Theme(
                               data: Theme.of(context).copyWith(
-                                colorScheme: const ColorScheme.dark(
-                                  primary: Color(0xFF00F0FF),
-                                  onPrimary: Colors.white,
-                                  surface: Color(0xFF09090B),
+                                colorScheme: ColorScheme.dark(
+                                  primary: primaryColor,
+                                  onPrimary: Colors.black,
+                                  surface: const Color(0xFF09090B),
                                   onSurface: Colors.white,
                                 ),
                               ),
@@ -1190,7 +1197,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                               DateFormat('dd/MM/yyyy').format(selectedDate),
                               style: const TextStyle(color: Colors.white, fontSize: 15),
                             ),
-                            const Icon(Icons.calendar_month, color: Color(0xFF00F0FF), size: 20),
+                            Icon(Icons.calendar_month, color: primaryColor, size: 20),
                           ],
                         ),
                       ),
@@ -1323,7 +1330,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF00F0FF)),
+                          borderSide: BorderSide(color: primaryColor),
                         ),
                       ),
                     ),
@@ -1332,7 +1339,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     // Botão Submit
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00F0FF),
+                        backgroundColor: primaryColor,
+                        foregroundColor: Colors.black,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -1403,7 +1411,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           : const Text(
                               'Confirmar e Gerar Diária',
                               style: TextStyle(
-                                color: Colors.white,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
                               ),
@@ -1423,12 +1430,14 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
     if (_isLoading && _member == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF000000),
+      return Scaffold(
+        backgroundColor: const Color(0xFF000000),
         body: Center(
           child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+            valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
           ),
         ),
       );
@@ -1506,7 +1515,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           color: Colors.white.withValues(alpha: 0.05),
         ),
       ),
-      color: const Color(0xFF1E1E1E),
+      color: Theme.of(context).colorScheme.surface,
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -1605,6 +1614,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     final isCancelledMonth = memberPaymentStatus == 'cancelled_month';
     final isPending = memberPaymentStatus == 'pending';
 
+    final primaryColor = Theme.of(context).colorScheme.primary;
     Color paymentBadgeColor;
     String paymentBadgeText;
     
@@ -1628,7 +1638,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
       paymentBadgeColor = Colors.amber;
     } else {
       paymentBadgeText = 'Admin';
-      paymentBadgeColor = const Color(0xFF00F0FF);
+      paymentBadgeColor = primaryColor;
     }
 
     String? formattedBirthDate;
@@ -1666,22 +1676,22 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                           CircleAvatar(
                             radius: 50,
                             backgroundColor:
-                                const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                                primaryColor.withValues(alpha: 0.1),
                             backgroundImage: avatarUrl != null
                                 ? NetworkImage(avatarUrl)
                                 : null,
                             child: avatarUrl == null
-                                ? const Icon(
+                                ? Icon(
                                     Icons.person,
                                     size: 50,
-                                    color: Color(0xFF00F0FF),
+                                    color: primaryColor,
                                   )
                                 : null,
                           ),
                           Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF00F0FF),
+                              color: primaryColor,
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: const Color(0xFF09090B),
@@ -1745,16 +1755,16 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.1),
+                        color: primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                          color: primaryColor.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Text(
                         planName ?? 'Sem plano',
-                        style: const TextStyle(
-                          color: Color(0xFF00F0FF),
+                        style: TextStyle(
+                          color: primaryColor,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -1960,7 +1970,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     Color? highlightColor,
     bool copyable = false,
   }) {
-    final activeHighlightColor = highlightColor ?? const Color(0xFF00F0FF);
+    final activeHighlightColor = highlightColor ?? Theme.of(context).colorScheme.primary;
     final hasValue = value != null && value.isNotEmpty;
     final textColor = hasValue
         ? (highlight ? activeHighlightColor : Colors.white)
@@ -2054,6 +2064,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         _member?['partnershipApprovalStatus'] as String?;
     final isPartnershipApproved = partnershipApprovalStatus == 'approved';
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Wrap(
       spacing: 12,
@@ -2063,7 +2074,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           label: 'Gerar Diária',
           icon: Icons.today_rounded,
           onTap: _showGenerateDailyDialog,
-          color: const Color(0xFF00F0FF),
+          color: primaryColor,
         ),
         _buildActionButton(
           label: 'Redefinir Senha',
@@ -2108,7 +2119,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           label: 'Sincronizar Status',
           icon: Icons.sync_problem_rounded,
           onTap: _repairThisStudentStatus,
-          color: const Color(0xFF00F0FF),
+          color: primaryColor,
         ),
       ],
     );
@@ -2157,6 +2168,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   }
 
   Widget _buildFinancialSummary() {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2179,20 +2191,20 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                      color: primaryColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                        color: primaryColor.withValues(alpha: 0.3),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(Icons.add, color: Color(0xFF00F0FF), size: 16),
-                        SizedBox(width: 4),
+                        Icon(Icons.add, color: primaryColor, size: 16),
+                        const SizedBox(width: 4),
                         Text(
                           'Gerar Fatura',
                           style: TextStyle(
-                            color: Color(0xFF00F0FF),
+                            color: primaryColor,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -2218,6 +2230,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   }
 
   Widget _buildPaymentItem(dynamic payment) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     final status = payment['status'] ?? 'pending';
     final type = payment['type'] as String?;
     final isDaily = type == 'daily';
@@ -2284,16 +2297,16 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
+                  color: primaryColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
+                    color: primaryColor.withValues(alpha: 0.4),
                   ),
                 ),
-                child: const Text(
+                child: Text(
                   'Diária',
                   style: TextStyle(
-                    color: Color(0xFF00F0FF),
+                    color: primaryColor,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
