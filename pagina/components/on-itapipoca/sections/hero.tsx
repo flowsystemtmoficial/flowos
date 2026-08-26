@@ -28,6 +28,8 @@ function useCountdown(targetISO: string) {
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const imgY = useTransform(scrollYProgress, [0, 1], ["0%", "22%"]);
   const imgScale = useTransform(scrollYProgress, [0, 1], [1.05, 1.25]);
@@ -35,18 +37,20 @@ export function Hero() {
   const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
   const countdown = useCountdown(evento.dataISO);
 
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = true;
+      videoRef.current.play().catch((err) => {
+        console.warn("Autoplay blocked by browser:", err);
+        setVideoFailed(true);
+      });
+    }
+  }, []);
+
   return (
     <section ref={ref} id="topo" className="relative h-[100svh] overflow-hidden bg-ink">
       <motion.div style={{ y: imgY, scale: imgScale }} className="absolute inset-0">
-        <video
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster="/assets/on-itapipoca/hero-tatame.jpg"
-          className="h-full w-full object-cover opacity-70"
-        >
-          <source src="/opemitapipoca.mp4" type="video/mp4" />
+        {videoFailed ? (
           <img
             src="/assets/on-itapipoca/hero-tatame.jpg"
             alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
@@ -54,7 +58,26 @@ export function Hero() {
             height={1088}
             className="h-full w-full object-cover opacity-70"
           />
-        </video>
+        ) : (
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            loop
+            playsInline
+            poster="/assets/on-itapipoca/hero-tatame.jpg"
+            className="h-full w-full object-cover opacity-70"
+          >
+            <source src="/opemitapipoca.mp4" type="video/mp4" />
+            <img
+              src="/assets/on-itapipoca/hero-tatame.jpg"
+              alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
+              width={1920}
+              height={1088}
+              className="h-full w-full object-cover opacity-70"
+            />
+          </video>
+        )}
       </motion.div>
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent,var(--ink)_75%)]" />
       <div className="grain-overlay pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-overlay" />
