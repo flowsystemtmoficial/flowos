@@ -56,6 +56,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final List<_ChatMessage> _messages = [];
   _RegistrationStep _step = _RegistrationStep.roleSelection;
   bool _showTyping = false;
+  double _lastViewInsetBottom = 0;
 
   // Collected data
   bool _isOwner = false;
@@ -270,7 +271,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
     if (ClientConfig.isCustomClient) {
       await _botSays(
-        'Olá! Seja bem-vindo(a) ao app da ${ClientConfig.appName}. 🥋\n\nComo você deseja se cadastrar na nossa academia?',
+        'Olá! Seja bem-vindo(a) ao app da ${ClientConfig.appName}. \n\nComo você deseja se cadastrar na nossa academia?',
         delayMs: 400,
       );
     } else {
@@ -341,7 +342,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (_isInstructor) {
         await _botSays('Que excelente ter você na equipe da $_ctName! 🥋\n\nQual é o seu nome completo?');
       } else {
-        await _botSays('Excelente! Vamos iniciar o seu cadastro na $_ctName. 📝\n\nQual é o seu nome completo?');
+        await _botSays('Excelente! Vamos iniciar o seu cadastro na $_ctName.\n\nQual é o seu nome completo?');
       }
     } else {
       _isInstructor = false;
@@ -451,13 +452,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _userSaid(_whatsapp);
     }
 
-    if (_ctModalities.isNotEmpty) {
-      setState(() => _step = _RegistrationStep.modalities);
-      await _botSays('Selecione as modalidades que você pratica no nosso CT:\n(Você pode selecionar mais de uma)');
-    } else {
-      setState(() => _step = _RegistrationStep.email);
-      await _botSays('Qual é o seu e-mail?');
-    }
+    setState(() => _step = _RegistrationStep.email);
+    await _botSays('Qual é o seu e-mail?');
   }
 
   Future<void> _handleModalities(String input) async {
@@ -874,6 +870,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final size = MediaQuery.of(context).size;
     final isWebLayout = size.width >= _kWebBreakpoint;
 
+    final currentBottomInset = MediaQuery.of(context).viewInsets.bottom;
+    if (currentBottomInset > 0 && _lastViewInsetBottom == 0) {
+      _scrollToBottom();
+    }
+    _lastViewInsetBottom = currentBottomInset;
+
     if (isWebLayout) {
       return Scaffold(
         backgroundColor: Colors.black,
@@ -1020,7 +1022,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             _RegistrationStep.name,
             _RegistrationStep.phone,
             _RegistrationStep.whatsapp,
-            if (_ctModalities.isNotEmpty) _RegistrationStep.modalities,
             _RegistrationStep.email,
             _RegistrationStep.password,
             _RegistrationStep.confirmPassword,

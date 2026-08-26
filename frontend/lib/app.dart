@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -224,6 +225,16 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             )
           : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
       routerConfig: router,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('pt', 'BR'),
+        Locale('en', 'US'),
+      ],
+      locale: const Locale('pt', 'BR'),
       builder: (context, child) {
         final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark ||
             config.flavor != Flavor.flowos;
@@ -252,7 +263,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
                     color: const Color(0xFF000000).withValues(alpha: 0.4),
                   ),
                 ),
-              if (child != null) child,
+              ?child,
             ],
           ),
         );

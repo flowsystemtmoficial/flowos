@@ -8,19 +8,26 @@ import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 
 class ClassesListPage extends ConsumerStatefulWidget {
-  const ClassesListPage({super.key});
+  final bool isTab;
+  final bool initialWeeklyView;
+
+  const ClassesListPage({
+    super.key,
+    this.isTab = false,
+    this.initialWeeklyView = true,
+  });
 
   @override
-  ConsumerState<ClassesListPage> createState() => _ClassesListPageState();
+  ConsumerState<ClassesListPage> createState() => ClassesListPageState();
 }
 
-class _ClassesListPageState extends ConsumerState<ClassesListPage> {
+class ClassesListPageState extends ConsumerState<ClassesListPage> {
   bool _isLoading = true;
   List<dynamic> _classes = [];
   String? _error;
 
   // Variáveis para o Calendário Semanal
-  bool _isWeeklyView = true;
+  late bool _isWeeklyView;
   int _selectedDayIndex = DateTime.now().weekday; // 1 (Segunda) a 7 (Domingo)
   final List<String> _weekDays = [
     'Segunda',
@@ -35,10 +42,11 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
   @override
   void initState() {
     super.initState();
-    _loadAllData();
+    _isWeeklyView = widget.initialWeeklyView;
+    loadAllData();
   }
 
-  Future<void> _loadAllData() async {
+  Future<void> loadAllData() async {
     setState(() {
       _isLoading = true;
       _error = null;
@@ -89,13 +97,13 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
     final result = await context.push<bool>('/admin/academia/turmas/formulario', extra: category);
 
     if (result == true) {
-      unawaited(_loadAllData());
+      unawaited(loadAllData());
     }
   }
 
   void _navigateToClassDetail(Map<String, dynamic> item) async {
     await context.push('/admin/academia/turmas/detalhe', extra: item);
-    unawaited(_loadAllData()); // Refresh on back in case of edits
+    unawaited(loadAllData()); // Refresh on back in case of edits
   }
 
   void _showClassOptions(Map<String, dynamic> item) {
@@ -153,6 +161,45 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.isTab) {
+      return RefreshIndicator(
+        onRefresh: loadAllData,
+        color: ClientConfig.primaryColor,
+        backgroundColor: const Color(0xFF09090B),
+        child: _isLoading
+            ? Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
+                ),
+              )
+            : _error != null
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                      Center(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.redAccent),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  )
+                : _isWeeklyView
+                    ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          if (constraints.maxWidth >= 900) {
+                            return _buildWeeklyGridDesktop();
+                          } else {
+                            return _buildWeeklyGridMobile();
+                          }
+                        },
+                      )
+                    : _buildClassesList(),
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -206,7 +253,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
       body: AnimatedBackground(
         child: SafeArea(
           child: RefreshIndicator(
-            onRefresh: _loadAllData,
+            onRefresh: loadAllData,
             color: ClientConfig.primaryColor,
             backgroundColor: const Color(0xFF09090B),
             child: _isLoading
@@ -262,7 +309,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
       );
     }
     return GridView.builder(
-        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16, top: 64),
+        padding: EdgeInsets.only(left: 16, right: 16, bottom: 16, top: widget.isTab ? 112 : 64),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 4 : (MediaQuery.of(context).size.width >= 800 ? 3 : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
           mainAxisSpacing: 12,
@@ -495,7 +542,7 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 12),
+      padding: EdgeInsets.only(left: 16, right: 16, bottom: 12, top: widget.isTab ? 112 : 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: activeDays.map((dayIndex) {
@@ -581,10 +628,12 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
   Widget _buildWeeklyGridMobile() {
     final dayClasses = _getClassesForDay(_selectedDayIndex);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildMobileDaySelector(),
+    return Padding(
+      padding: EdgeInsets.only(top: widget.isTab ? 112 : 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildMobileDaySelector(),
           const SizedBox(height: 12),
           Expanded(
             child: dayClasses.isEmpty
@@ -605,7 +654,8 @@ class _ClassesListPageState extends ConsumerState<ClassesListPage> {
                 : _buildMobileTimeline(dayClasses),
           ),
         ],
-      );
+      ),
+    );
   }
 
   Widget _buildMobileDaySelector() {

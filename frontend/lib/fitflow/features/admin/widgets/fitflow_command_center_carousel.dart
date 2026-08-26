@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -42,17 +43,75 @@ class FitflowCommandCenterCarousel extends ConsumerStatefulWidget {
 
 class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCenterCarousel> {
   late final ScrollController _scrollController;
+  Timer? _autoScrollTimer;
+  bool _isUserInteracting = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    _startAutoScroll();
   }
 
   @override
   void dispose() {
+    _autoScrollTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _startAutoScroll() {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+      if (_isUserInteracting) return;
+      if (!_scrollController.hasClients) return;
+
+      final maxScroll = _scrollController.position.maxScrollExtent;
+      if (maxScroll <= 0) return;
+
+      final currentScroll = _scrollController.offset;
+      const double step = 336.0; // 320 card width + 16 margin
+
+      double target;
+      if (currentScroll >= maxScroll - 20) {
+        target = 0.0;
+      } else {
+        int currentIndex = (currentScroll / step).round();
+        target = (currentIndex + 1) * step;
+        if (target > maxScroll) {
+          target = maxScroll;
+        }
+      }
+
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  void _onUserInteractionStarted() {
+    if (!_isUserInteracting) {
+      setState(() {
+        _isUserInteracting = true;
+      });
+      _autoScrollTimer?.cancel();
+    }
+  }
+
+  void _onUserInteractionEnded() {
+    if (_isUserInteracting) {
+      setState(() {
+        _isUserInteracting = false;
+      });
+      _autoScrollTimer?.cancel();
+      Future.delayed(const Duration(seconds: 6), () {
+        if (mounted && !_isUserInteracting) {
+          _startAutoScroll();
+        }
+      });
+    }
   }
 
   @override
@@ -62,40 +121,52 @@ class _FitflowCommandCenterCarouselState extends ConsumerState<FitflowCommandCen
 
     return SizedBox(
       height: 220,
-      child: ListView(
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20.0),
-        children: [
-          // CARD 1: Diagnóstico Operacional
-          statsAsync.when(
-            data: (stats) => _buildOperationalCard(context, stats),
-            loading: () => _buildCardShimmer(),
-            error: (err, stack) => _buildCardError('Erro ao carregar diagnóstico'),
-          ),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollStartNotification) {
+            if (notification.dragDetails != null) {
+              _onUserInteractionStarted();
+            }
+          } else if (notification is ScrollEndNotification) {
+            _onUserInteractionEnded();
+          }
+          return false;
+        },
+        child: ListView(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
+          children: [
+            // CARD 1: Diagnóstico Operacional
+            statsAsync.when(
+              data: (stats) => _buildOperationalCard(context, stats),
+              loading: () => _buildCardShimmer(),
+              error: (err, stack) => _buildCardError('Erro ao carregar diagnóstico'),
+            ),
 
-          // CARD 2: Distribuição Financeira (Pizza)
-          statsAsync.when(
-            data: (stats) => _buildFinancialPieCard(context, stats),
-            loading: () => _buildCardShimmer(),
-            error: (err, stack) => _buildCardError('Erro ao carregar financeiro'),
-          ),
+            // CARD 2: Distribuição Financeira (Pizza)
+            statsAsync.when(
+              data: (stats) => _buildFinancialPieCard(context, stats),
+              loading: () => _buildCardShimmer(),
+              error: (err, stack) => _buildCardError('Erro ao carregar financeiro'),
+            ),
 
-          // CARD 3: Evolução Financeira (Linha)
-          reportAsync.when(
-            data: (report) => _buildFinancialLineCard(context, report),
-            loading: () => _buildCardShimmer(),
-            error: (err, stack) => _buildCardError('Erro ao carregar evolução'),
-          ),
+            // CARD 3: Evolução Financeira (Linha)
+            reportAsync.when(
+              data: (report) => _buildFinancialLineCard(context, report),
+              loading: () => _buildCardShimmer(),
+              error: (err, stack) => _buildCardError('Erro ao carregar evolução'),
+            ),
 
-          // CARD 4: Divisão de Alunos por Modalidade
-          statsAsync.when(
-            data: (stats) => _buildModalityDistributionCard(context, stats),
-            loading: () => _buildCardShimmer(),
-            error: (err, stack) => _buildCardError('Erro ao carregar modalidades'),
-          ),
-        ],
+            // CARD 4: Divisão de Alunos por Modalidade
+            statsAsync.when(
+              data: (stats) => _buildModalityDistributionCard(context, stats),
+              loading: () => _buildCardShimmer(),
+              error: (err, stack) => _buildCardError('Erro ao carregar modalidades'),
+            ),
+          ],
+        ),
       ),
     );
   }

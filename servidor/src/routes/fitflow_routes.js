@@ -271,6 +271,48 @@ async function getFitflowUser(req) {
   return user || null;
 }
 
+// Helper: sincroniza o status financeiro de um membro baseado nas faturas ativas
+async function syncMemberPaymentStatus(memberId) {
+  try {
+    // 1. Busca se há faturas não pagas (atrasadas ou pendentes) no banco
+    const unpaidPaymentsRes = await fitflowPool.query(
+      `SELECT status, expected_amount, due_date 
+       FROM payments 
+       WHERE member_id = $1 AND status IN ('pending', 'late') 
+       ORDER BY due_date ASC`,
+      [memberId]
+    );
+
+    let paymentStatus = 'paid';
+    let finalAmount = 0;
+    let dueDay = 10;
+
+    if (unpaidPaymentsRes.rows.length > 0) {
+      const oldestUnpaid = unpaidPaymentsRes.rows[0];
+      const now = new Date();
+      const dueDate = new Date(oldestUnpaid.due_date);
+
+      // Se a data de vencimento da fatura é no passado, ou se o status é 'late'
+      paymentStatus = (dueDate < now || oldestUnpaid.status === 'late') ? 'late' : 'pending';
+      finalAmount = oldestUnpaid.expected_amount || 0;
+      dueDay = dueDate.getDate();
+    }
+
+    // 2. Atualiza a tabela members com os novos valores correspondentes
+    await fitflowPool.query(
+      `UPDATE members 
+       SET payment_status = $1, final_amount = $2, due_day = $3, updated_at = NOW() 
+       WHERE id = $4`,
+      [paymentStatus, finalAmount, dueDay, memberId]
+    );
+
+    console.log(`[FitFlow Billing Sync] Membro ${memberId} sincronizado. Status: ${paymentStatus}, Valor: ${finalAmount}, Dia Vencimento: ${dueDay}`);
+  } catch (err) {
+    console.error(`[FitFlow Billing Sync] Erro ao sincronizar status de pagamento do membro ${memberId}:`, err.message);
+  }
+}
+
+
 export const fitflowQueries = {
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
   'auth:checkLoginStatus': async (req, args) => {
@@ -1783,12 +1825,68 @@ export const fitflowMutations = {
     const firstCategoryId = categoryIds[0];
     const modalitiesJson = JSON.stringify(categoryIds);
 
+    // 1. Atualiza as informações básicas do membro
     await fitflowPool.query(
       `UPDATE members 
        SET birth_date = $1, plan_id = $2, category_id = $3, modalities = $4, updated_at = NOW()
        WHERE email = $5 AND organization_id = $6`,
       [birthDateValue, planId, firstCategoryId, modalitiesJson, user.email, user.organization_id]
     );
+
+    // 2. Busca o ID do membro recém-atualizado
+    const memberRes = await fitflowPool.query(
+      'SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1',
+      [user.email, user.organization_id]
+    );
+    
+    if (memberRes.rows.length > 0) {
+      const member = memberRes.rows[0];
+      
+      // 3. Busca o plano para obter o preço (cents)
+      const planRes = await fitflowPool.query(
+        'SELECT name, price_cents FROM fit_plans WHERE id = $1 LIMIT 1',
+        [planId]
+      );
+      
+      if (planRes.rows.length > 0) {
+        const plan = planRes.rows[0];
+        const priceCents = plan.price_cents;
+        
+        // 4. Atualiza o final_amount e monthly_amount com o preço do plano
+        await fitflowPool.query(
+          `UPDATE members 
+           SET monthly_amount = $1, final_amount = $2 
+           WHERE id = $3`,
+          [priceCents, priceCents, member.id]
+        );
+        
+        // 5. Gera a fatura (payment) do mês de referência atual se não existir
+        const now = new Date();
+        const currentYear = now.getFullYear();
+        const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+        const referenceMonth = `${currentYear}-${currentMonth}`; // formato YYYY-MM
+        
+        const existingPaymentRes = await fitflowPool.query(
+          'SELECT id FROM payments WHERE member_id = $1 AND reference_month = $2 LIMIT 1',
+          [member.id, referenceMonth]
+        );
+        
+        if (existingPaymentRes.rows.length === 0) {
+          // A data de vencimento padrão será para daqui a 5 dias.
+          const dueDate = new Date();
+          dueDate.setDate(dueDate.getDate() + 5);
+          
+          await fitflowPool.query(
+            `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, status, type, notes, created_at, updated_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
+            [user.organization_id, member.id, referenceMonth, dueDate, priceCents, `Mensalidade inicial do plano ${plan.name}`]
+          );
+        }
+      }
+      
+      // 6. Sincroniza o status de pagamento do membro
+      await syncMemberPaymentStatus(member.id);
+    }
 
     return { success: true };
   },
@@ -2249,8 +2347,8 @@ export const fitflowMutations = {
     const birthDateValue = args.birthDate ? new Date(args.birthDate) : null;
     const memberRoles = isInstructor ? ['instructor'] : ['student'];
     await fitflowPool.query(
-      `INSERT INTO members (id, organization_id, name, email, phone, whatsapp, modalities, status, plan_id, category_id, birth_date, roles, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, NOW(), NOW())`,
+      `INSERT INTO members (id, organization_id, name, email, phone, whatsapp, modalities, status, plan_id, category_id, birth_date, roles, payment_status, final_amount, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 'paid', 0, NOW(), NOW())`,
       [org.id, name, normalizedEmail, phone, whatsapp || null, JSON.stringify(modalities || []), planId || null, categoryId || null, birthDateValue, memberRoles]
     );
 
@@ -2455,12 +2553,16 @@ export const fitflowMutations = {
       photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
     }
 
-    await fitflowPool.query(
+    const insertRes = await fitflowPool.query(
       `INSERT INTO members 
-       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, NOW(), NOW())`,
+       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, final_amount, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'paid', 0, NOW(), NOW())
+       RETURNING id`,
       [user.organization_id, name, email, phone, whatsapp || null, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student'], photoUrl]
     );
+
+    const memberId = insertRes.rows[0].id;
+    await syncMemberPaymentStatus(memberId);
 
     return { success: true };
   },
@@ -2517,6 +2619,8 @@ export const fitflowMutations = {
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
       queryParams
     );
+
+    await syncMemberPaymentStatus(id);
 
     return { success: true };
   },
@@ -2708,6 +2812,12 @@ export const fitflowMutations = {
       [paymentProofStorageId, paymentId]
     );
 
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [paymentId]);
+    const memberId = paymentRes.rows[0]?.member_id;
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
+
     return { success: true };
   },
 
@@ -2729,6 +2839,8 @@ export const fitflowMutations = {
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, $6, 'pending', 'monthly', NOW(), NOW())`,
       [user.organization_id, studentId, referenceMonth, dueDate, priceCents, notes || 'Fatura gerada manualmente']
     );
+
+    await syncMemberPaymentStatus(studentId);
 
     return { success: true };
   },
@@ -2760,6 +2872,8 @@ export const fitflowMutations = {
       ]
     );
 
+    await syncMemberPaymentStatus(studentId);
+
     return { success: true };
   },
 
@@ -2767,6 +2881,16 @@ export const fitflowMutations = {
   'payments:repairStudentPaymentStatuses': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const membersRes = await fitflowPool.query(
+      'SELECT id FROM members WHERE organization_id = $1',
+      [user.organization_id]
+    );
+
+    for (const row of membersRes.rows) {
+      await syncMemberPaymentStatus(row.id);
+    }
+
     return { success: true };
   },
 
@@ -2787,6 +2911,12 @@ export const fitflowMutations = {
        WHERE id = $4`,
       [paidAmountCents, paymentMethod || 'other', paidAtVal, id]
     );
+
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
+    const memberId = paymentRes.rows[0]?.member_id;
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
 
     return { success: true };
   },
@@ -2844,6 +2974,12 @@ export const fitflowMutations = {
       values
     );
 
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
+    const memberId = paymentRes.rows[0]?.member_id;
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
+
     return { success: true };
   },
 
@@ -2861,6 +2997,12 @@ export const fitflowMutations = {
        WHERE id = $2`,
       [cancelReason || 'Cancelado pelo administrador', id]
     );
+
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
+    const memberId = paymentRes.rows[0]?.member_id;
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
 
     return { success: true };
   },
@@ -2880,6 +3022,12 @@ export const fitflowMutations = {
       [id]
     );
 
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
+    const memberId = paymentRes.rows[0]?.member_id;
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
+
     return { success: true };
   },
 
@@ -2891,10 +3039,17 @@ export const fitflowMutations = {
     const { id } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
+    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
+    const memberId = paymentRes.rows[0]?.member_id;
+
     await fitflowPool.query(
       'DELETE FROM payments WHERE id = $1',
       [id]
     );
+
+    if (memberId) {
+      await syncMemberPaymentStatus(memberId);
+    }
 
     return { success: true };
   }

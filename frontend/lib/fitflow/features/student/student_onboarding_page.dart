@@ -58,6 +58,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   bool _isFaceCameraInitialized = false;
   int _currentFaceStep = 0; // 0: Consent, 1..5: Face Angles, 6: Review/Done
   bool _isFaceProcessing = false;
+  bool _faceSkipped = false;
   String _faceStatusMessage = 'Inicializando câmera e modelos...';
   final List<String> _faceCapturedPaths = [];
   final List<List<double>> _faceCapturedDescriptors = [];
@@ -472,7 +473,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           return;
         }
       } else if (realStep == 6) {
-        if (_faceCapturedDescriptors.length < 5) {
+        if (!_faceSkipped && _faceCapturedDescriptors.length < 5) {
           _showSnackBar('Por favor, realize o cadastro facial antes de continuar.');
           return;
         }
@@ -667,8 +668,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                             setState(() {
                               _currentPage = index;
                               final realStep = _visiblePages[index];
-                              if (realStep == 6 && _faceCapturedDescriptors.length == 5) {
-                                _currentFaceStep = 6;
+                              if (realStep == 6) {
+                                _faceSkipped = false;
+                                if (_faceCapturedDescriptors.length == 5) {
+                                  _currentFaceStep = 6;
+                                }
                               }
                             });
                             _animationController.reset();
@@ -890,7 +894,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Para liberar o seu acesso completo ao FightFlow, precisamos configurar alguns dados rápidos da sua matrícula.',
+                  'Para liberar o seu acesso completo, precisamos configurar alguns dados rápidos da sua matrícula.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.65),
@@ -938,6 +942,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                 initialDate: DateTime(2000),
                 firstDate: DateTime(1920),
                 lastDate: DateTime.now(),
+                locale: const Locale('pt', 'BR'),
                 builder: (context, child) {
                   return Theme(
                     data: Theme.of(context).copyWith(
@@ -1497,7 +1502,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Escolha suas Turmas 🥋',
+            'Escolha suas Turmas',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
           ),
@@ -2102,22 +2107,51 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
           ValueListenableBuilder<bool>(
             valueListenable: _faceEngine.isModelLoaded,
             builder: (context, loaded, child) {
-              return ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: ClientConfig.primaryColor,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: loaded
-                    ? () {
-                        setState(() => _currentFaceStep = 1);
-                        _initializeFaceCamera();
-                      }
-                    : null,
-                child: Text(
-                  loaded ? 'Iniciar Cadastro' : 'Carregando Modelos AI...',
-                  style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ClientConfig.primaryColor,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: loaded
+                        ? () {
+                            setState(() => _currentFaceStep = 1);
+                            _initializeFaceCamera();
+                          }
+                        : null,
+                    child: Text(
+                      loaded ? 'Iniciar Cadastro' : 'Carregando Modelos AI...',
+                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
+                      ),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _faceSkipped = true;
+                      });
+                      _nextPage();
+                    },
+                    child: const Text(
+                      'Pular esta etapa',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -2263,6 +2297,33 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             label: const Text(
               'Capturar Face',
               style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
+              ),
+            ),
+            onPressed: () {
+              _faceCameraController?.dispose();
+              _faceCameraController = null;
+              setState(() {
+                _isFaceCameraInitialized = false;
+                _faceSkipped = true;
+              });
+              _nextPage();
+            },
+            child: const Text(
+              'Pular esta etapa',
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 8),

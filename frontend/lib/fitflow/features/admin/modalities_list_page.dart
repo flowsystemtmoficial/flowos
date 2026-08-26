@@ -8,13 +8,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 
 class ModalitiesListPage extends ConsumerStatefulWidget {
-  const ModalitiesListPage({super.key});
+  final bool isTab;
+  const ModalitiesListPage({super.key, this.isTab = false});
 
   @override
-  ConsumerState<ModalitiesListPage> createState() => _ModalitiesListPageState();
+  ConsumerState<ModalitiesListPage> createState() => ModalitiesListPageState();
 }
 
-class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
+class ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
   bool _isLoading = true;
   List<String> _modalities = [];
   List<dynamic> _classes = [];
@@ -23,10 +24,10 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
   @override
   void initState() {
     super.initState();
-    _loadAllData();
+    loadAllData();
   }
 
-  Future<void> _loadAllData() async {
+  Future<void> loadAllData() async {
     setState(() {
       _isLoading = true;
       _error = null;
@@ -76,12 +77,41 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
   void _navigateToModalityForm() async {
     final result = await context.push<bool>('/admin/academia/turmas/modalidade/formulario');
     if (result == true) {
-      _loadAllData();
+      loadAllData();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.isTab) {
+      return RefreshIndicator(
+        onRefresh: loadAllData,
+        color: Theme.of(context).colorScheme.primary,
+        backgroundColor: const Color(0xFF09090B),
+        child: _isLoading
+            ? Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
+                ),
+              )
+            : _error != null
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      SizedBox(height: MediaQuery.of(context).size.height * 0.25),
+                      Center(
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.redAccent),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  )
+                : _buildModalitiesList(),
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -127,7 +157,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       body: AnimatedBackground(
         child: SafeArea(
           child: RefreshIndicator(
-            onRefresh: _loadAllData,
+            onRefresh: loadAllData,
             color: Theme.of(context).colorScheme.primary,
             backgroundColor: const Color(0xFF09090B),
             child: _isLoading
@@ -173,7 +203,7 @@ class _ModalitiesListPageState extends ConsumerState<ModalitiesListPage> {
       );
     }
     return GridView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.only(left: 16, right: 16, bottom: 16, top: widget.isTab ? 112 : 16),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: MediaQuery.of(context).size.width >= 1100
             ? 4

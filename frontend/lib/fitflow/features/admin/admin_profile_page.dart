@@ -829,25 +829,34 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              // Imagem de Capa com Gradiente
-              Container(
-                height: 180,
+              // Elemento base invisível para determinar o tamanho físico do Stack (225 pixels de altura)
+              const SizedBox(
+                height: 225,
                 width: double.infinity,
-                decoration: const BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage('assets/capas/fitflow_perfil.jpeg'),
-                    fit: BoxFit.cover,
-                  ),
-                ),
+              ),
+              // Imagem de Capa com Gradiente posicionada no topo
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 180,
                 child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.4),
-                        Colors.black.withValues(alpha: 0.8),
-                      ],
+                  decoration: const BoxDecoration(
+                    image: DecorationImage(
+                      image: AssetImage('assets/capas/fitflow_perfil.jpeg'),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.4),
+                          Colors.black.withValues(alpha: 0.8),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -888,7 +897,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
               ),
               // Avatar com Efeito de Overlap (Posicionado na parte inferior do Stack)
               Positioned(
-                bottom: -45,
+                bottom: 0,
                 child: GestureDetector(
                   onTap: _isUploadingPhoto ? null : _changeProfilePhoto,
                   child: Stack(
@@ -954,7 +963,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                 Icons.person_outline,
                                                 size: 46,
                                                 color: ClientConfig.primaryColor,
-                                              );
+                                                );
                                             },
                                           );
                                         },
@@ -999,7 +1008,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
           ),
           
           // Espaço para compensar o overlap do avatar
-          const SizedBox(height: 56),
+          const SizedBox(height: 11),
 
           // Nome e Info do Administrador
           _buildAnimatedWidget(

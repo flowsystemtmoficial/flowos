@@ -109,11 +109,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
       child: SlideTransition(
         position: _slide,
         child: Container(
-          padding: EdgeInsets.only(
+          padding: const EdgeInsets.only(
             left: 16,
             right: 16,
             top: 8,
-            bottom: 8 + MediaQuery.of(context).viewInsets.bottom,
+            bottom: 8,
           ),
           decoration: const BoxDecoration(
             color: Color(0xFF111111),
