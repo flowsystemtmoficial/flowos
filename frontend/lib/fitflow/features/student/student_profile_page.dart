@@ -544,79 +544,6 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                     style: const TextStyle(color: Colors.white54, fontSize: 11),
                   ),
                   const SizedBox(height: 12),
-                  // CT Code and Name Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.02),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.storefront_outlined,
-                          color: Colors.white54,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          ctName,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(width: 1, height: 10, color: Colors.white24),
-                        const SizedBox(width: 8),
-                        const Icon(
-                          Icons.vpn_key_outlined,
-                          color: Color(0xFFFFC107),
-                          size: 12,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          ctCode,
-                          style: const TextStyle(
-                            color: Color(0xFFFFC107),
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.copy,
-                            color: Colors.white38,
-                            size: 12,
-                          ),
-                          constraints: const BoxConstraints(),
-                          padding: const EdgeInsets.only(left: 4),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: ctCode));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('Código do CT copiado!'),
-                                backgroundColor: ClientConfig.primaryColor,
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -650,44 +577,6 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-
-          // Financeiro
-          const Text(
-            'FINANCEIRO',
-            style: TextStyle(
-              color: Colors.white54,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            color: const Color(0xFF121212),
-            child: Material(color: Colors.transparent, child: ListTile(
-              leading: Icon(
-                Icons.receipt_long_outlined,
-                color: ClientConfig.primaryColor,
-              ),
-              title: const Text(
-                'Minhas Faturas / Mensalidades',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => const StudentInvoicesPage(),
-                  ),
-                );
-              },
-            )),
           ),
           const SizedBox(height: 24),
 
@@ -869,58 +758,6 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
             color: const Color(0xFF121212),
             child: Column(
               children: [
-                Material(color: Colors.transparent, child: ListTile(
-                  leading: const Icon(
-                    Icons.help_outline_rounded,
-                    color: Color(0xFFFFC107),
-                  ),
-                  title: const Text(
-                    'Como usar o App (Tutorial)',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.white38,
-                  ),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const StudentOnboardingPage(isReplay: true),
-                      ),
-                    );
-                  },
-                )),
-                Divider(color: Colors.white.withValues(alpha: 0.05), height: 1),
-                Material(color: Colors.transparent, child: ListTile(
-                  leading: const Icon(
-                    Icons.play_circle_outline_rounded,
-                    color: Colors.redAccent,
-                  ),
-                  title: Text(
-                    'Aluno ${ClientConfig.appName}',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Colors.white38,
-                  ),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => const StudentTutorialsPage(),
-                      ),
-                    );
-                  },
-                )),
                 Divider(color: Colors.white.withValues(alpha: 0.05), height: 1),
                 Material(color: Colors.transparent, child: ListTile(
                   leading: const Icon(

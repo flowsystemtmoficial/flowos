@@ -108,8 +108,19 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
     return ref;
   }
 
-  String _formatDate(String? dateStr) {
-    if (dateStr == null || dateStr.isEmpty) return '—';
+  String _formatDate(dynamic dateVal) {
+    if (dateVal == null) return '—';
+    if (dateVal is num) {
+      try {
+        final dt = DateTime.fromMillisecondsSinceEpoch(dateVal.toInt()).toLocal();
+        return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+      } catch (e) {
+        return '—';
+      }
+    }
+    if (dateVal is! String) return dateVal.toString();
+    final String dateStr = dateVal;
+    if (dateStr.isEmpty) return '—';
     try {
       if (dateStr.contains('T')) {
         final dt = DateTime.parse(dateStr).toLocal();

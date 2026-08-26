@@ -1199,7 +1199,7 @@ export const fitflowQueries = {
       modalities: memberRow ? (memberRow.modalities || []) : [],
       avatarUrl: avatarUrl,
       paymentStatus: memberRow ? memberRow.payment_status : 'paid',
-      finalAmount: memberRow ? Number(memberRow.final_amount) : 0,
+      finalAmount: memberRow ? (Number(memberRow.final_amount) / 100.0) : 0,
       dueDay: memberRow ? memberRow.due_day : 10,
       ct: {
         name: ct.name || '',
