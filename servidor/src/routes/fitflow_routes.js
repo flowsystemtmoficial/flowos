@@ -2525,6 +2525,65 @@ export const fitflowMutations = {
     );
 
     return { success: true };
+  },
+
+  // payments:createPayment — gera uma nova fatura mensal para o aluno
+  'payments:createPayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId, referenceMonth, dueDate, expectedAmount, notes } = args;
+    if (!studentId) throw new Error('ID do aluno é obrigatório.');
+    if (!referenceMonth) throw new Error('Mês de referência é obrigatório.');
+    if (!dueDate) throw new Error('Data de vencimento é obrigatória.');
+    if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
+
+    const priceCents = Math.round(expectedAmount * 100);
+
+    await fitflowPool.query(
+      `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, notes, status, type, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'pending', 'monthly', NOW(), NOW())`,
+      [user.organization_id, studentId, referenceMonth, dueDate, priceCents, notes || 'Fatura gerada manualmente']
+    );
+
+    return { success: true };
+  },
+
+  // payments:createDailyPayment — gera uma nova diária para o aluno
+  'payments:createDailyPayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId, date, expectedAmount, status, paymentMethod, notes } = args;
+    if (!studentId) throw new Error('ID do aluno é obrigatório.');
+    if (!date) throw new Error('Data é obrigatória.');
+    if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
+
+    const priceCents = Math.round(expectedAmount * 100);
+
+    await fitflowPool.query(
+      `INSERT INTO payments (id, organization_id, member_id, due_date, expected_amount, paid_amount, status, payment_method, type, notes, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, 'daily', $8, NOW(), NOW())`,
+      [
+        user.organization_id,
+        studentId,
+        date,
+        priceCents,
+        status === 'paid' ? priceCents : 0,
+        status,
+        status === 'paid' ? paymentMethod : null,
+        notes || 'Diária gerada pelo admin'
+      ]
+    );
+
+    return { success: true };
+  },
+
+  // payments:repairStudentPaymentStatuses — recalcula/repara status financeiros de alunos
+  'payments:repairStudentPaymentStatuses': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    return { success: true };
   }
 };
 
@@ -3041,64 +3100,5 @@ export const fitflowActions = {
       console.error('[FitFlow Payments MP] Erro ao criar pagamento Pix:', e.message);
       throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
     }
-  },
-
-  // payments:createPayment — gera uma nova fatura mensal para o aluno
-  'payments:createPayment': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-
-    const { studentId, referenceMonth, dueDate, expectedAmount, notes } = args;
-    if (!studentId) throw new Error('ID do aluno é obrigatório.');
-    if (!referenceMonth) throw new Error('Mês de referência é obrigatório.');
-    if (!dueDate) throw new Error('Data de vencimento é obrigatória.');
-    if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
-
-    const priceCents = Math.round(expectedAmount * 100);
-
-    await fitflowPool.query(
-      `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, notes, status, type, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'pending', 'monthly', NOW(), NOW())`,
-      [user.organization_id, studentId, referenceMonth, dueDate, priceCents, notes || 'Fatura gerada manualmente']
-    );
-
-    return { success: true };
-  },
-
-  // payments:createDailyPayment — gera uma nova diária para o aluno
-  'payments:createDailyPayment': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-
-    const { studentId, date, expectedAmount, status, paymentMethod, notes } = args;
-    if (!studentId) throw new Error('ID do aluno é obrigatório.');
-    if (!date) throw new Error('Data é obrigatória.');
-    if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
-
-    const priceCents = Math.round(expectedAmount * 100);
-
-    await fitflowPool.query(
-      `INSERT INTO payments (id, organization_id, member_id, due_date, expected_amount, paid_amount, status, payment_method, type, notes, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, 'daily', $8, NOW(), NOW())`,
-      [
-        user.organization_id,
-        studentId,
-        date,
-        priceCents,
-        status === 'paid' ? priceCents : 0,
-        status,
-        status === 'paid' ? paymentMethod : null,
-        notes || 'Diária gerada pelo admin'
-      ]
-    );
-
-    return { success: true };
-  },
-
-  // payments:repairStudentPaymentStatuses — recalcula/repara status financeiros de alunos
-  'payments:repairStudentPaymentStatuses': async (req, args) => {
-    const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) throw new Error('Não autorizado.');
-    return { success: true };
   }
 };
