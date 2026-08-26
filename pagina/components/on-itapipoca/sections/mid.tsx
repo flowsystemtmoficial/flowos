@@ -15,8 +15,8 @@ import {
 export function Marquee() {
   return (
     <div className="border-y border-border bg-ink py-5">
-      <VelocityMarquee baseSpeed={45}>
-        {["GI", "NO-GI", "ABSOLUTO", "KIDS", "MASTER", "SUPERLUTAS"].map((t) => (
+      <VelocityMarquee baseSpeed={5}>
+        {["GI", "NO-GI", "ABSOLUTO", "KIDS"].map((t) => (
           <span key={t} className="flex items-center">
             <span className="font-display px-6 text-4xl tracking-[0.15em] text-foreground/85 sm:text-6xl">
               {t}
@@ -37,7 +37,7 @@ export function Sobre() {
       </Reveal>
       <ScrollHighlightText
         className="font-display text-3xl leading-[1.15] text-foreground sm:text-5xl lg:text-6xl"
-        text="Dois dias. Doze tatames. Uma única pergunta: quem aguenta o ritmo até o último minuto do absoluto? O OPEM Itapipoca reúne academias de todo o Nordeste em uma arena escura, com luz só onde importa — no combate."
+        text="O OPEM Itapipoca reúne academias de toda a região em uma arena, onde o que importa é o que acontece no tatame."
       />
 
       <div className="mt-20 grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
@@ -69,7 +69,7 @@ export function Categorias() {
           </h2>
         </Reveal>
 
-        <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {categorias.map((c, i) => (
             <Reveal key={c.titulo} delay={i * 0.07}>
               <TiltCard>

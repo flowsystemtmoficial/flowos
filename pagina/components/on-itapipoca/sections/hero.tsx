@@ -38,13 +38,23 @@ export function Hero() {
   return (
     <section ref={ref} id="topo" className="relative h-[100svh] overflow-hidden bg-ink">
       <motion.div style={{ y: imgY, scale: imgScale }} className="absolute inset-0">
-        <img
-          src="/assets/on-itapipoca/hero-tatame.jpg"
-          alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
-          width={1920}
-          height={1088}
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster="/assets/on-itapipoca/hero-tatame.jpg"
           className="h-full w-full object-cover opacity-70"
-        />
+        >
+          <source src="/opemitapipoca.mp4" type="video/mp4" />
+          <img
+            src="/assets/on-itapipoca/hero-tatame.jpg"
+            alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
+            width={1920}
+            height={1088}
+            className="h-full w-full object-cover opacity-70"
+          />
+        </video>
       </motion.div>
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent,var(--ink)_75%)]" />
       <div className="grain-overlay pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-overlay" />
