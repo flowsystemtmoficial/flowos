@@ -2759,7 +2759,7 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, expectedAmount, dueDate, referenceMonth, notes, cancelReason } = args;
+    const { id, expectedAmount, dueDate, referenceMonth, notes, cancelReason, status, paidAmount, clearPaymentMethod } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
     const updates = [];
@@ -2785,6 +2785,18 @@ export const fitflowMutations = {
     if (cancelReason !== undefined) {
       updates.push(`cancel_reason = $${idx++}`);
       values.push(cancelReason);
+    }
+    if (status !== undefined) {
+      updates.push(`status = $${idx++}`);
+      values.push(status);
+    }
+    if (paidAmount !== undefined) {
+      updates.push(`paid_amount = $${idx++}`);
+      values.push(Math.round(paidAmount * 100));
+    }
+    if (clearPaymentMethod === true) {
+      updates.push(`payment_method = null`);
+      updates.push(`paid_at = null`);
     }
 
     if (updates.length === 0) return { success: true };
