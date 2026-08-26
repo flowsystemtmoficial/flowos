@@ -37,11 +37,6 @@ export const categorias = [
     faixa: "Faixa preta",
     desc: "Chave aberta sem limite de peso. O cinturão e R$ 30 mil na mesa.",
   },
-  {
-    titulo: "SUPERLUTAS",
-    faixa: "Convidados",
-    desc: "Seis duelos casados de 10 minutos fechando a noite de sábado.",
-  },
 ];
 
 export const programacao = [

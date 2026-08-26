@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
@@ -195,7 +196,7 @@ export const billingMutations = {
           ? 'Taxa de Instalação + 1ª Mensalidade - Sentinela GPS'
           : 'Mensalidade Sentinela GPS';
 
-        const paymentData = await createPixPayment(parseFloat(invoice.amount), description, client.email, client.name);
+        const paymentData = await createPixPayment(parseFloat(invoice.amount), description, client.email, client.name, invoice.id);
 
         const updateRes = await pool.query(
           `UPDATE gt_invoices 
@@ -224,17 +225,18 @@ export const billingMutations = {
 
         const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
         
-        const paymentData = await createPixPayment(amount, description, client.email, client.name);
+        const newInvoiceId = crypto.randomUUID();
+        const paymentData = await createPixPayment(amount, description, client.email, client.name, newInvoiceId);
         
         const insertRes = await pool.query(
           `INSERT INTO gt_invoices (
             id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
             mp_account_used, invoice_type, is_first_invoice, due_date, created_at, updated_at
           ) VALUES (
-            uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, $7, $8, $9, NOW(), NOW()
+            $1, $2, $3, 'pending', 'pix', $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()
           ) RETURNING *`,
           [
-            client.id, amount,
+            newInvoiceId, client.id, amount,
             paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
             isFirstInvoice ? 'installation' : 'monthly',
             isFirstInvoice,

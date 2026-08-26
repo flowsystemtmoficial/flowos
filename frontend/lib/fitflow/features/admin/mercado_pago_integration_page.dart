@@ -690,7 +690,7 @@ class _MercadoPagoIntegrationPageState extends ConsumerState<MercadoPagoIntegrat
                                   Expanded(
                                     child: Text(
                                       _isMpConfigured
-                                          ? 'Integração active (credenciais salvas)'
+                                          ? 'Integração ativa'
                                           : 'Não configurada',
                                       style: TextStyle(
                                         color: _isMpConfigured

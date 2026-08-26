@@ -2837,7 +2837,7 @@ export const fitflowActions = {
 
     // 1. Busca o pagamento e os detalhes do membro e da organização no db_fitflow
     const paymentRes = await fitflowPool.query(
-      `SELECT p.*, m.name as "memberName", m.email as "memberEmail", o.mercadopago_access_token 
+      `SELECT p.*, m.name as "memberName", m.email as "memberEmail", m.cpf as "memberCpf", o.mercadopago_access_token 
        FROM payments p 
        JOIN members m ON p.member_id = m.id
        JOIN organizations o ON p.organization_id = o.id
@@ -2906,10 +2906,17 @@ export const fitflowActions = {
             transaction_amount: amount,
             description: description,
             payment_method_id: 'pix',
+            external_reference: payment.id,
             payer: {
               email: payment.memberEmail || 'aluno@fitflow.com.br',
               first_name: payment.memberName.split(' ')[0] || 'Aluno',
-              last_name: payment.memberName.split(' ').slice(1).join(' ') || 'FitFlow'
+              last_name: payment.memberName.split(' ').slice(1).join(' ') || 'FitFlow',
+              ...(payment.memberCpf ? {
+                identification: {
+                  type: 'CPF',
+                  number: payment.memberCpf.replace(/\D/g, '')
+                }
+              } : {})
             }
           })
         });

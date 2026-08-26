@@ -43,7 +43,7 @@ const getNextMPAccount = async () => {
 /**
  * Cria um pagamento PIX no Mercado Pago rotacionando as contas configuradas
  */
-export const createPixPayment = async (amount, description, clientEmail, clientName) => {
+export const createPixPayment = async (amount, description, clientEmail, clientName, invoiceId) => {
   const account = await getNextMPAccount();
   console.log(`[MercadoPago] Criando pagamento de R$ ${amount} usando Conta Index ${account.index}`);
 
@@ -62,6 +62,7 @@ export const createPixPayment = async (amount, description, clientEmail, clientN
       transaction_amount: amount,
       description: description,
       payment_method_id: 'pix',
+      external_reference: invoiceId,
       payer: {
         email: clientEmail,
         first_name: firstName,
