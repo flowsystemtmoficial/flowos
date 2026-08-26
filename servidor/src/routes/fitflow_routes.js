@@ -2541,8 +2541,8 @@ export const fitflowMutations = {
     const priceCents = Math.round(expectedAmount * 100);
 
     await fitflowPool.query(
-      `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, notes, status, type, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, 'pending', 'monthly', NOW(), NOW())`,
+      `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, notes, status, type, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, $6, 'pending', 'monthly', NOW(), NOW())`,
       [user.organization_id, studentId, referenceMonth, dueDate, priceCents, notes || 'Fatura gerada manualmente']
     );
 
