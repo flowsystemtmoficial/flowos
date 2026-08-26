@@ -1613,6 +1613,30 @@ export const fitflowQueries = {
     const clientId = process.env.MP_CLIENT_ID || '4778400429392372';
     const redirectUri = encodeURIComponent('https://api.fgaos.com.br/webhook/mercadopago/oauth');
     return `https://auth.mercadopago.com/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${user.organization_id}&redirect_uri=${redirectUri}`;
+  },
+
+  // payments:getPaymentById — busca uma fatura/diária específica por ID
+  'payments:getPaymentById': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM payments WHERE id = $1 LIMIT 1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      throw new Error('Pagamento não encontrado.');
+    }
+
+    const r = result.rows[0];
+    const conv = toConvex(r);
+    conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
+    conv.paidAmount = (conv.paidAmount || 0) / 100.0;
+    return conv;
   }
 };
 
