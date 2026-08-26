@@ -126,6 +126,10 @@ fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_proof_s
   console.error('[FitFlow Server] Erro ao garantir coluna payment_proof_storage_id em payments:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS mercadopago_ticket_url TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna mercadopago_ticket_url em payments:', err.message);
+});
+
 
 
 // Helper: busca o usuário FitFlow a partir do request
@@ -3294,6 +3298,8 @@ export const fitflowActions = {
         pixQrCode: payment.mercadopago_qr_code,
         mercadopagoQrCode: payment.mercadopago_qr_code,
         mercadopagoQrCodeBase64: payment.mercadopago_qr_code_base64,
+        mercadopagoTicketUrl: payment.mercadopago_ticket_url || `https://www.mercadopago.com.br/payments/${payment.mercadopago_payment_id}/ticket?csrf_token=fake`,
+        pixCopiaECola: payment.mercadopago_qr_code,
         isPaid: false
       };
     }
@@ -3309,13 +3315,14 @@ export const fitflowActions = {
     const amount = parseFloat(payment.expected_amount) / 100;
     const description = `Mensalidade ${payment.reference_month} - FitFlow`;
     
-    let qrCode, qrCodeBase64, mpPaymentId;
+    let qrCode, qrCodeBase64, mpPaymentId, ticketUrl;
 
     try {
       if (tokenToUse.startsWith('APP_USR-fake') || tokenToUse.startsWith('TEST-fake') || tokenToUse === 'fake') {
         mpPaymentId = 'fake_member_' + Date.now();
         qrCode = '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fake-student-pix';
         qrCodeBase64 = 'fake_base64_data';
+        ticketUrl = `https://www.mercadopago.com.br/payments/${mpPaymentId}/ticket?csrf_token=fake`;
       } else {
         const idempotencyKey = crypto.randomUUID();
         const response = await fetch('https://api.mercadopago.com/v1/payments', {
@@ -3353,14 +3360,15 @@ export const fitflowActions = {
         mpPaymentId = data.id.toString();
         qrCode = data.point_of_interaction.transaction_data.qr_code;
         qrCodeBase64 = data.point_of_interaction.transaction_data.qr_code_base64;
+        ticketUrl = data.point_of_interaction.transaction_data.ticket_url;
       }
 
       // Salva os dados de pagamento na fatura do aluno
       await fitflowPool.query(
         `UPDATE payments 
-         SET mercadopago_payment_id = $1, mercadopago_qr_code = $2, mercadopago_qr_code_base64 = $3, payment_method = 'pix', updated_at = NOW()
-         WHERE id = $4`,
-        [mpPaymentId, qrCode, qrCodeBase64, paymentId]
+         SET mercadopago_payment_id = $1, mercadopago_qr_code = $2, mercadopago_qr_code_base64 = $3, mercadopago_ticket_url = $4, payment_method = 'pix', updated_at = NOW()
+         WHERE id = $5`,
+        [mpPaymentId, qrCode, qrCodeBase64, ticketUrl, paymentId]
       );
 
       return {
@@ -3370,6 +3378,8 @@ export const fitflowActions = {
         pixQrCode: qrCode,
         mercadopagoQrCode: qrCode,
         mercadopagoQrCodeBase64: qrCodeBase64,
+        mercadopagoTicketUrl: ticketUrl,
+        pixCopiaECola: qrCode,
         isPaid: false
       };
     } catch (e) {
