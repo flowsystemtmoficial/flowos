@@ -9,6 +9,8 @@ import '../../core/auth/auth_provider.dart';
 import 'member_form_page.dart';
 import 'admin_invoice_detail_page.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/glass_container.dart';
 
 class MemberDetailPage extends ConsumerStatefulWidget {
   final String memberId;
@@ -23,7 +25,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   bool _isLoading = true;
   Map<String, dynamic>? _member;
   List<dynamic> _payments = [];
-  List<dynamic> _attendance = [];
   String? _error;
 
   @override
@@ -51,17 +52,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           'token': token,
           'studentId': widget.memberId,
         }),
-        client.query('attendance:listByStudentId', {
-          'token': token,
-          'studentId': widget.memberId,
-        }),
       ]);
 
       if (mounted) {
         setState(() {
           _member = results[0];
           _payments = results[1] ?? [];
-          _attendance = results[2] ?? [];
           _isLoading = false;
         });
       }
@@ -1374,7 +1370,11 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
       backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: Text(name),
+        elevation: 0,
+        title: Text(
+          name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_outlined),
@@ -1392,19 +1392,30 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildProfileCard(),
-            const SizedBox(height: 24),
-            _buildActionButtons(),
-            const SizedBox(height: 24),
-            _buildFinancialSummary(),
-            const SizedBox(height: 24),
-            _buildAttendanceHistory(),
-          ],
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0.0, -0.9),
+            radius: 1.3,
+            colors: [
+              primaryColor.withValues(alpha: 0.12),
+              const Color(0xFF000000),
+            ],
+            stops: const [0.0, 1.0],
+          ),
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildProfileCard(),
+              const SizedBox(height: 24),
+              _buildActionButtons(),
+              const SizedBox(height: 24),
+              _buildFinancialSummary(),
+            ],
+          ),
         ),
       ),
     );
@@ -1475,199 +1486,234 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          color: const Color(0xFF09090B),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    GestureDetector(
-                      onTap: _addProfilePicture,
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          CircleAvatar(
-                            radius: 50,
-                            backgroundColor:
-                                primaryColor.withValues(alpha: 0.1),
+        GlassContainer(
+          borderRadius: BorderRadius.circular(24),
+          blurSigma: 12,
+          mobileWebBgColor: const Color(0xFF0F1115),
+          nativeBgColor: const Color(0xFF0F1115).withOpacity(0.4),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.08),
+            width: 1,
+          ),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  GestureDetector(
+                    onTap: _addProfilePicture,
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: paymentBadgeColor.withOpacity(0.35),
+                                blurRadius: 16,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                            border: Border.all(
+                              color: paymentBadgeColor.withOpacity(0.8),
+                              width: 3,
+                            ),
+                          ),
+                          child: CircleAvatar(
+                            radius: 46,
+                            backgroundColor: Colors.white10,
                             backgroundImage: avatarUrl != null
                                 ? NetworkImage(avatarUrl)
                                 : null,
                             child: avatarUrl == null
                                 ? Icon(
-                                    Icons.person,
-                                    size: 50,
-                                    color: primaryColor,
+                                    Icons.person_outline_rounded,
+                                    size: 40,
+                                    color: paymentBadgeColor,
                                   )
                                 : null,
                           ),
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: primaryColor,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: const Color(0xFF09090B),
-                                width: 2,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.camera_alt,
-                              color: Colors.white,
-                              size: 14,
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: primaryColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF0F1115),
+                              width: 2,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    if (avatarUrl != null)
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: GestureDetector(
-                          onTap: _removeProfilePicture,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.redAccent,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: const Color(0xFF09090B),
-                                width: 2,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              color: Colors.white,
-                              size: 14,
-                            ),
+                          child: const Icon(
+                            Icons.camera_alt_outlined,
+                            color: Colors.white,
+                            size: 14,
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _member?['name'] ?? 'Aluno',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
+                      ],
+                    ),
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: primaryColor.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        planName ?? 'Sem plano',
-                        style: TextStyle(
-                          color: primaryColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: paymentBadgeColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: paymentBadgeColor.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        paymentBadgeText,
-                        style: TextStyle(
-                          color: paymentBadgeColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    if (isPartnershipApproved ||
-                        isPartnershipPending ||
-                        isPartnershipRejected) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isPartnershipApproved
-                              ? const Color(0xFF8B5CF6).withValues(alpha: 0.15)
-                              : (isPartnershipPending
-                                  ? Colors.amber.withValues(alpha: 0.15)
-                                  : Colors.redAccent.withValues(alpha: 0.15)),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isPartnershipApproved
-                                ? const Color(0xFF8B5CF6).withValues(alpha: 0.4)
-                                : (isPartnershipPending
-                                    ? Colors.amber.withValues(alpha: 0.4)
-                                    : Colors.redAccent.withValues(alpha: 0.4)),
+                  if (avatarUrl != null)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: GestureDetector(
+                        onTap: _removeProfilePicture,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF0F1115),
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                            size: 14,
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.handshake_outlined,
-                              size: 14,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _member?['name'] ?? 'Aluno',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 22,
+                  letterSpacing: 0.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: primaryColor.withOpacity(0.3),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: primaryColor.withOpacity(0.05),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      planName ?? 'Sem plano',
+                      style: TextStyle(
+                        color: primaryColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: paymentBadgeColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: paymentBadgeColor.withOpacity(0.3),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: paymentBadgeColor.withOpacity(0.05),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      paymentBadgeText,
+                      style: TextStyle(
+                        color: paymentBadgeColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  if (isPartnershipApproved ||
+                      isPartnershipPending ||
+                      isPartnershipRejected) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isPartnershipApproved
+                            ? const Color(0xFF8B5CF6).withOpacity(0.15)
+                            : (isPartnershipPending
+                                ? Colors.amber.withOpacity(0.15)
+                                : Colors.redAccent.withOpacity(0.15)),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isPartnershipApproved
+                              ? const Color(0xFF8B5CF6).withOpacity(0.4)
+                              : (isPartnershipPending
+                                  ? Colors.amber.withOpacity(0.4)
+                                  : Colors.redAccent.withOpacity(0.4)),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.handshake_outlined,
+                            size: 14,
+                            color: isPartnershipApproved
+                                ? const Color(0xFFA78BFA)
+                                : (isPartnershipPending
+                                    ? Colors.amber
+                                    : Colors.redAccent),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isPartnershipApproved
+                                ? 'Parceria'
+                                : (isPartnershipPending
+                                    ? 'Parceria Pendente'
+                                    : 'Parceria Rejeitada'),
+                            style: TextStyle(
                               color: isPartnershipApproved
                                   ? const Color(0xFFA78BFA)
                                   : (isPartnershipPending
                                       ? Colors.amber
                                       : Colors.redAccent),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isPartnershipApproved
-                                  ? 'Parceria'
-                                  : (isPartnershipPending
-                                      ? 'Parceria Pendente'
-                                      : 'Parceria Rejeitada'),
-                              style: TextStyle(
-                                color: isPartnershipApproved
-                                    ? const Color(0xFFA78BFA)
-                                    : (isPartnershipPending
-                                        ? Colors.amber
-                                        : Colors.redAccent),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -1684,6 +1730,144 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
+  Future<void> _launchUrl(String urlString) async {
+    final uri = Uri.parse(urlString);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  void _openWhatsApp(String phone) {
+    final cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
+    final targetPhone = cleanPhone.startsWith('55') ? cleanPhone : '55$cleanPhone';
+    _launchUrl('https://wa.me/$targetPhone');
+  }
+
+  void _openDialer(String phone) {
+    final cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
+    _launchUrl('tel:$cleanPhone');
+  }
+
+  void _openEmail(String email) {
+    _launchUrl('mailto:$email');
+  }
+
+  Widget _buildInfoCard({
+    required IconData icon,
+    required String title,
+    required String? value,
+    required String emptyText,
+    Color? accentColor,
+    VoidCallback? onTap,
+    bool copyable = false,
+    bool highlight = false,
+  }) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isNotEmpty = value != null && value.isNotEmpty;
+    final displayValue = isNotEmpty ? value : emptyText;
+    final activeColor = accentColor ?? primaryColor;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: isNotEmpty && onTap != null ? onTap : null,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: highlight
+                ? activeColor.withValues(alpha: 0.04)
+                : Colors.white.withValues(alpha: 0.02),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: highlight
+                  ? activeColor.withValues(alpha: 0.35)
+                  : (isNotEmpty && onTap != null
+                      ? activeColor.withValues(alpha: 0.15)
+                      : Colors.white.withValues(alpha: 0.04)),
+              width: 1,
+            ),
+            boxShadow: highlight
+                ? [
+                    BoxShadow(
+                      color: activeColor.withValues(alpha: 0.05),
+                      blurRadius: 8,
+                      spreadRadius: 1,
+                    )
+                  ]
+                : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: activeColor.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: isNotEmpty ? activeColor : Colors.white24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      displayValue,
+                      style: TextStyle(
+                        color: isNotEmpty ? Colors.white : Colors.white24,
+                        fontSize: 13,
+                        fontWeight: isNotEmpty ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (isNotEmpty && onTap != null)
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 14,
+                  color: activeColor.withValues(alpha: 0.5),
+                )
+              else if (isNotEmpty && copyable)
+                IconButton(
+                  icon: const Icon(Icons.copy_rounded, size: 14),
+                  color: Colors.white38,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: value));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('$title copiado para a área de transferência!'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildInfoSection({
     String? phone,
     String? whatsapp,
@@ -1695,184 +1879,116 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   }) {
     final isPartnershipApproved = partnershipApprovalStatus == 'approved';
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
-    final isPartnershipRejected = partnershipApprovalStatus == 'rejected';
 
-    return Card(
-      color: const Color(0xFF09090B),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth > 500;
+        final double cardWidth = isWide 
+            ? (constraints.maxWidth - 12) / 2 
+            : constraints.maxWidth;
+
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Informações',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 12),
+              child: Text(
+                'Informações Pessoais',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
-            const SizedBox(height: 12),
-            _buildInfoRow(
-              icon: Icons.phone_outlined,
-              label: 'Telefone',
-              value: phone,
-              emptyText: 'Não informado',
-              copyable: true,
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.chat_bubble_outline,
-              label: 'WhatsApp',
-              value: whatsapp,
-              emptyText: 'Não informado',
-              copyable: true,
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.email_outlined,
-              label: 'E-mail',
-              value: email,
-              emptyText: 'Não informado',
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.cake_outlined,
-              label: 'Data de Nascimento',
-              value: birthDate,
-              emptyText: 'Não informada',
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.groups_outlined,
-              label: 'Turma',
-              value: categoryName,
-              emptyText: 'Sem turma',
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.card_membership_outlined,
-              label: 'Plano',
-              value: planName,
-              emptyText: 'Sem plano',
-              highlight: true,
-            ),
-            _buildInfoDivider(),
-            _buildInfoRow(
-              icon: Icons.handshake_outlined,
-              label: 'Parceria',
-              value: isPartnershipApproved
-                  ? 'Parceria Ativa (Isento)'
-                  : (isPartnershipPending
-                      ? 'Aguardando Aprovação'
-                      : (isPartnershipRejected ? 'Rejeitada' : null)),
-              emptyText: 'Não possui',
-              highlight: isPartnershipApproved || isPartnershipPending,
-              highlightColor: isPartnershipApproved
-                  ? const Color(0xFFA78BFA)
-                  : (isPartnershipPending ? Colors.amber : null),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoRow({
-    required IconData icon,
-    required String label,
-    required String? value,
-    required String emptyText,
-    bool highlight = false,
-    Color? highlightColor,
-    bool copyable = false,
-  }) {
-    final activeHighlightColor = highlightColor ?? Theme.of(context).colorScheme.primary;
-    final hasValue = value != null && value.isNotEmpty;
-    final textColor = hasValue
-        ? (highlight ? activeHighlightColor : Colors.white)
-        : Colors.white38;
-    final iconColor =
-        highlight && hasValue ? activeHighlightColor : Colors.white54;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: (highlight && hasValue)
-                  ? activeHighlightColor.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: iconColor, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: Colors.white38,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.5,
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.phone_outlined,
+                    title: 'Telefone',
+                    value: phone,
+                    emptyText: 'Não informado',
+                    onTap: phone != null && phone.isNotEmpty ? () => _openDialer(phone) : null,
+                    copyable: true,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  hasValue ? value : emptyText,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 14,
-                    fontWeight: highlight && hasValue
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: 'WhatsApp',
+                    value: whatsapp,
+                    emptyText: 'Não informado',
+                    accentColor: const Color(0xFF25D366),
+                    onTap: whatsapp != null && whatsapp.isNotEmpty ? () => _openWhatsApp(whatsapp) : null,
+                    copyable: true,
                   ),
                 ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.email_outlined,
+                    title: 'E-mail',
+                    value: email,
+                    emptyText: 'Não informado',
+                    onTap: email != null && email.isNotEmpty ? () => _openEmail(email) : null,
+                    copyable: true,
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.cake_outlined,
+                    title: 'Data de Nascimento',
+                    value: birthDate,
+                    emptyText: 'Não informada',
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.groups_outlined,
+                    title: 'Turma',
+                    value: categoryName,
+                    emptyText: 'Sem turma',
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.card_membership_outlined,
+                    title: 'Plano Ativo',
+                    value: planName,
+                    emptyText: 'Sem plano',
+                    highlight: true,
+                  ),
+                ),
+                if (isPartnershipApproved || isPartnershipPending)
+                  SizedBox(
+                    width: cardWidth,
+                    child: _buildInfoCard(
+                      icon: Icons.handshake_outlined,
+                      title: 'Parceria',
+                      value: isPartnershipApproved
+                          ? 'Parceria Ativa (Isento)'
+                          : 'Aguardando Aprovação',
+                      emptyText: 'Não possui',
+                      accentColor: isPartnershipApproved
+                          ? const Color(0xFFA78BFA)
+                          : Colors.amber,
+                      highlight: true,
+                    ),
+                  ),
               ],
             ),
-          ),
-          if (copyable && hasValue) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.copy_rounded, color: Colors.white54, size: 18),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: value));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('$label copiado com sucesso!'),
-                      duration: const Duration(seconds: 2),
-                      behavior: SnackBarBehavior.floating,
-                      backgroundColor: Colors.grey[900],
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  );
-                }
-              },
-              constraints: const BoxConstraints(),
-              padding: const EdgeInsets.all(8),
-              splashRadius: 20,
-            ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoDivider() {
-    return Divider(
-      color: Colors.white.withValues(alpha: 0.05),
-      height: 1,
-      thickness: 1,
+        );
+      },
     );
   }
 
@@ -1883,55 +1999,90 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
     final primaryColor = Theme.of(context).colorScheme.primary;
 
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildActionButton(
-          label: 'Gerar Diária',
-          icon: Icons.today_rounded,
-          onTap: _showGenerateDailyDialog,
-          color: primaryColor,
+        const Padding(
+          padding: EdgeInsets.only(left: 4, bottom: 12),
+          child: Text(
+            'Ações Rápidas',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              letterSpacing: 0.5,
+            ),
+          ),
         ),
-        _buildActionButton(
-          label: 'Redefinir Senha',
-          icon: Icons.lock_outline,
-          onTap: _resetPassword,
+        GlassContainer(
+          borderRadius: BorderRadius.circular(20),
+          blurSigma: 8,
+          mobileWebBgColor: const Color(0xFF0F1115),
+          nativeBgColor: const Color(0xFF0F1115).withOpacity(0.3),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.06),
+            width: 1,
+          ),
+          padding: const EdgeInsets.all(12),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: [
+                _buildActionButton(
+                  label: 'Gerar Diária',
+                  icon: Icons.today_rounded,
+                  onTap: _showGenerateDailyDialog,
+                  color: primaryColor,
+                ),
+                const SizedBox(width: 8),
+                _buildActionButton(
+                  label: 'Senha',
+                  icon: Icons.lock_outline_rounded,
+                  onTap: _resetPassword,
+                ),
+                const SizedBox(width: 8),
+                _buildActionButton(
+                  label: 'Cupom',
+                  icon: Icons.confirmation_number_outlined,
+                  onTap: _showCouponSelector,
+                ),
+                if (isPartnershipPending) ...[
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Aprovar Parceria',
+                    icon: Icons.check_circle_outline_rounded,
+                    onTap: _approvePartnership,
+                    color: Colors.greenAccent,
+                  ),
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Rejeitar Parceria',
+                    icon: Icons.cancel_outlined,
+                    onTap: _removePartnership,
+                    color: Colors.redAccent,
+                  ),
+                ] else if (isPartnershipApproved) ...[
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Remover Parceria',
+                    icon: Icons.heart_broken_outlined,
+                    onTap: _removePartnership,
+                    color: Colors.redAccent,
+                  ),
+                ] else ...[
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Tornar Parceria',
+                    icon: Icons.handshake_outlined,
+                    onTap: _convertToPartnership,
+                    color: const Color(0xFFA78BFA),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-        _buildActionButton(
-          label: 'Aplicar Cupom',
-          icon: Icons.confirmation_number_outlined,
-          onTap: _showCouponSelector,
-        ),
-
-        if (isPartnershipPending) ...[
-          _buildActionButton(
-            label: 'Aprovar Parceria',
-            icon: Icons.check_circle_outline,
-            onTap: _approvePartnership,
-            color: Colors.greenAccent,
-          ),
-          _buildActionButton(
-            label: 'Rejeitar Parceria',
-            icon: Icons.cancel_outlined,
-            onTap: _removePartnership,
-            color: Colors.redAccent,
-          ),
-        ] else if (isPartnershipApproved) ...[
-          _buildActionButton(
-            label: 'Remover Parceria',
-            icon: Icons.heart_broken_outlined,
-            onTap: _removePartnership,
-            color: Colors.redAccent,
-          ),
-        ] else ...[
-          _buildActionButton(
-            label: 'Tornar Parceria',
-            icon: Icons.handshake_outlined,
-            onTap: _convertToPartnership,
-            color: const Color(0xFFA78BFA),
-          ),
-        ],
       ],
     );
   }
@@ -1943,104 +2094,103 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     Color? color,
   }) {
     final effectiveColor = color ?? Colors.white70;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: color != null
-              ? color.withValues(alpha: 0.08)
-              : Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
             color: color != null
-                ? color.withValues(alpha: 0.25)
-                : Colors.white.withValues(alpha: 0.05),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: effectiveColor, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: effectiveColor,
-                fontSize: 13,
-                fontWeight: color != null ? FontWeight.bold : FontWeight.normal,
-              ),
+                ? color.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.03),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: color != null
+                  ? color.withValues(alpha: 0.25)
+                  : Colors.white.withValues(alpha: 0.06),
+              width: 1,
             ),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: effectiveColor, size: 16),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: effectiveColor,
+                  fontSize: 12,
+                  fontWeight: color != null ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildFinancialSummary() {
-    final primaryColor = Theme.of(context).colorScheme.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Financeiro',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: Text(
+                'Histórico Financeiro',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
-            Row(
-              children: [
-                InkWell(
-                  onTap: _showGenerateInvoiceDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: primaryColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: primaryColor.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.add, color: primaryColor, size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Gerar Fatura',
-                          style: TextStyle(
-                            color: primaryColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+            IconButton(
+              icon: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
                 ),
-              ],
+                child: Icon(Icons.add, color: Theme.of(context).colorScheme.primary, size: 18),
+              ),
+              onPressed: _showGenerateInvoiceDialog,
+              tooltip: 'Gerar Fatura Manual',
             ),
           ],
         ),
         const SizedBox(height: 12),
         if (_payments.isEmpty)
-          const Text(
-            'Nenhum pagamento registrado.',
-            style: TextStyle(color: Colors.white38),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+            child: Text(
+              'Nenhum pagamento registrado.',
+              style: TextStyle(color: Colors.white38, fontSize: 13),
+            ),
           )
         else
-          ..._payments.map((p) => _buildPaymentItem(p)),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _payments.length,
+            itemBuilder: (context, index) {
+              final payment = _payments[index];
+              final isLast = index == _payments.length - 1;
+              return _buildTimelinePaymentItem(payment, isLast);
+            },
+          ),
       ],
     );
   }
 
-  Widget _buildPaymentItem(dynamic payment) {
+  Widget _buildTimelinePaymentItem(dynamic payment, bool isLast) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final status = payment['status'] ?? 'pending';
     final type = payment['type'] as String?;
@@ -2053,9 +2203,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     if (payment['dueDate'] != null) {
       final dueDateVal = payment['dueDate'];
       if (dueDateVal is int) {
-        date = DateFormat(
-          'dd/MM/yyyy',
-        ).format(DateTime.fromMillisecondsSinceEpoch(dueDateVal));
+        date = DateFormat('dd/MM/yyyy').format(DateTime.fromMillisecondsSinceEpoch(dueDateVal));
       } else if (dueDateVal is String) {
         final parsed = DateTime.tryParse(dueDateVal);
         if (parsed != null) {
@@ -2069,7 +2217,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     Color statusColor = Colors.orange;
     String statusText = 'Pendente';
     if (status == 'paid') {
-      statusColor = Colors.green;
+      statusColor = Colors.greenAccent;
       statusText = 'Pago';
     } else if (status == 'late') {
       statusColor = Colors.redAccent;
@@ -2079,130 +2227,177 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
       statusText = 'Cancelado';
     }
 
-    return Card(
-      color: const Color(0xFF09090B),
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Material(color: Colors.transparent, child: ListTile(
-        onTap: () async {
-          final updated = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AdminInvoiceDetailPage(
-                payment: Map<String, dynamic>.from(payment),
-                studentName: _member?['name'] ?? 'Aluno',
-              ),
-            ),
-          );
-          if (updated == true && mounted) {
-            _loadMemberData();
-          }
-        },
-        title: Row(
-          children: [
-            Text(
-              'Vencimento: $date',
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-            ),
-            if (isDaily) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: primaryColor.withValues(alpha: 0.4),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Linha de tempo vertical à esquerda
+          SizedBox(
+            width: 32,
+            child: Column(
+              children: [
+                // Ponto indicador (Dot brilhante)
+                Container(
+                  width: 14,
+                  height: 14,
+                  margin: const EdgeInsets.only(top: 18),
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: statusColor.withValues(alpha: 0.5),
+                        blurRadius: 10,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                    border: Border.all(
+                      color: Colors.black,
+                      width: 2,
+                    ),
                   ),
                 ),
-                child: Text(
-                  'Diária',
-                  style: TextStyle(
-                    color: primaryColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
+                // Linha vertical conectora
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        subtitle: Text(
-          'R\$ ${amount.toStringAsFixed(2)}',
-          style: const TextStyle(color: Colors.white54),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                statusText,
-                style: TextStyle(
-                  color: statusColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
-                ),
-              ),
+              ],
             ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.arrow_forward_ios,
-              color: Colors.white24,
-              size: 14,
-            ),
-          ],
-        ),
-      )),
-    );
-  }
-
-  Widget _buildAttendanceHistory() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Presença',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
           ),
-        ),
-        const SizedBox(height: 12),
-        if (_attendance.isEmpty)
-          const Text(
-            'Nenhuma presença registrada.',
-            style: TextStyle(color: Colors.white38),
-          )
-        else
-          ..._attendance.take(5).map((a) => _buildAttendanceItem(a)),
-      ],
-    );
-  }
-
-  Widget _buildAttendanceItem(dynamic attendance) {
-    final date = attendance['_creationTime'] != null
-        ? DateFormat('dd/MM/yyyy HH:mm').format(
-            DateTime.fromMillisecondsSinceEpoch(
-              attendance['_creationTime'].toInt(),
+          const SizedBox(width: 8),
+          // Card de dados do lado direito
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () async {
+                    final updated = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => AdminInvoiceDetailPage(
+                          payment: Map<String, dynamic>.from(payment),
+                          studentName: _member?['name'] ?? 'Aluno',
+                        ),
+                      ),
+                    );
+                    if (updated == true && mounted) {
+                      _loadMemberData();
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.02),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    'Vencimento: $date',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (isDaily) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: primaryColor.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(6),
+                                        border: Border.all(
+                                          color: primaryColor.withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Diária',
+                                        style: TextStyle(
+                                          color: primaryColor,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'R\$ ${amount.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: statusColor.withValues(alpha: 0.25),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Text(
+                                statusText,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              color: Colors.white24,
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          )
-        : 'Sem data';
-
-    return Card(
-      color: const Color(0xFF09090B),
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Material(color: Colors.transparent, child: ListTile(
-        leading: const Icon(Icons.check_circle, color: Colors.green, size: 20),
-        title: Text(
-          date,
-          style: const TextStyle(color: Colors.white, fontSize: 14),
-        ),
-      )),
+          ),
+        ],
+      ),
     );
   }
 }

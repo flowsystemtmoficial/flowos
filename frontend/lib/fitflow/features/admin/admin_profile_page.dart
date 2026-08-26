@@ -280,6 +280,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     final authProvider = ref.read(authNotifierProvider.notifier);
     final member = _profileData?['member'] ?? {};
     final nameController = TextEditingController(text: member['name'] ?? '');
+    final usernameController = TextEditingController(text: member['username'] ?? '');
     final phoneController = TextEditingController(text: member['phone'] ?? '');
     final emailController = TextEditingController(text: member['email'] ?? '—');
     final ctNameController = TextEditingController(
@@ -400,6 +401,30 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                 validator: (v) => v == null || v.trim().isEmpty
                                     ? 'Informe seu nome'
                                     : null,
+                              ),
+                              const SizedBox(height: 16),
+
+                              // Username
+                              TextFormField(
+                                controller: usernameController,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                ),
+                                decoration: _inputDecoration(
+                                  'Nome de Usuário (Username)',
+                                  Icons.alternate_email,
+                                ),
+                                validator: (v) {
+                                  if (v == null || v.trim().isEmpty) {
+                                    return 'Informe um nome de usuário';
+                                  }
+                                  final uTrim = v.trim().toLowerCase();
+                                  if (!RegExp(r'^[a-zA-Z0-9_\-]+$').hasMatch(uTrim)) {
+                                    return 'Apenas letras, números, underlines e hífens';
+                                  }
+                                  return null;
+                                },
                               ),
                               const SizedBox(height: 16),
 
@@ -560,12 +585,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                                     'members:updateMyProfile',
                                                     {
                                                       'token': token,
-                                                      'name': nameController
-                                                          .text
-                                                          .trim(),
-                                                      'phone': phoneController
-                                                          .text
-                                                          .trim(),
+                                                      'name': nameController.text.trim(),
+                                                      'phone': phoneController.text.trim(),
+                                                      'username': usernameController.text.trim().toLowerCase(),
                                                     },
                                                   );
 
@@ -1077,6 +1099,14 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                           Icons.email_outlined,
                           'E-mail',
                           member['email'] ?? 'Não informado',
+                        ),
+                        const Divider(color: Colors.white10, height: 24),
+                        _buildInfoRow(
+                          Icons.alternate_email,
+                          'Nome de Usuário',
+                          member['username'] != null && member['username'].toString().isNotEmpty
+                              ? '@${member['username']}'
+                              : 'Não informado',
                         ),
                         const Divider(color: Colors.white10, height: 24),
                         _buildInfoRow(

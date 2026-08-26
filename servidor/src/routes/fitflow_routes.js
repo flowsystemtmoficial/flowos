@@ -1147,6 +1147,7 @@ export const fitflowQueries = {
       name: user.name || (memberRow ? memberRow.name : 'Administrador'),
       email: user.email,
       phone: user.phone || (memberRow ? memberRow.phone : ''),
+      username: user.username || '',
       cpf: memberRow ? memberRow.cpf : '',
       birthDate: memberRow ? memberRow.birth_date : '',
       instagram: user.instagram || (memberRow ? memberRow.instagram : ''),
@@ -1876,7 +1877,24 @@ export const fitflowMutations = {
 
     const email = user.email;
 
-    const { imageStorageId, name, phone, instagram, bio, specialty } = args;
+    const { imageStorageId, name, phone, instagram, bio, specialty, username } = args;
+
+    if (username !== undefined) {
+      const uTrim = (username || '').trim().toLowerCase();
+      if (uTrim.length > 0) {
+        if (!/^[a-zA-Z0-9_\-]+$/.test(uTrim)) {
+          throw new Error('O nome de usuário deve conter apenas letras, números, underlines (_) e hífens (-).');
+        }
+        // Valida se já existe em auth_users
+        const checkRes = await pool.query(
+          'SELECT id FROM auth_users WHERE username = $1 AND email != $2 LIMIT 1',
+          [uTrim, email]
+        );
+        if (checkRes.rows.length > 0) {
+          throw new Error('Este nome de usuário (username) já está em uso.');
+        }
+      }
+    }
 
     // Constrói a URL da foto se imageStorageId for fornecido
     let photoUrl = undefined;
@@ -1908,6 +1926,10 @@ export const fitflowMutations = {
     if (phone !== undefined) {
       fields.push(`phone = $${paramIndex++}`);
       values.push(phone);
+    }
+    if (username !== undefined) {
+      fields.push(`username = $${paramIndex++}`);
+      values.push((username || '').trim().toLowerCase() || null);
     }
     if (instagram !== undefined) {
       fields.push(`instagram = $${paramIndex++}`);
@@ -1960,10 +1982,11 @@ export const fitflowMutations = {
 
           // Insere ou atualiza o usuário — ON CONFLICT por email
           await fitflowPool.query(
-            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, photo_url, created_at)
-             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW())
+            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, photo_url, username, created_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW())
              ON CONFLICT (email) DO UPDATE SET
                photo_url = EXCLUDED.photo_url,
+               username = EXCLUDED.username,
                name = COALESCE(EXCLUDED.name, users.name)`,
             [
               user.id && user.id !== 'fallback-user-id' ? user.id : email,
@@ -1972,8 +1995,18 @@ export const fitflowMutations = {
               normalizedRole,
               orgId,
               photoUrl || null,
+              username !== undefined ? (username || '').trim().toLowerCase() || null : null,
             ]
           );
+
+          // Atualiza também na tabela global auth_users
+          if (username !== undefined) {
+            const uTrim = (username || '').trim().toLowerCase();
+            await pool.query(
+              'UPDATE auth_users SET username = $1 WHERE email = $2',
+              [uTrim || null, email]
+            );
+          }
           console.log(`[updateMyProfile] UPSERT realizado para ${email} com role=${normalizedRole} e photo_url=${photoUrl}`);
         } else {
           console.warn(`[updateMyProfile] Nenhuma organização encontrada. Foto não pôde ser salva em users.`);

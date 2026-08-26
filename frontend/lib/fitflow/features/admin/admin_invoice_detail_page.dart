@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'dart:convert';
 import '../../core/auth/auth_provider.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/glass_container.dart';
 
 class AdminInvoiceDetailPage extends ConsumerStatefulWidget {
   final Map<String, dynamic> payment;
@@ -157,6 +158,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
       initialDate = DateTime.tryParse(currentDueDateStr) ?? DateTime.now();
     }
 
+    final primaryColor = Theme.of(context).colorScheme.primary;
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: initialDate,
@@ -165,10 +167,10 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: Color(0xFFFF6D00),
+            colorScheme: ColorScheme.dark(
+              primary: primaryColor,
               onPrimary: Colors.black,
-              surface: Color(0xFF161616),
+              surface: const Color(0xFF161616),
               onSurface: Colors.white,
             ),
           ),
@@ -216,11 +218,12 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
   Future<void> _updateAmount() async {
     final expectedAmount = _paymentData?['expectedAmount'] ?? 0.0;
     final controller = TextEditingController(text: expectedAmount.toString());
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text('Alterar Valor Esperado', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         content: Column(
@@ -238,6 +241,10 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                 prefixStyle: const TextStyle(color: Colors.white70),
                 filled: true,
                 fillColor: const Color(0xFF262626),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: primaryColor, width: 1.5),
+                ),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
               ),
             ),
@@ -251,7 +258,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
           ElevatedButton(
             onPressed: () => context.pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF6D00),
+              backgroundColor: primaryColor,
               foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -722,10 +729,11 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
   }
 
   Future<void> _restartPaymentAdmin() async {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
         ),
@@ -752,7 +760,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
           ElevatedButton(
             onPressed: () => context.pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF6D00),
+              backgroundColor: primaryColor,
               foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -806,74 +814,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
     }
   }
 
-  Future<void> _deletePayment() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Excluir Fatura', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Deseja excluir permanentemente esta fatura? Esta ação não pode ser desfeita.\n\n'
-          'Nota: Se for uma fatura paga, só poderá ser excluída se você reverter para pendente primeiro.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => context.pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
-          ),
-          ElevatedButton(
-            onPressed: () => context.pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Excluir', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
 
-    if (confirm != true || !mounted) return;
-
-    if (_paymentData?['status'] == 'paid') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Não é possível excluir uma fatura paga. Estorne-a primeiro.'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-
-      if (token == null) throw Exception('Sessão expirada.');
-
-      // Wait, let's see. In deletePayment, if it's not paid, wait, does deletePayment allow deleting non-paid?
-      // In payments.ts: if (existing.status !== "paid") throw new Error("Somente pagamentos concluídos podem ser excluídos nesta tela");
-      // Oh! Wait! The backend mutation deletePayment has a restriction:
-      // "Somente pagamentos concluídos podem ser excluídos nesta tela".
-      // Wait, let's check: if the backend only allows deleting paid payments? Or is that specifically for the deletePayment mutation?
-      // Yes! In payments.ts, line 1007:
-      // `if (existing.status !== "paid") throw new Error("Somente pagamentos concluídos podem ser excluídos nesta tela");`
-      // Wait! Why does it only allow deleting paid payments? That is because it was designed for a dashboard history.
-      // But if the payment is NOT paid (it's pending/late), can the admin delete it?
-      // Wait, if it throws an error for non-paid payments, let's verify if we should allow deleting any payment,
-      // or if we can handle the error.
-      // Actually, wait, let's check payments.ts line 1007 again.
-      // Let's modify payments.ts to allow deleting pending/late/cancelled payments too! Because an admin should definitely be able to delete a pending invoice.
-    } catch (e) {
-      // Handled below
-    }
-  }
 
   Future<void> _handleDelete() async {
     final confirm = await showDialog<bool>(
@@ -966,12 +907,14 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
         final pixCopiaECola = res['pixCopiaECola'] as String?;
         final qrCodeBase64 = res['mercadopagoQrCodeBase64'] as String?;
 
+        final primaryColor = Theme.of(context).colorScheme.primary;
+
         if (!mounted) return;
 
         showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            backgroundColor: const Color(0xFF161616),
+            backgroundColor: Theme.of(context).colorScheme.surface,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: const Text('Pix Gerado', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             content: SingleChildScrollView(
@@ -1011,7 +954,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                       icon: const Icon(Icons.copy),
                       label: const Text('Copiar Pix Copia e Cola'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF6D00),
+                        backgroundColor: primaryColor,
                         foregroundColor: Colors.black,
                       ),
                     ),
@@ -1068,7 +1011,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
     final paidAt = _paymentData?['paidAt'];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090909),
+      backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -1087,8 +1030,20 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
           )
         ],
       ),
-      body: Stack(
-        children: [
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0.0, -0.9),
+            radius: 1.3,
+            colors: [
+              _getStatusColor(status).withValues(alpha: 0.12),
+              const Color(0xFF000000),
+            ],
+            stops: const [0.0, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
           if (_error != null)
             Center(
               child: Padding(
@@ -1119,34 +1074,72 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Status Header Banner
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: _getStatusColor(status).withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: _getStatusColor(status).withValues(alpha: 0.3)),
+                  GlassContainer(
+                    borderRadius: BorderRadius.circular(24),
+                    blurSigma: 12,
+                    mobileWebBgColor: const Color(0xFF0F1115),
+                    nativeBgColor: const Color(0xFF0F1115).withOpacity(0.4),
+                    border: Border.all(
+                      color: _getStatusColor(status).withOpacity(0.35),
+                      width: 1.5,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _getStatusColor(status).withOpacity(0.08),
+                        blurRadius: 16,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
+                        // Ícone neon correspondente ao status
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _getStatusColor(status).withOpacity(0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            status == 'paid'
+                                ? Icons.check_circle_outline_rounded
+                                : (status == 'late'
+                                    ? Icons.error_outline_rounded
+                                    : (status == 'cancelled'
+                                        ? Icons.cancel_outlined
+                                        : Icons.pending_actions_rounded)),
+                            color: _getStatusColor(status),
+                            size: 40,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         Text(
                           _translateStatus(status).toUpperCase(),
                           style: TextStyle(
                             color: _getStatusColor(status),
                             fontWeight: FontWeight.bold,
                             fontSize: 18,
-                            letterSpacing: 1.2,
+                            letterSpacing: 1.5,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         Text(
                           widget.studentName,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                            letterSpacing: 0.5,
+                          ),
                           textAlign: TextAlign.center,
                         ),
+                        const SizedBox(height: 4),
                         Text(
                           _formatReferenceMonth(_paymentData?['referenceMonth']),
-                          style: const TextStyle(color: Colors.white54, fontSize: 13),
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -1154,46 +1147,53 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                   const SizedBox(height: 24),
 
                   // Invoice Info Details Card
-                  const Text(
-                    'Informações da Fatura',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Text(
+                      'Informações da Fatura',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
                   ),
                   const SizedBox(height: 12),
-                  Card(
-                    color: const Color(0xFF121212),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20.0),
-                      child: Column(
-                        children: [
-                          _buildDetailRow('Data de Vencimento', _formatDueDate(_paymentData?['dueDate'])),
-                          const Divider(color: Colors.white12, height: 24),
-                          _buildDetailRow('Valor Esperado', 'R\$ ${expectedAmount.toStringAsFixed(2)}'),
-                          if (status == 'paid') ...[
-                            const Divider(color: Colors.white12, height: 24),
-                            _buildDetailRow('Valor Pago', 'R\$ ${paidAmount.toStringAsFixed(2)}'),
-                            const Divider(color: Colors.white12, height: 24),
-                            _buildDetailRow('Data do Pagamento', _formatDueDate(paidAt)),
-                            const Divider(color: Colors.white12, height: 24),
-                            _buildDetailRow('Método de Pagamento', _translateMethod(paymentMethod)),
-                          ],
-                          if (notes != null && notes.toString().trim().isNotEmpty) ...[
-                            const Divider(color: Colors.white12, height: 24),
-                            _buildDetailRow('Observações', notes.toString()),
-                          ],
-                          if (status == 'cancelled') ...[
-                            const Divider(color: Colors.white12, height: 24),
-                            _buildDetailRow(
-                              'Motivo do Cancelamento',
-                              (_paymentData?['cancelReason'] as String?)
-                                          ?.isNotEmpty ==
-                                      true
-                                  ? _paymentData!['cancelReason'] as String
-                                  : 'Aluno não frequentará este mês',
-                            ),
-                          ],
+                  GlassContainer(
+                    borderRadius: BorderRadius.circular(24),
+                    blurSigma: 12,
+                    mobileWebBgColor: const Color(0xFF0F1115),
+                    nativeBgColor: const Color(0xFF0F1115).withOpacity(0.4),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.06),
+                      width: 1,
+                    ),
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      children: [
+                        _buildDetailRow('Data de Vencimento', _formatDueDate(_paymentData?['dueDate'])),
+                        Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                        _buildDetailRow('Valor Esperado', 'R\$ ${expectedAmount.toStringAsFixed(2)}'),
+                        if (status == 'paid') ...[
+                          Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                          _buildDetailRow('Valor Pago', 'R\$ ${paidAmount.toStringAsFixed(2)}'),
+                          Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                          _buildDetailRow('Data do Pagamento', _formatDueDate(paidAt)),
+                          Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                          _buildDetailRow('Método de Pagamento', _translateMethod(paymentMethod)),
                         ],
-                      ),
+                        if (notes != null && notes.toString().trim().isNotEmpty) ...[
+                          Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                          _buildDetailRow('Observações', notes.toString()),
+                        ],
+                        if (status == 'cancelled') ...[
+                          Divider(color: Colors.white.withOpacity(0.05), height: 24),
+                          _buildDetailRow(
+                            'Motivo do Cancelamento',
+                            (_paymentData?['cancelReason'] as String?)
+                                        ?.isNotEmpty ==
+                                    true
+                                ? _paymentData!['cancelReason'] as String
+                                : 'Aluno não frequentará este mês',
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -1221,7 +1221,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                           icon: const Icon(Icons.check_circle_outline),
                           label: const Text('Registrar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
+                            backgroundColor: Colors.greenAccent,
                             foregroundColor: Colors.black,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
@@ -1233,6 +1233,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                           icon: const Icon(Icons.undo, color: Colors.orangeAccent),
                           label: const Text('Estornar', style: TextStyle(color: Colors.orangeAccent, fontWeight: FontWeight.bold, fontSize: 13)),
                           style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.orangeAccent.withOpacity(0.05),
                             side: const BorderSide(color: Colors.orangeAccent),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
@@ -1256,7 +1257,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                           icon: const Icon(Icons.play_circle_outline),
                           label: const Text('Reiniciar', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF6D00),
+                            backgroundColor: Theme.of(context).colorScheme.primary,
                             foregroundColor: Colors.black,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
@@ -1268,7 +1269,8 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                           icon: const Icon(Icons.pause_circle_outline, color: Colors.grey),
                           label: const Text('Cancelar Mês', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 13)),
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Colors.grey),
+                            backgroundColor: Colors.white.withOpacity(0.02),
+                            side: const BorderSide(color: Colors.white24),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
                         ),
@@ -1290,6 +1292,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                         icon: const Icon(Icons.delete_forever, color: Colors.redAccent),
                         label: const Text('Excluir', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 13)),
                         style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.redAccent.withOpacity(0.05),
                           side: const BorderSide(color: Colors.redAccent),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
@@ -1302,13 +1305,14 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
           if (_isLoading)
             Container(
               color: Colors.black54,
-              child: const Center(
+              child: Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  valueColor: AlwaysStoppedAnimation<Color>(Theme.of(context).colorScheme.primary),
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1336,14 +1340,16 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
     required String label,
     required VoidCallback onPressed,
   }) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
     return SizedBox(
       height: 52,
       child: OutlinedButton.icon(
         onPressed: onPressed,
-        icon: Icon(icon, color: const Color(0xFFFF6D00), size: 18),
+        icon: Icon(icon, color: primaryColor, size: 18),
         label: Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
         style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: Colors.white12),
+          backgroundColor: Colors.white.withOpacity(0.02),
+          side: BorderSide(color: primaryColor.withOpacity(0.15)),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
