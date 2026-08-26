@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
+import 'dart:convert';
 import '../../core/auth/auth_provider.dart';
 import 'package:go_router/go_router.dart';
 
@@ -963,6 +964,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
       if (res != null && res['mercadopagoTicketUrl'] != null) {
         final mpLink = res['mercadopagoTicketUrl'] as String;
         final pixCopiaECola = res['pixCopiaECola'] as String?;
+        final qrCodeBase64 = res['mercadopagoQrCodeBase64'] as String?;
 
         if (!mounted) return;
 
@@ -981,6 +983,23 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                     style: TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 16),
+                  if (qrCodeBase64 != null && qrCodeBase64.isNotEmpty) ...[
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Image.memory(
+                          base64Decode(qrCodeBase64),
+                          width: 180,
+                          height: 180,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (pixCopiaECola != null) ...[
                     ElevatedButton.icon(
                       onPressed: () {
