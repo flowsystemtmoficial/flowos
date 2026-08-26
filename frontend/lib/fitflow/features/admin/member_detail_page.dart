@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/auth_provider.dart';
-import '../../core/config/client_config.dart';
 import 'member_form_page.dart';
 import 'admin_invoice_detail_page.dart';
 import 'package:go_router/go_router.dart';
@@ -25,7 +24,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   Map<String, dynamic>? _member;
   List<dynamic> _payments = [];
   List<dynamic> _attendance = [];
-  Map<String, dynamic>? _ct;
   String? _error;
 
   @override
@@ -57,9 +55,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           'token': token,
           'studentId': widget.memberId,
         }),
-        client.query('cts:getMyCT', {
-          'token': token,
-        }),
       ]);
 
       if (mounted) {
@@ -67,7 +62,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           _member = results[0];
           _payments = results[1] ?? [];
           _attendance = results[2] ?? [];
-          _ct = results[3] as Map<String, dynamic>?;
           _isLoading = false;
         });
       }
@@ -632,86 +626,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
-  /// Re-reconcilia o status financeiro de todos os alunos do CT,
-  /// corrigindo casos onde um status desatualizado ficou gravado no banco.
-  Future<void> _repairThisStudentStatus() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF09090B),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Sincronizar Status',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Isso vai recalcular o status financeiro com base '
-          'nas faturas atuais deste aluno.\n\n'
-          'Use quando o status estiver desatualizado — por exemplo, '
-          'aparecendo como atrasado após uma fatura ser cancelada.',
-          style: TextStyle(color: Colors.white70, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => context.pop(false),
-            child: const Text(
-              'Cancelar',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => context.pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Sincronizar',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
 
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _isLoading = true);
-
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-
-      if (token == null) throw Exception('Sessão expirada.');
-
-      await client.mutation('payments:repairStudentPaymentStatuses', {
-        'token': token,
-      });
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Status sincronizado com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      await _loadMemberData();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erro: ${e.toString().replaceAll('Exception: ', '')}'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      setState(() => _isLoading = false);
-    }
-  }
 
   Future<void> _showGenerateInvoiceDialog() async {
     final defaultAmount = (_member?['monthlyAmount'] is num && (_member?['monthlyAmount'] as num) > 0)
@@ -1486,8 +1401,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
             const SizedBox(height: 24),
             _buildActionButtons(),
             const SizedBox(height: 24),
-            _buildModalitiesCard(),
-            const SizedBox(height: 24),
             _buildFinancialSummary(),
             const SizedBox(height: 24),
             _buildAttendanceHistory(),
@@ -1497,106 +1410,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
-  Widget _buildModalitiesCard() {
-    final availableModalities =
-        (_ct?['modalities'] as List<dynamic>?)?.cast<String>() ?? [];
-    final currentModalities =
-        (_member?['modalities'] as List<dynamic>?)?.cast<String>() ?? [];
 
-    if (availableModalities.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: 0.05),
-        ),
-      ),
-      color: Theme.of(context).colorScheme.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Modalidades Matriculadas',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: availableModalities.map((modality) {
-                final isSelected = currentModalities.contains(modality);
-                return FilterChip(
-                  label: Text(modality),
-                  selected: isSelected,
-                  onSelected: (selected) async {
-                    final newModalities = List<String>.from(currentModalities);
-                    if (selected) {
-                      newModalities.add(modality);
-                    } else {
-                      newModalities.remove(modality);
-                    }
-                    setState(() {
-                      _member?['modalities'] = newModalities;
-                    });
-                    
-                    try {
-                      final authProvider = ref.read(authNotifierProvider.notifier);
-                      final token = await authProvider.authService.getToken();
-                      if (token == null) return;
-                      await authProvider.authService.client.mutation('members:updateStudent', {
-                        'token': token,
-                        'id': widget.memberId,
-                        'modalities': newModalities,
-                      });
-                    } catch (e) {
-                      debugPrint('Erro ao atualizar modalidades: $e');
-                      // Revert on error
-                      setState(() {
-                        _member?['modalities'] = currentModalities;
-                      });
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Erro ao atualizar modalidade: $e')),
-                        );
-                      }
-                    }
-                  },
-                  selectedColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
-                  checkmarkColor: ClientConfig.primaryColor,
-                  labelStyle: TextStyle(
-                    color: isSelected ? ClientConfig.primaryColor : Colors.white70,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                  backgroundColor: const Color(0xFF2C2C2C),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(
-                      color: isSelected
-                          ? ClientConfig.primaryColor
-                          : Colors.transparent,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _buildProfileCard() {
-    final avatarUrl = _member?['avatarUrl'];
+    final avatarUrl = _member?['avatarUrl'] ?? _member?['photoUrl'];
     final email = _member?['email'] as String?;
     final phone = _member?['phone'] as String?;
     final whatsapp = _member?['whatsapp'] as String?;
@@ -2115,12 +1932,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
             color: const Color(0xFFA78BFA),
           ),
         ],
-        _buildActionButton(
-          label: 'Sincronizar Status',
-          icon: Icons.sync_problem_rounded,
-          onTap: _repairThisStudentStatus,
-          color: primaryColor,
-        ),
       ],
     );
   }
