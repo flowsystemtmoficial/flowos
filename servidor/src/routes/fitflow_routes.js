@@ -1637,6 +1637,129 @@ export const fitflowQueries = {
     conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
     conv.paidAmount = (conv.paidAmount || 0) / 100.0;
     return conv;
+  },
+
+  // payments:getFinancialReport — gera relatório financeiro consolidado
+  'payments:getFinancialReport': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { referenceMonth, historyMonths = 6 } = args;
+    if (!referenceMonth) throw new Error('Mês de referência é obrigatório.');
+
+    const receivedRes = await fitflowPool.query(
+      `SELECT SUM(paid_amount) as total 
+       FROM payments 
+       WHERE organization_id = $1 AND status = 'paid' AND TO_CHAR(due_date, 'YYYY-MM') = $2`,
+      [user.organization_id, referenceMonth]
+    );
+    const receivedRevenue = (parseFloat(receivedRes.rows[0]?.total || 0) / 100.0);
+
+    const expectedRes = await fitflowPool.query(
+      `SELECT SUM(expected_amount) as total 
+       FROM payments 
+       WHERE organization_id = $1 AND status IN ('paid', 'pending') AND TO_CHAR(due_date, 'YYYY-MM') = $2`,
+      [user.organization_id, referenceMonth]
+    );
+    const expectedRevenue = (parseFloat(expectedRes.rows[0]?.total || 0) / 100.0);
+
+    const countRes = await fitflowPool.query(
+      `SELECT COUNT(*) as count 
+       FROM payments 
+       WHERE organization_id = $1 AND status = 'paid' AND TO_CHAR(due_date, 'YYYY-MM') = $2`,
+      [user.organization_id, referenceMonth]
+    );
+    const paidCount = parseInt(countRes.rows[0]?.count || 0);
+    const averageTicket = paidCount > 0 ? (receivedRevenue / paidCount) : 0.0;
+
+    const history = [];
+    const dateParts = referenceMonth.split('-');
+    let year = parseInt(dateParts[0]);
+    let month = parseInt(dateParts[1]) - 1;
+
+    const monthsNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+    for (let i = 0; i < historyMonths; i++) {
+      const targetDate = new Date(year, month - i, 1);
+      const targetMonthStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}`;
+      const monthLabel = `${monthsNames[targetDate.getMonth()]} / ${targetDate.getFullYear()}`;
+
+      const monthRes = await fitflowPool.query(
+        `SELECT SUM(paid_amount) as total 
+         FROM payments 
+         WHERE organization_id = $1 AND status = 'paid' AND TO_CHAR(due_date, 'YYYY-MM') = $2`,
+        [user.organization_id, targetMonthStr]
+      );
+      const monthTotal = (parseFloat(monthRes.rows[0]?.total || 0) / 100.0);
+
+      history.push({
+        label: monthLabel,
+        total: monthTotal,
+        isCurrent: i === 0
+      });
+    }
+
+    return {
+      summary: {
+        receivedRevenue,
+        averageTicket
+      },
+      funnel: {
+        expected: expectedRevenue
+      },
+      history
+    };
+  },
+
+  // payments:getPaymentConfirmationDetails — status de confirmação pix
+  'payments:getPaymentConfirmationDetails': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    const result = await fitflowPool.query(
+      'SELECT status, type FROM payments WHERE id = $1 LIMIT 1',
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return null;
+    }
+
+    return {
+      status: result.rows[0].status,
+      type: result.rows[0].type
+    };
+  },
+
+  // payments:listMyPayments — listagem do painel de faturas do estudante
+  'payments:listMyPayments': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const memberRes = await fitflowPool.query(
+      'SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1',
+      [user.email, user.organization_id]
+    );
+
+    if (memberRes.rows.length === 0) {
+      return [];
+    }
+
+    const studentId = memberRes.rows[0].id;
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
+      [studentId]
+    );
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
+      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
+      return conv;
+    });
   }
 };
 
@@ -2607,6 +2730,123 @@ export const fitflowMutations = {
   'payments:repairStudentPaymentStatuses': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    return { success: true };
+  },
+
+  // payments:markAsPaid — registra o recebimento do pagamento
+  'payments:markAsPaid': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id, paidAmount, paymentMethod, paidAt } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    const paidAmountCents = Math.round((paidAmount || 0) * 100);
+    const paidAtVal = paidAt ? new Date(paidAt) : new Date();
+
+    await fitflowPool.query(
+      `UPDATE payments 
+       SET status = 'paid', paid_amount = $1, payment_method = $2, paid_at = $3, updated_at = NOW()
+       WHERE id = $4`,
+      [paidAmountCents, paymentMethod || 'other', paidAtVal, id]
+    );
+
+    return { success: true };
+  },
+
+  // payments:updatePayment — atualiza dados cadastrados do pagamento
+  'payments:updatePayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id, expectedAmount, dueDate, referenceMonth, notes, cancelReason } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    const updates = [];
+    const values = [];
+    let idx = 1;
+
+    if (expectedAmount !== undefined) {
+      updates.push(`expected_amount = $${idx++}`);
+      values.push(Math.round(expectedAmount * 100));
+    }
+    if (dueDate !== undefined) {
+      updates.push(`due_date = $${idx++}`);
+      values.push(dueDate);
+    }
+    if (referenceMonth !== undefined) {
+      updates.push(`reference_month = $${idx++}`);
+      values.push(referenceMonth);
+    }
+    if (notes !== undefined) {
+      updates.push(`notes = $${idx++}`);
+      values.push(notes);
+    }
+    if (cancelReason !== undefined) {
+      updates.push(`cancel_reason = $${idx++}`);
+      values.push(cancelReason);
+    }
+
+    if (updates.length === 0) return { success: true };
+
+    values.push(id);
+    await fitflowPool.query(
+      `UPDATE payments SET ${updates.join(', ')}, updated_at = NOW() WHERE id = $${idx}`,
+      values
+    );
+
+    return { success: true };
+  },
+
+  // payments:cancelPayment — cancela uma fatura
+  'payments:cancelPayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id, cancelReason } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    await fitflowPool.query(
+      `UPDATE payments 
+       SET status = 'cancelled', cancel_reason = $1, updated_at = NOW()
+       WHERE id = $2`,
+      [cancelReason || 'Cancelado pelo administrador', id]
+    );
+
+    return { success: true };
+  },
+
+  // payments:restartPayment — reativa uma fatura cancelada ou atrasada
+  'payments:restartPayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    await fitflowPool.query(
+      `UPDATE payments 
+       SET status = 'pending', paid_amount = 0, payment_method = null, paid_at = null, cancel_reason = null, updated_at = NOW()
+       WHERE id = $1`,
+      [id]
+    );
+
+    return { success: true };
+  },
+
+  // payments:deletePayment — deleta fisicamente uma fatura do banco
+  'payments:deletePayment': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do pagamento é obrigatório.');
+
+    await fitflowPool.query(
+      'DELETE FROM payments WHERE id = $1',
+      [id]
+    );
+
     return { success: true };
   }
 };
