@@ -122,6 +122,11 @@ fitflowPool.query('ALTER TABLE members ADD COLUMN IF NOT EXISTS modalities JSONB
   console.error('[FitFlow Server] Erro ao garantir coluna modalities em members:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_proof_storage_id TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna payment_proof_storage_id em payments:', err.message);
+});
+
+
 
 // Helper: busca o usuário FitFlow a partir do request
 async function getFitflowUser(req) {
@@ -718,6 +723,25 @@ export const fitflowQueries = {
       conv.paidAmount = (conv.paidAmount || 0) / 100.0;
       return conv;
     });
+  },
+
+  // payments:getPaymentConfirmationDetails — retorna detalhes de confirmação de um pagamento Pix de aluno
+  'payments:getPaymentConfirmationDetails': async (req, args) => {
+    const { id } = args;
+    if (!id) return null;
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM payments WHERE id = $1 LIMIT 1',
+      [id]
+    );
+
+    if (result.rows.length === 0) return null;
+
+    const conv = toConvex(result.rows[0]);
+    // Converte centavos -> reais (o banco armazena em centavos como Int)
+    conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
+    conv.paidAmount = (conv.paidAmount || 0) / 100.0;
+    return conv;
   },
 
   // attendance:listByStudentId — presenças/check-ins do aluno
@@ -2485,6 +2509,22 @@ export const fitflowMutations = {
       [accessToken, publicKey, user.organization_id]
     );
     return { success: true };
+  },
+
+  // payments:submitMensalidadePixProof — envia o comprovante de pagamento Pix da mensalidade do aluno
+  'payments:submitMensalidadePixProof': async (req, args) => {
+    const { paymentId, paymentProofStorageId } = args;
+    if (!paymentId) throw new Error('ID do pagamento é obrigatório');
+    if (!paymentProofStorageId) throw new Error('ID do arquivo do comprovante é obrigatório');
+
+    await fitflowPool.query(
+      `UPDATE payments 
+       SET payment_proof_storage_id = $1, status = 'pending', updated_at = NOW()
+       WHERE id = $2`,
+      [paymentProofStorageId, paymentId]
+    );
+
+    return { success: true };
   }
 };
 
@@ -2827,6 +2867,54 @@ export const fitflowActions = {
       }
     } catch (e) {
       throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
+    }
+  },
+
+  // mercadopago:checkTestPixPaymentStatus — consulta o status de um pagamento PIX de teste
+  'mercadopago:checkTestPixPaymentStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const { mercadopagoPaymentId } = args;
+    if (!mercadopagoPaymentId) throw new Error('ID do pagamento é obrigatório');
+
+    const res = await fitflowPool.query(
+      'SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1',
+      [user.organization_id]
+    );
+    const token = res.rows[0]?.mercadopago_access_token;
+    if (!token) throw new Error('Conta Mercado Pago não configurada.');
+
+    // Se for um pagamento fake, aprova automaticamente após 5 segundos
+    if (mercadopagoPaymentId.startsWith('fake_')) {
+      const paymentTime = parseInt(mercadopagoPaymentId.split('_').pop(), 10);
+      const secondsElapsed = (Date.now() - paymentTime) / 1000;
+      if (secondsElapsed > 5) {
+        return { success: true, status: 'approved' };
+      }
+      return { success: true, status: 'pending' };
+    }
+
+    try {
+      const response = await fetch(`https://api.mercadopago.com/v1/payments/${mercadopagoPaymentId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          success: true,
+          status: data.status // 'approved', 'pending', etc.
+        };
+      } else {
+        const errText = await response.text();
+        throw new Error(errText);
+      }
+    } catch (e) {
+      throw new Error(`Erro ao verificar status no Mercado Pago: ${e.message}`);
     }
   },
 
