@@ -358,13 +358,13 @@ app.get('/webhook/mercadopago/oauth', async (req, res) => {
 
   console.log(`[MercadoPago OAuth] Recebido code=${code} para orgId=${targetOrgId}`);
 
-  const clientId = process.env.MP_CLIENT_ID || '8566992257413698';
-  const clientSecret = process.env.MP_CLIENT_SECRET || 'fake-secret-998877';
+  const clientId = process.env.MP_CLIENT_ID || '4778400429392372';
+  const clientSecret = process.env.MP_CLIENT_SECRET || 'OLerxlgdNfvcnBnNHqWJD4Km6uDbYAKl';
   const redirectUri = `https://api.fgaos.com.br/webhook/mercadopago/oauth`;
 
   try {
     // Se for chaves fake/desenvolvimento ou code de simulação, gera credenciais fake
-    if (clientSecret === 'fake-secret-998877' || code.startsWith('TG-fake')) {
+    if (code.startsWith('TG-fake') || code.startsWith('fake')) {
       const fakeToken = `APP_USR-fake-sandbox-access-token-${Date.now()}`;
       const fakePubKey = `APP_USR-fake-sandbox-public-key-${Date.now()}`;
 
