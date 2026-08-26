@@ -95,8 +95,42 @@ export function Categorias() {
 export function Programacao() {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const x = useTransform(scrollYProgress, [0, 1], ["2%", "-72%"]);
+  const x = useTransform(scrollYProgress, [0, 1], ["2%", "-50%"]);
   const barra = useTransform(scrollYProgress, [0, 1], ["0%", "100%"]);
+
+  const blocosProgramacao = [
+    {
+      tipo: "header",
+      data: "15 NOV",
+      dia: "Domingo",
+      titulo: "Cronograma Oficial",
+      desc: "As lutas iniciam pontualmente. Certifique-se de estar na área de aquecimento com pelo menos 40 minutos de antecedência.",
+    },
+    {
+      tipo: "card",
+      horario: "08h",
+      titulo: "LUTA INFANTIL",
+      categoria: "De 4 a 15 anos",
+      desc: "Abertura dos tatames e início das lutas para a nova geração. Disputas emocionantes do pré-mirim ao infanto-juvenil.",
+      cor: "var(--gold)",
+    },
+    {
+      tipo: "card",
+      horario: "10h",
+      titulo: "LUTA JUVENIL",
+      categoria: "De 16 e 17 anos",
+      desc: "O ritmo acelera com as jovens promessas do Jiu-Jitsu. Combates dinâmicos nas faixas azul e roxa juvenil.",
+      cor: "var(--blood)",
+    },
+    {
+      tipo: "card",
+      horario: "12h",
+      titulo: "LUTA ADULTO",
+      categoria: "Masculino e Feminino",
+      desc: "As chaves principais, categorias de peso e o absoluto. Onde a técnica e o foco determinam quem leva o cinturão para casa.",
+      cor: "var(--blood)",
+    },
+  ];
 
   return (
     <section id="programacao" ref={ref} className="relative h-[380vh]">
@@ -110,26 +144,40 @@ export function Programacao() {
         </div>
 
         <motion.ol style={{ x }} className="flex gap-8 pl-6 sm:pl-[max(1.5rem,calc(50vw-36rem))]">
-          {programacao.map((p) => (
+          {blocosProgramacao.map((b, idx) => (
             <li
-              key={p.data + p.titulo}
-              className="w-[85vw] shrink-0 border border-border bg-card/50 p-8 backdrop-blur-sm sm:w-[26rem]"
+              key={idx}
+              className="w-[85vw] shrink-0 border border-border bg-card/50 backdrop-blur-sm sm:w-[26rem] flex flex-col justify-between overflow-hidden"
             >
-              <div className="flex items-baseline justify-between">
-                <span className="font-display text-3xl text-blood">{p.data}</span>
-                <span className="text-xs tracking-[0.25em] text-muted-foreground uppercase">
-                  {p.dia}
-                </span>
-              </div>
-              <h3 className="font-display mt-4 text-4xl text-foreground">{p.titulo}</h3>
-              <ul className="mt-6 space-y-3">
-                {p.itens.map((item) => (
-                  <li key={item} className="flex gap-3 text-sm text-muted-foreground">
-                    <span className="mt-[0.45rem] size-1.5 shrink-0 rotate-45 bg-gold" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+              {b.tipo === "header" ? (
+                <div className="p-8 h-full flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-display text-4xl text-blood">{b.data}</span>
+                      <span className="text-xs tracking-[0.25em] text-muted-foreground uppercase">
+                        {b.dia}
+                      </span>
+                    </div>
+                    <h3 className="font-display mt-6 text-4xl text-foreground uppercase">{b.titulo}</h3>
+                  </div>
+                  <p className="mt-6 text-sm leading-relaxed text-muted-foreground">{b.desc}</p>
+                </div>
+              ) : (
+                <SpotlightArea className="h-full p-8 flex flex-col justify-between" color={b.cor} strength={40}>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-6xl text-blood tracking-tight">{b.horario}</span>
+                      <span className="bg-blood/10 border border-blood/20 px-2 py-0.5 text-[0.65rem] tracking-[0.2em] text-blood uppercase font-medium">
+                        Confirmado
+                      </span>
+                    </div>
+                    <div className="mt-6 h-px w-full bg-border" />
+                    <h3 className="font-display mt-6 text-3xl text-foreground tracking-wide">{b.titulo}</h3>
+                    <p className="text-xs tracking-[0.2em] text-gold uppercase mt-1">{b.categoria}</p>
+                  </div>
+                  <p className="mt-6 text-sm leading-relaxed text-muted-foreground">{b.desc}</p>
+                </SpotlightArea>
+              )}
             </li>
           ))}
         </motion.ol>

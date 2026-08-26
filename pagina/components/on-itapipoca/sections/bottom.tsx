@@ -7,9 +7,9 @@ import { evento, faq, lotes } from "@/app/on-itapipoca/data/event";
 import { MagneticButton, Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 
 const atletas = [
-  { nome: "Rafael Duarte", faixa: "Faixa preta • Absoluto", img: "/assets/on-itapipoca/atleta-1.jpg" },
-  { nome: "Marina Colares", faixa: "Faixa preta • Leve", img: "/assets/on-itapipoca/atleta-2.jpg" },
-  { nome: "Superluta No-Gi", faixa: "Convite • 10 min", img: "/assets/on-itapipoca/atleta-3.jpg" },
+  { nome: "Davi", faixa: "Faixa Amarela", img: "/alunos/Davi.jpeg" },
+  { nome: "Regis Gomes", faixa: "Faixa Marrom", img: "/alunos/Regis Gomes.jpeg" },
+  { nome: "Carlos Eduardo", faixa: "Faixa Azul", img: "/alunos/carlos Eduardo.jpeg" },
 ];
 
 export function Atletas() {
@@ -84,11 +84,10 @@ export function Inscricao() {
         {lotes.map((l, i) => (
           <Reveal key={l.nome} delay={i * 0.09}>
             <div
-              className={`flex h-full flex-col border p-8 ${
-                l.destaque
-                  ? "border-blood bg-card shadow-[var(--shadow-blood)]"
-                  : "border-border bg-card/40"
-              }`}
+              className={`flex h-full flex-col border p-8 ${l.destaque
+                ? "border-blood bg-card shadow-[var(--shadow-blood)]"
+                : "border-border bg-card/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-3xl text-foreground">{l.nome}</h3>

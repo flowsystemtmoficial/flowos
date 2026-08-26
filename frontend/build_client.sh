@@ -190,6 +190,30 @@ else
   echo "   O build usará o arquivo padrão do repositório. O package_id '$PACKAGE_ID' deve estar cadastrado nele."
 fi
 
+# ── Gerenciamento do Nome do App (strings.xml) ──────────────────
+CLIENT_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml"
+BACKUP_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml.backup"
+HAS_CUSTOM_STRINGS=false
+
+if [ -n "$APP_NAME" ]; then
+  echo "📝 Configurando o nome do aplicativo para '$APP_NAME'..."
+  if [ -f "$CLIENT_STRINGS_PATH" ]; then
+    cp "$CLIENT_STRINGS_PATH" "$BACKUP_STRINGS_PATH"
+    HAS_CUSTOM_STRINGS=true
+  fi
+  
+  # Cria o diretório se não existir
+  mkdir -p "$(dirname "$CLIENT_STRINGS_PATH")"
+  
+  # Grava o strings.xml com o nome dinâmico da organização
+  cat <<EOT > "$CLIENT_STRINGS_PATH"
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">$APP_NAME</string>
+</resources>
+EOT
+fi
+
 # ── Gerenciamento do Ícone do App ───────────────────────────────
 CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
 TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
@@ -199,12 +223,13 @@ if [ -f "$CLIENT_ICON_PATH" ]; then
   cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
   
   # Cria o arquivo de configuração temporário para flutter_launcher_icons
+  # O adaptive_icon_background agora usa a cor primária dinâmica da organização
   cat <<EOT > flutter_launcher_icons-fitflow.yaml
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: true
   image_path: "$TEMP_ICON_PATH"
-  adaptive_icon_background: "#000000"
+  adaptive_icon_background: "#$PRIMARY_COLOR"
   adaptive_icon_foreground: "$TEMP_ICON_PATH"
   min_sdk_android: 24
   flavor: fitflow
@@ -250,6 +275,13 @@ fi
 
 # ── Restauração e Limpeza ────────────────────────────────────────
 echo "🧹 Limpando arquivos temporários..."
+
+if [ "$HAS_CUSTOM_STRINGS" = true ]; then
+  if [ -f "$BACKUP_STRINGS_PATH" ]; then
+    echo "↩️ Restaurando strings.xml original..."
+    mv "$BACKUP_STRINGS_PATH" "$CLIENT_STRINGS_PATH"
+  fi
+fi
 
 if [ -f "$TEMP_ICON_PATH" ]; then
   rm "$TEMP_ICON_PATH"
