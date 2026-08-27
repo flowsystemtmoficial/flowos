@@ -419,7 +419,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Gerencie seminários, torneios, exames de faixas e inscrições',
           eyebrow: 'ORGANIZAÇÃO & EVENTOS',
           route: '/admin/academia/eventos',
-          glowColor: const Color(0xFF9333EA), // Neon Roxo
+          glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fga_events_cover.jpg',
         ),
       if (isPro) ...[

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 
@@ -20,7 +21,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
   bool _isSaving = false;
   bool _isUploadingCover = false;
 
-  static const _orange = Color(0xFFFF6D00);
+  Color get _orange => ClientConfig.primaryColor;
 
   // Controllers
   late TextEditingController _titleCtrl;
@@ -113,10 +114,10 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
       lastDate: DateTime(2040),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.dark(
+          colorScheme: ColorScheme.dark(
             primary: _orange,
             onPrimary: Colors.white,
-            surface: Color(0xFF1A1A1A),
+            surface: const Color(0xFF1A1A1A),
             onSurface: Colors.white,
           ),
         ),
@@ -132,10 +133,10 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
           : const TimeOfDay(hour: 9, minute: 0),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.dark(
+          colorScheme: ColorScheme.dark(
             primary: _orange,
             onPrimary: Colors.white,
-            surface: Color(0xFF1A1A1A),
+            surface: const Color(0xFF1A1A1A),
             onSurface: Colors.white,
           ),
         ),
@@ -289,7 +290,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
           else
             TextButton(
               onPressed: _save,
-              child: const Text(
+              child: Text(
                 'Salvar',
                 style: TextStyle(
                   color: _orange,

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import 'admin_event_detail_page.dart';
 import 'admin_event_form_page.dart';
@@ -19,23 +20,23 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
   String? _error;
   List<dynamic> _events = [];
 
-  static const _orange = Color(0xFFFF6D00);
+  Color get _primary => ClientConfig.primaryColor;
 
-  static const Map<String, Map<String, dynamic>> _typeMeta = {
+  Map<String, Map<String, dynamic>> get _typeMeta => {
     'graduation': {
       'label': 'Graduação',
       'icon': Icons.military_tech_outlined,
-      'color': Color(0xFFFF6D00),
+      'color': ClientConfig.primaryColor,
     },
     'tournament': {
       'label': 'Torneio',
       'icon': Icons.emoji_events_outlined,
-      'color': Color(0xFFFFC107),
+      'color': const Color(0xFFFFC107),
     },
     'seminar': {
       'label': 'Seminário',
       'icon': Icons.school_outlined,
-      'color': Color(0xFF64B5F6),
+      'color': const Color(0xFF64B5F6),
     },
   };
 
@@ -185,16 +186,16 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
       body: AnimatedBackground(
         child: SafeArea(
           child: _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(_orange),
+                    valueColor: AlwaysStoppedAnimation<Color>(_primary),
                   ),
                 )
               : _error != null
               ? _buildError()
               : RefreshIndicator(
                   onRefresh: _loadEvents,
-                  color: _orange,
+                  color: _primary,
                   backgroundColor: const Color(0xFF1A1A1A),
                   child: CustomScrollView(
                     slivers: [
@@ -399,7 +400,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
                               : 'Gratuito',
                           event['priceCents'] != null &&
                                   (event['priceCents'] as num) > 0
-                              ? _orange
+                              ? _primary
                               : const Color(0xFF66BB6A),
                         ),
                         const SizedBox(width: 6),
@@ -471,11 +472,11 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: _orange.withValues(alpha: 0.08),
+              color: _primary.withValues(alpha: 0.08),
               shape: BoxShape.circle,
-              border: Border.all(color: _orange.withValues(alpha: 0.2)),
+              border: Border.all(color: _primary.withValues(alpha: 0.2)),
             ),
-            child: const Icon(Icons.event_outlined, color: _orange, size: 40),
+            child: Icon(Icons.event_outlined, color: _primary, size: 40),
           ),
           const SizedBox(height: 20),
           const Text(
@@ -498,7 +499,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Criar Evento'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: _orange,
+              backgroundColor: _primary,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               shape: RoundedRectangleBorder(
@@ -544,7 +545,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
               icon: const Icon(Icons.refresh),
               label: const Text('Tentar Novamente'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: _orange,
+                backgroundColor: _primary,
                 foregroundColor: Colors.white,
               ),
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 
 class AdminEventDetailPage extends ConsumerStatefulWidget {
@@ -19,12 +20,12 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   List<dynamic> _registrations = [];
   bool _isBusy = false;
 
-  static const _orange = Color(0xFFFF6D00);
+  Color get _primary => ClientConfig.primaryColor;
 
-  static const Map<String, Map<String, dynamic>> _typeMeta = {
-    'graduation': {'label': 'Graduação', 'icon': Icons.military_tech_outlined, 'color': Color(0xFFFF6D00)},
-    'tournament': {'label': 'Torneio', 'icon': Icons.emoji_events_outlined, 'color': Color(0xFFFFC107)},
-    'seminar': {'label': 'Seminário', 'icon': Icons.school_outlined, 'color': Color(0xFF64B5F6)},
+  Map<String, Map<String, dynamic>> get _typeMeta => {
+    'graduation': {'label': 'Graduação', 'icon': Icons.military_tech_outlined, 'color': ClientConfig.primaryColor},
+    'tournament': {'label': 'Torneio', 'icon': Icons.emoji_events_outlined, 'color': const Color(0xFFFFC107)},
+    'seminar': {'label': 'Seminário', 'icon': Icons.school_outlined, 'color': const Color(0xFF64B5F6)},
   };
 
   static const Map<String, Map<String, dynamic>> _statusMeta = {
@@ -92,7 +93,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           TextButton(onPressed: () => context.pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
           ElevatedButton(
             onPressed: () => context.pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: action == 'cancel' || action == 'delete' ? Colors.red : _orange),
+            style: ElevatedButton.styleFrom(backgroundColor: action == 'cancel' || action == 'delete' ? Colors.red : _primary),
             child: Text(_actionLabel(action), style: const TextStyle(color: Colors.white)),
           ),
         ],
@@ -178,7 +179,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(_orange)))
+          ? Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(_primary)))
           : _error != null
               ? _buildError()
               : _buildContent(),
@@ -365,7 +366,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
       ),
       child: Row(
         children: [
-          Icon(icon, color: _orange, size: 18),
+          Icon(icon, color: _primary, size: 18),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -485,12 +486,12 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             if (canAddStudent && !_isBusy)
               TextButton.icon(
                 onPressed: _showAddStudentDialog,
-                icon: const Icon(Icons.add, size: 16, color: _orange),
-                label: const Text('Adicionar Aluno', style: TextStyle(color: _orange, fontSize: 12, fontWeight: FontWeight.bold)),
+                icon: Icon(Icons.add, size: 16, color: _primary),
+                label: Text('Adicionar Aluno', style: TextStyle(color: _primary, fontSize: 12, fontWeight: FontWeight.bold)),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  backgroundColor: _orange.withValues(alpha: 0.1),
+                  backgroundColor: _primary.withValues(alpha: 0.1),
                 ),
               ),
           ],
@@ -534,10 +535,10 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: _orange.withValues(alpha: 0.1),
+            backgroundColor: _primary.withValues(alpha: 0.1),
             backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
             child: avatarUrl == null
-                ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: const TextStyle(color: _orange, fontWeight: FontWeight.bold, fontSize: 14))
+                ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: TextStyle(color: _primary, fontWeight: FontWeight.bold, fontSize: 14))
                 : null,
           ),
           const SizedBox(width: 12),
@@ -578,7 +579,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: _loadData,
-              style: ElevatedButton.styleFrom(backgroundColor: _orange),
+              style: ElevatedButton.styleFrom(backgroundColor: _primary),
               child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
             ),
           ],
@@ -721,7 +722,7 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
             const SizedBox(height: 16),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00))))
+                  ? Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor)))
                   : _error != null
                       ? Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 13), textAlign: TextAlign.center))
                       : _filteredStudents.isEmpty
@@ -734,22 +735,22 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 6),
                                   decoration: BoxDecoration(
-                                    color: isSelected ? const Color(0xFFFF6D00).withValues(alpha: 0.15) : Colors.transparent,
+                                    color: isSelected ? ClientConfig.primaryColor.withValues(alpha: 0.15) : Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: isSelected ? const Color(0xFFFF6D00) : Colors.white.withValues(alpha: 0.05),
+                                      color: isSelected ? ClientConfig.primaryColor : Colors.white.withValues(alpha: 0.05),
                                     ),
                                   ),
                                   child: Material(color: Colors.transparent, child: ListTile(
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                                     leading: CircleAvatar(
                                       radius: 16,
-                                      backgroundColor: const Color(0xFFFF6D00).withValues(alpha: 0.1),
+                                      backgroundColor: ClientConfig.primaryColor.withValues(alpha: 0.1),
                                       backgroundImage: s['avatarUrl'] != null ? NetworkImage(s['avatarUrl'] as String) : null,
                                       child: s['avatarUrl'] == null
                                           ? Text(
                                               (s['name'] as String? ?? '').isNotEmpty ? (s['name'] as String)[0].toUpperCase() : '?',
-                                              style: const TextStyle(color: Color(0xFFFF6D00), fontWeight: FontWeight.bold, fontSize: 12),
+                                              style: TextStyle(color: ClientConfig.primaryColor, fontWeight: FontWeight.bold, fontSize: 12),
                                             )
                                           : null,
                                     ),
@@ -785,7 +786,7 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
         ElevatedButton(
           onPressed: _selectedStudent == null || _isSaving ? null : _addStudent,
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFFF6D00),
+            backgroundColor: ClientConfig.primaryColor,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
