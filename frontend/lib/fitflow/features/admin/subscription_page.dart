@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'plan_upgrade_bottom_sheet.dart';
+import 'events_sales_page.dart';
 
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
@@ -50,7 +51,6 @@ const List<Map<String, dynamic>> _allPlans = [
       'Até 500 alunos ativos',
       'Até 20 instrutores de equipe',
       'Loja online de produtos integrada',
-      'Eventos e graduações',
       'Módulo de Marketing e tutoriais',
       'Suporte prioritário',
     ],
@@ -97,6 +97,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   int _focusedPlanIndex = 2; // Pro padrão
   bool _siteEnabled = false;
   bool _siteLoading = false;
+  bool _eventsEnabled = false;
+  bool _eventsLoading = false;
 
   @override
   void initState() {
@@ -125,6 +127,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
       final data = await client.action('platformSubscription:getMyPlan', {'token': token}, true);
       final siteData = await client.action('platformAddon:getSiteStatus', {'token': token}, true);
+      final eventsData = await client.action('platformAddon:getEventsStatus', {'token': token}, true);
 
       if (!mounted) return;
       final currentPlan = data != null ? ((data as Map)['planName'] ?? 'gratuito').toString() : 'gratuito';
@@ -137,6 +140,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         _focusedPlanIndex = targetPage;
         _loading = false;
         _siteEnabled = (siteData as Map?)?['siteEnabled'] as bool? ?? false;
+        _eventsEnabled = (eventsData as Map?)?['eventsEnabled'] as bool? ?? false;
       });
 
       _fadeController.forward(from: 0);
@@ -266,11 +270,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ),
           ),
 
-          // 4. Add-ons Disponíveis
+          // 4. Adicionais Disponíveis
           const SizedBox(height: 36),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildSectionTitle('Add-ons Disponíveis'),
+            child: _buildSectionTitle('Adicionais Disponíveis'),
           ),
           const SizedBox(height: 4),
           Padding(
@@ -283,7 +287,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildSiteAddonCard(),
+            child: Column(
+              children: [
+                _buildSiteAddonCard(),
+                const SizedBox(height: 16),
+                _buildEventsAddonCard(),
+              ],
+            ),
           ),
 
           // 5. Histórico de Pagamentos
@@ -379,7 +389,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                           border: Border.all(color: addonColor.withValues(alpha: 0.4), width: 1),
                         ),
                         child: Text(
-                          'ADD-ON',
+                          'ADICIONAL',
                           style: TextStyle(
                             color: addonColor,
                             fontSize: 10,
@@ -637,6 +647,405 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     } catch (e) {
       if (mounted) {
         setState(() => _siteLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildEventsAddonCard() {
+    const addonColor = Color(0xFF9333EA);
+    const double coverHeight = 130;
+    
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: Colors.black.withValues(alpha: 0.35),
+        border: Border.all(
+          color: _eventsEnabled
+              ? Colors.greenAccent.withValues(alpha: 0.35)
+              : addonColor.withValues(alpha: 0.35),
+          width: 1.5,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            // Imagem de Capa do Adicional
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Image.asset(
+                'assets/capas/fga_events_cover.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  color: addonColor.withValues(alpha: 0.12),
+                ),
+              ),
+            ),
+            // Gradiente na capa
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.92),
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            // Tinta de cor do plano na capa
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      addonColor.withValues(alpha: 0.22),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Linha neon no topo
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      _eventsEnabled ? Colors.greenAccent.withValues(alpha: 0.8) : addonColor.withValues(alpha: 0.8),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, coverHeight + 14, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.4), width: 1),
+                        ),
+                        child: Text(
+                          'ADICIONAL',
+                          style: TextStyle(
+                            color: addonColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (_eventsEnabled)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.greenAccent.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.greenAccent, width: 1.2),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle, color: Colors.greenAccent, size: 13),
+                              SizedBox(width: 5),
+                              Text(
+                                'ATIVO',
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.3)),
+                        ),
+                        child: Icon(Icons.emoji_events_outlined, color: addonColor, size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Eventos & Graduações',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Crie campeonatos, exames de faixas, controle presenças e venda inscrições com Pix automático.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      'Venda via Pix',
+                      'Chaves de lutas',
+                      'Certificados digitais',
+                      'Inscrições online',
+                    ].map((f) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: addonColor.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: addonColor.withValues(alpha: 0.2)),
+                      ),
+                      child: Text(
+                        f,
+                        style: TextStyle(
+                          color: addonColor.withValues(alpha: 0.9),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    )).toList(),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _eventsEnabled ? 'Contratado por' : 'Assinatura de',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              fontSize: 11,
+                            ),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'R\$ 39,90',
+                                style: TextStyle(
+                                  color: _eventsEnabled ? Colors.greenAccent : Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '/mês',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.4),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      if (!_eventsEnabled)
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                final updated = await EventsSalesPage.show(context);
+                                if (updated == true) {
+                                  _loadPlan();
+                                }
+                              },
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              child: Text(
+                                'Saiba mais',
+                                style: TextStyle(
+                                  color: addonColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: _eventsLoading ? null : _activateEventsAddon,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: addonColor,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 0,
+                              ),
+                              child: _eventsLoading
+                                  ? const SizedBox(
+                                      width: 16, height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Text(
+                                      'Contratar',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                            ),
+                          ],
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: _eventsLoading ? null : _deactivateEventsAddon,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white54,
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('Cancelar', style: TextStyle(fontSize: 13)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _activateEventsAddon() async {
+    setState(() => _eventsLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      final res = await client.action('platformAddon:activateEvents', {'token': token}, true);
+
+      if (mounted) {
+        setState(() => _eventsLoading = false);
+        final map = res as Map?;
+        if (map != null && map['success'] == true) {
+          final subscriptionPaymentId = map['subscriptionPaymentId'] as String?;
+          final pixData = {
+            'mercadopagoQrCode': map['mercadopagoQrCode'],
+            'mercadopagoQrCodeBase64': map['mercadopagoQrCodeBase64'],
+            'amountCents': map['amountCents'],
+          };
+          
+          _openUpgradeSheet(
+            initialPixData: pixData,
+            initialSubscriptionPaymentId: subscriptionPaymentId,
+            initialSelectedPlanId: 'events-addon',
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _eventsLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao iniciar ativação de eventos: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deactivateEventsAddon() async {
+    setState(() => _eventsLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      await client.action('platformAddon:deactivateEvents', {'token': token}, true);
+      if (mounted) {
+        setState(() {
+          _eventsEnabled = false;
+          _eventsLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Módulo de Eventos cancelado.'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _eventsLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Erro: $e'),

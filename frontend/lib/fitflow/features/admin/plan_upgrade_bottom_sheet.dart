@@ -53,7 +53,6 @@ const _kPlans = [
       'App personalizado',
       'Site de divulgação (Completo)',
       'Loja online',
-      'Eventos e graduações',
       'Marketing e tutoriais',
       'Suporte prioritário',
     ],
@@ -135,7 +134,7 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
     if (targetPlanId == 'site-addon') {
       final addonPlan = {
         'id': 'site-addon',
-        'name': 'Add-on Site da Academia',
+        'name': 'Adicional Site da Academia',
         'amountCents': 30000,
         'priceLabel': 'R\$ 300 pago único',
         'description': 'Site de divulgação completo e integrado',
@@ -145,6 +144,24 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
           'Domínio personalizado ou subdomínio',
           'Integrado com quadro de horários',
           'Grade de turmas atualizada em tempo real',
+        ],
+      };
+      _upgradePlans.clear();
+      _upgradePlans.add(addonPlan);
+      _selectedIndex = 0;
+    } else if (targetPlanId == 'events-addon') {
+      final addonPlan = {
+        'id': 'events-addon',
+        'name': 'Módulo de Eventos & Graduações',
+        'amountCents': 3990,
+        'priceLabel': 'R\$ 39,90/mês',
+        'description': 'Gerenciamento profissional de campeonatos, seminários e graduações',
+        'highlighted': false,
+        'features': [
+          'Gestão de exames de faixas e graduações',
+          'Inscrições e vendas online integradas via Pix',
+          'Chaves de lutas e cronogramas automatizados',
+          'Emissão de certificados digitais inclusa',
         ],
       };
       _upgradePlans.clear();
@@ -196,6 +213,8 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
         return const Color(0xFFFFD700);
       case 'site-addon':
         return const Color(0xFFFF6D00);
+      case 'events-addon':
+        return const Color(0xFF9333EA);
       default:
         return const Color(0xFFFF6D00);
     }
@@ -644,8 +663,10 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
           const SizedBox(height: 4),
           Text(
             _selected['id'] == 'site-addon'
-                ? 'Ativação Add-on Site · Único'
-                : 'Plano ${_selected['name']} · Mensal',
+                ? 'Ativação Adicional Site · Único'
+                : _selected['id'] == 'events-addon'
+                    ? 'Ativação Adicional Eventos · Mensal'
+                    : 'Plano ${_selected['name']} · Mensal',
             style: const TextStyle(color: Colors.white38, fontSize: 13),
             textAlign: TextAlign.center,
           ),
@@ -767,16 +788,18 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
           ),
           const SizedBox(height: 20),
           Text(
-            _selected['id'] == 'site-addon'
-                ? 'Add-on Ativado!'
+            _selected['id'] == 'site-addon' || _selected['id'] == 'events-addon'
+                ? 'Adicional Ativado!'
                 : 'Upgrade Confirmado!',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22),
           ),
           const SizedBox(height: 10),
           Text(
             _selected['id'] == 'site-addon'
-                ? 'O add-on Site da Academia foi ativado com sucesso.'
-                : 'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
+                ? 'O adicional Site da Academia foi ativado com sucesso.'
+                : _selected['id'] == 'events-addon'
+                    ? 'O adicional Módulo de Eventos & Graduações foi ativado com sucesso.'
+                    : 'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
             style: const TextStyle(color: Colors.white60, fontSize: 14),
             textAlign: TextAlign.center,
           ),

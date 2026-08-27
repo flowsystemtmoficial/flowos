@@ -437,7 +437,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
         title: FlowAppBarTitle(
           title: isEdit ? 'Editar Turma' : 'Nova Turma', 
           icon: Icons.calendar_month_outlined,
-          gradientColors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
+          gradientColors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -1065,7 +1065,7 @@ class _ClassFormPageState extends ConsumerState<ClassFormPage> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   gradient: LinearGradient(
-                    colors: [ClientConfig.primaryColor, ClientConfig.secondaryColor],
+                    colors: [ClientConfig.primaryColor, ClientConfig.primaryColor.withValues(alpha: 0.7)],
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                   ),

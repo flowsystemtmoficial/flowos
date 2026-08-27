@@ -429,6 +429,9 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
       );
     }
 
+    final iconType = _classData?['iconType'] as String?;
+    final classIcon = iconType != null ? _getClassIcon(iconType) : null;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: BackdropFilter(
@@ -444,10 +447,21 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
             children: [
               avatarWidget,
               const SizedBox(height: 16),
-              Text(
-                name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (classIcon != null) ...[
+                    Icon(classIcon, color: ClientConfig.primaryColor, size: 24),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
               Text(
@@ -523,5 +537,20 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
 
   Widget _buildDivider() {
     return Divider(color: Colors.white.withValues(alpha: 0.05), height: 24);
+  }
+
+  IconData _getClassIcon(String? iconType) {
+    switch (iconType) {
+      case 'karate':
+        return Icons.sports_mma;
+      case 'boxing':
+        return Icons.sports_kabaddi;
+      case 'wrestling':
+        return Icons.fitness_center;
+      case 'gym':
+        return Icons.sports_gymnastics;
+      default:
+        return Icons.fitness_center;
+    }
   }
 }

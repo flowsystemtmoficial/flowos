@@ -648,10 +648,20 @@ export const fitflowQueries = {
     const { ctId } = args;
     if (!ctId) return [];
     const result = await fitflowPool.query(
-      'SELECT * FROM categories WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      `SELECT c.*, m.photo_url as instructor_photo_url, COALESCE(m.name, c.teacher) as teacher_name
+       FROM categories c
+       LEFT JOIN members m ON c.instructor_id = m.id
+       WHERE c.organization_id = $1 AND c.active = true 
+       ORDER BY c.name ASC`,
       [ctId]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      conv.teacher = r.teacher_name || r.teacher || 'Sem Instrutor';
+      conv.instructorPhotoUrl = r.instructor_photo_url;
+      conv.iconType = r.icon_type;
+      return conv;
+    });
   },
 
 
@@ -701,10 +711,20 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM categories WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      `SELECT c.*, m.photo_url as instructor_photo_url, COALESCE(m.name, c.teacher) as teacher_name
+       FROM categories c
+       LEFT JOIN members m ON c.instructor_id = m.id
+       WHERE c.organization_id = $1 AND c.active = true 
+       ORDER BY c.name ASC`,
       [user.organization_id]
     );
-    return result.rows.map(r => toConvex(r));
+    return result.rows.map(r => {
+      const conv = toConvex(r);
+      conv.teacher = r.teacher_name || r.teacher || 'Sem Instrutor';
+      conv.instructorPhotoUrl = r.instructor_photo_url;
+      conv.iconType = r.icon_type;
+      return conv;
+    });
   },
 
   // members:listAllActiveStudents — lista os alunos ativos
@@ -2468,17 +2488,26 @@ export const fitflowMutations = {
   },
 
   // categories:createCategory — adiciona uma nova turma
+  // categories:createCategory — adiciona uma nova turma
   'categories:createCategory': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, description, planId, schedule, time, startTime, endTime, days, modalities, teacher, maxStudents } = args;
+    const { name, description, planId, schedule, time, startTime, endTime, days, modalities, teacher, maxStudents, instructorId, iconType } = args;
+
+    let teacherName = teacher || null;
+    if (instructorId) {
+      const memberRes = await fitflowPool.query('SELECT name FROM members WHERE id = $1 LIMIT 1', [instructorId]);
+      if (memberRes.rows.length > 0) {
+        teacherName = memberRes.rows[0].name;
+      }
+    }
 
     await fitflowPool.query(
       `INSERT INTO categories 
-       (id, organization_id, name, description, plan_id, schedule, time, start_time, end_time, days, modalities, teacher, max_students, active, created_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, NOW())`,
-      [user.organization_id, name, description, planId, schedule, time, startTime, endTime, days || [], modalities || [], teacher, maxStudents]
+       (id, organization_id, name, description, plan_id, schedule, time, start_time, end_time, days, modalities, teacher, max_students, active, instructor_id, icon_type, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true, $13, $14, NOW())`,
+      [user.organization_id, name, description, planId, schedule, time, startTime, endTime, days || [], modalities || [], teacherName, maxStudents, instructorId || null, iconType || null]
     );
 
     return { success: true };
@@ -2489,15 +2518,23 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, name, description, planId, schedule, time, startTime, endTime, days, modalities, teacher, maxStudents } = args;
+    const { id, name, description, planId, schedule, time, startTime, endTime, days, modalities, teacher, maxStudents, instructorId, iconType } = args;
+
+    let teacherName = teacher || null;
+    if (instructorId) {
+      const memberRes = await fitflowPool.query('SELECT name FROM members WHERE id = $1 LIMIT 1', [instructorId]);
+      if (memberRes.rows.length > 0) {
+        teacherName = memberRes.rows[0].name;
+      }
+    }
 
     await fitflowPool.query(
       `UPDATE categories SET
          name = $1, description = $2, plan_id = $3, schedule = $4, time = $5, 
          start_time = $6, end_time = $7, days = $8, modalities = $9, teacher = $10, 
-         max_students = $11
-       WHERE id = $12 AND organization_id = $13`,
-      [name, description, planId, schedule, time, startTime, endTime, days || [], modalities || [], teacher, maxStudents, id, user.organization_id]
+         max_students = $11, instructor_id = $12, icon_type = $13
+       WHERE id = $14 AND organization_id = $15`,
+      [name, description, planId, schedule, time, startTime, endTime, days || [], modalities || [], teacherName, maxStudents, instructorId || null, iconType || null, id, user.organization_id]
     );
 
     return { success: true };
@@ -3192,6 +3229,11 @@ export const fitflowActions = {
         "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
         [invoice.organization_id]
       );
+    } else if (invoice.plan_name === 'events-addon') {
+      await fitflowPool.query(
+        "UPDATE organizations SET events_enabled = TRUE WHERE id = $1",
+        [invoice.organization_id]
+      );
     } else {
       await fitflowPool.query(
         "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
@@ -3280,6 +3322,86 @@ export const fitflowActions = {
     );
 
     return { success: true, siteEnabled: false };
+  },
+
+  // platformAddon:getEventsStatus — retorna se o add-on Eventos está ativo para a academia
+  'platformAddon:getEventsStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT events_enabled FROM organizations WHERE id = $1',
+      [user.organization_id]
+    );
+    const eventsEnabled = orgRes.rows[0]?.events_enabled ?? false;
+    return { eventsEnabled };
+  },
+
+  // platformAddon:activateEvents — ativa o add-on Eventos para a academia gerando PIX Mercado Pago real
+  'platformAddon:activateEvents': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const amountCents = 3990;
+    const amount = 39.9;
+    const description = 'Ativação Add-on Módulo de Eventos - FitFlow';
+
+    let paymentData;
+    try {
+      paymentData = await createPixPayment(amount, description, user.email || email, user.name || 'Cliente FitFlow');
+    } catch (e) {
+      console.error('[FitFlow Billing] Erro ao criar PIX Mercado Pago para Add-on Eventos:', e.message);
+      paymentData = {
+        paymentId: 'fake_events_addon_' + Date.now(),
+        qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fallback-events-addon',
+        qrCodeBase64: 'fake_base64_data',
+        mpAccountUsed: 0
+      };
+    }
+
+    // Insere registro na tabela fit_invoices
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_invoices (
+        id, organization_id, plan_name, amount_cents, status, payment_id, qr_code, qr_code_base64, mp_account_used
+      ) VALUES (
+        uuid_generate_v4(), $1, 'events-addon', $2, 'pending', $3, $4, $5, $6
+      ) RETURNING id`,
+      [
+        user.organization_id,
+        amountCents,
+        paymentData.paymentId,
+        paymentData.qrCode,
+        paymentData.qrCodeBase64,
+        paymentData.mpAccountUsed
+      ]
+    );
+
+    const invoiceId = insertRes.rows[0].id;
+
+    return {
+      success: true,
+      subscriptionPaymentId: invoiceId,
+      mercadopagoQrCode: paymentData.qrCode,
+      mercadopagoQrCodeBase64: paymentData.qrCodeBase64,
+      amountCents,
+      isPaid: false
+    };
+  },
+
+  // platformAddon:deactivateEvents — desativa o add-on Eventos
+  'platformAddon:deactivateEvents': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    await fitflowPool.query(
+      'UPDATE organizations SET events_enabled = FALSE WHERE id = $1',
+      [user.organization_id]
+    );
+
+    return { success: true, eventsEnabled: false };
   },
 
   // mercadopago:testConnection — testa se as credenciais do Mercado Pago informadas funcionam

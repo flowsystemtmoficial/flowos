@@ -6,6 +6,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
+import 'events_sales_page.dart';
 
 class AcademyPage extends ConsumerStatefulWidget {
   const AcademyPage({super.key});
@@ -152,6 +153,13 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
 
   void _navigateToEvents() {
     context.go('/admin/academia/eventos');
+  }
+
+  Future<void> _showEventsUpgradeDialog() async {
+    final updated = await EventsSalesPage.show(context);
+    if (updated == true) {
+      _loadAllData();
+    }
   }
 
   void _navigateToTutorials() {
@@ -521,15 +529,26 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/automacao.png',
                                     onTap: _navigateToWhatsappAutomation,
                                   ),
-                                  if (_eventsEnabled)
-                                    _buildLinkCard(
-                                      title: 'Eventos',
-                                      subtitle: 'Gerencie seminários, torneios e graduações',
-                                      icon: Icons.calendar_month_outlined,
-                                      color: const Color(0xFF00F0FF),
-                                      imagePath: 'assets/capas/eventos.png',
-                                      onTap: _navigateToEvents,
-                                    ),
+                                  _buildLinkCard(
+                                    title: 'Eventos & Graduações',
+                                    subtitle: _eventsEnabled
+                                        ? 'Gerencie seminários, torneios e graduações'
+                                        : 'Campeonatos, exames de faixas e venda de inscrições',
+                                    icon: _eventsEnabled
+                                        ? Icons.emoji_events_outlined
+                                        : Icons.lock_outline,
+                                    color: _eventsEnabled
+                                        ? const Color(0xFF00F0FF)
+                                        : const Color(0xFF9333EA),
+                                    badgeText: _eventsEnabled ? 'Ativo' : 'Premium ⚡',
+                                    badgeColor: _eventsEnabled
+                                        ? Colors.greenAccent
+                                        : const Color(0xFF9333EA),
+                                    imagePath: 'assets/capas/eventos.png',
+                                    onTap: _eventsEnabled
+                                        ? _navigateToEvents
+                                        : _showEventsUpgradeDialog,
+                                  ),
                                   if (_tutorialsEnabled)
                                     _buildLinkCard(
                                       title: 'Tutoriais',

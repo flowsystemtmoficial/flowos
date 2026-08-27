@@ -309,7 +309,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
       );
     }
     return GridView.builder(
-        padding: EdgeInsets.only(left: 16, right: 16, bottom: 16, top: widget.isTab ? 112 : 64),
+        padding: EdgeInsets.only(left: 16, right: 16, bottom: 16, top: widget.isTab ? 16 : 64),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: MediaQuery.of(context).size.width >= 1100 ? 4 : (MediaQuery.of(context).size.width >= 800 ? 3 : (MediaQuery.of(context).size.width >= 600 ? 2 : 1)),
           mainAxisSpacing: 12,
@@ -330,13 +330,28 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
             trailingText: time,
             imageUrl: item['instructorPhotoUrl'] as String?,
             teacherName: teacher,
-            icon: Icons.fitness_center,
+            icon: _getClassIcon(item['iconType'] as String?),
             modalities: List<String>.from(item['modalities'] ?? []),
             onTap: () => _navigateToClassDetail(item),
             onLongPress: () => _showClassOptions(item),
           );
         },
       );
+  }
+
+  IconData _getClassIcon(String? iconType) {
+    switch (iconType) {
+      case 'karate':
+        return Icons.sports_mma;
+      case 'boxing':
+        return Icons.sports_kabaddi;
+      case 'wrestling':
+        return Icons.fitness_center;
+      case 'gym':
+        return Icons.sports_gymnastics;
+      default:
+        return Icons.fitness_center;
+    }
   }
 
   String? _getModalityCover(List<dynamic>? modalities) {
@@ -399,7 +414,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
           color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon ?? Icons.person_outline, color: Theme.of(context).colorScheme.primary),
+        child: const Icon(Icons.person_outline, color: Colors.white70),
       );
     }
 
@@ -423,6 +438,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
                     alignment: Alignment.centerRight,
                     child: FractionallySizedBox(
                       widthFactor: 0.65,
+                      heightFactor: 1.0,
                       child: ShaderMask(
                         shaderCallback: (rect) {
                           return LinearGradient(
@@ -451,7 +467,22 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
                   onTap: onTap,
                   onLongPress: onLongPress,
                   leading: leadingWidget,
-                  title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  title: Row(
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, color: Theme.of(context).colorScheme.primary, size: 18),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                   subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
                   isThreeLine: true,
                   trailing: trailingText.isNotEmpty
@@ -542,7 +573,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.only(left: 16, right: 16, bottom: 12, top: widget.isTab ? 112 : 12),
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12, top: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: activeDays.map((dayIndex) {
@@ -629,7 +660,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
     final dayClasses = _getClassesForDay(_selectedDayIndex);
 
     return Padding(
-      padding: EdgeInsets.only(top: widget.isTab ? 112 : 0),
+      padding: EdgeInsets.only(top: widget.isTab ? 12 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -816,7 +847,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
                     trailingText: time,
                     imageUrl: imageUrl,
                     teacherName: teacher,
-                    icon: Icons.fitness_center,
+                    icon: _getClassIcon(item['iconType'] as String?),
                     modalities: List<String>.from(item['modalities'] ?? []),
                     onTap: () => _navigateToClassDetail(item),
                     onLongPress: () => _showClassOptions(item),
@@ -855,6 +886,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
                   alignment: Alignment.centerRight,
                   child: FractionallySizedBox(
                     widthFactor: 0.65,
+                    heightFactor: 1.0,
                     child: ShaderMask(
                       shaderCallback: (rect) {
                         return LinearGradient(
