@@ -100,16 +100,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       final result = await masterClient.query('system:getConfigByEcosystem', {
         'ecosystem': ecosystem,
@@ -172,16 +163,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       final result = await masterClient.query(
         widget.productId == 'guardian'
@@ -210,16 +192,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       if (widget.productId == 'guardian') {
         await masterClient.mutation('gt_billing:markAsPaid', {
@@ -307,16 +280,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       if (widget.productId == 'guardian') {
         await masterClient.mutation('gt_billing:deleteInvoice', {
@@ -469,16 +433,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       String currentLogo = '';
       String currentVideo = '';

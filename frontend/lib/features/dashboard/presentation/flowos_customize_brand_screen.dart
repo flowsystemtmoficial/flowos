@@ -81,16 +81,7 @@ class _FlowOSCustomizeBrandScreenState extends ConsumerState<FlowOSCustomizeBran
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       final result = await masterClient.query('system:getConfigByEcosystem', {
         'ecosystem': ecosystem,
@@ -181,16 +172,7 @@ class _FlowOSCustomizeBrandScreenState extends ConsumerState<FlowOSCustomizeBran
     });
 
     try {
-      final masterUrl = () {
-        if (kIsWeb) {
-          final host = Uri.base.host;
-          if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-            return "";
-          }
-        }
-        return "https://api.fgaos.com.br";
-      }();
-      final masterClient = ConvexClient(masterUrl);
+      final masterClient = ref.read(convexClientProvider);
 
       // Busca as configurações atuais de preço para não sobrescrevê-las no banco mestre
       final double defaultPrice = (widget.productData?['monthly_price'] as num?)?.toDouble() ?? 0.0;
