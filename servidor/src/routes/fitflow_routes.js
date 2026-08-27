@@ -2006,6 +2006,85 @@ export const fitflowQueries = {
         avatarUrl: r.photo_url
       }
     }));
+  },
+
+  // events:getMyRegistration — buscar a inscrição do próprio atleta logado no evento OPEM ITAPIPOCA
+  'events:getMyRegistration': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autorizado. E-mail não encontrado no token.');
+
+    // 1. Resolver o evento "OPEM ITAPIPOCA"
+    const eventRes = await fitflowPool.query(
+      `SELECT id, organization_id, price_cents, title FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
+    );
+    if (eventRes.rows.length === 0) {
+      return null;
+    }
+    const event = eventRes.rows[0];
+
+    // 2. Buscar inscrição e os dados de pagamento (se existirem)
+    const result = await fitflowPool.query(
+      `SELECT r.id as reg_id, r.status as reg_status, r.belt, r.academy, r.weight, r.modality, r.notes, r.payment_id,
+              m.id as member_id, m.name, m.email, m.phone, m.photo_url,
+              p.mercadopago_qr_code, p.mercadopago_qr_code_base64, p.mercadopago_ticket_url, p.expected_amount, p.status as payment_status
+       FROM fit_event_registrations r 
+       JOIN members m ON r.student_id = m.id 
+       LEFT JOIN payments p ON r.payment_id = p.id
+       WHERE r.event_id = $1 AND m.email = $2 LIMIT 1`,
+      [event.id, email.toLowerCase().trim()]
+    );
+
+    if (result.rows.length === 0) {
+      // Se não há inscrição, retorna null para indicar que precisa se inscrever, mas retorna dados do membro se existirem
+      const memberRes = await fitflowPool.query(
+        `SELECT id, name, email, phone, photo_url FROM members WHERE email = $1 LIMIT 1`,
+        [email.toLowerCase().trim()]
+      );
+      if (memberRes.rows.length > 0) {
+        const m = memberRes.rows[0];
+        return {
+          registered: false,
+          member: {
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            phone: m.phone,
+            photoUrl: m.photo_url
+          }
+        };
+      }
+      return {
+        registered: false,
+        member: null
+      };
+    }
+
+    const r = result.rows[0];
+    return {
+      registered: true,
+      registrationId: r.reg_id,
+      status: r.reg_status,
+      belt: r.belt || '',
+      academy: r.academy || '',
+      weight: r.weight || '',
+      modality: r.modality || '',
+      notes: r.notes || '',
+      member: {
+        id: r.member_id,
+        name: r.name,
+        email: r.email,
+        phone: r.phone,
+        photoUrl: r.photo_url
+      },
+      payment: r.payment_id ? {
+        id: r.payment_id,
+        status: r.payment_status,
+        qrCode: r.mercadopago_qr_code,
+        qrCodeBase64: r.mercadopago_qr_code_base64,
+        ticketUrl: r.mercadopago_ticket_url,
+        amount: r.expected_amount ? parseFloat(r.expected_amount) / 100 : 0
+      } : null
+    };
   }
 };
 
@@ -2513,7 +2592,7 @@ export const fitflowMutations = {
       org = orgRes.rows[0];
     } else if (subdomain) {
       const orgRes = await fitflowPool.query(
-        'SELECT * FROM organizations WHERE subdomain = $1 LIMIT 1',
+        'SELECT * FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
         [subdomain.toLowerCase().trim()]
       );
       org = orgRes.rows[0];
@@ -3528,7 +3607,7 @@ export const fitflowMutations = {
 
   // events:registerAthlete — inscrição pública de atletas vinda da landing page (Next.js)
   'events:registerAthlete': async (req, args) => {
-    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes } = args;
+    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl } = args;
 
     if (!nome || !email) {
       throw new Error('Nome e E-mail são obrigatórios.');
@@ -3584,18 +3663,18 @@ export const fitflowMutations = {
       console.log(`[FitFlow Server] Criando novo aluno para o e-mail: ${email}`);
       const newMemberRes = await fitflowPool.query(
         `INSERT INTO members 
-         (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, NOW(), NOW())
+         (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, photo_url, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, $6, NOW(), NOW())
          RETURNING id`,
-        [orgId, nome, email, telefone || null, ['student']]
+        [orgId, nome, email, telefone || null, ['student'], photoUrl || null]
       );
       studentId = newMemberRes.rows[0].id;
     } else {
       studentId = memberRes.rows[0].id;
-      // Atualiza o nome e o telefone se houver alteração
+      // Atualiza o nome, telefone e foto se houver alteração/fornecido
       await fitflowPool.query(
-        `UPDATE members SET name = $1, phone = COALESCE($2, phone), whatsapp = COALESCE($2, whatsapp), updated_at = NOW() WHERE id = $3`,
-        [nome, telefone || null, studentId]
+        `UPDATE members SET name = $1, phone = COALESCE($2, phone), whatsapp = COALESCE($2, whatsapp), photo_url = COALESCE($3, photo_url), updated_at = NOW() WHERE id = $4`,
+        [nome, telefone || null, photoUrl || null, studentId]
       );
     }
 

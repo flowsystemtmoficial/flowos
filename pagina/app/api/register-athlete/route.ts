@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 
 export async function POST(req: Request) {
   try {
-    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes } = await req.json();
+    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl } = await req.json();
 
     if (!nome || !email) {
       return NextResponse.json(
@@ -11,6 +12,10 @@ export async function POST(req: Request) {
       );
     }
 
+    const cookieStore = await cookies();
+    const tokenCookie = cookieStore.get('fitflow_token');
+    const token = tokenCookie?.value;
+
     const backendUrl = process.env.FITFLOW_API_URL || 'https://api.fgaos.com.br';
     console.log(`[API Next.js] Chamando Mutation events:registerAthlete no backend: ${backendUrl}`);
 
@@ -18,6 +23,7 @@ export async function POST(req: Request) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
       },
       body: JSON.stringify({
         path: 'events:registerAthlete',
@@ -30,6 +36,7 @@ export async function POST(req: Request) {
           modalidade,
           peso,
           observacoes,
+          photoUrl
         },
       }),
     });
