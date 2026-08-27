@@ -250,17 +250,33 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
         "UPDATE payments SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
         [invoice.id]
       );
-      // Atualiza status do aluno para active/paid no sistema
-      await fitflowPool.query(
-        "UPDATE members SET payment_status = 'paid', updated_at = NOW() WHERE id = $1",
-        [invoice.member_id]
-      );
-      console.log(`[MercadoPago Webhook] Mensalidade do aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+      
+      // Se for pagamento de inscrição de evento
+      if (invoice.type === 'event') {
+        await fitflowPool.query(
+          "UPDATE fit_event_registrations SET status = 'paid', updated_at = NOW() WHERE payment_id = $1",
+          [invoice.id]
+        );
+        console.log(`[MercadoPago Webhook] Inscrição de evento para o aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+      } else {
+        // Atualiza status do aluno para active/paid no sistema (mensalidade comum)
+        await fitflowPool.query(
+          "UPDATE members SET payment_status = 'paid', updated_at = NOW() WHERE id = $1",
+          [invoice.member_id]
+        );
+        console.log(`[MercadoPago Webhook] Mensalidade do aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+      }
     } else if (status === 'cancelled' || status === 'rejected') {
       await fitflowPool.query(
         "UPDATE payments SET status = 'cancelled', updated_at = NOW() WHERE id = $1",
         [invoice.id]
       );
+      if (invoice.type === 'event') {
+        await fitflowPool.query(
+          "UPDATE fit_event_registrations SET status = 'cancelled', updated_at = NOW() WHERE payment_id = $1",
+          [invoice.id]
+        );
+      }
       console.log(`[MercadoPago Webhook] Fatura do aluno ${invoice.id} marcada como cancelada.`);
     }
     return;
