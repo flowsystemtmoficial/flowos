@@ -20,17 +20,40 @@ class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
 class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCenterScreen> {
   bool _isLoading = true;
   bool _imagesLoaded = false;
+  bool _eventsEnabled = false;
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 300), () {
+    _loadCTData();
+  }
+
+  Future<void> _loadCTData() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      if (token != null) {
+        final client = authProvider.authService.client;
+        final ctData = await client.query('cts:getMyCT', {'token': token});
+        if (mounted && ctData != null) {
+          setState(() {
+            _eventsEnabled = ctData['eventsEnabled'] == true;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Erro ao carregar dados do CT no CommandCenter: $e');
+    } finally {
       if (mounted) {
         setState(() {
           _isLoading = false;
         });
       }
-    });
+    }
   }
 
   @override
@@ -53,6 +76,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         precacheImage(const AssetImage('assets/capas/tutoriais.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_plans.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_whatsapp.png'), context),
+        precacheImage(const AssetImage('assets/capas/fga_events_cover.jpg'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -389,6 +413,15 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_admins.png',
       ),
+      if (_eventsEnabled)
+        _ModuleItem(
+          title: 'Eventos e Graduações',
+          subtitle: 'Gerencie seminários, torneios, exames de faixas e inscrições',
+          eyebrow: 'ORGANIZAÇÃO & EVENTOS',
+          route: '/admin/academia/eventos',
+          glowColor: const Color(0xFF9333EA), // Neon Roxo
+          coverPath: 'assets/capas/fga_events_cover.jpg',
+        ),
       if (isPro) ...[
         _ModuleItem(
           title: 'Automação WhatsApp',
@@ -455,6 +488,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
               await Future.wait([
                 ref.refresh(fitflowCommandCenterStatsProvider.future),
                 ref.refresh(fitflowFinancialReportProvider.future),
+                _loadCTData(),
               ]);
             } catch (_) {}
           },
