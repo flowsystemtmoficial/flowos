@@ -3603,6 +3603,157 @@ export const fitflowMutations = {
     return { success: true };
   },
 
+  // events:updateRegistrationByAdmin — editar inscrição de aluno/atleta
+  'events:updateRegistrationByAdmin': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { registrationId, status, belt, academy, weight, modality, notes, imageStorageId } = args;
+    if (!registrationId) throw new Error('ID da inscrição é obrigatório.');
+    if (!status) throw new Error('Status da inscrição é obrigatório.');
+
+    // 1. Verifica se a inscrição pertence a um evento da organização do admin e pega o student_id
+    const regCheck = await fitflowPool.query(
+      `SELECT r.id, r.student_id FROM fit_event_registrations r
+       JOIN fit_events e ON r.event_id = e.id
+       WHERE r.id = $1 AND e.organization_id = $2 LIMIT 1`,
+      [registrationId, user.organization_id]
+    );
+    if (regCheck.rows.length === 0) throw new Error('Inscrição não encontrada ou não pertence a esta organização.');
+
+    const studentId = regCheck.rows[0].student_id;
+
+    // 2. Atualiza a inscrição
+    await fitflowPool.query(
+      `UPDATE fit_event_registrations 
+       SET status = $1, belt = $2, academy = $3, weight = $4, modality = $5, notes = $6, updated_at = NOW()
+       WHERE id = $7`,
+      [status, belt || null, academy || null, weight || null, modality || null, notes || null, registrationId]
+    );
+
+    // 3. Se imageStorageId for enviado, atualiza o photo_url na tabela members
+    if (imageStorageId !== undefined) {
+      let photoUrl = null;
+      if (imageStorageId) {
+        const host = req.headers.host || 'localhost:4000';
+        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const isProd = host.includes('api.fgaos.com.br');
+        const finalProtocol = isProd ? 'https' : protocol;
+        const baseUrl = `${finalProtocol}://${host}`;
+        photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
+      }
+      await fitflowPool.query(
+        `UPDATE members SET photo_url = $1, updated_at = NOW()
+         WHERE id = $2 AND organization_id = $3`,
+        [photoUrl, studentId, user.organization_id]
+      );
+    }
+
+    return { success: true };
+  },
+
+  // events:deleteRegistrationByAdmin — excluir inscrição de atleta pelo administrador
+  'events:deleteRegistrationByAdmin': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { registrationId } = args;
+    if (!registrationId) throw new Error('ID da inscrição é obrigatório.');
+
+    // Verifica se a inscrição pertence a um evento da organização do admin
+    const regCheck = await fitflowPool.query(
+      `SELECT r.id FROM fit_event_registrations r
+       JOIN fit_events e ON r.event_id = e.id
+       WHERE r.id = $1 AND e.organization_id = $2 LIMIT 1`,
+      [registrationId, user.organization_id]
+    );
+    if (regCheck.rows.length === 0) throw new Error('Inscrição não encontrada ou não pertence a esta organização.');
+
+    // Exclui a inscrição
+    await fitflowPool.query(
+      `DELETE FROM fit_event_registrations WHERE id = $1`,
+      [registrationId]
+    );
+
+    return { success: true };
+  },
+
+  // events:addRegistrationByAdmin — cadastrar novo inscrito externo pelo administrador
+  'events:addRegistrationByAdmin': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { eventId, nome, email, telefone, academia, faixa, modalidade, peso, observacoes, imageStorageId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    if (!nome || !nome.trim()) throw new Error('Nome é obrigatório.');
+
+    // 1. Confirma que o evento pertence à organização do admin
+    const eventCheck = await fitflowPool.query(
+      `SELECT id FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+      [eventId, user.organization_id]
+    );
+    if (eventCheck.rows.length === 0) throw new Error('Evento não encontrado ou não pertence a esta organização.');
+
+    // Gera photo_url se imageStorageId for enviado
+    let photoUrl = null;
+    if (imageStorageId) {
+      const host = req.headers.host || 'localhost:4000';
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      const isProd = host.includes('api.fgaos.com.br');
+      const baseUrl = `${isProd ? 'https' : protocol}://${host}`;
+      photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
+    }
+
+    // 2. Busca ou cria o membro na organização
+    let studentId;
+    const emailNorm = email?.trim().toLowerCase() || null;
+
+    if (emailNorm) {
+      const memberRes = await fitflowPool.query(
+        `SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1`,
+        [emailNorm, user.organization_id]
+      );
+      if (memberRes.rows.length > 0) {
+        studentId = memberRes.rows[0].id;
+        await fitflowPool.query(
+          `UPDATE members SET name = $1, phone = COALESCE($2, phone), whatsapp = COALESCE($2, whatsapp),
+           photo_url = COALESCE($3, photo_url), updated_at = NOW() WHERE id = $4`,
+          [nome.trim(), telefone?.trim() || null, photoUrl, studentId]
+        );
+      }
+    }
+
+    if (!studentId) {
+      const newMemberRes = await fitflowPool.query(
+        `INSERT INTO members
+         (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, photo_url, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, $6, NOW(), NOW())
+         RETURNING id`,
+        [user.organization_id, nome.trim(), emailNorm, telefone?.trim() || null, ['student'], photoUrl]
+      );
+      studentId = newMemberRes.rows[0].id;
+    }
+
+    // 3. Cria a inscrição (ou atualiza se já existir)
+    const regRes = await fitflowPool.query(
+      `INSERT INTO fit_event_registrations
+       (id, event_id, student_id, status, belt, academy, weight, modality, notes, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'pending', $3, $4, $5, $6, $7, NOW(), NOW())
+       ON CONFLICT (event_id, student_id)
+       DO UPDATE SET
+         belt = EXCLUDED.belt,
+         academy = EXCLUDED.academy,
+         weight = EXCLUDED.weight,
+         modality = EXCLUDED.modality,
+         notes = EXCLUDED.notes,
+         updated_at = NOW()
+       RETURNING id`,
+      [eventId, studentId, faixa?.trim() || null, academia?.trim() || null, peso?.trim() || null, modalidade?.trim() || null, observacoes?.trim() || null]
+    );
+
+    return { success: true, registrationId: regRes.rows[0].id };
+  },
+
   // events:registerAthlete — inscrição pública de atletas vinda da landing page (Next.js)
   'events:registerAthlete': async (req, args) => {
     const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl } = args;

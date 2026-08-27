@@ -58,12 +58,31 @@ export function SiteNav() {
             </li>
           ))}
         </ul>
-        <a
-          href="#formulario"
-          className="font-display bg-blood px-5 py-2 text-base tracking-widest text-primary-foreground uppercase transition-colors hover:bg-blood-glow"
-        >
-          {user ? "Área do Atleta" : "Inscrever"}
-        </a>
+        <div className="flex items-center gap-3">
+          {!user ? (
+            <>
+              <a
+                href="/on-itapipoca/login"
+                className="font-display border border-blood px-5 py-2 text-base tracking-widest text-foreground uppercase transition-colors hover:bg-blood/10"
+              >
+                Acessar
+              </a>
+              <a
+                href="/on-itapipoca/cadastro"
+                className="font-display bg-blood px-5 py-2 text-base tracking-widest text-primary-foreground uppercase transition-colors hover:bg-blood-glow"
+              >
+                Inscrever
+              </a>
+            </>
+          ) : (
+            <a
+              href="#formulario"
+              className="font-display bg-blood px-5 py-2 text-base tracking-widest text-primary-foreground uppercase transition-colors hover:bg-blood-glow"
+            >
+              Área do Atleta
+            </a>
+          )}
+        </div>
       </nav>
     </motion.header>
   );

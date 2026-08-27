@@ -30,6 +30,7 @@ export function Hero() {
   const ref = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [user, setUser] = useState<any>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const imgY = useTransform(scrollYProgress, [0, 1], ["0%", "22%"]);
   const imgScale = useTransform(scrollYProgress, [0, 1], [1.05, 1.25]);
@@ -45,6 +46,17 @@ export function Hero() {
         setVideoFailed(true);
       });
     }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.authenticated && data.user) {
+          setUser(data.user);
+        }
+      })
+      .catch((err) => console.error("Erro ao buscar sessão no hero:", err));
   }, []);
 
   return (
@@ -157,7 +169,25 @@ export function Hero() {
           transition={{ duration: 0.9, delay: 1.05 }}
           className="mt-10 flex flex-wrap items-center justify-center gap-4"
         >
-          <MagneticButton href="#inscricao">Garantir minha vaga</MagneticButton>
+          {user ? (
+            <MagneticButton href="#formulario">
+              Área do Atleta
+            </MagneticButton>
+          ) : (
+            <>
+              <MagneticButton
+                href="/on-itapipoca/login"
+                variant="ghost"
+              >
+                Acessar Conta
+              </MagneticButton>
+              <MagneticButton
+                href="/on-itapipoca/cadastro"
+              >
+                Garantir minha vaga
+              </MagneticButton>
+            </>
+          )}
           <MagneticButton href="#programacao" variant="ghost">
             Ver programação
           </MagneticButton>

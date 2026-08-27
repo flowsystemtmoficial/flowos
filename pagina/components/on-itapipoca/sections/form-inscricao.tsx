@@ -101,15 +101,7 @@ function linkWhatsApp(r: RegistrationType) {
 export function FormInscricao() {
   // Estados de Autenticação e Usuário
   const [user, setUser] = useState<UserType | null>(null);
-  const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [loadingUser, setLoadingUser] = useState(true);
-  const [enviandoAuth, setEnviandoAuth] = useState(false);
-
-  // Campos dos formulários de Auth
-  const [nameAuth, setNameAuth] = useState("");
-  const [emailAuth, setEmailAuth] = useState("");
-  const [phoneAuth, setPhoneAuth] = useState("");
-  const [passwordAuth, setPasswordAuth] = useState("");
 
   // Estados de Inscrição
   const [registration, setRegistration] = useState<RegistrationType | null>(null);
@@ -170,77 +162,6 @@ export function FormInscricao() {
       console.error("Erro fetchRegistration:", err);
     } finally {
       setLoadingRegistration(false);
-    }
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailAuth || !passwordAuth) {
-      toast.error("E-mail e Senha são obrigatórios.");
-      return;
-    }
-    setEnviandoAuth(true);
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailAuth, password: passwordAuth }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "E-mail ou senha incorretos.");
-      }
-      toast.success("Login efetuado com sucesso!");
-      setUser(data.user);
-      await fetchRegistration();
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setEnviandoAuth(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nameAuth || !emailAuth || !passwordAuth) {
-      toast.error("Nome, E-mail e Senha são obrigatórios.");
-      return;
-    }
-    setEnviandoAuth(true);
-    try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: nameAuth,
-          email: emailAuth,
-          phone: phoneAuth,
-          password: passwordAuth,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Erro ao cadastrar.");
-      }
-      toast.success("Conta criada! Efetuando login...");
-      
-      // Auto login
-      const loginRes = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailAuth, password: passwordAuth }),
-      });
-      const loginData = await loginRes.json();
-      if (loginRes.ok && loginData.success) {
-        setUser(loginData.user);
-        await fetchRegistration();
-      } else {
-        setAuthMode("login");
-      }
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setEnviandoAuth(false);
     }
   };
 
@@ -367,7 +288,7 @@ export function FormInscricao() {
         body: JSON.stringify({
           nome: user.name,
           email: user.email,
-          telefone: user.phone || phoneAuth || "",
+          telefone: user.phone || "",
           academia: parsed.data.academia,
           faixa: parsed.data.faixa,
           modalidade: parsed.data.modalidade,
@@ -415,110 +336,36 @@ export function FormInscricao() {
           </div>
         ) : (
           <AnimatePresence mode="wait">
-            {/* 1. SE NÃO LOGADO: FORMULÁRIO DE LOGIN OU REGISTRO */}
+            {/* 1. SE NÃO LOGADO: CARD DE CONVITE COM BOTÕES DEDICADOS */}
             {!user && (
               <motion.div
-                key={authMode}
+                key="unauthenticated-invite"
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ duration: 0.3 }}
                 className="mt-14"
               >
-                <SpotlightArea className="border border-border bg-card/40 p-6 sm:p-10" strength={12}>
-                  <div className="mb-6 flex justify-between items-center border-b border-border pb-4">
-                    <h3 className="font-display text-2xl text-foreground">
-                      {authMode === "login" ? "Entrar na Conta" : "Criar Conta de Atleta"}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}
-                      className="text-xs text-gold hover:underline transition-colors"
+                <SpotlightArea className="border border-border bg-card/40 p-8 sm:p-12 text-center" strength={12}>
+                  <p className="text-xs tracking-[0.25em] text-gold uppercase mb-3">Inscrições abertas</p>
+                  <h3 className="font-display text-3xl text-foreground mb-4">FAÇA PARTE DO TORNEIO</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed max-w-lg mx-auto mb-8">
+                    Para preencher a ficha de inscrição, escolher a sua categoria e garantir a sua vaga na chave, você precisa acessar a sua conta de atleta ou cadastrar-se.
+                  </p>
+                  <div className="flex flex-col sm:flex-row justify-center gap-4">
+                    <a
+                      href="/on-itapipoca/login"
+                      className="font-display px-8 py-3.5 border border-border text-foreground hover:border-gold hover:text-gold uppercase tracking-wider text-sm transition-colors text-center"
                     >
-                      {authMode === "login" ? "Não tem conta? Cadastre-se" : "Já tem conta? Entrar"}
-                    </button>
+                      Acessar Conta
+                    </a>
+                    <a
+                      href="/on-itapipoca/cadastro"
+                      className="font-display px-8 py-3.5 bg-blood hover:bg-blood-glow text-primary-foreground uppercase tracking-wider text-sm transition-colors text-center shadow-[var(--shadow-blood)]"
+                    >
+                      Criar Conta de Atleta
+                    </a>
                   </div>
-
-                  <form onSubmit={authMode === "login" ? handleLogin : handleRegister} className="grid gap-6">
-                    {authMode === "register" && (
-                      <div className="grid gap-2">
-                        <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">Nome Completo</span>
-                        <div className="relative">
-                          <User className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                          <input
-                            type="text"
-                            required
-                            placeholder="Seu nome oficial de atleta"
-                            value={nameAuth}
-                            onChange={(e) => setNameAuth(e.target.value)}
-                            className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid gap-2">
-                      <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">E-mail</span>
-                      <div className="relative">
-                        <Mail className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                        <input
-                          type="email"
-                          required
-                          placeholder="exemplo@email.com"
-                          value={emailAuth}
-                          onChange={(e) => setEmailAuth(e.target.value)}
-                          className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                        />
-                      </div>
-                    </div>
-
-                    {authMode === "register" && (
-                      <div className="grid gap-2">
-                        <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">WhatsApp / Celular</span>
-                        <div className="relative">
-                          <Phone className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                          <input
-                            type="tel"
-                            placeholder="(85) 99999-0000"
-                            value={phoneAuth}
-                            onChange={(e) => setPhoneAuth(e.target.value)}
-                            className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid gap-2">
-                      <span className="text-[0.65rem] tracking-[0.25em] text-muted-foreground uppercase">Senha</span>
-                      <div className="relative">
-                        <Lock className="absolute left-3 top-3.5 size-4 text-muted-foreground" />
-                        <input
-                          type="password"
-                          required
-                          placeholder="Mínimo 6 caracteres"
-                          value={passwordAuth}
-                          onChange={(e) => setPasswordAuth(e.target.value)}
-                          className="w-full border border-border bg-background/60 pl-10 pr-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-gold"
-                        />
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={enviandoAuth}
-                      className="font-display w-full py-4 bg-blood hover:bg-blood-glow text-primary-foreground text-lg tracking-widest uppercase transition-colors flex items-center justify-center gap-2 shadow-[var(--shadow-blood)] disabled:opacity-60 mt-2"
-                    >
-                      {enviandoAuth ? (
-                        <>
-                          <Loader2 className="size-5 animate-spin" /> Processando...
-                        </>
-                      ) : (
-                        <>
-                          <Check className="size-5" /> {authMode === "login" ? "Entrar" : "Criar Conta"}
-                        </>
-                      )}
-                    </button>
-                  </form>
                 </SpotlightArea>
               </motion.div>
             )}

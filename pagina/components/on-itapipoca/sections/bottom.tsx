@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useScroll, useTransform } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Instagram, Youtube, Minus, Plus, MapPin } from "lucide-react";
 import { evento, faq, lotes } from "@/app/on-itapipoca/data/event";
 import { MagneticButton, Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
@@ -73,6 +73,19 @@ function AtletaCard({
 }
 
 export function Inscricao() {
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.authenticated && data.user) {
+          setUser(data.user);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <section id="inscricao" className="mx-auto max-w-6xl px-6 py-28 sm:py-36">
       <Reveal>
@@ -122,7 +135,7 @@ export function Inscricao() {
               </ul>
 
               <MagneticButton
-                href="#inscricao"
+                href={user ? "#formulario" : "/on-itapipoca/cadastro"}
                 variant={l.destaque ? "primary" : "ghost"}
                 className="mt-8 w-full text-base"
               >
@@ -186,6 +199,19 @@ export function CtaFinal() {
   const y = useTransform(scrollYProgress, [0, 1], [120, 0]);
   const opacity = useTransform(scrollYProgress, [0, 0.6], [0.2, 1]);
 
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.authenticated && data.user) {
+          setUser(data.user);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <section ref={ref} className="relative overflow-hidden px-6 py-32 text-center sm:py-44">
       <div className="pointer-events-none absolute inset-x-0 top-1/2 h-96 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,color-mix(in_oklab,var(--blood)_20%,transparent),transparent_70%)]" />
@@ -198,8 +224,24 @@ export function CtaFinal() {
         <span className="text-stroke">NO TATAME</span>
       </motion.h2>
       <Reveal delay={0.1}>
-        <div className="relative mt-12 flex justify-center">
-          <MagneticButton href="#inscricao">Fazer minha inscrição</MagneticButton>
+        <div className="relative mt-12 flex justify-center gap-4 flex-wrap">
+          {user ? (
+            <MagneticButton href="#formulario">Acessar Área do Atleta</MagneticButton>
+          ) : (
+            <>
+              <MagneticButton
+                href="/on-itapipoca/login"
+                variant="ghost"
+              >
+                Acessar Conta
+              </MagneticButton>
+              <MagneticButton
+                href="/on-itapipoca/cadastro"
+              >
+                Fazer minha inscrição
+              </MagneticButton>
+            </>
+          )}
         </div>
       </Reveal>
     </section>

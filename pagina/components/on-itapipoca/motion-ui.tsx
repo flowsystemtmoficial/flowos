@@ -287,11 +287,13 @@ export function MagneticButton({
   href,
   variant = "primary",
   className,
+  onClick,
 }: {
   children: ReactNode;
   href: string;
   variant?: "primary" | "ghost";
   className?: string;
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const x = useSpring(useMotionValue(0), { stiffness: 250, damping: 18 });
@@ -301,6 +303,7 @@ export function MagneticButton({
     <motion.a
       ref={ref}
       href={href}
+      onClick={onClick}
       style={{ x, y }}
       onPointerMove={(e) => {
         const r = ref.current?.getBoundingClientRect();
