@@ -358,12 +358,11 @@ async function syncMemberPaymentStatus(memberId) {
     console.error(`[FitFlow Billing Sync] Erro ao sincronizar status de pagamento do membro ${memberId}:`, err.message);
   }
 }
-
-
 export const fitflowQueries = {
   'cts:debugListOrgs': async (req, args) => {
-    const res = await fitflowPool.query('SELECT id, slug, subdomain, name, status FROM organizations');
-    return res.rows;
+    const orgs = await fitflowPool.query('SELECT id, slug, subdomain, name, status FROM organizations');
+    const events = await fitflowPool.query('SELECT id, organization_id, title FROM fit_events');
+    return { orgs: orgs.rows, events: events.rows };
   },
 
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
