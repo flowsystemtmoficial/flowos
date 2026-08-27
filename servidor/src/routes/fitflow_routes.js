@@ -85,11 +85,16 @@ fitflowPool.query(`
       event_id UUID NOT NULL,
       student_id UUID NOT NULL,
       status VARCHAR(50) NOT NULL DEFAULT 'pending',
+      payment_id UUID,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW(),
       CONSTRAINT fit_event_registrations_unique UNIQUE (event_id, student_id)
     )
-  `).catch(err => {
+  `).then(() => {
+    fitflowPool.query(`ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS payment_id UUID`).catch(err => {
+      console.error('[FitFlow Server] Erro ao garantir coluna payment_id em fit_event_registrations:', err.message);
+    });
+  }).catch(err => {
     console.error('[FitFlow Server] Erro ao criar tabela fit_event_registrations:', err.message);
   });
 }).catch(err => {
@@ -3531,11 +3536,13 @@ export const fitflowMutations = {
 
     // 1. Resolver o evento "OPEM ITAPIPOCA"
     let eventRes = await fitflowPool.query(
-      `SELECT id, organization_id FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
+      `SELECT id, organization_id, price_cents, title FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
     );
 
     let eventId;
     let orgId;
+    let priceCents = 0;
+    let eventTitle = '';
 
     if (eventRes.rows.length === 0) {
       console.log('[FitFlow Server] Evento OPEM ITAPIPOCA não encontrado. Buscando organização para criar evento de teste...');
@@ -3551,14 +3558,18 @@ export const fitflowMutations = {
         `INSERT INTO fit_events 
          (id, organization_id, title, type, visibility, starts_at, price_cents, requires_approval, created_at, updated_at)
          VALUES (uuid_generate_v4(), $1, 'OPEM ITAPIPOCA 2026', 'tournament', 'public', $2, 4500, false, NOW(), NOW())
-         RETURNING id, organization_id`,
+         RETURNING id, organization_id, price_cents, title`,
         [orgId, new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)] // +90 dias
       );
       eventId = newEventRes.rows[0].id;
+      priceCents = 4500;
+      eventTitle = 'OPEM ITAPIPOCA 2026';
       console.log(`[FitFlow Server] ✅ Evento de testes OPEM ITAPIPOCA criado com ID: ${eventId}`);
     } else {
       eventId = eventRes.rows[0].id;
       orgId = eventRes.rows[0].organization_id;
+      priceCents = parseInt(eventRes.rows[0].price_cents || 0);
+      eventTitle = eventRes.rows[0].title || 'OPEM ITAPIPOCA 2026';
     }
 
     // 2. Buscar ou criar o aluno (membro) na organização
@@ -3601,17 +3612,171 @@ export const fitflowMutations = {
          modality = EXCLUDED.modality, 
          notes = EXCLUDED.notes, 
          updated_at = NOW()
-       RETURNING id`,
+       RETURNING id, payment_id, status`,
       [eventId, studentId, faixa || null, academia || null, peso || null, modalidade || null, observacoes || null]
     );
+
+    const registrationId = regRes.rows[0].id;
+    let existingPaymentId = regRes.rows[0].payment_id;
+
+    if (regRes.rows[0].status === 'paid') {
+      return {
+        success: true,
+        registrationId,
+        eventId,
+        studentId,
+        isPaid: true
+      };
+    }
+
+    let paymentId = existingPaymentId;
+    let paymentData = null;
+
+    if (priceCents > 0) {
+      // 4. Buscar token da organização para o Mercado Pago
+      const orgRes = await fitflowPool.query(
+        `SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1`,
+        [orgId]
+      );
+      const orgAccessToken = orgRes.rows[0]?.mercadopago_access_token;
+      const tokenToUse = orgAccessToken || process.env.MP_TOKEN_1;
+
+      if (!tokenToUse) {
+        throw new Error('Chaves de pagamento não configuradas.');
+      }
+
+      // Se o payment_id já existe, busca o pagamento no banco
+      if (paymentId) {
+        const payRes = await fitflowPool.query(`SELECT * FROM payments WHERE id = $1 LIMIT 1`, [paymentId]);
+        if (payRes.rows.length > 0) {
+          const pay = payRes.rows[0];
+          // Se o pagamento já foi pago, atualiza a inscrição para 'paid'
+          if (pay.status === 'paid') {
+            await fitflowPool.query(`UPDATE fit_event_registrations SET status = 'paid', updated_at = NOW() WHERE id = $1`, [registrationId]);
+            return {
+              success: true,
+              registrationId,
+              eventId,
+              studentId,
+              isPaid: true
+            };
+          }
+          
+          // Se já tem Pix gerado recentemente (últimos 30 minutos), reutiliza
+          const now = new Date();
+          const isRecentlyUpdated = pay.updated_at && (now - new Date(pay.updated_at) < 30 * 60 * 1000);
+          if (pay.mercadopago_qr_code && pay.mercadopago_qr_code_base64 && isRecentlyUpdated) {
+            paymentData = {
+              mpPaymentId: pay.mercadopago_payment_id,
+              qrCode: pay.mercadopago_qr_code,
+              qrCodeBase64: pay.mercadopago_qr_code_base64,
+              ticketUrl: pay.mercadopago_ticket_url
+            };
+          }
+        }
+      }
+
+      // Se não temos dados de pagamento válidos ainda, cria ou gera no Mercado Pago
+      if (!paymentData) {
+        if (!paymentId) {
+          // Cria uma nova fatura na tabela payments do db_fitflow
+          const payInsert = await fitflowPool.query(
+            `INSERT INTO payments 
+             (id, organization_id, member_id, reference_month, type, expected_amount, paid_amount, due_date, status, notes, created_at, updated_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, 'event', $4, 0, NOW() + INTERVAL '1 day', 'pending', $5, NOW(), NOW())
+             RETURNING id`,
+            [orgId, studentId, new Date().toISOString().substring(0, 7), priceCents, `Inscrição Evento: ${eventTitle}`]
+          );
+          paymentId = payInsert.rows[0].id;
+
+          // Associa a inscrição ao pagamento
+          await fitflowPool.query(
+            `UPDATE fit_event_registrations SET payment_id = $1, updated_at = NOW() WHERE id = $2`,
+            [paymentId, registrationId]
+          );
+        }
+
+        // Gera o Pix no Mercado Pago
+        const amount = parseFloat(priceCents) / 100;
+        const description = `Inscrição Evento: ${eventTitle} - FitFlow`;
+        let qrCode = '';
+        let qrCodeBase64 = '';
+        let mpPaymentId = '';
+        let ticketUrl = '';
+
+        if (tokenToUse.startsWith('APP_USR-fake') || tokenToUse.startsWith('TEST-fake') || tokenToUse === 'fake' || tokenToUse.includes('fake')) {
+          mpPaymentId = 'fake_event_payment_' + Date.now();
+          qrCode = '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fake-event-pix';
+          qrCodeBase64 = 'fake_base64_data';
+          ticketUrl = `https://www.mercadopago.com.br/payments/${mpPaymentId}/ticket?csrf_token=fake`;
+        } else {
+          const idempotencyKey = crypto.randomUUID();
+          const firstName = nome.split(' ')[0] || 'Atleta';
+          const lastName = nome.split(' ').slice(1).join(' ') || 'FitFlow';
+          const response = await fetch('https://api.mercadopago.com/v1/payments', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${tokenToUse}`,
+              'Content-Type': 'application/json',
+              'X-Idempotency-Key': idempotencyKey
+            },
+            body: JSON.stringify({
+              transaction_amount: amount,
+              description: description,
+              payment_method_id: 'pix',
+              external_reference: paymentId,
+              payer: {
+                email: email || 'atleta@fitflow.com.br',
+                first_name: firstName,
+                last_name: lastName
+              }
+            })
+          });
+
+          if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`MercadoPago API error: ${errText}`);
+          }
+
+          const data = await response.json();
+          mpPaymentId = data.id.toString();
+          qrCode = data.point_of_interaction.transaction_data.qr_code;
+          qrCodeBase64 = data.point_of_interaction.transaction_data.qr_code_base64;
+          ticketUrl = data.point_of_interaction.transaction_data.ticket_url;
+        }
+
+        // Salva os dados de pagamento na fatura do aluno/evento
+        await fitflowPool.query(
+          `UPDATE payments 
+           SET mercadopago_payment_id = $1, mercadopago_qr_code = $2, mercadopago_qr_code_base64 = $3, mercadopago_ticket_url = $4, payment_method = 'pix', updated_at = NOW()
+           WHERE id = $5`,
+          [mpPaymentId, qrCode, qrCodeBase64, ticketUrl, paymentId]
+        );
+
+        paymentData = {
+          mpPaymentId,
+          qrCode,
+          qrCodeBase64,
+          ticketUrl
+        };
+      }
+    }
 
     console.log(`[FitFlow Server] ✅ Atleta ${nome} inscrito com sucesso no evento ${eventId}`);
 
     return {
       success: true,
-      registrationId: regRes.rows[0].id,
+      registrationId,
       eventId,
-      studentId
+      studentId,
+      isPaid: priceCents === 0,
+      paymentId,
+      amount: priceCents / 100,
+      pixQrCode: paymentData?.qrCode,
+      mercadopagoQrCode: paymentData?.qrCode,
+      mercadopagoQrCodeBase64: paymentData?.qrCodeBase64,
+      mercadopagoTicketUrl: paymentData?.ticketUrl,
+      pixCopiaECola: paymentData?.qrCode
     };
   }
 };

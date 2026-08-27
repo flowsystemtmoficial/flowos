@@ -107,6 +107,7 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
     await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS weight VARCHAR(50)');
     await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS modality VARCHAR(100)');
     await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS notes TEXT');
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS payment_id UUID');
     console.log('[FitFlowDB] Colunas de inscrição verificadas na tabela fit_event_registrations.');
   } catch (err) {
     console.error('[FitFlowDB] Erro ao adicionar colunas de inscrição na tabela fit_event_registrations:', err.message);
