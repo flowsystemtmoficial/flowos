@@ -68,25 +68,21 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
       _allowCoupons = e['allowCoupons'] as bool? ?? false;
       _coverUrl = e['coverUrl'] as String?;
       _coverStorageId = e['coverStorageId'] as String?;
-      if (e['startsAt'] != null) {
-        _startsAt = DateTime.fromMillisecondsSinceEpoch(
-          (e['startsAt'] as num).toInt(),
-        );
+      final tsStartsAt = _parseTimestamp(e['startsAt']);
+      if (tsStartsAt != null) {
+        _startsAt = DateTime.fromMillisecondsSinceEpoch(tsStartsAt);
       }
-      if (e['endsAt'] != null) {
-        _endsAt = DateTime.fromMillisecondsSinceEpoch(
-          (e['endsAt'] as num).toInt(),
-        );
+      final tsEndsAt = _parseTimestamp(e['endsAt']);
+      if (tsEndsAt != null) {
+        _endsAt = DateTime.fromMillisecondsSinceEpoch(tsEndsAt);
       }
-      if (e['registrationOpensAt'] != null) {
-        _registrationOpensAt = DateTime.fromMillisecondsSinceEpoch(
-          (e['registrationOpensAt'] as num).toInt(),
-        );
+      final tsRegOpensAt = _parseTimestamp(e['registrationOpensAt']);
+      if (tsRegOpensAt != null) {
+        _registrationOpensAt = DateTime.fromMillisecondsSinceEpoch(tsRegOpensAt);
       }
-      if (e['registrationClosesAt'] != null) {
-        _registrationClosesAt = DateTime.fromMillisecondsSinceEpoch(
-          (e['registrationClosesAt'] as num).toInt(),
-        );
+      final tsRegClosesAt = _parseTimestamp(e['registrationClosesAt']);
+      if (tsRegClosesAt != null) {
+        _registrationClosesAt = DateTime.fromMillisecondsSinceEpoch(tsRegClosesAt);
       }
     }
   }
@@ -1137,5 +1133,12 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
         });
       }
     }
+  }
+
+  int? _parseTimestamp(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
+    return null;
   }
 }

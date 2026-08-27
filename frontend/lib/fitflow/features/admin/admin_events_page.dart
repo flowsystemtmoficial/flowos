@@ -349,12 +349,8 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
                         Expanded(
                           child: Text(
                             _formatDate(
-                              event['startsAt'] != null
-                                  ? (event['startsAt'] as num).toInt()
-                                  : null,
-                              endsAt: event['endsAt'] != null
-                                  ? (event['endsAt'] as num).toInt()
-                                  : null,
+                              _parseTimestamp(event['startsAt']),
+                              endsAt: _parseTimestamp(event['endsAt']),
                             ),
                             style: const TextStyle(
                               color: Colors.white54,
@@ -553,5 +549,12 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
         ),
       ),
     );
+  }
+
+  int? _parseTimestamp(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
+    return null;
   }
 }

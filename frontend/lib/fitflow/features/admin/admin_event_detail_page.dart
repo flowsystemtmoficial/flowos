@@ -340,8 +340,8 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     return Column(
       children: [
         _infoTile(Icons.calendar_today_outlined, 'Quando', _formatDateFull(
-          event['startsAt'] != null ? (event['startsAt'] as num).toInt() : null,
-          endsAt: event['endsAt'] != null ? (event['endsAt'] as num).toInt() : null,
+          _parseTimestamp(event['startsAt']),
+          endsAt: _parseTimestamp(event['endsAt']),
         )),
         if (event['location'] != null && (event['location'] as String).isNotEmpty)
           _infoTile(Icons.place_outlined, 'Onde', event['location']),
@@ -796,5 +796,12 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
         ),
       ],
     );
+  }
+
+  int? _parseTimestamp(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
+    return null;
   }
 }
