@@ -797,11 +797,11 @@ class _AddStudentDialogState extends ConsumerState<_AddStudentDialog> {
       ],
     );
   }
+}
 
-  int? _parseTimestamp(dynamic value) {
-    if (value == null) return null;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
-    return null;
-  }
+int? _parseTimestamp(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
+  return null;
 }
