@@ -276,8 +276,8 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
         ),
         actions: [
           if (_isSaving)
-            const Padding(
-              padding: EdgeInsets.all(16),
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: SizedBox(
                 width: 20,
                 height: 20,
@@ -558,7 +558,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: _orange, width: 1.5),
+          borderSide: BorderSide(color: _orange, width: 1.5),
         ),
         errorStyle: const TextStyle(color: Color(0xFFEF5350)),
         contentPadding: const EdgeInsets.symmetric(
@@ -938,7 +938,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
                       ),
                     ),
                   ] else if (_isUploadingCover) ...[
-                    const Center(
+                    Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -952,8 +952,8 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
                               ),
                             ),
                           ),
-                          SizedBox(height: 12),
-                          Text(
+                          const SizedBox(height: 12),
+                          const Text(
                             'Enviando imagem...',
                             style: TextStyle(
                               color: Colors.white54,
@@ -1041,7 +1041,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
                 ),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
                   color: _orange,
                 ),
@@ -1052,7 +1052,7 @@ class _AdminEventFormPageState extends ConsumerState<AdminEventFormPage> {
                 onTap: () => context.pop(ImageSource.gallery),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(Icons.camera_alt_outlined, color: _orange),
+                leading: Icon(Icons.camera_alt_outlined, color: _orange),
                 title: const Text(
                   'Tirar Foto',
                   style: TextStyle(color: Colors.white),
