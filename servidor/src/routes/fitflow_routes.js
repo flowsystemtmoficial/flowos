@@ -1978,7 +1978,7 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
     const result = await fitflowPool.query(
-      `SELECT r.id as reg_id, r.status, m.id as member_id, m.name, m.email, m.photo_url 
+      `SELECT r.id as reg_id, r.status, r.belt, r.academy, r.weight, r.modality, r.notes, m.id as member_id, m.name, m.email, m.photo_url 
        FROM fit_event_registrations r 
        JOIN members m ON r.student_id = m.id 
        WHERE r.event_id = $1 
@@ -1989,6 +1989,11 @@ export const fitflowQueries = {
     return result.rows.map(r => ({
       _id: r.reg_id,
       status: r.status,
+      belt: r.belt || '',
+      academy: r.academy || '',
+      weight: r.weight || '',
+      modality: r.modality || '',
+      notes: r.notes || '',
       student: {
         _id: r.member_id,
         name: r.name,

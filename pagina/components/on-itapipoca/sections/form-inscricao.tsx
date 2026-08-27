@@ -96,12 +96,31 @@ export function FormInscricao() {
     }
 
     setEnviando(true);
-    await new Promise((r) => setTimeout(r, 900));
-    setEnviando(false);
-    setConfirmado(parsed.data);
-    toast.success("Inscrição registrada!", {
-      description: `Enviamos a confirmação para ${parsed.data.email}.`,
-    });
+    try {
+      const res = await fetch("/api/register-athlete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(parsed.data),
+      });
+
+      const result = await res.json();
+
+      if (!res.ok || !result.success) {
+        throw new Error(result.error || "Ocorreu um erro ao processar sua inscrição.");
+      }
+
+      setConfirmado(parsed.data);
+      toast.success("Inscrição registrada!", {
+        description: `Enviamos a confirmação para ${parsed.data.email}.`,
+      });
+    } catch (err: any) {
+      console.error("[FormInscricao] Erro ao enviar:", err);
+      toast.error(err.message || "Não foi possível enviar a inscrição. Tente novamente mais tarde.");
+    } finally {
+      setEnviando(false);
+    }
   };
 
   return (

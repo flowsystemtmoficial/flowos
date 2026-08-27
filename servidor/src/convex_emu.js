@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { pool } from './db.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
+import { fitflowPool } from './db_fitflow.js';
 
 // Import local route modules
 import { grillQueries, grillMutations, grillActions } from './routes/grill_routes.js';
@@ -98,6 +99,17 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
     console.log('[MasterDB] Coluna lifecycle_status verificada na tabela gt_trackers.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar coluna lifecycle_status na tabela gt_trackers:', err.message);
+  }
+
+  try {
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS belt VARCHAR(50)');
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS academy VARCHAR(100)');
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS weight VARCHAR(50)');
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS modality VARCHAR(100)');
+    await fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS notes TEXT');
+    console.log('[FitFlowDB] Colunas de inscrição verificadas na tabela fit_event_registrations.');
+  } catch (err) {
+    console.error('[FitFlowDB] Erro ao adicionar colunas de inscrição na tabela fit_event_registrations:', err.message);
   }
 })();
 

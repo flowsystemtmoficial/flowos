@@ -523,6 +523,19 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     final email = student?['email'] ?? '';
     final avatarUrl = student?['avatarUrl'] as String?;
 
+    final belt = reg['belt'] as String? ?? '';
+    final academy = reg['academy'] as String? ?? '';
+    final weight = reg['weight'] as String? ?? '';
+    final modality = reg['modality'] as String? ?? '';
+    final notes = reg['notes'] as String? ?? '';
+
+    final details = [
+      if (academy.isNotEmpty) academy,
+      if (belt.isNotEmpty) 'Faixa $belt',
+      if (modality.isNotEmpty) modality,
+      if (weight.isNotEmpty) '$weight kg',
+    ];
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -549,6 +562,22 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
                 Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                 if (email.isNotEmpty)
                   Text(email, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                if (details.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      details.join(' • '),
+                      style: TextStyle(color: _primary.withValues(alpha: 0.85), fontSize: 11, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                if (notes.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Obs: $notes',
+                      style: const TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic),
+                    ),
+                  ),
               ],
             ),
           ),
