@@ -3110,6 +3110,62 @@ export const fitflowMutations = {
     }
 
     return { success: true };
+  },
+
+  // platformSubscription:markAsPaid — aprovação manual de faturas FitFlow para desenvolvimento/testes
+  'platformSubscription:markAsPaid': async (req, args) => {
+    const { subscriptionPaymentId } = args;
+    if (!subscriptionPaymentId) throw new Error('ID do pagamento é obrigatório');
+
+    const invoiceRes = await fitflowPool.query(
+      'SELECT * FROM fit_invoices WHERE id = $1 LIMIT 1',
+      [subscriptionPaymentId]
+    );
+
+    if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada');
+    const invoice = invoiceRes.rows[0];
+
+    if (invoice.status === 'paid') return { success: true };
+
+    // Inicia atualização
+    await fitflowPool.query(
+      "UPDATE fit_invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
+      [subscriptionPaymentId]
+    );
+
+    if (invoice.plan_name === 'site-addon') {
+      await fitflowPool.query(
+        "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
+        [invoice.organization_id]
+      );
+    } else if (invoice.plan_name === 'events-addon') {
+      await fitflowPool.query(
+        "UPDATE organizations SET events_enabled = TRUE WHERE id = $1",
+        [invoice.organization_id]
+      );
+    } else {
+      await fitflowPool.query(
+        "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
+        [invoice.plan_name, invoice.organization_id]
+      );
+    }
+
+    return { success: true };
+  },
+
+  'fit_billing:deleteInvoice': async (req, args) => {
+    const { invoiceId } = args;
+    if (!invoiceId) {
+      throw new Error('ID da fatura é obrigatório');
+    }
+
+    try {
+      await fitflowPool.query('DELETE FROM fit_invoices WHERE id = $1', [invoiceId]);
+      return true;
+    } catch (e) {
+      console.error('[FitFlow Convex Emu] Erro ao deletar fatura:', e.message);
+      throw e;
+    }
   }
 };
 
@@ -3224,46 +3280,6 @@ export const fitflowActions = {
     };
   },
 
-  // platformSubscription:markAsPaid — aprovação manual de faturas FitFlow para desenvolvimento/testes
-  'platformSubscription:markAsPaid': async (req, args) => {
-    const { subscriptionPaymentId } = args;
-    if (!subscriptionPaymentId) throw new Error('ID do pagamento é obrigatório');
-
-    const invoiceRes = await fitflowPool.query(
-      'SELECT * FROM fit_invoices WHERE id = $1 LIMIT 1',
-      [subscriptionPaymentId]
-    );
-
-    if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada');
-    const invoice = invoiceRes.rows[0];
-
-    if (invoice.status === 'paid') return { success: true };
-
-    // Inicia atualização
-    await fitflowPool.query(
-      "UPDATE fit_invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
-      [subscriptionPaymentId]
-    );
-
-    if (invoice.plan_name === 'site-addon') {
-      await fitflowPool.query(
-        "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
-        [invoice.organization_id]
-      );
-    } else if (invoice.plan_name === 'events-addon') {
-      await fitflowPool.query(
-        "UPDATE organizations SET events_enabled = TRUE WHERE id = $1",
-        [invoice.organization_id]
-      );
-    } else {
-      await fitflowPool.query(
-        "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
-        [invoice.plan_name, invoice.organization_id]
-      );
-    }
-
-    return { success: true };
-  },
 
   // platformAddon:getSiteStatus — retorna se o add-on Site está ativo para a academia
   'platformAddon:getSiteStatus': async (req, args) => {
@@ -3716,21 +3732,6 @@ export const fitflowActions = {
     } catch (e) {
       console.error('[FitFlow Payments MP] Erro ao criar pagamento Pix:', e.message);
       throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
-    }
-  },
-
-  'fit_billing:deleteInvoice': async (req, args) => {
-    const { invoiceId } = args;
-    if (!invoiceId) {
-      throw new Error('ID da fatura é obrigatório');
-    }
-
-    try {
-      await fitflowPool.query('DELETE FROM fit_invoices WHERE id = $1', [invoiceId]);
-      return true;
-    } catch (e) {
-      console.error('[FitFlow Convex Emu] Erro ao deletar fatura:', e.message);
-      throw e;
     }
   }
 };
