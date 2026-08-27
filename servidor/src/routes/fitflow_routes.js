@@ -361,6 +361,11 @@ async function syncMemberPaymentStatus(memberId) {
 
 
 export const fitflowQueries = {
+  'cts:debugListOrgs': async (req, args) => {
+    const res = await fitflowPool.query('SELECT id, slug, subdomain, name, status FROM organizations');
+    return res.rows;
+  },
+
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
   'auth:checkLoginStatus': async (req, args) => {
     const { email } = args;
