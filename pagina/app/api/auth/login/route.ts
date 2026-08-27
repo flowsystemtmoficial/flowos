@@ -15,6 +15,13 @@ export async function POST(req: Request) {
     const backendUrl = process.env.FITFLOW_API_URL || 'https://api.fgaos.com.br';
     console.log(`[API Next.js Auth] Efetuando login de atleta no backend: ${backendUrl}`);
 
+    const isProduction = backendUrl.includes('fgaos.com.br');
+    const subdomain = process.env.NEXT_PUBLIC_ORGANIZATION_SLUG || 
+                      process.env.ORGANIZATION_SLUG || 
+                      (isProduction ? 'ctjhowntopteam' : 'irongym');
+
+    console.log(`[API Next.js Auth] Usando subdomínio/slug da organização: ${subdomain}`);
+
     const response = await fetch(`${backendUrl}/api/mutation`, {
       method: 'POST',
       headers: {
@@ -25,7 +32,7 @@ export async function POST(req: Request) {
         args: {
           email,
           password,
-          subdomain: 'irongym' // Permite autenticação dentro da organização Iron Gym
+          subdomain
         },
       }),
     });
