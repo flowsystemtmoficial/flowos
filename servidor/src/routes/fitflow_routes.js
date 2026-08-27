@@ -3332,8 +3332,10 @@ export const fitflowMutations = {
 
     let coverUrl = null;
     if (coverStorageId) {
-      const baseUrl = req.protocol + '://' + req.get('host');
-      coverUrl = `${baseUrl}/api/storage/${coverStorageId}`;
+      const finalProtocol = req.headers['x-forwarded-proto'] || req.protocol;
+      const host = req.headers['x-forwarded-host'] || req.get('host');
+      const baseUrl = `${finalProtocol}://${host}`;
+      coverUrl = `${baseUrl}/uploads/${coverStorageId}`;
     }
 
     const result = await fitflowPool.query(
@@ -3378,8 +3380,10 @@ export const fitflowMutations = {
 
     let coverUrl = check.rows[0].cover_url;
     if (coverStorageId && coverStorageId !== check.rows[0].cover_storage_id) {
-      const baseUrl = req.protocol + '://' + req.get('host');
-      coverUrl = `${baseUrl}/api/storage/${coverStorageId}`;
+      const finalProtocol = req.headers['x-forwarded-proto'] || req.protocol;
+      const host = req.headers['x-forwarded-host'] || req.get('host');
+      const baseUrl = `${finalProtocol}://${host}`;
+      coverUrl = `${baseUrl}/uploads/${coverStorageId}`;
     }
 
     const result = await fitflowPool.query(
