@@ -53,9 +53,51 @@ fitflowPool.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"').then(() => {
   });
 }).catch(err => {
   console.error('[FitFlow Server] Erro ao instalar extensão uuid-ossp:', err.message);
+});// Garantir colunas de whitelabel na tabela organizations
+// Garantir tabelas de eventos e inscritos
+fitflowPool.query(`
+  CREATE TABLE IF NOT EXISTS fit_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    organization_id UUID NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    type VARCHAR(50) NOT NULL DEFAULT 'graduation',
+    visibility VARCHAR(50) NOT NULL DEFAULT 'internal',
+    starts_at BIGINT NOT NULL,
+    ends_at BIGINT,
+    registration_opens_at BIGINT,
+    registration_closes_at BIGINT,
+    location VARCHAR(255),
+    capacity INTEGER,
+    price_cents INTEGER,
+    requires_approval BOOLEAN DEFAULT FALSE,
+    allow_coupons BOOLEAN DEFAULT FALSE,
+    cover_storage_id VARCHAR(255),
+    cover_url TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'draft',
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+  )
+`).then(() => {
+  fitflowPool.query(`
+    CREATE TABLE IF NOT EXISTS fit_event_registrations (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      event_id UUID NOT NULL,
+      student_id UUID NOT NULL,
+      status VARCHAR(50) NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW(),
+      CONSTRAINT fit_event_registrations_unique UNIQUE (event_id, student_id)
+    )
+  `).catch(err => {
+    console.error('[FitFlow Server] Erro ao criar tabela fit_event_registrations:', err.message);
+  });
+}).catch(err => {
+  console.error('[FitFlow Server] Erro ao criar tabela fit_events:', err.message);
 });
 
 // Garantir colunas de whitelabel na tabela organizations
+
 fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS app_name VARCHAR(100)').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna app_name em organizations:', err.message);
 });
@@ -1848,6 +1890,112 @@ export const fitflowQueries = {
       console.error('[FitFlow Convex Emu] Erro ao buscar todas as faturas:', e.message);
       return [];
     }
+  },
+
+  // events:listByCT — listar eventos do CT
+  'events:listByCT': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) return [];
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM fit_events WHERE organization_id = $1 ORDER BY starts_at DESC',
+      [user.organization_id]
+    );
+    return result.rows.map(r => toConvex(r));
+  },
+
+  // events:getById — obter evento por id
+  'events:getById': async (req, args) => {
+    const { id } = args;
+    if (!id) throw new Error('ID é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const result = await fitflowPool.query(
+      'SELECT * FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    return result.rows[0] ? toConvex(result.rows[0]) : null;
+  },
+
+  // events:getEventStats — obter estatísticas de inscrições e receita de um evento
+  'events:getEventStats': async (req, args) => {
+    const { eventId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    // Verifica se o evento pertence ao CT
+    const evCheck = await fitflowPool.query(
+      'SELECT id, price_cents FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [eventId, user.organization_id]
+    );
+    if (evCheck.rows.length === 0) throw new Error('Evento não encontrado ou não pertence a este CT.');
+
+    const priceCents = evCheck.rows[0].price_cents || 0;
+
+    // Busca contagem por status
+    const result = await fitflowPool.query(
+      `SELECT status, COUNT(*) as count 
+       FROM fit_event_registrations 
+       WHERE event_id = $1 
+       GROUP BY status`,
+      [eventId]
+    );
+
+    const counts = {
+      confirmed: 0,
+      pending: 0,
+      cancelled: 0,
+      checkedIn: 0,
+    };
+
+    for (const row of result.rows) {
+      if (row.status === 'confirmed') counts.confirmed = parseInt(row.count);
+      else if (row.status === 'pending') counts.pending = parseInt(row.count);
+      else if (row.status === 'cancelled') counts.cancelled = parseInt(row.count);
+      else if (row.status === 'checked_in') counts.checkedIn = parseInt(row.count);
+    }
+
+    // Calcula receita
+    const paidCount = counts.confirmed + counts.checkedIn;
+    const totalRevenueCents = paidCount * priceCents;
+
+    return {
+      confirmed: counts.confirmed,
+      pending: counts.pending,
+      cancelled: counts.cancelled,
+      checkedIn: counts.checkedIn,
+      totalRevenueCents: totalRevenueCents,
+    };
+  },
+
+  // events:listRegistrations — listar inscrições de alunos em um evento
+  'events:listRegistrations': async (req, args) => {
+    const { eventId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const result = await fitflowPool.query(
+      `SELECT r.id as reg_id, r.status, m.id as member_id, m.name, m.email, m.photo_url 
+       FROM fit_event_registrations r 
+       JOIN members m ON r.student_id = m.id 
+       WHERE r.event_id = $1 
+       ORDER BY m.name ASC`,
+      [eventId]
+    );
+
+    return result.rows.map(r => ({
+      _id: r.reg_id,
+      status: r.status,
+      student: {
+        _id: r.member_id,
+        name: r.name,
+        email: r.email,
+        avatarUrl: r.photo_url
+      }
+    }));
   }
 };
 
@@ -3733,5 +3881,202 @@ export const fitflowActions = {
       console.error('[FitFlow Payments MP] Erro ao criar pagamento Pix:', e.message);
       throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
     }
+  },
+
+  // events:createEvent — criar novo evento no CT
+  'events:createEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const {
+      title, visibility, startsAt, requiresApproval, allowCoupons, type,
+      coverStorageId, description, location, endsAt, registrationOpensAt,
+      registrationClosesAt, priceCents, capacity
+    } = args;
+
+    if (!title) throw new Error('Título é obrigatório.');
+    if (!startsAt) throw new Error('Data de início é obrigatória.');
+
+    let coverUrl = null;
+    if (coverStorageId) {
+      const baseUrl = req.protocol + '://' + req.get('host');
+      coverUrl = `${baseUrl}/api/storage/${coverStorageId}`;
+    }
+
+    const result = await fitflowPool.query(
+      `INSERT INTO fit_events (
+        organization_id, title, description, type, visibility, starts_at, ends_at,
+        registration_opens_at, registration_closes_at, location, capacity, price_cents,
+        requires_approval, allow_coupons, cover_storage_id, cover_url, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'draft')
+      RETURNING *`,
+      [
+        user.organization_id, title, description || null, type || 'graduation',
+        visibility || 'internal', startsAt, endsAt || null, registrationOpensAt || null,
+        registrationClosesAt || null, location || null, capacity || null, priceCents || null,
+        requiresApproval || false, allowCoupons || false, coverStorageId || null, coverUrl
+      ]
+    );
+
+    return toConvex(result.rows[0]);
+  },
+
+  // events:updateEvent — atualizar evento existente
+  'events:updateEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const {
+      id, title, visibility, startsAt, requiresApproval, allowCoupons,
+      coverStorageId, description, location, endsAt, registrationOpensAt,
+      registrationClosesAt, priceCents, capacity
+    } = args;
+
+    if (!id) throw new Error('ID do evento é obrigatório.');
+    if (!title) throw new Error('Título é obrigatório.');
+    if (!startsAt) throw new Error('Data de início é obrigatória.');
+
+    // Verifica se pertence ao CT
+    const check = await fitflowPool.query(
+      'SELECT id, cover_storage_id, cover_url FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    if (check.rows.length === 0) throw new Error('Evento não encontrado ou não autorizado.');
+
+    let coverUrl = check.rows[0].cover_url;
+    if (coverStorageId && coverStorageId !== check.rows[0].cover_storage_id) {
+      const baseUrl = req.protocol + '://' + req.get('host');
+      coverUrl = `${baseUrl}/api/storage/${coverStorageId}`;
+    }
+
+    const result = await fitflowPool.query(
+      `UPDATE fit_events SET 
+        title = $1, description = $2, visibility = $3, starts_at = $4, ends_at = $5,
+        registration_opens_at = $6, registration_closes_at = $7, location = $8,
+        capacity = $9, price_cents = $10, requires_approval = $11, allow_coupons = $12,
+        cover_storage_id = $13, cover_url = $14, updated_at = NOW()
+       WHERE id = $15 AND organization_id = $16
+       RETURNING *`,
+      [
+        title, description || null, visibility || 'internal', startsAt, endsAt || null,
+        registrationOpensAt || null, registrationClosesAt || null, location || null,
+        capacity || null, priceCents || null, requiresApproval || false, allowCoupons || false,
+        coverStorageId || null, coverUrl, id, user.organization_id
+      ]
+    );
+
+    return toConvex(result.rows[0]);
+  },
+
+  // events:publishEvent — publicar evento
+  'events:publishEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `UPDATE fit_events SET status = 'published', updated_at = NOW()
+       WHERE id = $1 AND organization_id = $2
+       RETURNING *`,
+      [id, user.organization_id]
+    );
+
+    if (result.rows.length === 0) throw new Error('Evento não encontrado.');
+    return { success: true };
+  },
+
+  // events:cancelEvent — cancelar evento
+  'events:cancelEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `UPDATE fit_events SET status = 'cancelled', updated_at = NOW()
+       WHERE id = $1 AND organization_id = $2
+       RETURNING *`,
+      [id, user.organization_id]
+    );
+
+    if (result.rows.length === 0) throw new Error('Evento não encontrado.');
+    
+    // Atualiza também os status das inscrições para cancelled
+    await fitflowPool.query(
+      `UPDATE fit_event_registrations SET status = 'cancelled', updated_at = NOW()
+       WHERE event_id = $1`,
+      [id]
+    );
+
+    return { success: true };
+  },
+
+  // events:completeEvent — marcar evento como concluído
+  'events:completeEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `UPDATE fit_events SET status = 'completed', updated_at = NOW()
+       WHERE id = $1 AND organization_id = $2
+       RETURNING *`,
+      [id, user.organization_id]
+    );
+
+    if (result.rows.length === 0) throw new Error('Evento não encontrado.');
+    return { success: true };
+  },
+
+  // events:deleteEvent — deletar evento
+  'events:deleteEvent': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { id } = args;
+    if (!id) throw new Error('ID é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `DELETE FROM fit_events WHERE id = $1 AND organization_id = $2 RETURNING id`,
+      [id, user.organization_id]
+    );
+
+    if (result.rows.length === 0) throw new Error('Evento não encontrado.');
+    return { success: true };
+  },
+
+  // events:registerStudentByAdmin — inscrever aluno manualmente
+  'events:registerStudentByAdmin': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { eventId, studentId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    if (!studentId) throw new Error('ID do aluno é obrigatório.');
+
+    // 1. Verifica se o evento pertence à organização
+    const evCheck = await fitflowPool.query(
+      'SELECT id FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [eventId, user.organization_id]
+    );
+    if (evCheck.rows.length === 0) throw new Error('Evento não encontrado.');
+
+    const status = 'confirmed'; 
+
+    await fitflowPool.query(
+      `INSERT INTO fit_event_registrations (event_id, student_id, status)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (event_id, student_id) 
+       DO UPDATE SET status = $3, updated_at = NOW()`,
+      [eventId, studentId, status]
+    );
+
+    return { success: true };
   }
 };
+
