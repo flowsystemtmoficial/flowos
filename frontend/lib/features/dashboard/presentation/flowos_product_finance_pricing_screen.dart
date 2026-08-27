@@ -64,7 +64,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       });
     }
 
-    if (widget.productId == 'guardian') {
+    if (widget.productId == 'guardian' || widget.productId == 'fitflow') {
       _fetchPayments();
     }
   }
@@ -165,7 +165,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
   }
 
   Future<void> _fetchPayments() async {
-    if (widget.productId != 'guardian') return;
+    if (widget.productId != 'guardian' && widget.productId != 'fitflow') return;
     
     setState(() {
       _isLoadingPayments = true;
@@ -183,7 +183,12 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       }();
       final masterClient = ConvexClient(masterUrl);
 
-      final result = await masterClient.query('gt_billing:listAllInvoices', {});
+      final result = await masterClient.query(
+        widget.productId == 'guardian'
+            ? 'gt_billing:listAllInvoices'
+            : 'fit_billing:listAllInvoices',
+        {},
+      );
 
       if (result != null) {
         setState(() {
@@ -216,9 +221,15 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       }();
       final masterClient = ConvexClient(masterUrl);
 
-      await masterClient.mutation('gt_billing:markAsPaid', {
-        'invoiceId': invoiceId,
-      });
+      if (widget.productId == 'guardian') {
+        await masterClient.mutation('gt_billing:markAsPaid', {
+          'invoiceId': invoiceId,
+        });
+      } else if (widget.productId == 'fitflow') {
+        await masterClient.mutation('platformSubscription:markAsPaid', {
+          'subscriptionPaymentId': invoiceId,
+        });
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -307,9 +318,15 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       }();
       final masterClient = ConvexClient(masterUrl);
 
-      await masterClient.mutation('gt_billing:deleteInvoice', {
-        'invoiceId': invoiceId,
-      });
+      if (widget.productId == 'guardian') {
+        await masterClient.mutation('gt_billing:deleteInvoice', {
+          'invoiceId': invoiceId,
+        });
+      } else if (widget.productId == 'fitflow') {
+        await masterClient.mutation('fit_billing:deleteInvoice', {
+          'invoiceId': invoiceId,
+        });
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -567,7 +584,7 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
                     _buildPricingSection(color),
                     const SizedBox(height: 32),
                     _buildFinanceSection(widget.productId, color),
-                    if (widget.productId == 'guardian') ...[
+                    if (widget.productId == 'guardian' || widget.productId == 'fitflow') ...[
                       const SizedBox(height: 32),
                       _buildPaymentsSection(color),
                     ],
@@ -978,9 +995,11 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
             children: [
               Icon(Icons.payment_rounded, color: color, size: 26),
               const SizedBox(width: 12),
-              const Text(
-                'Histórico de Pagamentos (Sentinela GPS)',
-                style: TextStyle(
+              Text(
+                widget.productId == 'guardian'
+                    ? 'Histórico de Pagamentos (Sentinela GPS)'
+                    : 'Histórico de Pagamentos (FitFlow)',
+                style: const TextStyle(
                   color: textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -1003,9 +1022,11 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Todos os pagamentos e faturas geradas pelos clientes que assinam o rastreamento veicular.',
-            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+          Text(
+            widget.productId == 'guardian'
+                ? 'Todos os pagamentos e faturas geradas pelos clientes que assinam o rastreamento veicular.'
+                : 'Todos os pagamentos e faturas geradas pelas academias que assinam o FitFlow ou seus adicionais.',
+            style: const TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 24),
           if (_isLoadingPayments && _payments.isEmpty)

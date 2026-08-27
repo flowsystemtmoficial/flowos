@@ -1827,6 +1827,27 @@ export const fitflowQueries = {
       conv.paidAmount = (conv.paidAmount || 0) / 100.0;
       return conv;
     });
+  },
+
+  'fit_billing:listAllInvoices': async (req, args) => {
+    try {
+      const invRes = await fitflowPool.query(
+        `SELECT i.*, o.name as "clientName", o.slug as "clientSlug",
+                (SELECT email FROM users WHERE organization_id = o.id LIMIT 1) as "clientEmail"
+         FROM fit_invoices i
+         LEFT JOIN organizations o ON i.organization_id = o.id
+         ORDER BY i.created_at DESC`
+      );
+      return invRes.rows.map(row => {
+        const item = toConvex(row);
+        item.amount = (row.amount_cents || 0) / 100.0;
+        item.paymentMethod = 'pix';
+        return item;
+      });
+    } catch (e) {
+      console.error('[FitFlow Convex Emu] Erro ao buscar todas as faturas:', e.message);
+      return [];
+    }
   }
 };
 
@@ -3695,6 +3716,21 @@ export const fitflowActions = {
     } catch (e) {
       console.error('[FitFlow Payments MP] Erro ao criar pagamento Pix:', e.message);
       throw new Error(`Erro ao gerar Pix no Mercado Pago: ${e.message}`);
+    }
+  },
+
+  'fit_billing:deleteInvoice': async (req, args) => {
+    const { invoiceId } = args;
+    if (!invoiceId) {
+      throw new Error('ID da fatura é obrigatório');
+    }
+
+    try {
+      await fitflowPool.query('DELETE FROM fit_invoices WHERE id = $1', [invoiceId]);
+      return true;
+    } catch (e) {
+      console.error('[FitFlow Convex Emu] Erro ao deletar fatura:', e.message);
+      throw e;
     }
   }
 };

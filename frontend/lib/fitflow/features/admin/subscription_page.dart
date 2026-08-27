@@ -7,6 +7,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'plan_upgrade_bottom_sheet.dart';
 import 'events_sales_page.dart';
+import 'site_sales_page.dart';
 
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
@@ -321,6 +322,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
   Widget _buildSiteAddonCard() {
     const addonColor = Color(0xFF0EA5E9);
+    const double coverHeight = 130;
+    
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -345,6 +348,60 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: [
+            // Imagem de Capa do Adicional
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Image.asset(
+                'assets/capas/fga_site_cover.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  color: addonColor.withValues(alpha: 0.12),
+                ),
+              ),
+            ),
+            // Gradiente na capa
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.92),
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            // Tinta de cor do plano na capa
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      addonColor.withValues(alpha: 0.22),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
             // Ícone neon de fundo
             Positioned(
               right: -24,
@@ -374,7 +431,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, coverHeight + 14, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -504,6 +561,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
                   // Preço + Botão
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Column(
@@ -541,26 +599,51 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                           ),
                         ],
                       ),
-                      const Spacer(),
                       if (!_siteEnabled)
-                        ElevatedButton(
-                          onPressed: _siteLoading ? null : _activateSiteAddon,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: addonColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            elevation: 0,
-                          ),
-                          child: _siteLoading
-                              ? const SizedBox(
-                                  width: 18, height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                )
-                              : const Text(
-                                  'Contratar',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                final updated = await SiteSalesPage.show(context, siteEnabled: _siteEnabled);
+                                if (updated == true && mounted) {
+                                  _loadPlan();
+                                }
+                              },
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              child: Text(
+                                'Saiba mais',
+                                style: TextStyle(
+                                  color: addonColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
                                 ),
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: _siteLoading ? null : _activateSiteAddon,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: addonColor,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 0,
+                              ),
+                              child: _siteLoading
+                                  ? const SizedBox(
+                                      width: 18, height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Text(
+                                      'Contratar',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                            ),
+                          ],
                         )
                       else
                         OutlinedButton(
