@@ -4,7 +4,15 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Check, Loader2, MessageCircle, PartyPopper } from "lucide-react";
+import { Check, Loader2, MessageCircle, PartyPopper, Copy } from "lucide-react";
+
+interface ConfirmadoData extends Campos {
+  pixQrCode?: string;
+  mercadopagoQrCode?: string;
+  mercadopagoQrCodeBase64?: string;
+  mercadopagoTicketUrl?: string;
+  amount?: number;
+}
 import { Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 import { contato, evento, modalidadesInscricao } from "@/app/on-itapipoca/data/event";
 
@@ -74,11 +82,21 @@ export function FormInscricao() {
   const [dados, setDados] = useState<Campos>(vazio);
   const [erros, setErros] = useState<Erros>({});
   const [enviando, setEnviando] = useState(false);
-  const [confirmado, setConfirmado] = useState<Campos | null>(null);
+  const [confirmado, setConfirmado] = useState<ConfirmadoData | null>(null);
+  const [copiado, setCopiado] = useState(false);
 
   const set = (campo: keyof Campos, valor: string) => {
     setDados((d) => ({ ...d, [campo]: valor }));
     setErros((e) => ({ ...e, [campo]: undefined }));
+  };
+
+  const copiarPix = () => {
+    if (confirmado?.pixQrCode) {
+      navigator.clipboard.writeText(confirmado.pixQrCode);
+      setCopiado(true);
+      toast.success("Código Pix copiado!");
+      setTimeout(() => setCopiado(false), 2000);
+    }
   };
 
   const enviar = async (e: React.FormEvent) => {
@@ -111,7 +129,15 @@ export function FormInscricao() {
         throw new Error(result.error || "Ocorreu um erro ao processar sua inscrição.");
       }
 
-      setConfirmado(parsed.data);
+      setConfirmado({
+        ...parsed.data,
+        pixQrCode: result.pixQrCode,
+        mercadopagoQrCode: result.mercadopagoQrCode,
+        mercadopagoQrCodeBase64: result.mercadopagoQrCodeBase64,
+        mercadopagoTicketUrl: result.mercadopagoTicketUrl,
+        amount: result.amount,
+      });
+
       toast.success("Inscrição registrada!", {
         description: `Enviamos a confirmação para ${parsed.data.email}.`,
       });
@@ -153,7 +179,64 @@ export function FormInscricao() {
                 Enviamos a confirmação para <span className="text-foreground">{confirmado.email}</span>.
                 Guarde este resumo e leve um documento com foto na pesagem.
               </p>
-              <ul className="mt-6 grid gap-2 border-y border-border py-6 text-sm text-muted-foreground sm:grid-cols-2">
+
+              {confirmado.pixQrCode && (
+                <div className="mt-8 border border-blood bg-ink/50 p-6 flex flex-col items-center text-center rounded-lg shadow-inner">
+                  <div className="mb-4 flex items-center gap-2 text-gold">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-gold opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-gold"></span>
+                    </span>
+                    <span className="text-xs font-semibold tracking-[0.2em] uppercase">Aguardando Pagamento Pix</span>
+                  </div>
+
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Pague a taxa de inscrição de <span className="text-foreground font-bold">{confirmado.amount ? (confirmado.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : "R$ 40,00"}</span> via Pix:
+                  </p>
+
+                  {confirmado.mercadopagoQrCodeBase64 && (
+                    <div className="relative p-3 bg-white rounded shadow-lg mb-4 hover:scale-[1.02] transition-transform duration-300">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`data:image/png;base64,${confirmado.mercadopagoQrCodeBase64}`}
+                        alt="QR Code Pix"
+                        className="w-48 h-48 sm:w-56 sm:h-56 object-contain"
+                      />
+                    </div>
+                  )}
+
+                  <div className="w-full max-w-md flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={copiarPix}
+                      className="w-full font-display py-3 bg-gold hover:bg-gold/80 text-black font-semibold text-sm tracking-widest uppercase transition-colors flex items-center justify-center gap-2 rounded"
+                    >
+                      {copiado ? (
+                        <>
+                          <Check className="size-4" /> Copiado!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-4" /> Copiar Código Pix
+                        </>
+                      )}
+                    </button>
+
+                    {confirmado.mercadopagoTicketUrl && (
+                      <a
+                        href={confirmado.mercadopagoTicketUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full text-center py-2 text-xs font-semibold tracking-widest text-muted-foreground hover:text-gold uppercase transition-colors underline"
+                      >
+                        Pagar com Cartão / Boleto
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <ul className="mt-8 grid gap-2 border-y border-border py-6 text-sm text-muted-foreground sm:grid-cols-2">
                 <li>Academia: <span className="text-foreground">{confirmado.academia}</span></li>
                 <li>Faixa: <span className="text-foreground">{confirmado.faixa}</span></li>
                 <li>Modalidade: <span className="text-foreground">{confirmado.modalidade}</span></li>
