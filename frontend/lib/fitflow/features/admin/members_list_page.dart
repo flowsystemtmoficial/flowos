@@ -8,6 +8,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
+import '../../../core/config/app_config.dart';
 
 class MembersListPage extends ConsumerStatefulWidget {
   final String roleFilter;
@@ -26,6 +27,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   String? _error;
   String _selectedSort = 'date_desc';
   bool _isGridView = true;
+  String _roleSubFilter = 'all';
 
   final ScrollController _scrollController = ScrollController();
   String? _cursor;
@@ -33,6 +35,8 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   bool _isLoadingMore = false;
 
   late AnimationController _listAnimationController;
+
+  Color get _primary => ref.watch(appConfigProvider).primaryColor;
 
   @override
   void initState() {
@@ -99,15 +103,32 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     } catch (_) {}
   }
 
+  String? _effectiveRoleFilter() {
+    if (widget.roleFilter == 'todos') {
+      if (_roleSubFilter == 'student') return 'student';
+      if (_roleSubFilter == 'instructor') return 'instructor';
+      return null;
+    }
+    if (widget.roleFilter == 'aluno') return 'student';
+    if (widget.roleFilter == 'instrutor') return 'instructor';
+    if (widget.roleFilter == 'admin') return 'admin';
+    return null;
+  }
+
   Map<String, dynamic> _buildQueryArgs({String searchQuery = '', String? cursor}) {
     final args = <String, dynamic>{
-      'paginationOpts': {'numItems': 10, 'cursor': cursor},
+      'paginationOpts': {'numItems': 20, 'cursor': cursor},
     };
     if (searchQuery.isNotEmpty) args['search'] = searchQuery;
-    if (widget.roleFilter == 'aluno') args['roleFilter'] = 'student';
-    else if (widget.roleFilter == 'instrutor') args['roleFilter'] = 'instructor';
-    else if (widget.roleFilter == 'admin') args['roleFilter'] = 'admin';
+    final role = _effectiveRoleFilter();
+    if (role != null) args['roleFilter'] = role;
     return args;
+  }
+
+  void _setRoleSubFilter(String value) {
+    if (_roleSubFilter == value) return;
+    setState(() => _roleSubFilter = value);
+    _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
   Future<void> _fetchMembers({String searchQuery = ''}) async {
@@ -206,7 +227,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     if (paymentStatus == 'late') return {'text': 'ATRASADO', 'color': Colors.redAccent};
     if (paymentStatus == 'cancelled_month') return {'text': 'CANCELOU/MÊS', 'color': Colors.blueGrey};
     if (paymentStatus == 'pending') return {'text': 'PENDENTE', 'color': Colors.amber};
-    return {'text': 'ADMIN', 'color': const Color(0xFFFF6D00)};
+    return {'text': 'ADMIN', 'color': _primary};
   }
 
   String _getMemberRole(dynamic member) {
@@ -519,7 +540,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
-                                  borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+                                  borderSide: BorderSide(color: _primary, width: 1.5),
                                 ),
                               ),
                             ),
@@ -528,6 +549,10 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                       ),
                     ),
                     const SizedBox(width: 10),
+                    if (widget.roleFilter == 'todos') ...[
+                      _buildRoleFilterButton(),
+                      const SizedBox(width: 10),
+                    ],
                     _buildSortButton(),
                   ],
                 ),
@@ -551,22 +576,22 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () => _fetchMembers(searchQuery: _searchController.text.trim()),
-                    color: const Color(0xFFFF6D00),
+                    color: _primary,
                     backgroundColor: const Color(0xFF09090B),
                     child: _isLoading
-                        ? const Center(
+                        ? Center(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 SizedBox(
                                   width: 48, height: 48,
                                   child: CircularProgressIndicator(
-                                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                                    valueColor: AlwaysStoppedAnimation<Color>(_primary),
                                     strokeWidth: 3,
                                   ),
                                 ),
-                                SizedBox(height: 16),
-                                Text('Carregando membros...', style: TextStyle(color: Colors.white54, fontSize: 14)),
+                                const SizedBox(height: 16),
+                                const Text('Carregando membros...', style: TextStyle(color: Colors.white54, fontSize: 14)),
                               ],
                             ),
                           )
@@ -644,11 +669,11 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: const Color(0xFF1F2937)),
             ),
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 28, height: 28,
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  valueColor: AlwaysStoppedAnimation<Color>(_primary),
                   strokeWidth: 2,
                 ),
               ),
@@ -667,17 +692,98 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       itemCount: list.length + (_isLoadingMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == list.length) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Center(
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                valueColor: AlwaysStoppedAnimation<Color>(_primary),
               ),
             ),
           );
         }
         return _buildListCard(list[index], index);
       },
+    );
+  }
+
+  Widget _buildRoleFilterButton() {
+    final labels = {
+      'all': 'Todos',
+      'student': 'Alunos',
+      'instructor': 'Instrutores',
+    };
+    final selected = _roleSubFilter;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Filtrar por tipo',
+      offset: const Offset(0, 48),
+      color: const Color(0xFF161616),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      onSelected: _setRoleSubFilter,
+      itemBuilder: (context) => [
+        _buildRoleFilterItem('all', 'Todos', Icons.groups_rounded),
+        _buildRoleFilterItem('student', 'Alunos', Icons.school_rounded),
+        _buildRoleFilterItem('instructor', 'Instrutores', Icons.sports_martial_arts_rounded),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected == 'all'
+              ? Colors.white.withValues(alpha: 0.04)
+              : _primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected == 'all'
+                ? Colors.white.withValues(alpha: 0.08)
+                : _primary.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.filter_list_rounded,
+              color: selected == 'all' ? Colors.white70 : _primary,
+              size: 18,
+            ),
+            if (selected != 'all') ...[
+              const SizedBox(width: 4),
+              Text(
+                labels[selected] ?? '',
+                style: TextStyle(
+                  color: _primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _buildRoleFilterItem(String value, String label, IconData icon) {
+    final isSelected = _roleSubFilter == value;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, color: isSelected ? _primary : Colors.white54, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? _primary : Colors.white70,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -714,12 +820,12 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       value: value,
       child: Row(
         children: [
-          Icon(icon, color: isSelected ? const Color(0xFFFF6D00) : Colors.white54, size: 18),
+          Icon(icon, color: isSelected ? _primary : Colors.white54, size: 18),
           const SizedBox(width: 8),
           Text(
             label,
             style: TextStyle(
-              color: isSelected ? const Color(0xFFFF6D00) : Colors.white70,
+              color: isSelected ? _primary : Colors.white70,
               fontSize: 13,
               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
             ),

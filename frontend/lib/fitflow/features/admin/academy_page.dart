@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
@@ -193,6 +194,8 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
   @override
   Widget build(BuildContext context) {
     final modalityIndex = ref.watch(modalityIndexProvider);
+    final user = ref.watch(authNotifierProvider).currentUser;
+    bool canModule(String id) => canAccessAdminModule(user, id);
     final filteredMembersCount = _members.where((m) {
       if (modalityIndex == 0) return true;
       final id = m['_id']?.toString() ?? '';
@@ -234,8 +237,6 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
       pendingTestimonials = _testimonials.where((t) => t['status'] == 'pending').length;
       approvedTestimonials = _testimonials.where((t) => t['status'] == 'approved').length;
     }
-
-    final user = ref.watch(authNotifierProvider).currentUser;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -467,6 +468,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                   crossAxisSpacing: 16,
                                   childAspectRatio: 0.9,
                                   children: [
+                                  if (canModule('members'))
                                   _buildLinkCard(
                                     title: 'Membros',
                                     subtitle: 'Gerencie perfis, matrículas e pagamentos',
@@ -476,6 +478,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/membros e alunos.png',
                                     onTap: _navigateToMembers,
                                   ),
+                                  if (canModule('classes'))
                                   _buildLinkCard(
                                     title: 'Turmas e Horários',
                                     subtitle: 'Gerencie turmas, horários e modalidades',
@@ -485,6 +488,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/Turmas e Horários.png',
                                     onTap: () => _navigateToClasses(initialTab: 0),
                                   ),
+                                  if (canModule('finance'))
                                   _buildLinkCard(
                                     title: 'Planos',
                                     subtitle: 'Gerencie planos e mensalidades da unidade',
@@ -493,7 +497,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/Planos.png',
                                     onTap: _navigateToPlans,
                                   ),
-                                  if (_sponsorsEnabled)
+                                  if (_sponsorsEnabled && canModule('sponsors'))
                                     _buildLinkCard(
                                       title: 'Patrocinadores',
                                       subtitle: 'Gerencie patrocinadores do site/TV',
@@ -502,7 +506,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                       imagePath: 'assets/capas/patrocinadores.png',
                                       onTap: _navigateToSponsors,
                                     ),
-                                  if (_storeEnabled)
+                                  if (_storeEnabled && canModule('store'))
                                     _buildLinkCard(
                                       title: 'Loja',
                                       subtitle: 'Gerencie produtos, estoque e vendas',
@@ -511,6 +515,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                       imagePath: 'assets/capas/Loja.png',
                                       onTap: _navigateToStore,
                                     ),
+                                  if (canModule('whatsapp'))
                                   _buildLinkCard(
                                     title: 'Automação WhatsApp',
                                     subtitle: _vzapsEnabled
@@ -529,6 +534,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/automacao.png',
                                     onTap: _navigateToWhatsappAutomation,
                                   ),
+                                  if (canModule('events'))
                                   _buildLinkCard(
                                     title: 'Eventos & Graduações',
                                     subtitle: _eventsEnabled
@@ -549,7 +555,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                         ? _navigateToEvents
                                         : _showEventsUpgradeDialog,
                                   ),
-                                  if (_tutorialsEnabled)
+                                  if (_tutorialsEnabled && canModule('tutorials'))
                                     _buildLinkCard(
                                       title: 'Tutoriais',
                                       subtitle: 'Gerencie vídeos e guias para os alunos',
@@ -559,7 +565,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                       badgeText: _tutorials.isNotEmpty ? '${_tutorials.length} total' : null,
                                       onTap: _navigateToTutorials,
                                     ),
-                                  if (_siteEnabled) ...[
+                                  if (_siteEnabled && canModule('site')) ...[
                                     _buildLinkCard(
                                       title: 'Site Público',
                                       subtitle: heroTitle ?? 'Sem título definido',

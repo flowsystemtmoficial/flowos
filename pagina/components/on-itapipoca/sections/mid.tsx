@@ -3,6 +3,7 @@
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef, useState, useEffect } from "react";
 import { categorias, numeros, programacao } from "@/app/on-itapipoca/data/event";
+import { useOpemEvent } from "@/hooks/use-opem-event";
 import {
   Counter,
   Reveal,
@@ -30,6 +31,14 @@ export function Marquee() {
 }
 
 export function Sobre() {
+  const { data } = useOpemEvent();
+  const statsNumeros = numeros.map((n, i) => {
+    if (i === 0 && data?.stats?.totalRegistrations != null && data.stats.totalRegistrations > 0) {
+      return { ...n, valor: data.stats.totalRegistrations };
+    }
+    return n;
+  });
+
   return (
     <section id="sobre" className="relative mx-auto max-w-6xl px-6 py-28 sm:py-40">
       <Reveal>
@@ -41,7 +50,7 @@ export function Sobre() {
       />
 
       <div className="mt-20 grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
-        {numeros.map((n, i) => (
+        {statsNumeros.map((n, i) => (
           <Reveal key={n.label} delay={i * 0.08}>
             <SpotlightArea className="h-full bg-background p-8" color="var(--gold)">
               <div className="font-display text-5xl text-foreground sm:text-6xl">

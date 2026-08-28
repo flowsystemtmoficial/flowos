@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "fgaos-vps": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["${workspaceFolder}/.cursor/scripts/mcp-fgaos-vps.sh"],
+      "envFile": "${workspaceFolder}/servidor/.env"
+    }
+  }
+}

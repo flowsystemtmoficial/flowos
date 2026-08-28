@@ -547,10 +547,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         final token = await authProvider.authService.getToken();
         final client = authProvider.authService.client;
 
-        await client.mutation('members:updateStudent', {
+        await client.mutation('members:resetMemberPassword', {
           'token': token,
-          'id': widget.memberId,
-          'password': passwordController.text.trim(),
+          'memberId': widget.memberId,
+          'newPassword': passwordController.text.trim(),
         });
 
         if (mounted) {
@@ -1426,6 +1426,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   Widget _buildProfileCard() {
     final avatarUrl = _member?['avatarUrl'] ?? _member?['photoUrl'];
     final email = _member?['email'] as String?;
+    final username = _member?['username'] as String?;
     final phone = _member?['phone'] as String?;
     final whatsapp = _member?['whatsapp'] as String?;
     final planName = _member?['planName'] as String?;
@@ -1721,6 +1722,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           phone: phone,
           whatsapp: whatsapp,
           email: email,
+          username: username,
           birthDate: formattedBirthDate,
           categoryName: categoryName,
           planName: planName,
@@ -1872,6 +1874,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     String? phone,
     String? whatsapp,
     String? email,
+    String? username,
     String? birthDate,
     String? categoryName,
     String? planName,
@@ -1938,6 +1941,16 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                     emptyText: 'Não informado',
                     onTap: email != null && email.isNotEmpty ? () => _openEmail(email) : null,
                     copyable: true,
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  child: _buildInfoCard(
+                    icon: Icons.alternate_email,
+                    title: 'Usuário do App',
+                    value: username != null && username.isNotEmpty ? '@$username' : null,
+                    emptyText: 'Sem acesso ao app',
+                    copyable: username != null && username.isNotEmpty,
                   ),
                 ),
                 SizedBox(

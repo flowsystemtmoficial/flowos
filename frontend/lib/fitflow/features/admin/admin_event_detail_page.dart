@@ -23,6 +23,8 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   List<dynamic> _registrations = [];
   List<dynamic> _priceLots = [];
   bool _isBusy = false;
+  String _regFilter = 'all';
+  final TextEditingController _regSearchCtrl = TextEditingController();
 
   Color get _primary => ClientConfig.primaryColor;
 
@@ -50,7 +52,14 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   @override
   void initState() {
     super.initState();
+    _regSearchCtrl.addListener(() => setState(() {}));
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _regSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -224,15 +233,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             onPressed: () => context.pop(),
           ),
           actions: [
-            if (!_isBusy)
-              IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.edit_outlined, color: Colors.white, size: 20),
-                ),
-                onPressed: () => context.push('/admin/academia/eventos/formulario', extra: event).then((_) => _loadData()),
-              ),
+            if (!_isBusy) ..._buildHeaderActions(event),
           ],
           flexibleSpace: event['coverUrl'] != null
               ? FlexibleSpaceBar(
@@ -324,10 +325,6 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
               // Stats
               if (_stats != null) _buildStatsCard(),
-              const SizedBox(height: 20),
-
-              // Action buttons
-              _buildActionButtons(event),
               const SizedBox(height: 24),
 
               // Price lots
@@ -455,40 +452,89 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     );
   }
 
-  Widget _buildActionButtons(Map<String, dynamic> event) {
+  List<Widget> _buildHeaderActions(Map<String, dynamic> event) {
     final status = event['status'] as String? ?? 'draft';
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        if (status == 'draft')
-          _actionBtn('Publicar', Icons.check_circle_outline, const Color(0xFF66BB6A), () => _performAction('publish')),
-        if (status == 'published')
-          _actionBtn('Concluir', Icons.flag_outlined, const Color(0xFF42A5F5), () => _performAction('complete')),
-        if (status != 'cancelled' && status != 'completed')
-          _actionBtn('Cancelar Evento', Icons.cancel_outlined, const Color(0xFFEF5350), () => _performAction('cancel'), isOutline: true),
-        _actionBtn('Excluir Evento', Icons.delete_forever_outlined, const Color(0xFFEF5350), () => _performAction('delete'), isOutline: true),
-      ],
-    );
+    return [
+      IconButton(
+        tooltip: 'Editar evento',
+        icon: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+          child: const Icon(Icons.edit_outlined, color: Colors.white, size: 20),
+        ),
+        onPressed: () => context.push('/admin/academia/eventos/formulario', extra: event).then((_) => _loadData()),
+      ),
+      if (status == 'draft')
+        _headerIconAction(
+          tooltip: 'Publicar evento',
+          icon: Icons.check_circle_outline,
+          color: const Color(0xFF66BB6A),
+          onTap: () => _performAction('publish'),
+        ),
+      if (status == 'published')
+        _headerIconAction(
+          tooltip: 'Concluir evento',
+          icon: Icons.flag_outlined,
+          color: const Color(0xFF42A5F5),
+          onTap: () => _performAction('complete'),
+        ),
+      if (status != 'cancelled' && status != 'completed')
+        _headerIconAction(
+          tooltip: 'Cancelar evento',
+          icon: Icons.cancel_outlined,
+          color: const Color(0xFFEF5350),
+          onTap: () => _performAction('cancel'),
+        ),
+      _headerIconAction(
+        tooltip: 'Excluir evento',
+        icon: Icons.delete_forever_outlined,
+        color: const Color(0xFFEF5350),
+        onTap: () => _performAction('delete'),
+      ),
+    ];
   }
 
-  Widget _actionBtn(String label, IconData icon, Color color, VoidCallback onTap, {bool isOutline = false}) {
-    return ElevatedButton.icon(
+  Widget _headerIconAction({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
       onPressed: _isBusy ? null : onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: isOutline ? Colors.transparent : color,
-        foregroundColor: isOutline ? color : Colors.white,
-        side: isOutline ? BorderSide(color: color.withValues(alpha: 0.5)) : null,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        elevation: 0,
+      icon: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black54,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Icon(icon, color: color, size: 20),
       ),
     );
   }
 
   String _formatCents(num cents) => 'R\$ ${(cents / 100).toStringAsFixed(2)}';
+
+  String _formatShortDate(int? ts) {
+    if (ts == null) return '';
+    final dt = DateTime.fromMillisecondsSinceEpoch(ts);
+    const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    final time = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year} · $time';
+  }
+
+  String _formatLotPeriod(dynamic lot) {
+    final opens = _parseTimestamp(lot['opensAt']);
+    final closes = _parseTimestamp(lot['closesAt']);
+    if (opens == null && closes == null) return '';
+    if (opens != null && closes != null) {
+      return '${_formatShortDate(opens)} → ${_formatShortDate(closes)}';
+    }
+    if (opens != null) return 'A partir de ${_formatShortDate(opens)}';
+    return 'Até ${_formatShortDate(closes)}';
+  }
 
   Widget _buildPriceLotsSection() {
     return Column(
@@ -553,6 +599,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     final status = lot['status'] as String? ?? 'active';
     final isActive = status == 'active';
     final isFull = maxReg != null && assigned >= maxReg.toInt();
+    final period = _formatLotPeriod(lot);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -583,6 +630,23 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
                   '${_formatCents(priceCents)}${maxReg != null ? ' • $assigned/${maxReg.toInt()} vagas' : ' • $assigned inscrito${assigned == 1 ? '' : 's'}'}',
                   style: TextStyle(color: _primary.withValues(alpha: 0.85), fontSize: 11, fontWeight: FontWeight.w500),
                 ),
+                if (period.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.event_outlined, size: 11, color: Colors.white38),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          period,
+                          style: const TextStyle(color: Colors.white38, fontSize: 10, height: 1.3),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -834,6 +898,8 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   Widget _buildRegistrationsSection() {
     final status = _event?['status'] as String? ?? 'draft';
     final canAddStudent = status != 'cancelled' && status != 'completed';
+    final eventType = _event?['type'] as String?;
+    final filtered = _filteredRegistrations(eventType);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -842,7 +908,9 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'INSCRITOS (${_registrations.length})',
+              _regSearchCtrl.text.trim().isNotEmpty || _regFilter != 'all'
+                  ? 'INSCRITOS (${filtered.length}/${_registrations.length})'
+                  : 'INSCRITOS (${_registrations.length})',
               style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5),
             ),
             if (canAddStudent && !_isBusy)
@@ -896,6 +964,53 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
               ),
           ],
         ),
+        if (_registrations.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _regSearchCtrl,
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Buscar inscrito por nome, e-mail, faixa...',
+              hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
+              prefixIcon: Icon(Icons.search, color: _primary.withValues(alpha: 0.8), size: 20),
+              suffixIcon: _regSearchCtrl.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white38, size: 18),
+                      onPressed: () => _regSearchCtrl.clear(),
+                    )
+                  : null,
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.04),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: _primary.withValues(alpha: 0.5)),
+              ),
+            ),
+          ),
+        ],
+        if (_registrations.length > 3) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _regFilterChip('Todos', 'all'),
+                _regFilterChip('Pendentes', 'pending'),
+                _regFilterChip('Incompletos', 'incomplete'),
+                _regFilterChip('Pagos', 'paid'),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         if (_registrations.isEmpty)
           Container(
@@ -909,15 +1024,239 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
               child: Text('Nenhuma inscrição ainda.', style: TextStyle(color: Colors.white38, fontSize: 13)),
             ),
           )
+        else if (filtered.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+            ),
+            child: Center(
+              child: Text(
+                _regSearchCtrl.text.trim().isNotEmpty
+                    ? 'Nenhum inscrito encontrado para "${_regSearchCtrl.text.trim()}".'
+                    : 'Nenhum inscrito neste filtro.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white38, fontSize: 13),
+              ),
+            ),
+          )
         else
-          ..._registrations.map((reg) => _buildRegCard(reg, _event?['type'] as String?)),
+          ...filtered.map((reg) => _buildRegCard(reg, eventType)),
       ],
+    );
+  }
+
+  List<dynamic> _filteredRegistrations(String? eventType) {
+    return _registrations.where((reg) {
+      if (!_matchesRegFilter(reg, eventType)) return false;
+      return _matchesRegSearch(reg, _regSearchCtrl.text);
+    }).toList();
+  }
+
+  bool _matchesRegFilter(dynamic reg, String? eventType) {
+    if (_regFilter == 'all') return true;
+    final isPaid = reg['isPaid'] == true;
+    final missing = _getRegistrationMissingFields(reg, eventType: eventType);
+    final regStatus = reg['status'] as String? ?? 'pending';
+    switch (_regFilter) {
+      case 'paid':
+        return isPaid;
+      case 'incomplete':
+        return missing.isNotEmpty;
+      case 'pending':
+        return !isPaid && regStatus != 'cancelled';
+      default:
+        return true;
+    }
+  }
+
+  bool _matchesRegSearch(dynamic reg, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+
+    final student = reg['student'] as Map<String, dynamic>?;
+    final lot = reg['priceLot'] as Map<String, dynamic>?;
+    final haystack = [
+      student?['name'],
+      student?['email'],
+      student?['phone'],
+      reg['belt'],
+      reg['academy'],
+      reg['weight'],
+      reg['modality'],
+      reg['notes'],
+      lot?['name'],
+    ].whereType<String>().join(' ').toLowerCase();
+
+    final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    return words.every((word) => haystack.contains(word));
+  }
+
+  Widget _regFilterChip(String label, String value) {
+    final selected = _regFilter == value;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () => setState(() => _regFilter = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? _primary.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? _primary.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? _primary : Colors.white54,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRegInfoChip(String label, Color color, {IconData? icon}) {
+    return Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  void _showRegActionsSheet(
+    dynamic reg,
+    String name,
+    List<String> missingFields,
+    bool isPaid,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF141414),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        name,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              _regActionTile(
+                icon: Icons.edit_outlined,
+                label: 'Editar inscrição',
+                color: Colors.white70,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showEditRegistrationDialog(reg);
+                },
+              ),
+              _regActionTile(
+                icon: Icons.layers_outlined,
+                label: 'Atribuir lote',
+                color: _primary,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showAssignLotDialog(reg);
+                },
+              ),
+              if (!isPaid)
+                _regActionTile(
+                  icon: Icons.payments_outlined,
+                  label: 'Marcar como pago',
+                  color: const Color(0xFF66BB6A),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _markRegistrationPaid(reg);
+                  },
+                ),
+              if (missingFields.isNotEmpty)
+                _regActionTile(
+                  icon: Icons.warning_amber_rounded,
+                  label: 'Ver pendências (${missingFields.length})',
+                  color: Colors.orangeAccent,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _showMissingFieldsDialog(name, missingFields, reg);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _regActionTile({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: color, size: 20),
+      ),
+      title: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
+      onTap: onTap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
   }
 
   Widget _buildRegCard(dynamic reg, String? eventType) {
     final status = reg['status'] as String? ?? 'pending';
     final statusMeta = _regStatusMeta[status] ?? _regStatusMeta['pending']!;
+    final statusColor = statusMeta['color'] as Color;
     final student = reg['student'] as Map<String, dynamic>?;
     final name = student?['name'] ?? 'Externo';
     final email = student?['email'] ?? '';
@@ -932,172 +1271,129 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     final modality = reg['modality'] as String? ?? '';
     final notes = reg['notes'] as String? ?? '';
 
-    final details = [
-      if (academy.isNotEmpty) academy,
-      if (belt.isNotEmpty) 'Faixa $belt',
-      if (modality.isNotEmpty) modality,
-      if (weight.isNotEmpty) '$weight kg',
+    final chips = <Widget>[
+      _buildRegInfoChip(
+        priceLot != null ? '${priceLot['name']} · ${_formatCents((priceLot['priceCents'] as num?) ?? 0)}' : 'Sem lote',
+        priceLot != null ? _primary : Colors.white38,
+        icon: Icons.local_offer_outlined,
+      ),
+      _buildRegInfoChip(
+        isPaid ? 'Pago' : 'Pendente',
+        isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent,
+        icon: isPaid ? Icons.check_circle_outline : Icons.schedule,
+      ),
+      _buildRegInfoChip(statusMeta['label'] as String, statusColor),
+      if (belt.isNotEmpty) _buildRegInfoChip('Faixa $belt', _primary, icon: Icons.military_tech_outlined),
+      if (weight.isNotEmpty) _buildRegInfoChip('$weight kg', const Color(0xFF64B5F6), icon: Icons.monitor_weight_outlined),
+      if (modality.isNotEmpty) _buildRegInfoChip(modality, const Color(0xFFBA68C8), icon: Icons.sports_martial_arts),
+      if (academy.isNotEmpty) _buildRegInfoChip(academy, Colors.white54, icon: Icons.groups_outlined),
     ];
 
-    return GestureDetector(
-      onTap: () => _showEditRegistrationDialog(reg),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.03),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: missingFields.isNotEmpty
-                ? Colors.orangeAccent.withValues(alpha: 0.25)
-                : Colors.white.withValues(alpha: 0.05),
-          ),
+    final hasIncomplete = missingFields.isNotEmpty;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: hasIncomplete
+              ? Colors.orangeAccent.withValues(alpha: 0.28)
+              : Colors.white.withValues(alpha: 0.06),
         ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: _primary.withValues(alpha: 0.1),
-              backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
-              child: avatarUrl == null
-                  ? Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: TextStyle(color: _primary, fontWeight: FontWeight.bold, fontSize: 14))
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                  if (email.isNotEmpty)
-                    Text(email, style: const TextStyle(color: Colors.white38, fontSize: 11)),
-                  if (details.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        details.join(' • '),
-                        style: TextStyle(color: _primary.withValues(alpha: 0.85), fontSize: 11, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                  if (notes.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        'Obs: $notes',
-                        style: const TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _showEditRegistrationDialog(reg),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        if (priceLot != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: _primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: _primary.withValues(alpha: 0.25)),
-                            ),
-                            child: Text(
-                              '${priceLot['name']} • ${_formatCents((priceLot['priceCents'] as num?) ?? 0)}',
-                              style: TextStyle(color: _primary.withValues(alpha: 0.9), fontSize: 10, fontWeight: FontWeight.bold),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.05),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text('Sem lote', style: TextStyle(color: Colors.white38, fontSize: 10)),
-                          ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: (isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            isPaid ? 'Pago' : 'Pendente',
-                            style: TextStyle(
-                              color: isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: _primary.withValues(alpha: 0.12),
+                          backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+                          child: avatarUrl == null
+                              ? Text(
+                                  name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                  style: TextStyle(color: _primary, fontWeight: FontWeight.bold, fontSize: 16),
+                                )
+                              : null,
                         ),
+                        if (hasIncomplete)
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: Colors.orangeAccent,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFF141414), width: 2),
+                              ),
+                              child: const Icon(Icons.priority_high, size: 10, color: Colors.black),
+                            ),
+                          ),
                       ],
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (email.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              email,
+                              style: const TextStyle(color: Colors.white38, fontSize: 11),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => _showRegActionsSheet(reg, name, missingFields, isPaid),
+                      icon: const Icon(Icons.more_horiz, color: Colors.white54),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      tooltip: 'Ações',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: chips),
+                ),
+                if (notes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    notes,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic, height: 1.3),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
-              ),
+              ],
             ),
-            if (missingFields.isNotEmpty) ...[
-              GestureDetector(
-                onTap: () => _showMissingFieldsDialog(name, missingFields, reg),
-                child: Tooltip(
-                  message: 'Cadastro incompleto',
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.orangeAccent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.3)),
-                    ),
-                    child: const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            GestureDetector(
-              onTap: () => _showAssignLotDialog(reg),
-              child: Tooltip(
-                message: 'Atribuir lote',
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: _primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.layers_outlined, color: _primary, size: 16),
-                ),
-              ),
-            ),
-            if (!isPaid) ...[
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: () => _markRegistrationPaid(reg),
-                child: Tooltip(
-                  message: 'Marcar como pago',
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.payments_outlined, color: Color(0xFF66BB6A), size: 16),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: (statusMeta['color'] as Color).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(statusMeta['label'] as String,
-                  style: TextStyle(color: statusMeta['color'] as Color, fontSize: 10, fontWeight: FontWeight.bold)),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.edit_outlined, color: Colors.white38, size: 16),
-          ],
+          ),
         ),
       ),
     );
@@ -1497,7 +1793,7 @@ class _AddExternalRegistrationDialogState
   String? _imageStorageId;
   bool _isUploading = false;
 
-  static const _faixas = ['Branca', 'Azul', 'Roxa', 'Marrom', 'Preta'];
+  static const _faixas = ['Branca', 'Cinza', 'Amarela', 'Azul', 'Roxa', 'Marrom', 'Preta'];
   static const _modalidades = [
     'Gi — Adulto Masculino',
     'Gi — Adulto Feminino',
@@ -2202,6 +2498,8 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
   late final TextEditingController _maxCtrl;
   late final TextEditingController _sortCtrl;
   String _status = 'active';
+  DateTime? _opensAt;
+  DateTime? _closesAt;
   bool _isSaving = false;
 
   bool get _isEditing => widget.lot != null;
@@ -2218,6 +2516,11 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
     _maxCtrl = TextEditingController(text: lot?['maxRegistrations']?.toString() ?? '');
     _sortCtrl = TextEditingController(text: (lot?['sortOrder'] as num?)?.toString() ?? '0');
     _status = lot?['status'] as String? ?? 'active';
+
+    final opensTs = _parseTimestamp(lot?['opensAt']);
+    if (opensTs != null) _opensAt = DateTime.fromMillisecondsSinceEpoch(opensTs);
+    final closesTs = _parseTimestamp(lot?['closesAt']);
+    if (closesTs != null) _closesAt = DateTime.fromMillisecondsSinceEpoch(closesTs);
   }
 
   @override
@@ -2246,6 +2549,13 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
       return;
     }
 
+    if (_opensAt != null && _closesAt != null && !_opensAt!.isBefore(_closesAt!)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A data de início deve ser anterior à data de fim.'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
@@ -2265,6 +2575,8 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
         'sortOrder': int.tryParse(sortText) ?? 0,
         if (maxText.isNotEmpty) 'maxRegistrations': int.parse(maxText),
         'status': _status,
+        'opensAt': _opensAt?.millisecondsSinceEpoch,
+        'closesAt': _closesAt?.millisecondsSinceEpoch,
       });
 
       if (!mounted) return;
@@ -2306,6 +2618,26 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
               _field('Limite de vagas (opcional)', _maxCtrl, keyboardType: TextInputType.number),
               const SizedBox(height: 10),
               _field('Ordem de exibição', _sortCtrl, keyboardType: TextInputType.number),
+              const SizedBox(height: 10),
+              _dateTile(
+                label: 'Início do lote (opcional)',
+                value: _opensAt,
+                onPick: () => _pickDateTime(
+                  initial: _opensAt,
+                  onPicked: (dt) => setState(() => _opensAt = dt),
+                ),
+                onClear: () => setState(() => _opensAt = null),
+              ),
+              const SizedBox(height: 10),
+              _dateTile(
+                label: 'Fim do lote (opcional)',
+                value: _closesAt,
+                onPick: () => _pickDateTime(
+                  initial: _closesAt,
+                  onPicked: (dt) => setState(() => _closesAt = dt),
+                ),
+                onClear: () => setState(() => _closesAt = null),
+              ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 value: _status,
@@ -2358,6 +2690,88 @@ class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
         fillColor: Colors.white.withValues(alpha: 0.05),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      ),
+    );
+  }
+
+  Future<void> _pickDateTime({
+    DateTime? initial,
+    required ValueChanged<DateTime> onPicked,
+  }) async {
+    final primary = ClientConfig.primaryColor;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial ?? DateTime.now(),
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2040),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: ColorScheme.dark(primary: primary, onPrimary: Colors.white, surface: const Color(0xFF1A1A1A), onSurface: Colors.white),
+        ),
+        child: child!,
+      ),
+    );
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: initial != null ? TimeOfDay.fromDateTime(initial) : const TimeOfDay(hour: 0, minute: 0),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: ColorScheme.dark(primary: primary, onPrimary: Colors.white, surface: const Color(0xFF1A1A1A), onSurface: Colors.white),
+        ),
+        child: child!,
+      ),
+    );
+    if (time == null || !mounted) return;
+    onPicked(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+  }
+
+  String _formatDt(DateTime? dt) {
+    if (dt == null) return 'Selecionar data e hora';
+    const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    final time = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year} · $time';
+  }
+
+  Widget _dateTile({
+    required String label,
+    required DateTime? value,
+    required VoidCallback onPick,
+    required VoidCallback onClear,
+  }) {
+    return InkWell(
+      onTap: _isSaving ? null : onPick,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.calendar_today_outlined, size: 16, color: ClientConfig.primaryColor.withValues(alpha: 0.85)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label.toUpperCase(), style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 3),
+                  Text(_formatDt(value), style: TextStyle(color: value != null ? Colors.white : Colors.white38, fontSize: 13)),
+                ],
+              ),
+            ),
+            if (value != null)
+              IconButton(
+                onPressed: _isSaving ? null : onClear,
+                icon: const Icon(Icons.close, color: Colors.white38, size: 18),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+          ],
+        ),
       ),
     );
   }

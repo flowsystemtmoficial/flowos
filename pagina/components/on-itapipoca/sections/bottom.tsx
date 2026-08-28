@@ -2,19 +2,29 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Check, Instagram, Youtube, Minus, Plus, MapPin } from "lucide-react";
-import { evento, faq, lotes } from "@/app/on-itapipoca/data/event";
+import { Check, Instagram, Youtube, Minus, Plus, MapPin, Loader2 } from "lucide-react";
+import { evento, faq } from "@/app/on-itapipoca/data/event";
 import { MagneticButton, Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
+import { useOpemEvent } from "@/hooks/use-opem-event";
+import {
+  formatLotPeriod,
+  formatLotPrice,
+  lotCanRegister,
+  lotProgressPercent,
+  lotStatusLabel,
+  type OpemPublicData,
+} from "@/lib/opem-event";
 
-const atletas = [
-  { nome: "Davi", faixa: "Faixa Amarela", img: "/alunos/Davi.jpeg" },
-  { nome: "Regis Gomes", faixa: "Faixa Marrom", img: "/alunos/Regis Gomes.jpeg" },
-  { nome: "Carlos Eduardo", faixa: "Faixa Azul", img: "/alunos/carlos Eduardo.jpeg" },
-];
+function beltLabel(belt: string) {
+  if (!belt) return "Atleta";
+  return belt.toLowerCase().startsWith("faixa") ? belt : `Faixa ${belt}`;
+}
 
 export function Atletas() {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const { data, loading } = useOpemEvent();
+  const atletas = data?.athletes ?? [];
 
   return (
     <section id="atletas" ref={ref} className="relative bg-ink py-28 sm:py-36">
@@ -24,11 +34,29 @@ export function Atletas() {
           <h2 className="font-display text-5xl leading-[0.95] sm:text-7xl">Quem sobe no tatame</h2>
         </Reveal>
 
-        <div className="mt-16 grid gap-6 sm:grid-cols-3">
-          {atletas.map((a, i) => (
-            <AtletaCard key={a.nome} {...a} index={i} progress={scrollYProgress} />
-          ))}
-        </div>
+        {loading ? (
+          <div className="mt-16 flex items-center justify-center gap-3 text-muted-foreground">
+            <Loader2 className="size-5 animate-spin text-blood" />
+            <span className="text-sm">Carregando atletas inscritos...</span>
+          </div>
+        ) : atletas.length === 0 ? (
+          <div className="mt-16 border border-border bg-card/40 p-8 text-center text-sm text-muted-foreground">
+            Os primeiros atletas inscritos aparecerão aqui em breve.
+          </div>
+        ) : (
+          <div className={`mt-16 grid gap-6 ${atletas.length >= 3 ? "sm:grid-cols-3" : atletas.length === 2 ? "sm:grid-cols-2" : ""}`}>
+            {atletas.map((a, i) => (
+              <AtletaCard
+                key={`${a.name}-${i}`}
+                nome={a.name}
+                faixa={beltLabel(a.belt)}
+                img={a.photoUrl}
+                index={i}
+                progress={scrollYProgress}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -74,13 +102,15 @@ function AtletaCard({
 
 export function Inscricao() {
   const [user, setUser] = useState<any>(null);
+  const { data, currentLot, loading } = useOpemEvent();
+  const lots = data?.lots ?? [];
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.authenticated && data.user) {
-          setUser(data.user);
+      .then((authData) => {
+        if (authData.success && authData.authenticated && authData.user) {
+          setUser(authData.user);
         }
       })
       .catch(() => {});
@@ -91,60 +121,96 @@ export function Inscricao() {
       <Reveal>
         <p className="mb-4 text-xs tracking-[0.35em] text-blood uppercase">05 — Inscrição</p>
         <h2 className="font-display text-5xl leading-[0.95] sm:text-7xl">Lotes abertos</h2>
+        {currentLot && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Lote vigente: <span className="text-foreground font-semibold">{currentLot.name}</span> por{" "}
+            <span className="text-gold font-semibold">{formatLotPrice(currentLot.priceCents)}</span>
+          </p>
+        )}
       </Reveal>
 
-      <div className="mt-16 grid gap-6 lg:grid-cols-3">
-        {lotes.map((l, i) => (
-          <Reveal key={l.nome} delay={i * 0.09}>
-            <div
-              className={`flex h-full flex-col border p-8 ${l.destaque
-                ? "border-blood bg-card shadow-[var(--shadow-blood)]"
-                : "border-border bg-card/40"
-                }`}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-3xl text-foreground">{l.nome}</h3>
-                {l.destaque && (
-                  <span className="bg-blood px-2 py-1 text-[0.6rem] tracking-[0.2em] text-primary-foreground uppercase">
-                    Atual
-                  </span>
-                )}
-              </div>
-              <div className="font-display mt-6 text-6xl text-foreground">{l.preco}</div>
-              <p className="mt-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
-                {l.status}
-              </p>
+      {loading ? (
+        <div className="mt-16 flex items-center justify-center gap-3 text-muted-foreground">
+          <Loader2 className="size-5 animate-spin text-blood" />
+          <span className="text-sm">Carregando lotes...</span>
+        </div>
+      ) : lots.length === 0 ? (
+        <div className="mt-16 border border-border bg-card/40 p-8 text-center text-sm text-muted-foreground">
+          Os lotes de inscrição ainda não foram configurados. Volte em breve.
+        </div>
+      ) : (
+        <div className={`mt-16 grid gap-6 ${lots.length >= 3 ? "lg:grid-cols-3" : lots.length === 2 ? "sm:grid-cols-2" : ""}`}>
+          {lots.map((l, i) => {
+            const isCurrent = l._id === data?.currentLotId;
+            const canRegister = lotCanRegister(l);
+            const period = formatLotPeriod(l.opensAt, l.closesAt);
+            const progress = lotProgressPercent(l);
 
-              <div className="mt-4 h-1 w-full bg-secondary">
-                <motion.div
-                  initial={{ width: 0 }}
-                  whileInView={{ width: `${l.vagas}%` }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-                  className={l.destaque ? "h-1 bg-[image:var(--gradient-blood)]" : "h-1 bg-muted-foreground"}
-                />
-              </div>
+            return (
+              <Reveal key={l._id} delay={i * 0.09}>
+                <div
+                  className={`flex h-full flex-col border p-8 ${
+                    isCurrent
+                      ? "border-blood bg-card shadow-[var(--shadow-blood)]"
+                      : "border-border bg-card/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-3xl text-foreground">{l.name}</h3>
+                    {isCurrent && (
+                      <span className="bg-blood px-2 py-1 text-[0.6rem] tracking-[0.2em] text-primary-foreground uppercase">
+                        Atual
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-display mt-6 text-6xl text-foreground">{formatLotPrice(l.priceCents)}</div>
+                  <p className="mt-2 text-xs tracking-[0.2em] text-muted-foreground uppercase">
+                    {lotStatusLabel(l, isCurrent)}
+                  </p>
+                  {period && (
+                    <p className="mt-2 text-[0.65rem] leading-relaxed text-muted-foreground">{period}</p>
+                  )}
+                  {l.maxRegistrations != null && (
+                    <>
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        {l.assignedCount}/{l.maxRegistrations} vagas
+                      </p>
+                      <div className="mt-2 h-1 w-full bg-secondary">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          whileInView={{ width: `${progress}%` }}
+                          viewport={{ once: true }}
+                          transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
+                          className={isCurrent ? "h-1 bg-[image:var(--gradient-blood)]" : "h-1 bg-muted-foreground"}
+                        />
+                      </div>
+                    </>
+                  )}
 
-              <ul className="mt-8 flex-1 space-y-3">
-                {l.inclui.map((item) => (
-                  <li key={item} className="flex gap-3 text-sm text-muted-foreground">
-                    <Check className="mt-0.5 size-4 shrink-0 text-gold" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
+                  <ul className="mt-8 flex-1 space-y-3">
+                    <li className="flex gap-3 text-sm text-muted-foreground">
+                      <Check className="mt-0.5 size-4 shrink-0 text-gold" />
+                      Uma categoria
+                    </li>
+                    <li className="flex gap-3 text-sm text-muted-foreground">
+                      <Check className="mt-0.5 size-4 shrink-0 text-gold" />
+                      Kit atleta
+                    </li>
+                  </ul>
 
-              <MagneticButton
-                href={user ? "#formulario" : "/on-itapipoca/cadastro"}
-                variant={l.destaque ? "primary" : "ghost"}
-                className="mt-8 w-full text-base"
-              >
-                {l.vagas > 0 && l.status !== "Esgotado" ? "Inscrever-se" : "Indisponível"}
-              </MagneticButton>
-            </div>
-          </Reveal>
-        ))}
-      </div>
+                  <MagneticButton
+                    href={canRegister ? (user ? "#formulario" : "/on-itapipoca/cadastro") : "#inscricao"}
+                    variant={isCurrent ? "primary" : "ghost"}
+                    className="mt-8 w-full text-base"
+                  >
+                    {canRegister ? "Inscrever-se" : "Indisponível"}
+                  </MagneticButton>
+                </div>
+              </Reveal>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

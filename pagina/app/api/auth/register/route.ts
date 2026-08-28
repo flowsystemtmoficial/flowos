@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getOpemOrganizationSlug } from '@/lib/opem-config';
 
 export async function POST(req: Request) {
   try {
@@ -12,14 +13,9 @@ export async function POST(req: Request) {
     }
 
     const backendUrl = process.env.FITFLOW_API_URL || 'https://api.fgaos.com.br';
-    console.log(`[API Next.js Auth] Cadastrando atleta no backend: ${backendUrl}`);
+    const subdomain = getOpemOrganizationSlug();
 
-    const isProduction = backendUrl.includes('fgaos.com.br');
-    const subdomain = process.env.NEXT_PUBLIC_ORGANIZATION_SLUG || 
-                      process.env.ORGANIZATION_SLUG || 
-                      (isProduction ? 'ctjhowntopteam' : 'irongym');
-
-    console.log(`[API Next.js Auth] Usando subdomínio/slug da organização: ${subdomain}`);
+    console.log(`[API Next.js Auth] Cadastrando atleta OPEM na org: ${subdomain}`);
 
     const response = await fetch(`${backendUrl}/api/mutation`, {
       method: 'POST',

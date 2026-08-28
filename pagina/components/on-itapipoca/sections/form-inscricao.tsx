@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { Reveal, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 import { contato, evento, modalidadesInscricao } from "@/app/on-itapipoca/data/event";
+import { useOpemEvent } from "@/hooks/use-opem-event";
+import { formatLotPeriod, formatLotPrice } from "@/lib/opem-event";
 
 interface UserType {
   _id: string;
@@ -58,6 +60,11 @@ interface RegistrationType {
     ticketUrl: string;
     amount: number;
   } | null;
+  priceLot?: {
+    id: string;
+    name: string;
+    priceCents: number;
+  } | null;
 }
 
 interface Campos {
@@ -70,7 +77,7 @@ interface Campos {
 
 type Erros = Partial<Record<keyof Campos, string>>;
 
-const faixas = ["Branca", "Azul", "Roxa", "Marrom", "Preta"];
+const faixas = ["Branca", "Cinza", "Amarela", "Azul", "Roxa", "Marrom", "Preta"];
 
 const vazio: Campos = {
   academia: "",
@@ -87,6 +94,7 @@ function linkWhatsApp(r: RegistrationType) {
     `Nome: ${r.member.name}`,
     `E-mail: ${r.member.email}`,
     `Telefone: ${r.member.phone}`,
+    r.priceLot ? `Lote: ${r.priceLot.name} (${formatLotPrice(r.priceLot.priceCents)})` : "",
     `Academia: ${r.academy}`,
     `Faixa: ${r.belt}`,
     `Modalidade: ${r.modality}`,
@@ -99,6 +107,8 @@ function linkWhatsApp(r: RegistrationType) {
 }
 
 export function FormInscricao() {
+  const { currentLot, loading: loadingEvent } = useOpemEvent();
+
   // Estados de Autenticação e Usuário
   const [user, setUser] = useState<UserType | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
@@ -248,6 +258,11 @@ export function FormInscricao() {
 
     if (!photoUrl) {
       toast.error("Por favor, adicione uma foto de perfil para sua ficha de atleta.");
+      return;
+    }
+
+    if (!currentLot) {
+      toast.error("Nenhum lote de inscrição disponível no momento. Aguarde a abertura do próximo lote.");
       return;
     }
 
@@ -462,6 +477,25 @@ export function FormInscricao() {
                       </div>
                     </div>
 
+                    {currentLot ? (
+                      <div className="mb-8 border border-gold/30 bg-gold/5 p-4 rounded-lg">
+                        <p className="text-[0.65rem] tracking-[0.25em] text-gold uppercase font-bold">Lote vigente</p>
+                        <div className="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="font-display text-xl text-foreground">{currentLot.name}</p>
+                          <p className="font-display text-2xl text-gold">{formatLotPrice(currentLot.priceCents)}</p>
+                        </div>
+                        {formatLotPeriod(currentLot.opensAt, currentLot.closesAt) && (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {formatLotPeriod(currentLot.opensAt, currentLot.closesAt)}
+                          </p>
+                        )}
+                      </div>
+                    ) : !loadingEvent ? (
+                      <div className="mb-8 border border-blood/30 bg-blood/5 p-4 rounded-lg text-sm text-muted-foreground">
+                        Nenhum lote de inscrição disponível no momento. Acompanhe a seção de lotes acima.
+                      </div>
+                    ) : null}
+
                     {/* Campos de Inscrição */}
                     <div className="grid gap-6 sm:grid-cols-2">
                       <Campo
@@ -510,7 +544,7 @@ export function FormInscricao() {
                     <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                       <button
                         type="submit"
-                        disabled={enviando || uploadingPhoto}
+                        disabled={enviando || uploadingPhoto || loadingEvent || !currentLot}
                         className="font-display inline-flex items-center justify-center gap-2 bg-blood px-8 py-4 text-xl tracking-widest text-primary-foreground uppercase shadow-[var(--shadow-blood)] transition-colors hover:bg-blood-glow disabled:opacity-60"
                       >
                         {enviando ? (
@@ -520,6 +554,7 @@ export function FormInscricao() {
                         ) : (
                           <>
                             <Check className="size-5" /> Confirmar e Pagar
+                            {currentLot ? ` (${formatLotPrice(currentLot.priceCents)})` : ""}
                           </>
                         )}
                       </button>
@@ -624,7 +659,11 @@ export function FormInscricao() {
                         </div>
 
                         <p className="text-sm text-muted-foreground mb-6 max-w-lg">
-                          Pague a taxa de inscrição de <span className="text-foreground font-bold">{registration.payment.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span> via Pix abaixo para ativar sua participação:
+                          Pague a taxa de inscrição
+                          {registration.priceLot ? (
+                            <> do <span className="text-foreground font-bold">{registration.priceLot.name}</span></>
+                          ) : null}{" "}
+                          de <span className="text-foreground font-bold">{registration.payment.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span> via Pix abaixo para ativar sua participação:
                         </p>
 
                         {registration.payment.qrCodeBase64 && (
@@ -687,6 +726,14 @@ export function FormInscricao() {
                       Detalhes da Inscrição
                     </h4>
                     <ul className="grid gap-4 text-sm sm:grid-cols-2">
+                      {registration.priceLot && (
+                        <li className="flex justify-between border-b border-border/40 pb-2 sm:border-0 sm:pb-0 sm:col-span-2">
+                          <span className="text-muted-foreground">Lote:</span>
+                          <span className="text-foreground font-medium">
+                            {registration.priceLot.name} ({formatLotPrice(registration.priceLot.priceCents)})
+                          </span>
+                        </li>
+                      )}
                       <li className="flex justify-between border-b border-border/40 pb-2 sm:border-0 sm:pb-0">
                         <span className="text-muted-foreground">Academia/Equipe:</span>
                         <span className="text-foreground font-medium">{registration.academy}</span>

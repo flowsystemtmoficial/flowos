@@ -15,3 +15,13 @@ Scripts utilitários para tarefas administrativas pontuais. Executar localmente 
 ## Sobre o `mcp-bridge.js`
 
 Usado quando a porta 22 (SSH) está bloqueada por firewall corporativo. Expõe a API da VPS localmente para que os comandos MCP sejam roteados via HTTPS na porta 443.
+
+### Integração com o Cursor
+
+O projeto já inclui a configuração MCP em `.cursor/mcp.json`. O script `.cursor/scripts/mcp-fgaos-vps.sh` carrega o token de `servidor/.env` e inicia a ponte automaticamente.
+
+**Requisitos:**
+- `MCP_SECRET_TOKEN` em `servidor/.env` (mesmo valor da VPS)
+- Reiniciar o Cursor após alterar a config
+
+**Ferramentas na VPS (v2):** preferir `fitflow_*` — ver `.agents/skills/fgaos-vps-mcp/SKILL.md`

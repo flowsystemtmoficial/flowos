@@ -8,6 +8,7 @@ import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import 'widgets/fitflow_command_center_carousel.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
@@ -388,12 +389,13 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     final isPro = platformPlan == 'pro';
 
     // Lista de Módulos Principais do Fitflow
-    final modules = [
+    final allModules = [
       _ModuleItem(
         title: 'Membros da Equipe',
         subtitle: 'Controle de alunos, instrutores e administradores',
         eyebrow: 'CONTROLE DA ACADEMIA',
         route: '/admin/academia/membros/lista/todos',
+        moduleId: 'members',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_members.png',
       ),
@@ -402,6 +404,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Grade de aulas, modalidades e controle de presença',
         eyebrow: 'GRADE E AULAS',
         route: '/admin/academia/turmas',
+        moduleId: 'classes',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/Turmas e Horários.png',
       ),
@@ -410,6 +413,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         subtitle: 'Planos, cupons, faturas, pagamentos e caixa da unidade',
         eyebrow: 'MÉTRICAS & CAIXA',
         route: '/admin/financeiro',
+        moduleId: 'finance',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_admins.png',
       ),
@@ -419,6 +423,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Gerencie seminários, torneios, exames de faixas e inscrições',
           eyebrow: 'ORGANIZAÇÃO & EVENTOS',
           route: '/admin/academia/eventos',
+          moduleId: 'events',
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fga_events_cover.jpg',
         ),
@@ -428,6 +433,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Configurar disparos automáticos e lembretes por WhatsApp',
           eyebrow: 'COMUNICAÇÃO & RETENÇÃO',
           route: '/admin/academia/automacao-whatsapp',
+          moduleId: 'whatsapp',
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fitflow_whatsapp.png',
         ),
@@ -436,6 +442,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Vídeos educativos e dicas de marketing para a academia',
           eyebrow: 'SUPORTE E APRENDIZADO',
           route: '/admin/academia/tutoriais',
+          moduleId: 'tutorials',
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/tutoriais.png',
         ),
@@ -444,11 +451,16 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           subtitle: 'Indicadores de faturamento, novos alunos e gráficos estratégicos',
           eyebrow: 'CENTRAL DE INTELIGÊNCIA',
           route: '/admin/painel/metricas',
+          moduleId: 'metrics',
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fitflow_dashboard.png',
         ),
       ],
     ];
+
+    final modules = allModules
+        .where((m) => canAccessAdminModule(user, m.moduleId))
+        .toList();
 
     // Quick Actions (Ações Rápidas)
     /*
@@ -690,6 +702,7 @@ class _ModuleItem {
   final String subtitle;
   final String eyebrow;
   final String route;
+  final String moduleId;
   final Color glowColor;
   final String coverPath;
 
@@ -698,6 +711,7 @@ class _ModuleItem {
     required this.subtitle,
     required this.eyebrow,
     required this.route,
+    required this.moduleId,
     required this.glowColor,
     required this.coverPath,
   });

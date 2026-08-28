@@ -52,41 +52,6 @@ export const programacao = [
   }
 ];
 
-export const lotes = [
-  {
-    nome: "1º Lote",
-    preco: "R$ 40",
-    status: "Esgotado",
-    vagas: 100,
-    destaque: false,
-    inclui: ["Uma categoria", "Kit atleta"],
-  },
-  {
-    nome: "2º Lote",
-    preco: "R$ 45",
-    status: "Ativo",
-    vagas: 78,
-    destaque: true,
-    inclui: ["Uma categoria", "Kit atleta", "Brinde exclusivo"],
-  },
-  {
-    nome: "3º Lote",
-    preco: "R$ 50",
-    status: "Abre em breve",
-    vagas: 0,
-    destaque: false,
-    inclui: ["Uma categoria", "Kit atleta"],
-  },
-  {
-    nome: "Absoluto",
-    preco: "R$ 30",
-    status: "Taxa Adicional",
-    vagas: 0,
-    destaque: false,
-    inclui: ["Disputa na categoria absoluto"],
-  },
-];
-
 export const faq = [
   {
     q: "Preciso ser federado para competir?",

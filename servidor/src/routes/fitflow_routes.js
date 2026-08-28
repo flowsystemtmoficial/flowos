@@ -123,6 +123,12 @@ fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS 
 fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS price_paid_cents INTEGER').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna price_paid_cents em fit_event_registrations:', err.message);
 });
+fitflowPool.query('ALTER TABLE fit_event_price_lots ADD COLUMN IF NOT EXISTS opens_at BIGINT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna opens_at em fit_event_price_lots:', err.message);
+});
+fitflowPool.query('ALTER TABLE fit_event_price_lots ADD COLUMN IF NOT EXISTS closes_at BIGINT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna closes_at em fit_event_price_lots:', err.message);
+});
 
 // Garantir colunas de whitelabel na tabela organizations
 
@@ -200,6 +206,166 @@ fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS mercadopago_tic
   console.error('[FitFlow Server] Erro ao garantir coluna mercadopago_ticket_url em payments:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_modules TEXT[]').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna admin_modules em users:', err.message);
+});
+
+fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(100)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna username em users:', err.message);
+});
+
+fitflowPool.query(
+  "ALTER TABLE members ADD COLUMN IF NOT EXISTS partnership_approval_status VARCHAR(20) DEFAULT 'none'"
+).catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna partnership_approval_status em members:', err.message);
+});
+
+function generateTempPassword(length = 8) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function resolveAdminModules(memberRoles) {
+  const roles = Array.isArray(memberRoles) ? memberRoles : [memberRoles || 'student'];
+  const normalized = roles.map((r) => String(r).toLowerCase());
+  if (normalized.some((r) => ['admin', 'owner', 'dono'].includes(r))) return null;
+  if (normalized.some((r) => ['instructor', 'instrutor', 'professor'].includes(r))) {
+    return ['events'];
+  }
+  return null;
+}
+
+async function ensureMemberAppAccess({ email, name, password, organizationId, memberRoles, orgSubdomain, username }) {
+  const normalizedEmail = String(email || '').toLowerCase().trim();
+  if (!normalizedEmail) return null;
+
+  const plainPassword = String(password || '').trim() || generateTempPassword();
+  const passwordHash = await bcrypt.hash(plainPassword, 12);
+  const adminModules = resolveAdminModules(memberRoles);
+  const resolvedUsername = String(username || '').trim().toLowerCase() || normalizedEmail.split('@')[0];
+
+  const usernameTaken = await pool.query(
+    'SELECT id FROM auth_users WHERE username = $1 AND email != $2 LIMIT 1',
+    [resolvedUsername, normalizedEmail]
+  );
+  if (usernameTaken.rows.length > 0) {
+    throw new Error('Este nome de usuário (username) já está em uso.');
+  }
+
+  const existingAuth = await pool.query(
+    'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
+    [normalizedEmail]
+  );
+
+  let authId;
+  if (existingAuth.rows.length === 0) {
+    const authRes = await pool.query(
+      `INSERT INTO auth_users (username, email, password_hash, role, app, active, needs_password_change, created_at, updated_at)
+       VALUES ($1, $2, $3, 'fitflow_user', 'fitflow', true, false, NOW(), NOW())
+       RETURNING id`,
+      [resolvedUsername, normalizedEmail, passwordHash]
+    );
+    authId = authRes.rows[0].id;
+  } else {
+    authId = existingAuth.rows[0].id;
+    await pool.query(
+      'UPDATE auth_users SET password_hash = $1, username = $2, updated_at = NOW() WHERE id = $3',
+      [passwordHash, resolvedUsername, authId]
+    );
+  }
+
+  const existingUser = await fitflowPool.query(
+    'SELECT id FROM users WHERE email = $1 AND organization_id = $2 LIMIT 1',
+    [normalizedEmail, organizationId]
+  );
+
+  if (existingUser.rows.length === 0) {
+    await fitflowPool.query(
+      `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, $5, $6, NOW())`,
+      [authId.toString(), name, normalizedEmail, organizationId, adminModules, resolvedUsername]
+    );
+  } else {
+    await fitflowPool.query(
+      `UPDATE users
+       SET name = $1,
+           admin_modules = $2,
+           token_identifier = COALESCE(token_identifier, $3),
+           username = $4
+       WHERE id = $5`,
+      [name, adminModules, authId.toString(), resolvedUsername, existingUser.rows[0].id]
+    );
+  }
+
+  if (orgSubdomain) {
+    try {
+      await pool.query(
+        `INSERT INTO user_app_access (user_id, app, role, organization_slug, created_at)
+         VALUES ($1, 'fitflow', 'fitflow_user', $2, NOW())`,
+        [authId, orgSubdomain]
+      );
+    } catch (_) {}
+  }
+
+  return {
+    email: normalizedEmail,
+    password: plainPassword,
+    created: true,
+    adminModules,
+  };
+}
+
+async function syncMemberUsername({ email, organizationId, username, memberName }) {
+  if (!email || username === undefined) return;
+  const normalizedEmail = String(email).toLowerCase().trim();
+  const uTrim = String(username || '').trim().toLowerCase();
+  if (!uTrim) return;
+
+  const taken = await pool.query(
+    'SELECT id FROM auth_users WHERE username = $1 AND email != $2 LIMIT 1',
+    [uTrim, normalizedEmail]
+  );
+  if (taken.rows.length > 0) {
+    throw new Error('Este nome de usuário (username) já está em uso.');
+  }
+
+  await fitflowPool.query(
+    `UPDATE users
+     SET username = $1, name = COALESCE(NULLIF($4, ''), name)
+     WHERE email = $2 AND organization_id = $3`,
+    [uTrim, normalizedEmail, organizationId, memberName || '']
+  );
+
+  const authExists = await pool.query(
+    'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
+    [normalizedEmail]
+  );
+  if (authExists.rows.length > 0) {
+    await pool.query(
+      'UPDATE auth_users SET username = $1, updated_at = NOW() WHERE email = $2',
+      [uTrim, normalizedEmail]
+    );
+  }
+}
+
+async function updateMemberPassword(email, password, { requireChange = false } = {}) {
+  const normalizedEmail = String(email).toLowerCase().trim();
+  const passwordHash = await bcrypt.hash(String(password).trim(), 12);
+  const result = await pool.query(
+    `UPDATE auth_users
+     SET password_hash = $1, needs_password_change = $2, updated_at = NOW()
+     WHERE email = $3
+     RETURNING id`,
+    [passwordHash, requireChange, normalizedEmail]
+  );
+  if (result.rowCount === 0) {
+    throw new Error('Este membro não possui conta de acesso ao app.');
+  }
+}
 
 
 // Helper: busca o usuário FitFlow a partir do request
@@ -344,6 +510,20 @@ async function getFitflowUser(req) {
 // Helper: sincroniza o status financeiro de um membro baseado nas faturas ativas
 async function syncMemberPaymentStatus(memberId) {
   try {
+    const memberRes = await fitflowPool.query(
+      'SELECT partnership_approval_status FROM members WHERE id = $1 LIMIT 1',
+      [memberId]
+    );
+    if (memberRes.rows[0]?.partnership_approval_status === 'approved') {
+      await fitflowPool.query(
+        `UPDATE members
+         SET payment_status = 'paid', final_amount = 0, updated_at = NOW()
+         WHERE id = $1`,
+        [memberId]
+      );
+      return;
+    }
+
     // 1. Busca se há faturas não pagas (atrasadas ou pendentes) no banco
     const unpaidPaymentsRes = await fitflowPool.query(
       `SELECT status, expected_amount, due_date 
@@ -381,6 +561,137 @@ async function syncMemberPaymentStatus(memberId) {
     console.error(`[FitFlow Billing Sync] Erro ao sincronizar status de pagamento do membro ${memberId}:`, err.message);
   }
 }
+
+async function assertMemberInOrg(memberId, organizationId) {
+  const res = await fitflowPool.query(
+    'SELECT id, partnership_approval_status FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+    [memberId, organizationId]
+  );
+  if (res.rows.length === 0) throw new Error('Membro não encontrado.');
+  return res.rows[0];
+}
+
+async function applyPartnershipApproved(memberId, organizationId) {
+  await fitflowPool.query(
+    `UPDATE members
+     SET partnership_approval_status = 'approved',
+         payment_status = 'paid',
+         final_amount = 0,
+         updated_at = NOW()
+     WHERE id = $1 AND organization_id = $2`,
+    [memberId, organizationId]
+  );
+
+  await fitflowPool.query(
+    `UPDATE payments
+     SET status = 'paid',
+         paid_amount = 0,
+         payment_method = 'partnership',
+         paid_at = NOW(),
+         notes = COALESCE(notes, '') || ' [Parceria]',
+         updated_at = NOW()
+     WHERE member_id = $1
+       AND organization_id = $2
+       AND status IN ('pending', 'late')
+       AND type = 'monthly'`,
+    [memberId, organizationId]
+  );
+}
+
+async function clearPartnership(memberId, organizationId, status = 'none') {
+  await fitflowPool.query(
+    `UPDATE members
+     SET partnership_approval_status = $1, updated_at = NOW()
+     WHERE id = $2 AND organization_id = $3`,
+    [status, memberId, organizationId]
+  );
+  await syncMemberPaymentStatus(memberId);
+}
+
+async function resolveOpemEvent() {
+  const eventRes = await fitflowPool.query(
+    `SELECT id, organization_id, price_cents, title, starts_at, ends_at
+     FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
+  );
+  return eventRes.rows[0] || null;
+}
+
+async function resolveOpemMemberOrg() {
+  const envId = process.env.OPEM_ORGANIZATION_ID;
+  if (envId) {
+    const byId = await fitflowPool.query(
+      'SELECT id, name, subdomain, slug FROM organizations WHERE id = $1 LIMIT 1',
+      [envId]
+    );
+    if (byId.rows.length > 0) return byId.rows[0];
+  }
+
+  const slug = (process.env.OPEM_ORGANIZATION_SLUG || 'opemitapipoca').toLowerCase().trim();
+  const bySlug = await fitflowPool.query(
+    'SELECT id, name, subdomain, slug FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+    [slug]
+  );
+  if (bySlug.rows.length > 0) return bySlug.rows[0];
+
+  throw new Error('Organização OPEM não configurada. Defina OPEM_ORGANIZATION_SLUG no servidor.');
+}
+
+function mapPriceLotRow(r) {
+  return {
+    _id: r.id,
+    eventId: r.event_id,
+    name: r.name,
+    priceCents: r.price_cents,
+    sortOrder: r.sort_order,
+    maxRegistrations: r.max_registrations,
+    assignedCount: r.assigned_count || 0,
+    status: r.status,
+    opensAt: r.opens_at != null ? Number(r.opens_at) : null,
+    closesAt: r.closes_at != null ? Number(r.closes_at) : null,
+  };
+}
+
+function computeLotAvailability(lot, now = Date.now()) {
+  const opensAt = lot.opensAt ?? lot.opens_at;
+  const closesAt = lot.closesAt ?? lot.closes_at;
+  const maxReg = lot.maxRegistrations ?? lot.max_registrations;
+  const assigned = lot.assignedCount ?? lot.assigned_count ?? 0;
+  const status = lot.status || 'active';
+
+  if (status === 'inactive' || status === 'closed') return 'closed';
+  if (opensAt != null && now < Number(opensAt)) return 'scheduled';
+  if (closesAt != null && now > Number(closesAt)) return 'closed';
+  if (maxReg != null && assigned >= Number(maxReg)) return 'full';
+  return 'active';
+}
+
+async function fetchEventPriceLots(eventId) {
+  const result = await fitflowPool.query(
+    `SELECT pl.id, pl.event_id, pl.name, pl.price_cents, pl.sort_order, pl.max_registrations, pl.status,
+            pl.opens_at, pl.closes_at,
+            (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id) AS assigned_count
+     FROM fit_event_price_lots pl
+     WHERE pl.event_id = $1
+     ORDER BY pl.sort_order ASC, pl.created_at ASC`,
+    [eventId]
+  ).catch(async () => {
+    const fallback = await fitflowPool.query(
+      `SELECT pl.id, pl.event_id, pl.name, pl.price_cents, pl.sort_order, pl.max_registrations, pl.status,
+              (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id) AS assigned_count
+       FROM fit_event_price_lots pl
+       WHERE pl.event_id = $1
+       ORDER BY pl.sort_order ASC, pl.created_at ASC`,
+      [eventId]
+    );
+    return fallback;
+  });
+  return result.rows.map(mapPriceLotRow);
+}
+
+function pickCurrentLot(lots, now = Date.now()) {
+  return lots.find((lot) => computeLotAvailability(lot, now) === 'active') || null;
+}
+
 export const fitflowQueries = {
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
   'auth:checkLoginStatus': async (req, args) => {
@@ -565,6 +876,7 @@ export const fitflowQueries = {
       name: user.name,
       email: user.email,
       role: userRole, // frontend espera em minúsculas
+      adminModules: user.admin_modules || null,
       ctId: orgId,
       ctName,
       ctLogoUrl,
@@ -654,6 +966,28 @@ export const fitflowQueries = {
 
     result.paymentStatus = member.payment_status || 'pending';
     result.partnershipApprovalStatus = member.partnership_approval_status || 'none';
+
+    let username = '';
+    if (member.email) {
+      const normalizedEmail = String(member.email).toLowerCase().trim();
+      const userRes = await fitflowPool.query(
+        'SELECT username FROM users WHERE email = $1 AND organization_id = $2 LIMIT 1',
+        [normalizedEmail, user.organization_id]
+      );
+      username = userRes.rows[0]?.username || '';
+
+      if (!username) {
+        try {
+          const authRes = await pool.query(
+            'SELECT username FROM auth_users WHERE email = $1 LIMIT 1',
+            [normalizedEmail]
+          );
+          username = authRes.rows[0]?.username || '';
+        } catch (_) {}
+      }
+    }
+    result.username = username;
+    result.hasAppAccess = Boolean(username);
 
     return result;
   },
@@ -1518,24 +1852,64 @@ export const fitflowQueries = {
   // members:listByCTPaginated
   'members:listByCTPaginated': async (req, args) => {
     const user = await getFitflowUser(req);
-    if (!user || !user.organization_id) return { page: [] };
+    if (!user || !user.organization_id) {
+      return { page: [], isDone: true, continueCursor: null };
+    }
 
-    const role = args.roleFilter || 'student';
+    const search = String(args.search || '').trim();
+    const roleFilter = args.roleFilter || null;
+    const numItems = Math.min(Math.max(parseInt(args.paginationOpts?.numItems || 20, 10), 1), 100);
+    const offset = Math.max(parseInt(args.paginationOpts?.cursor || '0', 10) || 0, 0);
+
+    const conditions = ['organization_id = $1'];
+    const params = [user.organization_id];
+    let paramIdx = 2;
+
+    if (roleFilter === 'student') {
+      conditions.push(`(roles && ARRAY['student','aluno']::varchar[])`);
+    } else if (roleFilter === 'instructor') {
+      conditions.push(`(roles && ARRAY['instructor','instrutor','professor']::varchar[])`);
+    } else if (roleFilter === 'admin') {
+      conditions.push(`'admin' = ANY(roles)`);
+    }
+
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(`(
+        name ILIKE $${paramIdx}
+        OR COALESCE(email, '') ILIKE $${paramIdx}
+        OR COALESCE(phone, '') ILIKE $${paramIdx}
+        OR COALESCE(whatsapp, '') ILIKE $${paramIdx}
+      )`);
+      params.push(pattern);
+      paramIdx++;
+    }
+
+    const whereClause = conditions.join(' AND ');
+    const limitIdx = paramIdx;
+    const offsetIdx = paramIdx + 1;
 
     const result = await fitflowPool.query(
-      `SELECT * FROM members 
-       WHERE organization_id = $1 
-         AND $2 = ANY(roles)
-       ORDER BY name ASC`,
-      [user.organization_id, role]
+      `SELECT * FROM members
+       WHERE ${whereClause}
+       ORDER BY name ASC
+       LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+      [...params, numItems + 1, offset]
     );
 
+    const hasMore = result.rows.length > numItems;
+    const pageRows = hasMore ? result.rows.slice(0, numItems) : result.rows;
+
     return {
-      page: result.rows.map(r => {
+      page: pageRows.map(r => {
         const conv = toConvex(r);
         conv.avatarUrl = r.photo_url;
+        conv.paymentStatus = r.payment_status || 'pending';
+        conv.partnershipApprovalStatus = r.partnership_approval_status || 'none';
         return conv;
-      })
+      }),
+      continueCursor: hasMore ? String(offset + numItems) : null,
+      isDone: !hasMore,
     };
   },
 
@@ -2027,6 +2401,7 @@ export const fitflowQueries = {
 
     const result = await fitflowPool.query(
       `SELECT pl.id, pl.event_id, pl.name, pl.price_cents, pl.sort_order, pl.max_registrations, pl.status,
+              pl.opens_at, pl.closes_at,
               (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id) AS assigned_count
        FROM fit_event_price_lots pl
        WHERE pl.event_id = $1
@@ -2043,6 +2418,8 @@ export const fitflowQueries = {
       maxRegistrations: r.max_registrations,
       assignedCount: r.assigned_count || 0,
       status: r.status,
+      opensAt: r.opens_at != null ? Number(r.opens_at) : null,
+      closesAt: r.closes_at != null ? Number(r.closes_at) : null,
     }));
   },
 
@@ -2114,27 +2491,86 @@ export const fitflowQueries = {
     });
   },
 
+  // events:getOpemPublicData — dados públicos do evento OPEM ITAPIPOCA (lotes, stats) para a landing page
+  'events:getOpemPublicData': async () => {
+    const event = await resolveOpemEvent();
+    if (!event) {
+      return { event: null, lots: [], currentLotId: null, stats: null, athletes: [] };
+    }
+
+    const lotsRaw = await fetchEventPriceLots(event.id);
+    const now = Date.now();
+    const lots = lotsRaw.map((lot) => ({
+      ...lot,
+      availability: computeLotAvailability(lot, now),
+    }));
+    const currentLot = pickCurrentLot(lots, now);
+
+    const statsRes = await fitflowPool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int AS total,
+         COUNT(*) FILTER (WHERE status IN ('confirmed', 'paid', 'checked_in'))::int AS confirmed,
+         COUNT(*) FILTER (WHERE status = 'pending')::int AS pending
+       FROM fit_event_registrations
+       WHERE event_id = $1`,
+      [event.id]
+    );
+    const statsRow = statsRes.rows[0] || {};
+
+    const athletesRes = await fitflowPool.query(
+      `SELECT m.name, m.photo_url, r.belt, r.academy
+       FROM fit_event_registrations r
+       JOIN members m ON r.student_id = m.id
+       WHERE r.event_id = $1
+         AND r.status NOT IN ('cancelled')
+         AND m.photo_url IS NOT NULL AND m.photo_url <> ''
+       ORDER BY r.created_at DESC
+       LIMIT 12`,
+      [event.id]
+    );
+
+    return {
+      event: {
+        id: event.id,
+        title: event.title,
+        startsAt: event.starts_at != null ? Number(event.starts_at) : null,
+        priceCents: parseInt(event.price_cents || 0),
+      },
+      lots,
+      currentLotId: currentLot?._id || null,
+      stats: {
+        totalRegistrations: statsRow.total || 0,
+        confirmed: statsRow.confirmed || 0,
+        pending: statsRow.pending || 0,
+      },
+      athletes: athletesRes.rows.map((r) => ({
+        name: r.name,
+        belt: r.belt || '',
+        academy: r.academy || '',
+        photoUrl: r.photo_url,
+      })),
+    };
+  },
+
   // events:getMyRegistration — buscar a inscrição do próprio atleta logado no evento OPEM ITAPIPOCA
   'events:getMyRegistration': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autorizado. E-mail não encontrado no token.');
 
-    // 1. Resolver o evento "OPEM ITAPIPOCA"
-    const eventRes = await fitflowPool.query(
-      `SELECT id, organization_id, price_cents, title FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
-    );
-    if (eventRes.rows.length === 0) {
+    const event = await resolveOpemEvent();
+    if (!event) {
       return null;
     }
-    const event = eventRes.rows[0];
 
-    // 2. Buscar inscrição e os dados de pagamento (se existirem)
     const result = await fitflowPool.query(
       `SELECT r.id as reg_id, r.status as reg_status, r.belt, r.academy, r.weight, r.modality, r.notes, r.payment_id,
+              r.price_lot_id, r.price_paid_cents,
+              pl.name as lot_name, pl.price_cents as lot_price_cents,
               m.id as member_id, m.name, m.email, m.phone, m.photo_url,
               p.mercadopago_qr_code, p.mercadopago_qr_code_base64, p.mercadopago_ticket_url, p.expected_amount, p.status as payment_status
        FROM fit_event_registrations r 
        JOIN members m ON r.student_id = m.id 
+       LEFT JOIN fit_event_price_lots pl ON r.price_lot_id = pl.id
        LEFT JOIN payments p ON r.payment_id = p.id
        WHERE r.event_id = $1 AND m.email = $2 LIMIT 1`,
       [event.id, email.toLowerCase().trim()]
@@ -2166,6 +2602,11 @@ export const fitflowQueries = {
     }
 
     const r = result.rows[0];
+    const isPaid = r.payment_status === 'paid' || r.reg_status === 'paid' || (r.price_paid_cents != null && r.price_paid_cents > 0 && ['confirmed', 'checked_in'].includes(r.reg_status));
+    const paymentAmountCents = r.expected_amount
+      ? parseInt(r.expected_amount)
+      : (r.lot_price_cents || r.price_paid_cents || event.price_cents || 0);
+
     return {
       registered: true,
       registrationId: r.reg_id,
@@ -2182,13 +2623,18 @@ export const fitflowQueries = {
         phone: r.phone,
         photoUrl: r.photo_url
       },
+      priceLot: r.price_lot_id ? {
+        id: r.price_lot_id,
+        name: r.lot_name,
+        priceCents: r.lot_price_cents,
+      } : null,
       payment: r.payment_id ? {
         id: r.payment_id,
-        status: r.payment_status,
+        status: isPaid ? 'paid' : r.payment_status,
         qrCode: r.mercadopago_qr_code,
         qrCodeBase64: r.mercadopago_qr_code_base64,
         ticketUrl: r.mercadopago_ticket_url,
-        amount: r.expected_amount ? parseFloat(r.expected_amount) / 100 : 0
+        amount: paymentAmountCents / 100
       } : null
     };
   }
@@ -2600,13 +3046,14 @@ export const fitflowMutations = {
           const rolesArray = Array.isArray(roles) ? roles : [roles];
           const isAdmin = rolesArray.includes('admin') || rolesArray.includes('owner') || rolesArray.includes('dono');
           const localRole = isAdmin ? 'Admin' : 'Employee';
+          const adminModules = resolveAdminModules(rolesArray);
 
           // Cria o registro local no FitFlow
           const insertRes = await fitflowPool.query(
-            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, created_at)
-             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())
+            `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, created_at)
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, NOW())
              RETURNING *`,
-            [authUser.id.toString(), member.name, normalizedEmail, localRole, targetOrgId]
+            [authUser.id.toString(), member.name, normalizedEmail, localRole, targetOrgId, adminModules]
           );
           localUser = insertRes.rows[0];
         }
@@ -2669,7 +3116,8 @@ export const fitflowMutations = {
         _id: localUser.id,
         email: localUser.email,
         name: localUser.name,
-        role: userRole
+        role: userRole,
+        adminModules: localUser.admin_modules || null,
       }
     };
   },
@@ -2940,9 +3388,11 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities } = args;
+    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities, password, createAppAccess, isPartnership, username } = args;
 
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
+    const memberRoles = roles || ['student'];
+    const shouldCreateAppAccess = createAppAccess !== false && email && String(email).trim();
 
     let photoUrl = null;
     if (imageStorageId) {
@@ -2959,13 +3409,35 @@ export const fitflowMutations = {
        (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, final_amount, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'paid', 0, NOW(), NOW())
        RETURNING id`,
-      [user.organization_id, name, email, phone, whatsapp || null, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, roles || ['student'], photoUrl]
+      [user.organization_id, name, email, phone, whatsapp || null, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl]
     );
 
     const memberId = insertRes.rows[0].id;
-    await syncMemberPaymentStatus(memberId);
+    if (isPartnership === true) {
+      await applyPartnershipApproved(memberId, user.organization_id);
+    } else {
+      await syncMemberPaymentStatus(memberId);
+    }
 
-    return { success: true };
+    let appAccess = null;
+    if (shouldCreateAppAccess) {
+      const orgRes = await fitflowPool.query(
+        'SELECT subdomain, slug FROM organizations WHERE id = $1 LIMIT 1',
+        [user.organization_id]
+      );
+      const org = orgRes.rows[0];
+      appAccess = await ensureMemberAppAccess({
+        email: String(email).trim(),
+        name,
+        password,
+        organizationId: user.organization_id,
+        memberRoles,
+        orgSubdomain: org?.subdomain || org?.slug || null,
+        username,
+      });
+    }
+
+    return { success: true, memberId, appAccess };
   },
 
   // members:updateStudent — atualiza os dados de um aluno
@@ -2973,23 +3445,42 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId, whatsapp, modalities } = args;
-    const formattedBirthDate = birthDate ? new Date(birthDate) : null;
+    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId, whatsapp, modalities, password, username } = args;
+
+    const existingRes = await fitflowPool.query(
+      'SELECT * FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    if (existingRes.rows.length === 0) throw new Error('Membro não encontrado.');
+    const existing = existingRes.rows[0];
+
+    const finalName = name !== undefined ? name : existing.name;
+    const finalEmail = email !== undefined ? email : existing.email;
+    const finalPhone = phone !== undefined ? phone : existing.phone;
+    const finalCpf = cpf !== undefined ? cpf : existing.cpf;
+    const finalBirthDate = birthDate !== undefined ? (birthDate ? new Date(birthDate) : null) : existing.birth_date;
+    const finalPlanId = planId !== undefined ? planId : existing.plan_id;
+    const finalCategoryId = categoryId !== undefined ? categoryId : existing.category_id;
+    const finalNotes = notes !== undefined ? notes : existing.notes;
+    const finalStatus = status !== undefined ? status : existing.status;
+    const finalRoles = roles !== undefined ? roles : existing.roles;
+    const finalWhatsapp = whatsapp !== undefined ? (whatsapp || null) : existing.whatsapp;
+    const finalModalities = modalities !== undefined ? JSON.stringify(modalities || []) : existing.modalities;
 
     let photoUrlQuery = '';
     const queryParams = [
-      name, 
-      email, 
-      phone, 
-      cpf, 
-      formattedBirthDate, 
-      planId, 
-      categoryId, 
-      notes, 
-      status, 
-      roles,
-      whatsapp || null,
-      modalities ? JSON.stringify(modalities) : null
+      finalName,
+      finalEmail,
+      finalPhone,
+      finalCpf,
+      finalBirthDate,
+      finalPlanId,
+      finalCategoryId,
+      finalNotes,
+      finalStatus,
+      finalRoles,
+      finalWhatsapp,
+      finalModalities,
     ];
     
     if (imageStorageId !== undefined) {
@@ -3014,7 +3505,7 @@ export const fitflowMutations = {
       `UPDATE members SET
          name = $1, email = $2, phone = $3, cpf = $4, birth_date = $5, plan_id = $6, 
          category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles),
-         whatsapp = $11, modalities = COALESCE($12, modalities)
+         whatsapp = $11, modalities = COALESCE($12::jsonb, modalities)
          ${photoUrlQuery},
          updated_at = NOW()
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
@@ -3023,7 +3514,56 @@ export const fitflowMutations = {
 
     await syncMemberPaymentStatus(id);
 
+    if (finalEmail && password && String(password).trim()) {
+      await updateMemberPassword(finalEmail, password, { requireChange: false });
+    }
+
+    if (roles !== undefined && finalEmail) {
+      await fitflowPool.query(
+        'UPDATE users SET admin_modules = $1 WHERE email = $2 AND organization_id = $3',
+        [resolveAdminModules(finalRoles), String(finalEmail).toLowerCase().trim(), user.organization_id]
+      );
+    }
+
+    if (username !== undefined && finalEmail) {
+      await syncMemberUsername({
+        email: finalEmail,
+        organizationId: user.organization_id,
+        username,
+        memberName: finalName,
+      });
+    }
+
     return { success: true };
+  },
+
+  // members:resetMemberPassword — redefine senha do membro no app
+  'members:resetMemberPassword': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { memberId, studentId, newPassword } = args;
+    const targetId = memberId || studentId;
+    if (!targetId) throw new Error('ID do membro é obrigatório.');
+
+    const memberRes = await fitflowPool.query(
+      'SELECT id, email, name FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [targetId, user.organization_id]
+    );
+    if (memberRes.rows.length === 0) throw new Error('Membro não encontrado.');
+
+    const member = memberRes.rows[0];
+    if (!member.email) throw new Error('Membro não possui e-mail cadastrado para acesso ao app.');
+
+    const plainPassword = String(newPassword || 'aluno123').trim();
+    const isDefaultReset = !newPassword;
+    await updateMemberPassword(member.email, plainPassword, { requireChange: isDefaultReset });
+
+    return {
+      success: true,
+      temporaryPassword: plainPassword,
+      mustChangeOnLogin: isDefaultReset,
+    };
   },
 
   // members:deleteStudent — deleta um aluno
@@ -3036,6 +3576,52 @@ export const fitflowMutations = {
       'DELETE FROM members WHERE id = $1 AND organization_id = $2',
       [id, user.organization_id]
     );
+
+    return { success: true };
+  },
+
+  // members:convertToPartnership — converte membro para parceria (isento)
+  'members:convertToPartnership': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId } = args;
+    if (!studentId) throw new Error('ID do membro é obrigatório.');
+
+    await assertMemberInOrg(studentId, user.organization_id);
+    await applyPartnershipApproved(studentId, user.organization_id);
+
+    return { success: true };
+  },
+
+  // members:approvePartnership — aprova solicitação de parceria pendente
+  'members:approvePartnership': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId } = args;
+    if (!studentId) throw new Error('ID do membro é obrigatório.');
+
+    const member = await assertMemberInOrg(studentId, user.organization_id);
+    if (member.partnership_approval_status !== 'pending') {
+      throw new Error('Este membro não possui parceria pendente de aprovação.');
+    }
+
+    await applyPartnershipApproved(studentId, user.organization_id);
+    return { success: true };
+  },
+
+  // members:rejectPartnership — rejeita ou remove parceria
+  'members:rejectPartnership': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId } = args;
+    if (!studentId) throw new Error('ID do membro é obrigatório.');
+
+    const member = await assertMemberInOrg(studentId, user.organization_id);
+    const nextStatus = member.partnership_approval_status === 'pending' ? 'rejected' : 'none';
+    await clearPartnership(studentId, user.organization_id, nextStatus);
 
     return { success: true };
   },
@@ -3765,7 +4351,7 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { eventId, lotId, name, priceCents, sortOrder, maxRegistrations, status } = args;
+    const { eventId, lotId, name, priceCents, sortOrder, maxRegistrations, status, opensAt, closesAt } = args;
     if (!eventId) throw new Error('ID do evento é obrigatório.');
     if (!name || !name.trim()) throw new Error('Nome do lote é obrigatório.');
     if (priceCents == null || priceCents < 0) throw new Error('Preço do lote é obrigatório.');
@@ -3779,6 +4365,12 @@ export const fitflowMutations = {
     const lotStatus = status || 'active';
     const lotSortOrder = sortOrder != null ? sortOrder : 0;
     const lotMaxRegistrations = maxRegistrations != null && maxRegistrations !== '' ? parseInt(maxRegistrations) : null;
+    const lotOpensAt = opensAt != null && opensAt !== '' ? parseInt(opensAt) : null;
+    const lotClosesAt = closesAt != null && closesAt !== '' ? parseInt(closesAt) : null;
+
+    if (lotOpensAt != null && lotClosesAt != null && lotOpensAt >= lotClosesAt) {
+      throw new Error('A data de início do lote deve ser anterior à data de fim.');
+    }
 
     if (lotId) {
       const lotCheck = await fitflowPool.query(
@@ -3791,18 +4383,19 @@ export const fitflowMutations = {
 
       await fitflowPool.query(
         `UPDATE fit_event_price_lots
-         SET name = $1, price_cents = $2, sort_order = $3, max_registrations = $4, status = $5, updated_at = NOW()
-         WHERE id = $6`,
-        [name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus, lotId]
+         SET name = $1, price_cents = $2, sort_order = $3, max_registrations = $4, status = $5,
+             opens_at = $6, closes_at = $7, updated_at = NOW()
+         WHERE id = $8`,
+        [name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus, lotOpensAt, lotClosesAt, lotId]
       );
       return { success: true, lotId };
     }
 
     const insertRes = await fitflowPool.query(
-      `INSERT INTO fit_event_price_lots (event_id, name, price_cents, sort_order, max_registrations, status)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO fit_event_price_lots (event_id, name, price_cents, sort_order, max_registrations, status, opens_at, closes_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id`,
-      [eventId, name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus]
+      [eventId, name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus, lotOpensAt, lotClosesAt]
     );
     return { success: true, lotId: insertRes.rows[0].id };
   },
@@ -4066,48 +4659,52 @@ export const fitflowMutations = {
       throw new Error('Nome e E-mail são obrigatórios.');
     }
 
-    // 1. Resolver o evento "OPEM ITAPIPOCA"
-    let eventRes = await fitflowPool.query(
-      `SELECT id, organization_id, price_cents, title FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
-    );
-
+    let event = await resolveOpemEvent();
     let eventId;
     let orgId;
     let priceCents = 0;
     let eventTitle = '';
+    let activeLot = null;
 
-    if (eventRes.rows.length === 0) {
+    if (!event) {
       console.log('[FitFlow Server] Evento OPEM ITAPIPOCA não encontrado. Buscando organização para criar evento de teste...');
-      // Busca a primeira organização disponível no banco para testes
       const orgRes = await fitflowPool.query(`SELECT id FROM organizations LIMIT 1`);
       if (orgRes.rows.length === 0) {
         throw new Error('Nenhuma organização cadastrada no FitFlow.');
       }
       orgId = orgRes.rows[0].id;
 
-      // Cria um evento fictício "OPEM ITAPIPOCA" para testes
       const newEventRes = await fitflowPool.query(
         `INSERT INTO fit_events 
          (id, organization_id, title, type, visibility, starts_at, price_cents, requires_approval, created_at, updated_at)
          VALUES (uuid_generate_v4(), $1, 'OPEM ITAPIPOCA 2026', 'tournament', 'public', $2, 4500, false, NOW(), NOW())
          RETURNING id, organization_id, price_cents, title`,
-        [orgId, new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)] // +90 dias
+        [orgId, new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)]
       );
-      eventId = newEventRes.rows[0].id;
-      priceCents = 4500;
-      eventTitle = 'OPEM ITAPIPOCA 2026';
-      console.log(`[FitFlow Server] ✅ Evento de testes OPEM ITAPIPOCA criado com ID: ${eventId}`);
-    } else {
-      eventId = eventRes.rows[0].id;
-      orgId = eventRes.rows[0].organization_id;
-      priceCents = parseInt(eventRes.rows[0].price_cents || 0);
-      eventTitle = eventRes.rows[0].title || 'OPEM ITAPIPOCA 2026';
+      event = newEventRes.rows[0];
+      console.log(`[FitFlow Server] ✅ Evento de testes OPEM ITAPIPOCA criado com ID: ${event.id}`);
     }
 
-    // 2. Buscar ou criar o aluno (membro) na organização
+    eventId = event.id;
+    const paymentOrgId = event.organization_id;
+    const memberOrg = await resolveOpemMemberOrg();
+    const memberOrgId = memberOrg.id;
+    priceCents = parseInt(event.price_cents || 0);
+    eventTitle = event.title || 'OPEM ITAPIPOCA 2026';
+
+    const lots = await fetchEventPriceLots(eventId);
+    activeLot = pickCurrentLot(lots);
+    if (lots.length > 0) {
+      if (!activeLot) {
+        throw new Error('Nenhum lote de inscrição disponível no momento. Aguarde a abertura do próximo lote.');
+      }
+      priceCents = activeLot.priceCents;
+    }
+
+    // 2. Buscar ou criar o aluno na organização OPEM (não no CT do evento)
     let memberRes = await fitflowPool.query(
       `SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1`,
-      [email, orgId]
+      [email.toLowerCase().trim(), memberOrgId]
     );
 
     let studentId;
@@ -4119,7 +4716,7 @@ export const fitflowMutations = {
          (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, photo_url, created_at, updated_at)
          VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, $6, NOW(), NOW())
          RETURNING id`,
-        [orgId, nome, email, telefone || null, ['student'], photoUrl || null]
+        [memberOrgId, nome, email, telefone || null, ['student'], photoUrl || null]
       );
       studentId = newMemberRes.rows[0].id;
     } else {
@@ -4134,22 +4731,32 @@ export const fitflowMutations = {
     // 3. Registrar a inscrição em fit_event_registrations
     const regRes = await fitflowPool.query(
       `INSERT INTO fit_event_registrations 
-       (id, event_id, student_id, status, belt, academy, weight, modality, notes, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, 'pending', $3, $4, $5, $6, $7, NOW(), NOW())
+       (id, event_id, student_id, status, belt, academy, weight, modality, notes, price_lot_id, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'pending', $3, $4, $5, $6, $7, $8, NOW(), NOW())
        ON CONFLICT (event_id, student_id) 
        DO UPDATE SET 
          belt = EXCLUDED.belt, 
          academy = EXCLUDED.academy, 
          weight = EXCLUDED.weight, 
          modality = EXCLUDED.modality, 
-         notes = EXCLUDED.notes, 
+         notes = EXCLUDED.notes,
+         price_lot_id = COALESCE(fit_event_registrations.price_lot_id, EXCLUDED.price_lot_id),
          updated_at = NOW()
-       RETURNING id, payment_id, status`,
-      [eventId, studentId, faixa || null, academia || null, peso || null, modalidade || null, observacoes || null]
+       RETURNING id, payment_id, status, price_lot_id`,
+      [eventId, studentId, faixa || null, academia || null, peso || null, modalidade || null, observacoes || null, activeLot?._id || null]
     );
 
     const registrationId = regRes.rows[0].id;
     let existingPaymentId = regRes.rows[0].payment_id;
+    const assignedLotId = regRes.rows[0].price_lot_id;
+
+    if (assignedLotId) {
+      const assignedLot = lots.find((lot) => lot._id === assignedLotId);
+      if (assignedLot) {
+        priceCents = assignedLot.priceCents;
+        eventTitle = `${eventTitle} — ${assignedLot.name}`;
+      }
+    }
 
     if (regRes.rows[0].status === 'paid') {
       return {
@@ -4168,7 +4775,7 @@ export const fitflowMutations = {
       // 4. Buscar token da organização para o Mercado Pago
       const orgRes = await fitflowPool.query(
         `SELECT mercadopago_access_token FROM organizations WHERE id = $1 LIMIT 1`,
-        [orgId]
+        [paymentOrgId]
       );
       const orgAccessToken = orgRes.rows[0]?.mercadopago_access_token;
       const tokenToUse = orgAccessToken || process.env.MP_TOKEN_1;
@@ -4217,7 +4824,7 @@ export const fitflowMutations = {
              (id, organization_id, member_id, reference_month, type, expected_amount, paid_amount, due_date, status, notes, created_at, updated_at)
              VALUES (uuid_generate_v4(), $1, $2, $3, 'event', $4, 0, NOW() + INTERVAL '1 day', 'pending', $5, NOW(), NOW())
              RETURNING id`,
-            [orgId, studentId, new Date().toISOString().substring(0, 7), priceCents, `Inscrição Evento: ${eventTitle}`]
+            [paymentOrgId, studentId, new Date().toISOString().substring(0, 7), priceCents, `Inscrição Evento: ${eventTitle}`]
           );
           paymentId = payInsert.rows[0].id;
 
@@ -4304,6 +4911,11 @@ export const fitflowMutations = {
       isPaid: priceCents === 0,
       paymentId,
       amount: priceCents / 100,
+      priceLot: assignedLotId ? {
+        id: assignedLotId,
+        name: lots.find((lot) => lot._id === assignedLotId)?.name || null,
+        priceCents,
+      } : null,
       pixQrCode: paymentData?.qrCode,
       mercadopagoQrCode: paymentData?.qrCode,
       mercadopagoQrCodeBase64: paymentData?.qrCodeBase64,

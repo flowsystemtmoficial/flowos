@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -34,10 +35,24 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   late final TextEditingController _cpfController;
   late final TextEditingController _birthDateController;
   late final TextEditingController _instagramController;
+  late final TextEditingController _passwordController;
+  TextEditingController? _usernameControllerInstance;
+
+  TextEditingController get _usernameController {
+    _usernameControllerInstance ??= TextEditingController(
+      text: widget.member?['username']?.toString() ?? '',
+    );
+    return _usernameControllerInstance!;
+  }
 
   String? _selectedCategory;
   String? _selectedPlan;
   String? _selectedRole = 'student';
+  bool _createAppAccess = true;
+  bool _isPartnership = false;
+
+  bool get _isInstructor => _selectedRole == 'instructor';
+  int get _lastStepIndex => _isInstructor ? 1 : 2;
   bool _isLoading = false;
   List<dynamic> _categories = [];
   List<dynamic> _plans = [];
@@ -75,6 +90,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _cpfController = TextEditingController(text: m?['cpf'] ?? '');
     _birthDateController = TextEditingController(text: m?['birthDate'] ?? '');
     _instagramController = TextEditingController(text: m?['instagram'] ?? '');
+    _passwordController = TextEditingController();
     _selectedCategory = m?['categoryId'];
     _selectedPlan = m?['planId'];
     _imageStorageId = m?['imageStorageId'];
@@ -89,6 +105,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
     _selectedRole = widget.initialRole ?? 'student';
     if (m != null) {
+      final partnership = m['partnershipApprovalStatus']?.toString();
+      _isPartnership = partnership == 'approved' || partnership == 'pending';
       final rawRoles = (m['roles'] as List?)?.map((r) => r.toString().toLowerCase()).toList() ?? [];
       if (rawRoles.contains('admin')) {
         _selectedRole = 'admin';
@@ -125,6 +143,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _cpfController.dispose();
     _birthDateController.dispose();
     _instagramController.dispose();
+    _passwordController.dispose();
+    _usernameControllerInstance?.dispose();
     super.dispose();
   }
 
@@ -148,11 +168,30 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     }
   }
 
+  void _onRoleChanged(String? val) {
+    if (val == null) return;
+    setState(() {
+      _selectedRole = val;
+      if (_isInstructor) {
+        _selectedPlan = null;
+        _selectedCategory = null;
+        _selectedModalities = [];
+      }
+      if (_currentStep > _lastStepIndex) {
+        _currentStep = _lastStepIndex;
+        _pageController.jumpToPage(_currentStep);
+      }
+    });
+  }
+
   void _onPlanChanged(String? planId) {
-    if (planId == null) return;
     setState(() {
       _selectedPlan = planId;
-      final plan = _plans.firstWhere((p) => p['_id'] == planId, orElse: () => null);
+      if (planId == null) return;
+      final plan = _plans.cast<Map<String, dynamic>?>().firstWhere(
+        (p) => p?['_id'] == planId,
+        orElse: () => null,
+      );
       if (plan != null) {
         _amountController.text = plan['amount']?.toString() ?? '0';
       }
@@ -600,11 +639,14 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       };
 
       args['email'] = _emailController.text.trim();
-      args['phone'] = _phoneController.text.trim();
+      final username = _usernameController.text.trim().toLowerCase();
+      if (username.isNotEmpty) args['username'] = username;
+      final phone = _phoneController.text.trim();
+      if (phone.isNotEmpty) args['phone'] = phone;
       args['whatsapp'] = _whatsappController.text.trim();
-      args['modalities'] = _selectedModalities;
-      if (_selectedCategory != null) args['categoryId'] = _selectedCategory;
-      if (_selectedPlan != null) args['planId'] = _selectedPlan;
+      args['modalities'] = _isInstructor ? <String>[] : _selectedModalities;
+      if (!_isInstructor && _selectedCategory != null) args['categoryId'] = _selectedCategory;
+      if (!_isInstructor && _selectedPlan != null) args['planId'] = _selectedPlan;
       if (_dueDayController.text.isNotEmpty) args['dueDay'] = int.tryParse(_dueDayController.text);
       if (_cpfController.text.trim().isNotEmpty) args['cpf'] = _cpfController.text.trim();
       if (_birthDateController.text.trim().isNotEmpty) args['birthDate'] = _birthDateController.text.trim();
@@ -619,17 +661,45 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       }
 
       if (widget.member == null) {
-        // Create new member
-        await client.mutation('members:createStudent', args);
+        args['createAppAccess'] = _createAppAccess;
+        if (_isPartnership) args['isPartnership'] = true;
+        if (_passwordController.text.trim().isNotEmpty) {
+          args['password'] = _passwordController.text.trim();
+        }
+        final result = await client.mutation('members:createStudent', args);
+        if (mounted) {
+          final appAccess = result is Map ? result['appAccess'] as Map<String, dynamic>? : null;
+          if (appAccess != null && appAccess['email'] != null) {
+            await _showCredentialsDialog(
+              email: appAccess['email'].toString(),
+              password: appAccess['password']?.toString() ?? '',
+              role: _selectedRole ?? 'student',
+            );
+          }
+          if (mounted) context.pop(true);
+        }
       } else {
         // Edit existing member
         args['id'] = widget.member!['_id'];
         await client.mutation('members:updateStudent', args);
+        final currentPartnership =
+            widget.member!['partnershipApprovalStatus']?.toString() ?? 'none';
+        if (_isPartnership && currentPartnership != 'approved') {
+          await client.mutation('members:convertToPartnership', {
+            'token': token,
+            'studentId': widget.member!['_id'],
+          });
+        } else if (!_isPartnership &&
+            (currentPartnership == 'approved' || currentPartnership == 'pending')) {
+          await client.mutation('members:rejectPartnership', {
+            'token': token,
+            'studentId': widget.member!['_id'],
+          });
+        }
+        if (mounted) context.pop(true);
       }
 
-      if (mounted) {
-        context.pop(true);
-      }
+      return;
     } catch (e) {
       setState(() {
         _error = e.toString().replaceAll('Exception: ', '');
@@ -640,6 +710,120 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     }
   }
 
+  Future<void> _showCredentialsDialog({
+    required String email,
+    required String password,
+    required String role,
+  }) async {
+    final primary = ClientConfig.primaryColor;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF141414),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        title: const Text(
+          'Acesso ao app criado',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Guarde estas credenciais. O membro usará e-mail e senha para entrar no app.',
+              style: TextStyle(color: Colors.white60, fontSize: 13, height: 1.4),
+            ),
+            if (role == 'instructor') ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: primary.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, color: primary, size: 18),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Instrutor com acesso apenas a Eventos e Graduações.',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            _credentialRow('E-mail', email, primary),
+            const SizedBox(height: 10),
+            _credentialRow('Senha', password, primary),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: 'E-mail: $email\nSenha: $password'));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Credenciais copiadas!')),
+              );
+            },
+            child: Text('Copiar tudo', style: TextStyle(color: primary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: Colors.black,
+            ),
+            child: const Text('Entendi', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _credentialRow(String label, String value, Color primary) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                const SizedBox(height: 2),
+                Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: value));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('$label copiado!')),
+              );
+            },
+            icon: Icon(Icons.copy_rounded, color: primary, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _nextStep() {
     if (_currentStep == 0) {
       // Validate only Step 1 fields (Name, Email, Phone)
@@ -647,7 +831,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         return; // Validation failed, do not advance
       }
     }
-    if (_currentStep < 2) {
+    if (_currentStep < _lastStepIndex) {
       setState(() {
         _currentStep++;
       });
@@ -740,11 +924,16 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                         child: PageView(
                           controller: _pageController,
                           physics: const NeverScrollableScrollPhysics(),
-                          children: [
-                            _buildStep1Content(),
-                            _buildStep2Content(),
-                            _buildStep3Content(),
-                          ],
+                          children: _isInstructor
+                              ? [
+                                  _buildStep1Content(),
+                                  _buildFinancialStep(instructorMode: true),
+                                ]
+                              : [
+                                  _buildStep1Content(),
+                                  _buildStep2Content(),
+                                  _buildFinancialStep(instructorMode: false),
+                                ],
                         ),
                       ),
                       
@@ -889,13 +1078,35 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     return null;
                   },
                 ),
+                if (widget.member != null || _createAppAccess) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _usernameController,
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    decoration: _inputDecoration('Usuário do App', Icons.alternate_email).copyWith(
+                      prefixText: '@',
+                      prefixStyle: TextStyle(color: ClientConfig.primaryColor.withValues(alpha: 0.8)),
+                      helperText: 'Login no aplicativo (sem espaços)',
+                      helperStyle: const TextStyle(color: Colors.white30, fontSize: 11),
+                    ),
+                    onChanged: (value) {
+                      final cleaned = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._]'), '');
+                      if (cleaned != value) {
+                        _usernameController.value = TextEditingValue(
+                          text: cleaned,
+                          selection: TextSelection.collapsed(offset: cleaned.length),
+                        );
+                      }
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _phoneController,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   keyboardType: TextInputType.phone,
-                  decoration: _inputDecoration('Telefone', Icons.phone_outlined),
-                  validator: (v) => v == null || v.trim().isEmpty ? 'Informe o telefone' : null,
+                  decoration: _inputDecoration('Telefone (Opcional)', Icons.phone_outlined),
+                  validator: (v) => null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -946,9 +1157,54 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                       child: Text('Administrador'),
                     ),
                   ],
-                  onChanged: (val) => setState(() => _selectedRole = val),
+                  onChanged: _onRoleChanged,
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
                 ),
+                if (widget.member == null) ...[
+                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Criar acesso ao app',
+                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      _createAppAccess
+                          ? 'Será criado um usuário com e-mail e senha para login.'
+                          : 'Apenas cadastro interno, sem login no app.',
+                      style: const TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                    value: _createAppAccess,
+                    activeThumbColor: ClientConfig.primaryColor,
+                    onChanged: (value) => setState(() => _createAppAccess = value),
+                  ),
+                  if (_createAppAccess) ...[
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _passwordController,
+                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                      obscureText: true,
+                      decoration: _inputDecoration(
+                        'Senha inicial (opcional)',
+                        Icons.lock_outline,
+                      ).copyWith(
+                        helperText: 'Deixe em branco para gerar automaticamente',
+                        helperStyle: const TextStyle(color: Colors.white30, fontSize: 11),
+                      ),
+                    ),
+                    if (_selectedRole == 'instructor')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          'Instrutores terão acesso restrito apenas a Eventos e Graduações no painel.',
+                          style: TextStyle(
+                            color: ClientConfig.primaryColor.withValues(alpha: 0.85),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -958,8 +1214,19 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
-  // STEP 2 CONTENT: Plan and Class (Category)
+  // STEP 2 CONTENT: Plan and Class (Category) — apenas alunos/admins
   Widget _buildStep2Content() {
+    if (_isInstructor) {
+      return _buildFinancialStep(instructorMode: true);
+    }
+
+    final planValue = (_selectedPlan != null && _plans.any((p) => p['_id'] == _selectedPlan))
+        ? _selectedPlan
+        : null;
+    final categoryValue = (_selectedCategory != null && _categories.any((c) => c['_id'] == _selectedCategory))
+        ? _selectedCategory
+        : null;
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
@@ -973,21 +1240,27 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           _buildGlassCard(
             child: Column(
               children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedPlan,
+                DropdownButtonFormField<String?>(
+                  initialValue: planValue,
                   isExpanded: true,
                   dropdownColor: const Color(0xFF1C1A17),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: _inputDecoration('Plano', Icons.card_membership_outlined),
-                  items: _plans.map<DropdownMenuItem<String>>((plan) {
-                    return DropdownMenuItem<String>(
-                      value: plan['_id'],
-                      child: Text(
-                        '${plan['name']} - R\$ ${plan['amount']}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  }).toList(),
+                  decoration: _inputDecoration('Plano (Opcional)', Icons.card_membership_outlined),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Sem plano — valor avulso'),
+                    ),
+                    ..._plans.map<DropdownMenuItem<String?>>((plan) {
+                      return DropdownMenuItem<String?>(
+                        value: plan['_id'],
+                        child: Text(
+                          '${plan['name']} - R\$ ${plan['amount']}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }),
+                  ],
                   onChanged: _onPlanChanged,
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
                 ),
@@ -1007,21 +1280,27 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _selectedCategory,
+                DropdownButtonFormField<String?>(
+                  initialValue: categoryValue,
                   isExpanded: true,
                   dropdownColor: const Color(0xFF1C1A17),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: _inputDecoration('Turma (Horário)', Icons.fitness_center_outlined),
-                  items: _categories.map<DropdownMenuItem<String>>((cat) {
-                    return DropdownMenuItem<String>(
-                      value: cat['_id'],
-                      child: Text(
-                        '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  }).toList(),
+                  decoration: _inputDecoration('Turma (Opcional)', Icons.fitness_center_outlined),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Sem turma vinculada'),
+                    ),
+                    ..._categories.map<DropdownMenuItem<String?>>((cat) {
+                      return DropdownMenuItem<String?>(
+                        value: cat['_id'],
+                        child: Text(
+                          '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }),
+                  ],
                   onChanged: (val) => setState(() => _selectedCategory = val),
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
                 ),
@@ -1163,8 +1442,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
-  // STEP 3 CONTENT: Monthly value, due day, coupon
-  Widget _buildStep3Content() {
+  // STEP FINAL: Financial details
+  Widget _buildFinancialStep({required bool instructorMode}) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
@@ -1173,7 +1452,18 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         children: [
           _buildStepper(),
           const SizedBox(height: 24),
-          _buildSectionHeader('DETALHES FINANCEIROS'),
+          _buildSectionHeader(instructorMode ? 'VALOR DO INSTRUTOR' : 'DETALHES FINANCEIROS'),
+          if (instructorMode) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Instrutores não precisam de plano ou turma. Informe apenas o valor acordado.',
+              style: TextStyle(
+                color: ClientConfig.primaryColor.withValues(alpha: 0.8),
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           _buildGlassCard(
             child: Column(
@@ -1185,8 +1475,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                         controller: _amountController,
                         style: const TextStyle(color: Colors.white, fontSize: 15),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: _inputDecoration('Valor Mensal', Icons.attach_money),
-                        validator: (v) => v == null || v.isEmpty ? 'Informe o valor' : null,
+                        decoration: _inputDecoration(
+                          instructorMode ? 'Valor Mensal Acordado' : 'Valor Mensal',
+                          Icons.attach_money,
+                        ),
+                        validator: (v) {
+                          if (instructorMode && (v == null || v.trim().isEmpty)) return null;
+                          if (v == null || v.trim().isEmpty) return 'Informe o valor';
+                          return null;
+                        },
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -1196,7 +1493,11 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                         style: const TextStyle(color: Colors.white, fontSize: 15),
                         keyboardType: TextInputType.number,
                         decoration: _inputDecoration('Dia Venc.', Icons.calendar_today_outlined),
-                        validator: (v) => v == null || v.isEmpty ? 'Informe o dia' : null,
+                        validator: (v) {
+                          if (instructorMode && (v == null || v.trim().isEmpty)) return null;
+                          if (v == null || v.trim().isEmpty) return 'Informe o dia';
+                          return null;
+                        },
                       ),
                     ),
                   ],
@@ -1208,43 +1509,71 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: _inputDecoration('Desconto (R\$)', Icons.money_off_outlined),
                 ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _showCouponSelector,
-                    icon: const Icon(Icons.confirmation_number_outlined, size: 18),
-                    label: const Text('APLICAR CUPOM'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ClientConfig.primaryColor,
-                      side: BorderSide(color: ClientConfig.primaryColor),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  value: _isPartnership,
+                  onChanged: (value) {
+                    setState(() {
+                      _isPartnership = value;
+                      if (value) {
+                        _amountController.text = '0';
+                        _discountController.text = '0';
+                      }
+                    });
+                  },
+                  activeThumbColor: const Color(0xFFA78BFA),
+                  title: const Text(
+                    'Aluno de parceria',
+                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    'Isento de mensalidade (parceria aprovada)',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                  ),
+                  secondary: const Icon(Icons.handshake_outlined, color: Color(0xFFA78BFA)),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                if (!instructorMode) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _showCouponSelector,
+                      icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                      label: const Text('APLICAR CUPOM'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: ClientConfig.primaryColor,
+                        side: BorderSide(color: ClientConfig.primaryColor),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          _buildRegistrationSummary(),
+          _buildRegistrationSummary(instructorMode: instructorMode),
           const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  Widget _buildRegistrationSummary() {
+  Widget _buildRegistrationSummary({bool instructorMode = false}) {
     final double amount = double.tryParse(_amountController.text.trim()) ?? 0.0;
     final double discount = double.tryParse(_discountController.text.trim()) ?? 0.0;
     final double total = (amount - discount).clamp(0.0, double.infinity);
     
-    final selectedPlanObj = _plans.firstWhere(
-      (p) => p['_id'] == _selectedPlan,
+    final selectedPlanObj = _plans.cast<Map<String, dynamic>?>().firstWhere(
+      (p) => p?['_id'] == _selectedPlan,
       orElse: () => null,
     );
-    final planName = selectedPlanObj != null ? selectedPlanObj['name'] : 'Nenhum plano selecionado';
+    final planName = instructorMode
+        ? 'Instrutor — valor avulso'
+        : (selectedPlanObj != null ? selectedPlanObj['name'] : 'Sem plano vinculado');
 
     return Container(
       margin: const EdgeInsets.only(top: 20),
@@ -1262,7 +1591,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               Icon(Icons.receipt_long_outlined, color: ClientConfig.primaryColor, size: 18),
               const SizedBox(width: 8),
               Text(
-                'RESUMO DA MATRÍCULA',
+                'RESUMO DA ${instructorMode ? 'CONTRATAÇÃO' : 'MATRÍCULA'}',
                 style: TextStyle(
                   color: ClientConfig.primaryColor.withValues(alpha: 0.9),
                   fontSize: 11,
@@ -1273,15 +1602,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             ],
           ),
           const SizedBox(height: 16),
-          _buildSummaryRow('Aluno', _nameController.text.isEmpty ? 'Não informado' : _nameController.text),
-          _buildSummaryRow('Plano', planName),
+          _buildSummaryRow(instructorMode ? 'Instrutor' : 'Aluno', _nameController.text.isEmpty ? 'Não informado' : _nameController.text),
+          if (!instructorMode) _buildSummaryRow('Plano', planName),
           _buildSummaryRow('Vencimento', _dueDayController.text.isEmpty ? 'Não informado' : 'Todo dia ${_dueDayController.text}'),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Divider(color: Colors.white10, height: 1),
           ),
-          _buildSummaryRow('Valor Mensal', 'R\$ ${amount.toStringAsFixed(2)}'),
-          _buildSummaryRow('Desconto', '- R\$ ${discount.toStringAsFixed(2)}', valueColor: const Color(0xFFFF5252)),
+          _buildSummaryRow('Valor Mensal', _isPartnership ? 'Isento (parceria)' : 'R\$ ${amount.toStringAsFixed(2)}'),
+          if (!_isPartnership) _buildSummaryRow('Desconto', '- R\$ ${discount.toStringAsFixed(2)}', valueColor: const Color(0xFFFF5252)),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1291,7 +1620,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
               ),
               Text(
-                'R\$ ${total.toStringAsFixed(2)}',
+                _isPartnership ? 'R\$ 0,00' : 'R\$ ${total.toStringAsFixed(2)}',
                 style: TextStyle(
                   color: ClientConfig.primaryColor,
                   fontWeight: FontWeight.bold,
@@ -1327,7 +1656,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   // Navigation button row
   Widget _buildStepNavigation() {
     final isFirst = _currentStep == 0;
-    final isLast = _currentStep == 2;
+    final isLast = _currentStep == _lastStepIndex;
     final isEdit = widget.member != null;
 
     return Row(
@@ -1375,7 +1704,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               ),
               child: Text(
                 isLast
-                    ? (isEdit ? 'Salvar Alterações' : 'Cadastrar Aluno')
+                    ? (isEdit
+                        ? 'Salvar Alterações'
+                        : (_isInstructor ? 'Cadastrar Instrutor' : 'Cadastrar Aluno'))
                     : 'Avançar',
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
               ),

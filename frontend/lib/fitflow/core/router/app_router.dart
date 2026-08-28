@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_provider.dart';
+import '../auth/admin_access.dart';
 import '../../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/register_page.dart';
 import '../../features/public/sponsores_telao_page.dart';
@@ -117,23 +118,30 @@ class _RouterNotifier extends ChangeNotifier {
 
     if (isLoggingIn || isRegistering) return '/';
 
+    final currentUser = authState.currentUser;
+    final role = currentUser?['role'] as String?;
+    final isViewingAsStudent = authState.isViewingAsStudent;
+    final isStudentPortal = isViewingAsStudent || role == 'student' || role == 'member';
+
     // Se estiver na raiz, redireciona para o painel apropriado
     if (state.matchedLocation == '/') {
-      final role = authState.currentUser?['role'] as String?;
-      final isViewingAsStudent = authState.isViewingAsStudent;
-      if (isViewingAsStudent || role == 'student' || role == 'member') {
+      if (isStudentPortal) {
         return '/aluno/painel';
-      } else {
-        return '/admin/painel';
       }
+      return defaultAdminHomeForUser(currentUser);
     }
 
     // Impede que um aluno acesse rotas de admin
     if (state.matchedLocation.startsWith('/admin')) {
-      final role = authState.currentUser?['role'] as String?;
-      final isViewingAsStudent = authState.isViewingAsStudent;
-      if (isViewingAsStudent || role == 'student' || role == 'member') {
+      if (isStudentPortal) {
         return '/aluno/painel';
+      }
+
+      if (hasRestrictedAdminAccess(currentUser)) {
+        final module = resolveAdminRouteModule(state.matchedLocation);
+        if (module != null && !canAccessAdminModule(currentUser, module)) {
+          return defaultAdminHomeForUser(currentUser);
+        }
       }
     }
 

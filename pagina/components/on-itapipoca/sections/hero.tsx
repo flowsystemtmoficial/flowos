@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, MapPin, CalendarDays } from "lucide-react";
 import { evento } from "@/app/on-itapipoca/data/event";
 import { MagneticButton, WordsReveal } from "@/components/on-itapipoca/motion-ui";
+import { useOpemEvent } from "@/hooks/use-opem-event";
+import { formatLotPrice } from "@/lib/opem-event";
 
 function useCountdown(targetISO: string) {
   const [left, setLeft] = useState<null | { d: number; h: number; m: number; s: number }>(null);
@@ -37,6 +39,7 @@ export function Hero() {
   const contentY = useTransform(scrollYProgress, [0, 1], ["0%", "-30%"]);
   const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
   const countdown = useCountdown(evento.dataISO);
+  const { currentLot } = useOpemEvent();
 
   useEffect(() => {
     if (videoRef.current) {
@@ -169,6 +172,11 @@ export function Hero() {
           transition={{ duration: 0.9, delay: 1.05 }}
           className="mt-10 flex flex-wrap items-center justify-center gap-4"
         >
+          {currentLot && (
+            <p className="w-full text-xs tracking-[0.25em] text-gold uppercase">
+              {currentLot.name} — {formatLotPrice(currentLot.priceCents)}
+            </p>
+          )}
           {user ? (
             <MagneticButton href="#formulario">
               Área do Atleta
