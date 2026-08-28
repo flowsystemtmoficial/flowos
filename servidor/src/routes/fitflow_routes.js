@@ -319,36 +319,82 @@ async function ensureMemberAppAccess({ email, name, password, organizationId, me
   };
 }
 
-async function syncMemberUsername({ email, organizationId, username, memberName }) {
+async function syncMemberUsername({ email, organizationId, username, memberName, memberRoles }) {
   if (!email || username === undefined) return;
   const normalizedEmail = String(email).toLowerCase().trim();
   const uTrim = String(username || '').trim().toLowerCase();
   if (!uTrim) return;
 
-  const taken = await pool.query(
-    'SELECT id FROM auth_users WHERE username = $1 AND email != $2 LIMIT 1',
+  const takenAuth = await pool.query(
+    'SELECT id FROM auth_users WHERE username = $1 AND LOWER(email) != $2 LIMIT 1',
     [uTrim, normalizedEmail]
   );
-  if (taken.rows.length > 0) {
+  if (takenAuth.rows.length > 0) {
     throw new Error('Este nome de usuário (username) já está em uso.');
   }
 
-  await fitflowPool.query(
-    `UPDATE users
-     SET username = $1, name = COALESCE(NULLIF($4, ''), name)
-     WHERE email = $2 AND organization_id = $3`,
-    [uTrim, normalizedEmail, organizationId, memberName || '']
+  const takenUser = await fitflowPool.query(
+    'SELECT id FROM users WHERE username = $1 AND LOWER(email) != $2 LIMIT 1',
+    [uTrim, normalizedEmail]
   );
+  if (takenUser.rows.length > 0) {
+    throw new Error('Este nome de usuário (username) já está em uso.');
+  }
 
-  const authExists = await pool.query(
-    'SELECT id FROM auth_users WHERE email = $1 LIMIT 1',
+  const authRes = await pool.query(
+    'SELECT id FROM auth_users WHERE LOWER(email) = $1 LIMIT 1',
     [normalizedEmail]
   );
-  if (authExists.rows.length > 0) {
-    await pool.query(
-      'UPDATE auth_users SET username = $1, updated_at = NOW() WHERE email = $2',
-      [uTrim, normalizedEmail]
+  if (authRes.rows.length === 0) {
+    const orgRes = await fitflowPool.query(
+      'SELECT subdomain, slug FROM organizations WHERE id = $1 LIMIT 1',
+      [organizationId]
     );
+    const org = orgRes.rows[0];
+    await ensureMemberAppAccess({
+      email: normalizedEmail,
+      name: memberName || uTrim,
+      organizationId,
+      memberRoles: memberRoles || ['student'],
+      orgSubdomain: org?.subdomain || org?.slug || null,
+      username: uTrim,
+    });
+    return;
+  }
+
+  const authId = authRes.rows[0].id;
+
+  try {
+    await pool.query(
+      'UPDATE auth_users SET username = $1, updated_at = NOW() WHERE id = $2',
+      [uTrim, authId]
+    );
+
+    const existingUser = await fitflowPool.query(
+      'SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2 LIMIT 1',
+      [normalizedEmail, organizationId]
+    );
+
+    if (existingUser.rows.length === 0) {
+      const adminModules = resolveAdminModules(memberRoles || ['student']);
+      await fitflowPool.query(
+        `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, $5, $6, NOW())`,
+        [authId.toString(), memberName || uTrim, normalizedEmail, organizationId, adminModules, uTrim]
+      );
+    } else {
+      await fitflowPool.query(
+        `UPDATE users
+         SET username = $1, name = COALESCE(NULLIF($4, ''), name)
+         WHERE LOWER(email) = $2 AND organization_id = $3`,
+        [uTrim, normalizedEmail, organizationId, memberName || '']
+      );
+    }
+  } catch (err) {
+    if (err.code === '23505' && String(err.constraint || '').includes('username')) {
+      throw new Error('Este nome de usuário (username) já está em uso.');
+    }
+    throw err;
   }
 }
 
@@ -976,15 +1022,13 @@ export const fitflowQueries = {
       );
       username = userRes.rows[0]?.username || '';
 
-      if (!username) {
-        try {
-          const authRes = await pool.query(
-            'SELECT username FROM auth_users WHERE email = $1 LIMIT 1',
-            [normalizedEmail]
-          );
-          username = authRes.rows[0]?.username || '';
-        } catch (_) {}
-      }
+      try {
+        const authRes = await pool.query(
+          'SELECT username FROM auth_users WHERE LOWER(email) = $1 LIMIT 1',
+          [normalizedEmail]
+        );
+        username = username || authRes.rows[0]?.username || '';
+      } catch (_) {}
     }
     result.username = username;
     result.hasAppAccess = Boolean(username);
@@ -3519,10 +3563,16 @@ export const fitflowMutations = {
     }
 
     if (roles !== undefined && finalEmail) {
-      await fitflowPool.query(
-        'UPDATE users SET admin_modules = $1 WHERE email = $2 AND organization_id = $3',
-        [resolveAdminModules(finalRoles), String(finalEmail).toLowerCase().trim(), user.organization_id]
+      const userRow = await fitflowPool.query(
+        'SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2 LIMIT 1',
+        [String(finalEmail).toLowerCase().trim(), user.organization_id]
       );
+      if (userRow.rows.length > 0) {
+        await fitflowPool.query(
+          'UPDATE users SET admin_modules = $1 WHERE id = $2',
+          [resolveAdminModules(finalRoles), userRow.rows[0].id]
+        );
+      }
     }
 
     if (username !== undefined && finalEmail) {
@@ -3531,6 +3581,7 @@ export const fitflowMutations = {
         organizationId: user.organization_id,
         username,
         memberName: finalName,
+        memberRoles: finalRoles,
       });
     }
 

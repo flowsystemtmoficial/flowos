@@ -1086,9 +1086,19 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     decoration: _inputDecoration('Usuário do App', Icons.alternate_email).copyWith(
                       prefixText: '@',
                       prefixStyle: TextStyle(color: ClientConfig.primaryColor.withValues(alpha: 0.8)),
-                      helperText: 'Login no aplicativo (sem espaços)',
+                      helperText: 'Login no aplicativo (mín. 3 caracteres)',
                       helperStyle: const TextStyle(color: Colors.white30, fontSize: 11),
                     ),
+                    validator: (v) {
+                      if (widget.member == null && !_createAppAccess) return null;
+                      final value = (v ?? '').trim();
+                      if (value.isEmpty) return null;
+                      if (value.length < 3) return 'Mínimo 3 caracteres';
+                      if (!RegExp(r'^[a-z0-9._]+$').hasMatch(value)) {
+                        return 'Use apenas letras, números, . ou _';
+                      }
+                      return null;
+                    },
                     onChanged: (value) {
                       final cleaned = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._]'), '');
                       if (cleaned != value) {
