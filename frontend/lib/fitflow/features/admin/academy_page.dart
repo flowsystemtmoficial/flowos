@@ -8,6 +8,7 @@ import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import 'events_sales_page.dart';
+import 'sponsors_sales_page.dart';
 
 class AcademyPage extends ConsumerStatefulWidget {
   const AcademyPage({super.key});
@@ -144,6 +145,20 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
     }
   }
 
+  Future<void> _showEventsUpgradeDialog() async {
+    final updated = await EventsSalesPage.show(context);
+    if (updated == true) {
+      _loadAllData();
+    }
+  }
+
+  Future<void> _showSponsorsUpgradeDialog() async {
+    final updated = await SponsorsSalesPage.show(context);
+    if (updated == true) {
+      _loadAllData();
+    }
+  }
+
   void _navigateToMembers() {
     context.go('/admin/academia/membros');
   }
@@ -154,13 +169,6 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
 
   void _navigateToEvents() {
     context.go('/admin/academia/eventos');
-  }
-
-  Future<void> _showEventsUpgradeDialog() async {
-    final updated = await EventsSalesPage.show(context);
-    if (updated == true) {
-      _loadAllData();
-    }
   }
 
   void _navigateToTutorials() {
@@ -497,14 +505,26 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                     imagePath: 'assets/capas/Planos.png',
                                     onTap: _navigateToPlans,
                                   ),
-                                  if (_sponsorsEnabled && canModule('sponsors'))
+                                  if (canModule('sponsors'))
                                     _buildLinkCard(
                                       title: 'Patrocinadores',
-                                      subtitle: 'Gerencie patrocinadores do site/TV',
-                                      icon: Icons.handshake_outlined,
-                                      color: const Color(0xFF00F0FF),
+                                      subtitle: _sponsorsEnabled
+                                          ? 'Gerencie patrocinadores do site/TV'
+                                          : 'Monetize com logos no site, telão e cards de luta',
+                                      icon: _sponsorsEnabled
+                                          ? Icons.handshake_outlined
+                                          : Icons.lock_outline,
+                                      color: _sponsorsEnabled
+                                          ? const Color(0xFF00F0FF)
+                                          : const Color(0xFFF59E0B),
+                                      badgeText: _sponsorsEnabled ? 'Ativo' : 'Premium ⚡',
+                                      badgeColor: _sponsorsEnabled
+                                          ? Colors.greenAccent
+                                          : const Color(0xFFF59E0B),
                                       imagePath: 'assets/capas/patrocinadores.png',
-                                      onTap: _navigateToSponsors,
+                                      onTap: _sponsorsEnabled
+                                          ? _navigateToSponsors
+                                          : _showSponsorsUpgradeDialog,
                                     ),
                                   if (_storeEnabled && canModule('store'))
                                     _buildLinkCard(

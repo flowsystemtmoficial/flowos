@@ -301,6 +301,12 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
           [invoice.organization_id]
         );
         console.log(`[MercadoPago Webhook] Add-on Eventos ativado para organização ${invoice.organization_id}`);
+      } else if (invoice.plan_name === 'sponsors-addon') {
+        await fitflowPool.query(
+          "UPDATE organizations SET sponsors_enabled = TRUE WHERE id = $1",
+          [invoice.organization_id]
+        );
+        console.log(`[MercadoPago Webhook] Add-on Patrocinadores ativado para organização ${invoice.organization_id}`);
       } else {
         await fitflowPool.query(
           "UPDATE organizations SET platform_plan = $1 WHERE id = $2",

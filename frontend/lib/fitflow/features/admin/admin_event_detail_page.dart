@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
+import '../../core/auth/admin_access.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
@@ -98,6 +99,12 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   }
 
   Future<void> _performAction(String action) async {
+    final user = ref.read(authNotifierProvider).currentUser;
+    final isRestricted = hasRestrictedAdminAccess(user);
+    if (isRestricted && (action == 'cancel' || action == 'complete' || action == 'delete')) {
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -454,6 +461,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
   List<Widget> _buildHeaderActions(Map<String, dynamic> event) {
     final status = event['status'] as String? ?? 'draft';
+    final isRestricted = hasRestrictedAdminAccess(ref.watch(authNotifierProvider).currentUser);
     return [
       IconButton(
         tooltip: 'Editar evento',
@@ -471,26 +479,27 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           color: const Color(0xFF66BB6A),
           onTap: () => _performAction('publish'),
         ),
-      if (status == 'published')
+      if (status == 'published' && !isRestricted)
         _headerIconAction(
           tooltip: 'Concluir evento',
           icon: Icons.flag_outlined,
           color: const Color(0xFF42A5F5),
           onTap: () => _performAction('complete'),
         ),
-      if (status != 'cancelled' && status != 'completed')
+      if (!isRestricted && status != 'cancelled' && status != 'completed')
         _headerIconAction(
           tooltip: 'Cancelar evento',
           icon: Icons.cancel_outlined,
           color: const Color(0xFFEF5350),
           onTap: () => _performAction('cancel'),
         ),
-      _headerIconAction(
-        tooltip: 'Excluir evento',
-        icon: Icons.delete_forever_outlined,
-        color: const Color(0xFFEF5350),
-        onTap: () => _performAction('delete'),
-      ),
+      if (!isRestricted)
+        _headerIconAction(
+          tooltip: 'Excluir evento',
+          icon: Icons.delete_forever_outlined,
+          color: const Color(0xFFEF5350),
+          onTap: () => _performAction('delete'),
+        ),
     ];
   }
 

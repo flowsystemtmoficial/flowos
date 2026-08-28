@@ -239,6 +239,17 @@ function resolveAdminModules(memberRoles) {
   return null;
 }
 
+function hasRestrictedAdminAccess(user) {
+  const modules = user?.admin_modules;
+  return Array.isArray(modules) && modules.length > 0;
+}
+
+function assertCanManageEventLifecycle(user) {
+  if (hasRestrictedAdminAccess(user)) {
+    throw new Error('Você não tem permissão para esta ação.');
+  }
+}
+
 async function ensureMemberAppAccess({ email, name, password, organizationId, memberRoles, orgSubdomain, username }) {
   const normalizedEmail = String(email || '').toLowerCase().trim();
   if (!normalizedEmail) return null;
@@ -4123,6 +4134,11 @@ export const fitflowMutations = {
         "UPDATE organizations SET events_enabled = TRUE WHERE id = $1",
         [invoice.organization_id]
       );
+    } else if (invoice.plan_name === 'sponsors-addon') {
+      await fitflowPool.query(
+        "UPDATE organizations SET sponsors_enabled = TRUE WHERE id = $1",
+        [invoice.organization_id]
+      );
     } else {
       await fitflowPool.query(
         "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
@@ -4260,6 +4276,7 @@ export const fitflowMutations = {
   'events:cancelEvent': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertCanManageEventLifecycle(user);
 
     const { id } = args;
     if (!id) throw new Error('ID é obrigatório.');
@@ -4287,6 +4304,7 @@ export const fitflowMutations = {
   'events:completeEvent': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertCanManageEventLifecycle(user);
 
     const { id } = args;
     if (!id) throw new Error('ID é obrigatório.');
@@ -4306,6 +4324,7 @@ export const fitflowMutations = {
   'events:deleteEvent': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertCanManageEventLifecycle(user);
 
     const { id } = args;
     if (!id) throw new Error('ID é obrigatório.');
@@ -5246,6 +5265,85 @@ export const fitflowActions = {
     );
 
     return { success: true, eventsEnabled: false };
+  },
+
+  // platformAddon:getSponsorsStatus — retorna se o add-on Patrocinadores está ativo
+  'platformAddon:getSponsorsStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT sponsors_enabled FROM organizations WHERE id = $1',
+      [user.organization_id]
+    );
+    const sponsorsEnabled = orgRes.rows[0]?.sponsors_enabled ?? false;
+    return { sponsorsEnabled };
+  },
+
+  // platformAddon:activateSponsors — ativa o add-on Patrocinadores gerando PIX Mercado Pago
+  'platformAddon:activateSponsors': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const amountCents = 2990;
+    const amount = 29.9;
+    const description = 'Ativação Add-on Módulo de Patrocinadores - FitFlow';
+
+    let paymentData;
+    try {
+      paymentData = await createPixPayment(amount, description, user.email || email, user.name || 'Cliente FitFlow');
+    } catch (e) {
+      console.error('[FitFlow Billing] Erro ao criar PIX Mercado Pago para Add-on Patrocinadores:', e.message);
+      paymentData = {
+        paymentId: 'fake_sponsors_addon_' + Date.now(),
+        qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fallback-sponsors-addon',
+        qrCodeBase64: 'fake_base64_data',
+        mpAccountUsed: 0
+      };
+    }
+
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_invoices (
+        id, organization_id, plan_name, amount_cents, status, payment_id, qr_code, qr_code_base64, mp_account_used
+      ) VALUES (
+        uuid_generate_v4(), $1, 'sponsors-addon', $2, 'pending', $3, $4, $5, $6
+      ) RETURNING id`,
+      [
+        user.organization_id,
+        amountCents,
+        paymentData.paymentId,
+        paymentData.qrCode,
+        paymentData.qrCodeBase64,
+        paymentData.mpAccountUsed
+      ]
+    );
+
+    const invoiceId = insertRes.rows[0].id;
+
+    return {
+      success: true,
+      subscriptionPaymentId: invoiceId,
+      mercadopagoQrCode: paymentData.qrCode,
+      mercadopagoQrCodeBase64: paymentData.qrCodeBase64,
+      amountCents,
+      isPaid: false
+    };
+  },
+
+  // platformAddon:deactivateSponsors — desativa o add-on Patrocinadores
+  'platformAddon:deactivateSponsors': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    await fitflowPool.query(
+      'UPDATE organizations SET sponsors_enabled = FALSE WHERE id = $1',
+      [user.organization_id]
+    );
+
+    return { success: true, sponsorsEnabled: false };
   },
 
   // mercadopago:testConnection — testa se as credenciais do Mercado Pago informadas funcionam

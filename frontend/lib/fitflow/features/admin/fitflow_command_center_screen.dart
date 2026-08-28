@@ -10,6 +10,7 @@ import 'widgets/fitflow_command_center_carousel.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
+import 'events_sales_page.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -330,6 +331,23 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     );
   }
 
+  Future<void> _showEventsUpgradeDialog() async {
+    final updated = await EventsSalesPage.show(context);
+    if (updated == true) {
+      _loadCTData();
+    }
+  }
+
+  void _openModule(_ModuleItem mod) {
+    if (!mod.isEnabled) {
+      if (mod.moduleId == 'events') {
+        _showEventsUpgradeDialog();
+      }
+      return;
+    }
+    context.push(mod.route);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading || !_imagesLoaded) {
@@ -417,15 +435,18 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_admins.png',
       ),
-      if (_eventsEnabled)
+      if (canAccessAdminModule(user, 'events'))
         _ModuleItem(
           title: 'Eventos e Graduações',
           subtitle: 'Gerencie seminários, torneios, exames de faixas e inscrições',
+          lockedSubtitle: 'Campeonatos, exames de faixa e venda de inscrições pelo app',
           eyebrow: 'ORGANIZAÇÃO & EVENTOS',
           route: '/admin/academia/eventos',
           moduleId: 'events',
-          glowColor: ClientConfig.primaryColor,
+          glowColor: const Color(0xFF9333EA),
+          lockedGlowColor: const Color(0xFFC084FC),
           coverPath: 'assets/capas/fga_events_cover.jpg',
+          isEnabled: _eventsEnabled,
         ),
       if (isPro) ...[
         _ModuleItem(
@@ -545,8 +566,9 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
                       final mod = modules[index];
+                      final accentColor = mod.isEnabled ? mod.glowColor : mod.lockedGlowColor;
                       return TouchScaleEffect(
-                        onTap: () => context.push(mod.route),
+                        onTap: () => _openModule(mod),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(24),
                           child: BackdropFilter(
@@ -556,12 +578,16 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                                 color: const Color(0xFF16161C).withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(24),
                                 border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.06),
-                                  width: 1.0,
+                                  color: mod.isEnabled
+                                      ? Colors.white.withValues(alpha: 0.06)
+                                      : accentColor.withValues(alpha: 0.35),
+                                  width: mod.isEnabled ? 1.0 : 1.5,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.2),
+                                    color: mod.isEnabled
+                                        ? Colors.black.withValues(alpha: 0.2)
+                                        : accentColor.withValues(alpha: 0.15),
                                     blurRadius: 15,
                                     offset: const Offset(0, 6),
                                   ),
@@ -569,7 +595,6 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                               ),
                               child: Stack(
                                 children: [
-                                  // Imagem de capa à direita com fade
                                   Positioned.fill(
                                     child: Align(
                                       alignment: Alignment.centerRight,
@@ -581,52 +606,103 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                                               begin: Alignment.centerRight,
                                               end: Alignment.centerLeft,
                                               colors: [
-                                                Colors.black.withValues(alpha: 0.55),
+                                                Colors.black.withValues(alpha: mod.isEnabled ? 0.55 : 0.75),
                                                 Colors.transparent,
                                               ],
                                             ).createShader(rect);
                                           },
                                           blendMode: BlendMode.dstIn,
-                                          child: Image.asset(
-                                            mod.coverPath,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (context, error, stackTrace) {
-                                              return const SizedBox.shrink();
-                                            },
+                                          child: ColorFiltered(
+                                            colorFilter: mod.isEnabled
+                                                ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
+                                                : ColorFilter.mode(
+                                                    Colors.black.withValues(alpha: 0.35),
+                                                    BlendMode.darken,
+                                                  ),
+                                            child: Image.asset(
+                                              mod.coverPath,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return const SizedBox.shrink();
+                                              },
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                  // InkWell interativo
+                                  if (!mod.isEnabled)
+                                    Positioned.fill(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: [
+                                              accentColor.withValues(alpha: 0.06),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (!mod.isEnabled)
+                                    Positioned(
+                                      top: 14,
+                                      right: 14,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              accentColor.withValues(alpha: 0.9),
+                                              mod.lockedGlowColor.withValues(alpha: 0.9),
+                                            ],
+                                          ),
+                                          borderRadius: BorderRadius.circular(20),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: accentColor.withValues(alpha: 0.35),
+                                              blurRadius: 12,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Text(
+                                          'PREMIUM ⚡',
+                                          style: GoogleFonts.outfit(
+                                            color: Colors.white,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   Positioned.fill(
                                     child: Material(
                                       color: Colors.transparent,
                                       child: InkWell(
-                                        onTap: () => context.push(mod.route),
+                                        onTap: () => _openModule(mod),
                                         borderRadius: BorderRadius.circular(24),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
                                           child: Row(
                                             children: [
-                                              // Conteúdo de Textos
                                               Expanded(
                                                 child: Column(
                                                   crossAxisAlignment: CrossAxisAlignment.start,
                                                   mainAxisAlignment: MainAxisAlignment.center,
                                                   children: [
-                                                    // Eyebrow neon superior
                                                     Text(
                                                       mod.eyebrow,
                                                       style: GoogleFonts.inter(
-                                                        color: mod.glowColor,
+                                                        color: accentColor,
                                                         fontSize: 9.5,
                                                         fontWeight: FontWeight.w800,
                                                         letterSpacing: 1.5,
                                                       ),
                                                     ),
                                                     const SizedBox(height: 8),
-                                                    // Título Principal
                                                     Text(
                                                       mod.title,
                                                       maxLines: 1,
@@ -639,9 +715,8 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                                                       ),
                                                     ),
                                                     const SizedBox(height: 6),
-                                                    // Descrição do Módulo
                                                     Text(
-                                                      mod.subtitle,
+                                                      mod.isEnabled ? mod.subtitle : mod.lockedSubtitle,
                                                       maxLines: 2,
                                                       overflow: TextOverflow.ellipsis,
                                                       style: GoogleFonts.inter(
@@ -655,20 +730,21 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                                                 ),
                                               ),
                                               const SizedBox(width: 16),
-                                              // Chevron à direita iluminado na cor do glow
                                               Container(
                                                 padding: const EdgeInsets.all(8),
                                                 decoration: BoxDecoration(
                                                   shape: BoxShape.circle,
-                                                  color: mod.glowColor.withValues(alpha: 0.1),
+                                                  color: accentColor.withValues(alpha: 0.1),
                                                   border: Border.all(
-                                                    color: mod.glowColor.withValues(alpha: 0.15),
+                                                    color: accentColor.withValues(alpha: 0.2),
                                                     width: 1,
                                                   ),
                                                 ),
                                                 child: Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  color: mod.glowColor,
+                                                  mod.isEnabled
+                                                      ? Icons.chevron_right_rounded
+                                                      : Icons.lock_outline_rounded,
+                                                  color: accentColor,
                                                   size: 20,
                                                 ),
                                               ),
@@ -700,20 +776,26 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
 class _ModuleItem {
   final String title;
   final String subtitle;
+  final String lockedSubtitle;
   final String eyebrow;
   final String route;
   final String moduleId;
   final Color glowColor;
+  final Color lockedGlowColor;
   final String coverPath;
+  final bool isEnabled;
 
   const _ModuleItem({
     required this.title,
     required this.subtitle,
+    this.lockedSubtitle = '',
     required this.eyebrow,
     required this.route,
     required this.moduleId,
     required this.glowColor,
+    this.lockedGlowColor = const Color(0xFF9333EA),
     required this.coverPath,
+    this.isEnabled = true,
   });
 }
 

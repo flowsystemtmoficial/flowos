@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
@@ -143,12 +144,53 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
         .then((_) => _loadEvents());
   }
 
+  void _confirmLogout() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        title: const Text(
+          'Sair',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          'Deseja realmente sair da sua conta?',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              ref.read(authNotifierProvider.notifier).logout();
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: _primary),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final user = ref.watch(authNotifierProvider).currentUser;
+    final isEventsHome = hasRestrictedAdminAccess(user);
+
+    return PopScope(
+      canPop: !isEventsHome,
+      child: Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
+        automaticallyImplyLeading: !isEventsHome,
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -177,6 +219,12 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
           ),
         ),
         actions: [
+          if (isEventsHome)
+            IconButton(
+              icon: const Icon(Icons.logout_outlined, color: Colors.redAccent),
+              tooltip: 'Sair',
+              onPressed: _confirmLogout,
+            ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white70),
             onPressed: _loadEvents,
@@ -216,6 +264,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
                 ),
         ),
       ),
+    ),
     );
   }
 

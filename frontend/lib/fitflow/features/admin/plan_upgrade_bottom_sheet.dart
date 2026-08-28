@@ -167,6 +167,24 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
       _upgradePlans.clear();
       _upgradePlans.add(addonPlan);
       _selectedIndex = 0;
+    } else if (targetPlanId == 'sponsors-addon') {
+      final addonPlan = {
+        'id': 'sponsors-addon',
+        'name': 'Módulo de Patrocinadores',
+        'amountCents': 2990,
+        'priceLabel': 'R\$ 29,90/mês',
+        'description': 'Monetize com logos no site, telão e cards de luta',
+        'highlighted': false,
+        'features': [
+          'Telão de patrocinadores em eventos ao vivo',
+          'Vitrine de marcas no site da academia',
+          'Branding em cards de luta e campeonatos',
+          'Planos Bronze, Prata e Ouro personalizáveis',
+        ],
+      };
+      _upgradePlans.clear();
+      _upgradePlans.add(addonPlan);
+      _selectedIndex = 0;
     } else if (targetPlanId != null) {
       final globalPlan = _kPlans.firstWhere((p) => p['id'] == targetPlanId, orElse: () => _kPlans.first);
       final hasPlan = _upgradePlans.any((p) => p['id'] == targetPlanId);
@@ -215,6 +233,8 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
         return const Color(0xFFFF6D00);
       case 'events-addon':
         return const Color(0xFF9333EA);
+      case 'sponsors-addon':
+        return const Color(0xFFF59E0B);
       default:
         return const Color(0xFFFF6D00);
     }
@@ -666,7 +686,9 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
                 ? 'Ativação Adicional Site · Único'
                 : _selected['id'] == 'events-addon'
                     ? 'Ativação Adicional Eventos · Mensal'
-                    : 'Plano ${_selected['name']} · Mensal',
+                    : _selected['id'] == 'sponsors-addon'
+                        ? 'Ativação Adicional Patrocinadores · Mensal'
+                        : 'Plano ${_selected['name']} · Mensal',
             style: const TextStyle(color: Colors.white38, fontSize: 13),
             textAlign: TextAlign.center,
           ),
@@ -788,7 +810,7 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
           ),
           const SizedBox(height: 20),
           Text(
-            _selected['id'] == 'site-addon' || _selected['id'] == 'events-addon'
+            _selected['id'] == 'site-addon' || _selected['id'] == 'events-addon' || _selected['id'] == 'sponsors-addon'
                 ? 'Adicional Ativado!'
                 : 'Upgrade Confirmado!',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22),
@@ -799,7 +821,9 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
                 ? 'O adicional Site da Academia foi ativado com sucesso.'
                 : _selected['id'] == 'events-addon'
                     ? 'O adicional Módulo de Eventos & Graduações foi ativado com sucesso.'
-                    : 'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
+                    : _selected['id'] == 'sponsors-addon'
+                        ? 'O adicional Módulo de Patrocinadores foi ativado com sucesso.'
+                        : 'Seu plano foi atualizado para ${_selected['name']} com sucesso.',
             style: const TextStyle(color: Colors.white60, fontSize: 14),
             textAlign: TextAlign.center,
           ),
