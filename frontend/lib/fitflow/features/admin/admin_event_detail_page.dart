@@ -21,6 +21,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   Map<String, dynamic>? _event;
   Map<String, dynamic>? _stats;
   List<dynamic> _registrations = [];
+  List<dynamic> _priceLots = [];
   bool _isBusy = false;
 
   Color get _primary => ClientConfig.primaryColor;
@@ -67,6 +68,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
         client.query('events:getById', {'token': token, 'id': widget.eventId}),
         client.query('events:getEventStats', {'token': token, 'eventId': widget.eventId}),
         client.query('events:listRegistrations', {'token': token, 'eventId': widget.eventId}),
+        client.query('events:listPriceLots', {'token': token, 'eventId': widget.eventId}),
       ]);
 
       if (!mounted) return;
@@ -75,6 +77,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
         _event = results[0] as Map<String, dynamic>?;
         _stats = results[1] as Map<String, dynamic>?;
         _registrations = results[2] as List<dynamic>? ?? [];
+        _priceLots = results[3] as List<dynamic>? ?? [];
         _isLoading = false;
       });
     } catch (e) {
@@ -327,6 +330,10 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
               _buildActionButtons(event),
               const SizedBox(height: 24),
 
+              // Price lots
+              _buildPriceLotsSection(),
+              const SizedBox(height: 24),
+
               // Registrations
               _buildRegistrationsSection(),
             ]),
@@ -337,9 +344,12 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   }
 
   Widget _buildInfoGrid(Map<String, dynamic> event) {
-    final price = event['priceCents'] != null && (event['priceCents'] as num) > 0
-        ? 'R\$ ${((event['priceCents'] as num) / 100).toStringAsFixed(2)}'
-        : 'Gratuito';
+    final hasLots = _priceLots.isNotEmpty;
+    final price = hasLots
+        ? '${_priceLots.length} lote${_priceLots.length == 1 ? '' : 's'} configurado${_priceLots.length == 1 ? '' : 's'}'
+        : event['priceCents'] != null && (event['priceCents'] as num) > 0
+            ? 'R\$ ${((event['priceCents'] as num) / 100).toStringAsFixed(2)}'
+            : 'Gratuito';
     return Column(
       children: [
         _infoTile(Icons.calendar_today_outlined, 'Quando', _formatDateFull(
@@ -348,8 +358,14 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
         )),
         if (event['location'] != null && (event['location'] as String).isNotEmpty)
           _infoTile(Icons.place_outlined, 'Onde', event['location']),
-        _infoTile(Icons.confirmation_number_outlined, 'Preço', price,
-            hint: event['allowCoupons'] == true ? 'Aceita cupons' : null),
+        _infoTile(
+          Icons.confirmation_number_outlined,
+          hasLots ? 'Lotes' : 'Preço',
+          price,
+          hint: hasLots
+              ? _priceLots.map((l) => '${l['name']}: ${_formatCents((l['priceCents'] as num?) ?? 0)}').join(' • ')
+              : (event['allowCoupons'] == true ? 'Aceita cupons' : null),
+        ),
         if (event['capacity'] != null)
           _infoTile(Icons.people_outline, 'Capacidade', '${event['capacity']} vagas'),
         if (event['requiresApproval'] == true)
@@ -472,6 +488,349 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     );
   }
 
+  String _formatCents(num cents) => 'R\$ ${(cents / 100).toStringAsFixed(2)}';
+
+  Widget _buildPriceLotsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'LOTES DE PREÇO (${_priceLots.length})',
+              style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+            ),
+            if (!_isBusy)
+              GestureDetector(
+                onTap: () => _showPriceLotDialog(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, size: 16, color: _primary),
+                      const SizedBox(width: 6),
+                      Text('Novo lote', style: TextStyle(color: _primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_priceLots.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+            ),
+            child: const Center(
+              child: Text(
+                'Nenhum lote cadastrado. Crie lotes para dividir o valor do campeonato.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white38, fontSize: 13),
+              ),
+            ),
+          )
+        else
+          ..._priceLots.map((lot) => _buildPriceLotCard(lot)),
+      ],
+    );
+  }
+
+  Widget _buildPriceLotCard(dynamic lot) {
+    final name = lot['name'] as String? ?? 'Lote';
+    final priceCents = (lot['priceCents'] as num?) ?? 0;
+    final assigned = (lot['assignedCount'] as num?)?.toInt() ?? 0;
+    final maxReg = lot['maxRegistrations'] as num?;
+    final status = lot['status'] as String? ?? 'active';
+    final isActive = status == 'active';
+    final isFull = maxReg != null && assigned >= maxReg.toInt();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isActive ? _primary.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.05)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: _primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(Icons.local_offer_outlined, color: _primary, size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(
+                  '${_formatCents(priceCents)}${maxReg != null ? ' • $assigned/${maxReg.toInt()} vagas' : ' • $assigned inscrito${assigned == 1 ? '' : 's'}'}',
+                  style: TextStyle(color: _primary.withValues(alpha: 0.85), fontSize: 11, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: (isFull ? Colors.redAccent : isActive ? const Color(0xFF66BB6A) : Colors.white38).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              isFull ? 'Esgotado' : isActive ? 'Ativo' : 'Fechado',
+              style: TextStyle(
+                color: isFull ? Colors.redAccent : isActive ? const Color(0xFF66BB6A) : Colors.white38,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: _isBusy ? null : () => _showPriceLotDialog(lot: lot),
+            icon: const Icon(Icons.edit_outlined, color: Colors.white38, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
+          IconButton(
+            onPressed: _isBusy ? null : () => _deletePriceLot(lot),
+            icon: Icon(Icons.delete_outline, color: Colors.red.shade300, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPriceLotDialog({dynamic lot}) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => _PriceLotFormDialog(eventId: widget.eventId, lot: lot),
+    );
+    if (saved == true) _loadData();
+  }
+
+  Future<void> _deletePriceLot(dynamic lot) async {
+    final lotId = lot['_id'] as String?;
+    if (lotId == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        title: const Text('Excluir lote', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        content: Text(
+          'Deseja excluir o lote "${lot['name']}"? Esta ação não pode ser desfeita.',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Excluir', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('events:deletePriceLot', {'token': token, 'lotId': lotId});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Lote excluído.'), backgroundColor: Color(0xFF1A1A1A)),
+        );
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _showAssignLotDialog(dynamic reg) async {
+    if (_priceLots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Crie um lote antes de atribuir.'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
+    final student = reg['student'] as Map<String, dynamic>?;
+    final studentName = student?['name'] ?? 'Aluno';
+    String? selectedLotId = reg['priceLotId'] as String?;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: const Color(0xFF1A1A1A),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Atribuir lote — $studentName', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+          content: DropdownButtonFormField<String?>(
+            value: selectedLotId,
+            dropdownColor: const Color(0xFF2A2A2A),
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+            decoration: InputDecoration(
+              labelText: 'LOTE',
+              labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.05),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            ),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('Sem lote', style: TextStyle(color: Colors.white54))),
+              ..._priceLots.map((lot) {
+                final id = lot['_id'] as String;
+                final price = _formatCents((lot['priceCents'] as num?) ?? 0);
+                return DropdownMenuItem<String?>(
+                  value: id,
+                  child: Text('${lot['name']} — $price', overflow: TextOverflow.ellipsis),
+                );
+              }),
+            ],
+            onChanged: (val) => setDialogState(() => selectedLotId = val),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(backgroundColor: _primary),
+              child: const Text('Salvar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('events:assignRegistrationLot', {
+        'token': token,
+        'registrationId': reg['_id'],
+        if (selectedLotId != null) 'priceLotId': selectedLotId,
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Lote atribuído.'), backgroundColor: Color(0xFF1A1A1A)),
+        );
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _markRegistrationPaid(dynamic reg) async {
+    final student = reg['student'] as Map<String, dynamic>?;
+    final studentName = student?['name'] ?? 'Aluno';
+    final priceLot = reg['priceLot'] as Map<String, dynamic>?;
+    final hasLot = priceLot != null;
+    final eventPrice = (_event?['priceCents'] as num?) ?? 0;
+    if (!hasLot && eventPrice <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Atribua um lote com valor antes de marcar como pago.'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
+    final lotPrice = hasLot ? _formatCents((priceLot['priceCents'] as num?) ?? 0) : _formatCents(eventPrice);
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Confirmar pagamento', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        content: Text(
+          'Marcar a inscrição de $studentName como paga no valor de $lotPrice?',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF66BB6A)),
+            child: const Text('Marcar como pago', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      await client.mutation('events:markRegistrationPaid', {
+        'token': token,
+        'registrationId': reg['_id'],
+        'paymentMethod': 'cash',
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pagamento registrado.'), backgroundColor: Color(0xFF1A1A1A)),
+        );
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
   Widget _buildRegistrationsSection() {
     final status = _event?['status'] as String? ?? 'draft';
     final canAddStudent = status != 'cancelled' && status != 'completed';
@@ -551,18 +910,21 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             ),
           )
         else
-          ..._registrations.map((reg) => _buildRegCard(reg)),
+          ..._registrations.map((reg) => _buildRegCard(reg, _event?['type'] as String?)),
       ],
     );
   }
 
-  Widget _buildRegCard(dynamic reg) {
+  Widget _buildRegCard(dynamic reg, String? eventType) {
     final status = reg['status'] as String? ?? 'pending';
     final statusMeta = _regStatusMeta[status] ?? _regStatusMeta['pending']!;
     final student = reg['student'] as Map<String, dynamic>?;
     final name = student?['name'] ?? 'Externo';
     final email = student?['email'] ?? '';
     final avatarUrl = student?['avatarUrl'] as String?;
+    final missingFields = _getRegistrationMissingFields(reg, eventType: eventType);
+    final priceLot = reg['priceLot'] as Map<String, dynamic>?;
+    final isPaid = reg['isPaid'] == true;
 
     final belt = reg['belt'] as String? ?? '';
     final academy = reg['academy'] as String? ?? '';
@@ -585,7 +947,11 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+          border: Border.all(
+            color: missingFields.isNotEmpty
+                ? Colors.orangeAccent.withValues(alpha: 0.25)
+                : Colors.white.withValues(alpha: 0.05),
+          ),
         ),
         child: Row(
           children: [
@@ -621,9 +987,105 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
                         style: const TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic),
                       ),
                     ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (priceLot != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: _primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: _primary.withValues(alpha: 0.25)),
+                            ),
+                            child: Text(
+                              '${priceLot['name']} • ${_formatCents((priceLot['priceCents'] as num?) ?? 0)}',
+                              style: TextStyle(color: _primary.withValues(alpha: 0.9), fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text('Sem lote', style: TextStyle(color: Colors.white38, fontSize: 10)),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: (isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isPaid ? 'Pago' : 'Pendente',
+                            style: TextStyle(
+                              color: isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
+            if (missingFields.isNotEmpty) ...[
+              GestureDetector(
+                onTap: () => _showMissingFieldsDialog(name, missingFields, reg),
+                child: Tooltip(
+                  message: 'Cadastro incompleto',
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.orangeAccent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.3)),
+                    ),
+                    child: const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 16),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            GestureDetector(
+              onTap: () => _showAssignLotDialog(reg),
+              child: Tooltip(
+                message: 'Atribuir lote',
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: _primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(Icons.layers_outlined, color: _primary, size: 16),
+                ),
+              ),
+            ),
+            if (!isPaid) ...[
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: () => _markRegistrationPaid(reg),
+                child: Tooltip(
+                  message: 'Marcar como pago',
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF66BB6A).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(Icons.payments_outlined, color: Color(0xFF66BB6A), size: 16),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -637,6 +1099,70 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             const Icon(Icons.edit_outlined, color: Colors.white38, size: 16),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showMissingFieldsDialog(String studentName, List<String> missingFields, dynamic reg) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 22),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Cadastro incompleto',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$studentName está com as seguintes informações pendentes:',
+              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            ...missingFields.map(
+              (field) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 5),
+                      child: Icon(Icons.circle, size: 6, color: Colors.orangeAccent),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(field, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Fechar', style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _showEditRegistrationDialog(reg);
+            },
+            child: Text('Completar cadastro', style: TextStyle(color: _primary, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
   }
@@ -910,6 +1436,36 @@ int? _parseTimestamp(dynamic value) {
   if (value is num) return value.toInt();
   if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
   return null;
+}
+
+bool _isFieldEmpty(dynamic value) {
+  if (value == null) return true;
+  return value.toString().trim().isEmpty;
+}
+
+List<String> _getRegistrationMissingFields(dynamic reg, {String? eventType}) {
+  final missing = <String>[];
+  final student = reg['student'] as Map<String, dynamic>?;
+
+  final phone = student?['phone']?.toString() ?? '';
+  final whatsapp = student?['whatsapp']?.toString() ?? '';
+  if (phone.trim().isEmpty && whatsapp.trim().isEmpty) {
+    missing.add('Telefone / WhatsApp');
+  }
+
+  if (_isFieldEmpty(reg['weight'])) missing.add('Peso');
+  if (_isFieldEmpty(reg['belt'])) missing.add('Faixa');
+  if (_isFieldEmpty(reg['modality'])) missing.add('Modalidade');
+  if (_isFieldEmpty(reg['academy'])) missing.add('Academia / Equipe');
+
+  final avatarUrl = student?['avatarUrl']?.toString() ?? '';
+  if (avatarUrl.trim().isEmpty) missing.add('Foto de perfil');
+
+  if (eventType == 'tournament' && _isFieldEmpty(student?['birthDate'])) {
+    missing.add('Data de nascimento');
+  }
+
+  return missing;
 }
 
 // ─── Dialog: Adicionar Inscrito Externo ──────────────────────────────────────
@@ -1620,6 +2176,183 @@ class _EditRegistrationDialogState extends ConsumerState<_EditRegistrationDialog
       style: const TextStyle(color: Colors.white, fontSize: 14),
       decoration: InputDecoration(
         labelText: label.toUpperCase(),
+        labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.05),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      ),
+    );
+  }
+}
+
+class _PriceLotFormDialog extends ConsumerStatefulWidget {
+  final String eventId;
+  final dynamic lot;
+
+  const _PriceLotFormDialog({required this.eventId, this.lot});
+
+  @override
+  ConsumerState<_PriceLotFormDialog> createState() => _PriceLotFormDialogState();
+}
+
+class _PriceLotFormDialogState extends ConsumerState<_PriceLotFormDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _maxCtrl;
+  late final TextEditingController _sortCtrl;
+  String _status = 'active';
+  bool _isSaving = false;
+
+  bool get _isEditing => widget.lot != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final lot = widget.lot;
+    _nameCtrl = TextEditingController(text: lot?['name'] ?? '');
+    final priceCents = (lot?['priceCents'] as num?) ?? 0;
+    _priceCtrl = TextEditingController(
+      text: priceCents > 0 ? (priceCents / 100).toStringAsFixed(2) : '',
+    );
+    _maxCtrl = TextEditingController(text: lot?['maxRegistrations']?.toString() ?? '');
+    _sortCtrl = TextEditingController(text: (lot?['sortOrder'] as num?)?.toString() ?? '0');
+    _status = lot?['status'] as String? ?? 'active';
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _priceCtrl.dispose();
+    _maxCtrl.dispose();
+    _sortCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe o nome do lote.'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
+    final price = double.tryParse(_priceCtrl.text.replaceAll(',', '.'));
+    if (price == null || price < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe um preço válido.'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final maxText = _maxCtrl.text.trim();
+      final sortText = _sortCtrl.text.trim();
+
+      await client.mutation('events:savePriceLot', {
+        'token': token,
+        'eventId': widget.eventId,
+        if (_isEditing) 'lotId': widget.lot['_id'],
+        'name': name,
+        'priceCents': (price * 100).round(),
+        'sortOrder': int.tryParse(sortText) ?? 0,
+        if (maxText.isNotEmpty) 'maxRegistrations': int.parse(maxText),
+        'status': _status,
+      });
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF1A1A1A),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          Icon(Icons.local_offer_outlined, color: ClientConfig.primaryColor, size: 20),
+          const SizedBox(width: 10),
+          Text(
+            _isEditing ? 'Editar lote' : 'Novo lote',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _field('Nome do lote *', _nameCtrl, hint: 'Ex: 1º Lote, Absoluto'),
+              const SizedBox(height: 10),
+              _field('Preço (R\$) *', _priceCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+              const SizedBox(height: 10),
+              _field('Limite de vagas (opcional)', _maxCtrl, keyboardType: TextInputType.number),
+              const SizedBox(height: 10),
+              _field('Ordem de exibição', _sortCtrl, keyboardType: TextInputType.number),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: _status,
+                dropdownColor: const Color(0xFF2A2A2A),
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: InputDecoration(
+                  labelText: 'STATUS',
+                  labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.05),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'active', child: Text('Ativo')),
+                  DropdownMenuItem(value: 'closed', child: Text('Fechado')),
+                ],
+                onChanged: _isSaving ? null : (val) => setState(() => _status = val ?? 'active'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _save,
+          style: ElevatedButton.styleFrom(backgroundColor: ClientConfig.primaryColor),
+          child: _isSaving
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)))
+              : Text(_isEditing ? 'Salvar' : 'Criar lote', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
+      ],
+    );
+  }
+
+  Widget _field(String label, TextEditingController controller, {String? hint, TextInputType? keyboardType}) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      style: const TextStyle(color: Colors.white, fontSize: 14),
+      decoration: InputDecoration(
+        labelText: label.toUpperCase(),
+        hintText: hint,
+        hintStyle: const TextStyle(color: Colors.white24, fontSize: 12),
         labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
         filled: true,
         fillColor: Colors.white.withValues(alpha: 0.05),

@@ -67,7 +67,6 @@ class DynamicConfigService {
 
       if (result != null) {
         final url = result['convexUrl'] as String;
-        final mapsKey = result['googleMapsKey'] as String?;
         final logo = result['logoUrl'] as String?;
         final video = result['videoUrl'] as String?;
         final primaryColorHex = result['primaryColor'] as String?;
@@ -140,10 +139,10 @@ class DynamicConfigService {
           }
         }
         
-        print('[DynamicConfig] Sistema configurado para $ecosystemName em $targetUrl');
+        debugPrint('[DynamicConfig] Sistema configurado para $ecosystemName em $targetUrl');
       }
     } catch (e) {
-      print('[DynamicConfig] Falha ao buscar config remota: $e. Usando padrões locais.');
+      debugPrint('[DynamicConfig] Falha ao buscar config remota: $e. Usando padrões locais.');
     }
   }
 
@@ -160,7 +159,7 @@ class DynamicConfigService {
         }
       }
     } catch (e) {
-      print('[DynamicConfig] Erro ao parsear cor hex $hexString: $e');
+      debugPrint('[DynamicConfig] Erro ao parsear cor hex $hexString: $e');
     }
     return null;
   }

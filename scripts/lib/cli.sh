@@ -1,0 +1,285 @@
+#!/bin/bash
+
+NON_INTERACTIVE=false
+CLI_MODULE=""
+CLI_ACTION=""
+CLI_SLUG=""
+CLI_DEVICE=""
+CLI_BACKEND=""
+
+show_cli_help() {
+  cat <<EOF
+FGA OS CLI — uso:
+
+  ./run.sh                          Menu interativo
+  ./run.sh -h|--help                Esta ajuda
+
+  ./run.sh <módulo> <ação> [opções]
+
+Módulos:
+  barber, tracker, grillflow, admin, fitflow, pagina
+
+Ações comuns:
+  run, deploy, apk, aab, dev, simulate
+
+FitFlow white label:
+  ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
+  ./run.sh fitflow wl-apk -s <slug> [--backend local|vps]
+
+Opções:
+  -y, --yes              Modo não-interativo (confirmações padrão: não)
+  -s, --slug <slug>      Slug da organização FitFlow
+  --web                  Emular no navegador
+  --mobile, --usb        Emular no celular
+  --backend <local|vps>  Backend para FitFlow
+
+Exemplos:
+  ./run.sh fitflow emulate -s ctjhowntopteam --web --backend vps
+  ./run.sh barber run --web
+  ./run.sh tracker apk
+  ./run.sh pagina dev
+EOF
+}
+
+parse_cli_args() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -y|--yes)
+        NON_INTERACTIVE=true
+        shift
+        ;;
+      -h|--help)
+        show_cli_help
+        exit 0
+        ;;
+      barber|tracker|grillflow|admin|fitflow|pagina)
+        CLI_MODULE=$1
+        shift
+        ;;
+      run|deploy|apk|aab|dev|simulate|emulate|wl-apk)
+        CLI_ACTION=$1
+        shift
+        ;;
+      -s|--slug)
+        CLI_SLUG=$2
+        shift 2
+        ;;
+      --web)
+        CLI_DEVICE=web
+        shift
+        ;;
+      --mobile|--usb)
+        CLI_DEVICE=mobile
+        shift
+        ;;
+      --backend)
+        CLI_BACKEND=$2
+        shift 2
+        ;;
+      --local-backend)
+        CLI_BACKEND=local
+        shift
+        ;;
+      --vps-backend)
+        CLI_BACKEND=vps
+        shift
+        ;;
+      *)
+        echo -e "${RED}Argumento desconhecido: $1${NC}"
+        show_cli_help
+        exit 1
+        ;;
+    esac
+  done
+}
+
+run_cli_mode() {
+  [ -z "$CLI_MODULE" ] && return 1
+  if [ -z "$CLI_ACTION" ]; then
+    echo -e "${RED}Informe uma ação. Ex: ./run.sh fitflow emulate -s meu-slug --web${NC}"
+    show_cli_help
+    return 1
+  fi
+
+  local long_running=false
+
+  case "$CLI_MODULE" in
+    pagina)
+      case "$CLI_ACTION" in
+        dev) long_running=true; run_pagina_dev ;;
+        deploy) deploy_vercel_pagina; return $? ;;
+        *) echo -e "${RED}Ação inválida para pagina: ${CLI_ACTION}${NC}"; return 1 ;;
+      esac
+      ;;
+    fitflow)
+      case "$CLI_ACTION" in
+        run) long_running=true; run_app_module fitflow ;;
+        deploy) deploy_vercel_flutter fitflow; return $? ;;
+        apk) build_app_apk fitflow; return $? ;;
+        emulate) long_running=true; fitflow_emulate_whitelabel ;;
+        wl-apk) fitflow_build_whitelabel_apk; return $? ;;
+        *) echo -e "${RED}Ação inválida para fitflow: ${CLI_ACTION}${NC}"; return 1 ;;
+      esac
+      ;;
+    barber|tracker|grillflow|admin)
+      case "$CLI_ACTION" in
+        run) long_running=true; run_app_module "$CLI_MODULE" ;;
+        deploy) deploy_vercel_flutter "$CLI_MODULE"; return $? ;;
+        apk) build_app_apk "$CLI_MODULE"; return $? ;;
+        aab)
+          [ "$CLI_MODULE" = "tracker" ] || { echo -e "${RED}AAB só disponível para tracker.${NC}"; return 1; }
+          build_app_aab tracker
+          return $?
+          ;;
+        simulate)
+          [ "$CLI_MODULE" = "tracker" ] || { echo -e "${RED}Simulador só disponível para tracker.${NC}"; return 1; }
+          long_running=true
+          run_tracker_simulator
+          ;;
+        *) echo -e "${RED}Ação inválida: ${CLI_ACTION}${NC}"; return 1 ;;
+      esac
+      ;;
+    *)
+      echo -e "${RED}Módulo desconhecido: ${CLI_MODULE}${NC}"
+      return 1
+      ;;
+  esac
+
+  if [ "$long_running" = true ]; then
+    return 0
+  fi
+  return 1
+}
+
+handle_post_run_menu() {
+  while true; do
+    echo -e "\n${RED}${BOLD}⚠️  O aplicativo foi encerrado ou encontrou um erro.${NC}\n"
+    echo -e "  ${CYAN}[1]${NC} 🔄 Reiniciar"
+    echo -e "  ${CYAN}[2]${NC} 🔙 Menu principal"
+    echo -e "  ${RED}[0]${NC} ❌ Sair\n"
+    local end_opt
+    end_opt=$(read_menu_option "👉 Opção [0-2]: ")
+
+    case "$end_opt" in
+      1)
+        if [ -n "$RESTART_CMD" ]; then
+          eval "$RESTART_CMD"
+        else
+          echo -e "${RED}Nada configurado para reiniciar.${NC}"
+        fi
+        ;;
+      2)
+        cd "${ROOT_DIR}" || true
+        exec "$0"
+        ;;
+      0|*)
+        exit 0
+        ;;
+    esac
+  done
+}
+
+run_interactive_menu() {
+  while true; do
+    print_banner
+    echo -e "\n${BOLD}Selecione o módulo:${NC}\n"
+    echo -e "  ${CYAN}[1]${NC} 📅 Agenda OS"
+    echo -e "  ${CYAN}[2]${NC} 🛰️  Sentinela GPS"
+    echo -e "  ${CYAN}[3]${NC} 🍔 GrillFlow"
+    echo -e "  ${CYAN}[4]${NC} 🏢 FGA Admin"
+    echo -e "  ${CYAN}[5]${NC} 🌐 Sites FitFlow (Next.js)"
+    echo -e "  ${CYAN}[6]${NC} 🏋️‍♂️ FitFlow"
+    echo -e "  ${RED}[0]${NC} ❌ Sair\n"
+
+    local app_option
+    app_option=$(read_menu_option "👉 Opção [0-6]: ")
+    save_state module "$app_option"
+
+    case "$app_option" in
+      1) run_module_menu barber ;;
+      2) run_module_menu tracker ;;
+      3) run_module_menu grillflow ;;
+      4) run_module_menu admin ;;
+      5) run_pagina_menu ;;
+      6) run_fitflow_menu ;;
+      0) echo -e "Saindo..."; exit 0 ;;
+      *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
+    esac
+  done
+}
+
+run_module_menu() {
+  local module=$1
+  local title=${APP_NAME[$module]}
+  local has_aab=false
+  [ "$module" = "tracker" ] && has_aab=true
+
+  clear
+  echo -e "\n${BG_CYAN}${BOLD}           ${title}           ${NC}\n"
+  echo -e "  ${CYAN}[1]${NC} 📱 Iniciar frontend"
+  echo -e "  ${CYAN}[2]${NC} 🚀 Enviar para Vercel"
+  echo -e "  ${CYAN}[3]${NC} 📦 Build APK"
+  if [ "$module" = "tracker" ]; then
+    echo -e "  ${CYAN}[4]${NC} 🏍️  Simulador J16"
+    echo -e "  ${CYAN}[5]${NC} 📦 Build AAB"
+  fi
+  echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
+
+  local max=3
+  [ "$module" = "tracker" ] && max=5
+  local cmd_option
+  cmd_option=$(read_menu_option "👉 Opção [0-${max}]: ")
+
+  case "$cmd_option" in
+    1) run_app_module "$module"; break ;;
+    2) deploy_vercel_flutter "$module" ;;
+    3) build_app_apk "$module" ;;
+    4)
+      [ "$module" = "tracker" ] && { run_tracker_simulator; break; }
+      echo -e "${RED}Opção inválida.${NC}"; sleep 1
+      ;;
+    5)
+      [ "$module" = "tracker" ] && build_app_aab tracker
+      ;;
+    0) ;;
+    *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
+  esac
+}
+
+run_pagina_menu() {
+  clear
+  echo -e "\n${BG_CYAN}${BOLD}     🌐 Sites FitFlow     ${NC}\n"
+  echo -e "  ${CYAN}[1]${NC} 💻 Dev server"
+  echo -e "  ${CYAN}[2]${NC} 🚀 Vercel"
+  echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
+  local cmd_option
+  cmd_option=$(read_menu_option "👉 Opção [0-2]: ")
+  case "$cmd_option" in
+    1) run_pagina_dev; break ;;
+    2) deploy_vercel_pagina ;;
+    0) ;;
+    *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
+  esac
+}
+
+run_fitflow_menu() {
+  clear
+  echo -e "\n${BG_CYAN}${BOLD}           🏋️‍♂️ FitFlow           ${NC}\n"
+  echo -e "  ${CYAN}[1]${NC} 📱 Iniciar frontend"
+  echo -e "  ${CYAN}[2]${NC} 🚀 Enviar para Vercel"
+  echo -e "  ${CYAN}[3]${NC} 📦 Build APK padrão"
+  echo -e "  ${CYAN}[4]${NC} 🏷️  Build APK white label"
+  echo -e "  ${CYAN}[5]${NC} ⚡ Emular white label"
+  echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
+  local cmd_option
+  cmd_option=$(read_menu_option "👉 Opção [0-5]: ")
+  case "$cmd_option" in
+    1) run_app_module fitflow; break ;;
+    2) deploy_vercel_flutter fitflow ;;
+    3) build_app_apk fitflow ;;
+    4) fitflow_build_whitelabel_apk ;;
+    5) fitflow_emulate_whitelabel ;;
+    0) ;;
+    *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
+  esac
+}

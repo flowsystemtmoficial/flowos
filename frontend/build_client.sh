@@ -7,7 +7,7 @@
 # injetando os parâmetros via --dart-define.
 #
 # Uso:
-#   ./build_client.sh <nome_do_cliente> [apk|appbundle]
+#   ./build_client.sh <nome_do_cliente> [apk|appbundle|run|run-web]
 #
 # Exemplo:
 #   ./build_client.sh fitflow apk
@@ -169,6 +169,11 @@ echo "=================================================="
 # Exportar a variável de ambiente para ser lida pelo Gradle (build.gradle.kts)
 export PACKAGE_ID="$PACKAGE_ID"
 
+IS_WEB_RUN=false
+if [ "$BUILD_TYPE" = "run-web" ]; then
+  IS_WEB_RUN=true
+fi
+
 # ── Gerenciamento do Firebase (google-services.json) ────────────
 CLIENT_GOOGLE_SERVICES="clients/$CLIENT_NAME/google-services.json"
 DEFAULT_GOOGLE_SERVICES="android/app/google-services.json"
@@ -176,7 +181,11 @@ BACKUP_GOOGLE_SERVICES="android/app/google-services.json.backup"
 
 HAS_CUSTOM_FIREBASE=false
 
-if [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
+if [ "$IS_WEB_RUN" = true ]; then
+  echo "🌐 Modo navegador: pulando configurações Android (Firebase, ícones, strings.xml)..."
+fi
+
+if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
   echo "🔥 Encontrado google-services.json customizado para o cliente."
   if [ -f "$DEFAULT_GOOGLE_SERVICES" ]; then
     echo "💾 Criando backup do google-services.json padrão..."
@@ -185,7 +194,7 @@ if [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
   echo "📥 Copiando google-services.json do cliente..."
   cp "$CLIENT_GOOGLE_SERVICES" "$DEFAULT_GOOGLE_SERVICES"
   HAS_CUSTOM_FIREBASE=true
-else
+elif [ "$IS_WEB_RUN" != true ]; then
   echo "⚠️  Nenhum google-services.json encontrado em '$CLIENT_GOOGLE_SERVICES'."
   echo "   O build usará o arquivo padrão do repositório. O package_id '$PACKAGE_ID' deve estar cadastrado nele."
 fi
@@ -226,7 +235,7 @@ restore_whitelabel_artifacts() {
 
 trap restore_whitelabel_artifacts EXIT INT TERM
 
-if [ -n "$APP_NAME" ]; then
+if [ "$IS_WEB_RUN" != true ] && [ -n "$APP_NAME" ]; then
   echo "📝 Configurando o nome do aplicativo para '$APP_NAME'..."
   if [ -f "$CLIENT_STRINGS_PATH" ]; then
     cp "$CLIENT_STRINGS_PATH" "$BACKUP_STRINGS_PATH"
@@ -248,7 +257,7 @@ fi
 # ── Gerenciamento do Ícone do App ───────────────────────────────
 CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
 
-if [ -f "$CLIENT_ICON_PATH" ]; then
+if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
   echo "🎨 Copiando ícone customizado do cliente..."
   cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
   
@@ -270,22 +279,33 @@ EOT
   
   # Limpa o arquivo temporário de config
   rm flutter_launcher_icons-fitflow.yaml
-else
+elif [ "$IS_WEB_RUN" != true ]; then
   echo "⚠️  Ícone em '$CLIENT_ICON_PATH' não encontrado. Mantendo ícones padrão."
 fi
 
 # ── Executando Build ou Emulação do Flutter ─────────────────────
-if [ "$BUILD_TYPE" = "run" ]; then
+DART_DEFINES=(
+  --dart-define=ORG_SLUG="$ORG_SLUG"
+  --dart-define=APP_NAME="$APP_NAME"
+  --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR"
+  --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR"
+  --dart-define=SERVER_URL="$SERVER_URL"
+  --dart-define=LOGO_URL="$LOGO_URL"
+)
+
+if [ "$BUILD_TYPE" = "run-web" ]; then
+  echo "🌐 Iniciando emulação no navegador (flutter run -d chrome) com --dart-define..."
+  flutter run \
+    -d chrome \
+    -t lib/main_fitflow.dart \
+    "${DART_DEFINES[@]}"
+  BUILD_EXIT_CODE=$?
+elif [ "$BUILD_TYPE" = "run" ]; then
   echo "📱 Iniciando emulação (flutter run) com --dart-define..."
   flutter run \
     --flavor fitflow \
     -t lib/main_fitflow.dart \
-    --dart-define=ORG_SLUG="$ORG_SLUG" \
-    --dart-define=APP_NAME="$APP_NAME" \
-    --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
-    --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
-    --dart-define=SERVER_URL="$SERVER_URL" \
-    --dart-define=LOGO_URL="$LOGO_URL"
+    "${DART_DEFINES[@]}"
   BUILD_EXIT_CODE=$?
 else
   echo "🚀 Compilando o aplicativo com --dart-define..."
@@ -294,12 +314,7 @@ else
     -t lib/main_fitflow.dart \
     --build-name="$VERSION_NAME" \
     --build-number="$VERSION_CODE" \
-    --dart-define=ORG_SLUG="$ORG_SLUG" \
-    --dart-define=APP_NAME="$APP_NAME" \
-    --dart-define=PRIMARY_COLOR="$PRIMARY_COLOR" \
-    --dart-define=SECONDARY_COLOR="$SECONDARY_COLOR" \
-    --dart-define=SERVER_URL="$SERVER_URL" \
-    --dart-define=LOGO_URL="$LOGO_URL"
+    "${DART_DEFINES[@]}"
   BUILD_EXIT_CODE=$?
 fi
 
@@ -311,8 +326,8 @@ if [ $BUILD_EXIT_CODE -eq 0 ]; then
   echo "✅ Sucesso!"
   if [ "$BUILD_TYPE" = "apk" ]; then
     echo "📂 APK gerado em: build/app/outputs/flutter-apk/app-fitflow-release.apk"
-  elif [ "$BUILD_TYPE" = "run" ]; then
-    echo "📱 Emulação concluída com sucesso."
+  elif [ "$BUILD_TYPE" = "run" ] || [ "$BUILD_TYPE" = "run-web" ]; then
+    echo "✅ Emulação concluída com sucesso."
   else
     echo "📂 AppBundle gerado em: build/app/outputs/bundle/fitflowRelease/app-fitflow-release.aab"
   fi

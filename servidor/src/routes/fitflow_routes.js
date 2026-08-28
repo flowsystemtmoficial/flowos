@@ -101,6 +101,29 @@ fitflowPool.query(`
   console.error('[FitFlow Server] Erro ao criar tabela fit_events:', err.message);
 });
 
+fitflowPool.query(`
+  CREATE TABLE IF NOT EXISTS fit_event_price_lots (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    event_id UUID NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    price_cents INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    max_registrations INTEGER,
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+  )
+`).catch(err => {
+  console.error('[FitFlow Server] Erro ao criar tabela fit_event_price_lots:', err.message);
+});
+
+fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS price_lot_id UUID').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna price_lot_id em fit_event_registrations:', err.message);
+});
+fitflowPool.query('ALTER TABLE fit_event_registrations ADD COLUMN IF NOT EXISTS price_paid_cents INTEGER').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna price_paid_cents em fit_event_registrations:', err.message);
+});
+
 // Garantir colunas de whitelabel na tabela organizations
 
 fitflowPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS app_name VARCHAR(100)').catch(err => {
@@ -1951,6 +1974,7 @@ export const fitflowQueries = {
       pending: 0,
       cancelled: 0,
       checkedIn: 0,
+      paid: 0,
     };
 
     for (const row of result.rows) {
@@ -1958,19 +1982,68 @@ export const fitflowQueries = {
       else if (row.status === 'pending') counts.pending = parseInt(row.count);
       else if (row.status === 'cancelled') counts.cancelled = parseInt(row.count);
       else if (row.status === 'checked_in') counts.checkedIn = parseInt(row.count);
+      else if (row.status === 'paid') counts.paid = parseInt(row.count);
     }
 
-    // Calcula receita
-    const paidCount = counts.confirmed + counts.checkedIn;
-    const totalRevenueCents = paidCount * priceCents;
+    const revenueRes = await fitflowPool.query(
+      `SELECT COALESCE(SUM(
+         CASE
+           WHEN p.status = 'paid' THEN COALESCE(p.paid_amount, p.expected_amount, 0)
+           WHEN r.status IN ('confirmed', 'checked_in', 'paid') THEN COALESCE(r.price_paid_cents, pl.price_cents, $2, 0)
+           ELSE 0
+         END
+       ), 0) AS total_revenue
+       FROM fit_event_registrations r
+       LEFT JOIN payments p ON r.payment_id = p.id
+       LEFT JOIN fit_event_price_lots pl ON r.price_lot_id = pl.id
+       WHERE r.event_id = $1
+         AND (p.status = 'paid' OR r.status IN ('confirmed', 'checked_in', 'paid'))`,
+      [eventId, priceCents]
+    );
+
+    const totalRevenueCents = parseInt(revenueRes.rows[0]?.total_revenue || 0);
 
     return {
-      confirmed: counts.confirmed,
+      confirmed: counts.confirmed + counts.paid,
       pending: counts.pending,
       cancelled: counts.cancelled,
       checkedIn: counts.checkedIn,
-      totalRevenueCents: totalRevenueCents,
+      totalRevenueCents,
     };
+  },
+
+  // events:listPriceLots — listar lotes de preço de um evento
+  'events:listPriceLots': async (req, args) => {
+    const { eventId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const evCheck = await fitflowPool.query(
+      'SELECT id FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [eventId, user.organization_id]
+    );
+    if (evCheck.rows.length === 0) throw new Error('Evento não encontrado ou não pertence a este CT.');
+
+    const result = await fitflowPool.query(
+      `SELECT pl.id, pl.event_id, pl.name, pl.price_cents, pl.sort_order, pl.max_registrations, pl.status,
+              (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id) AS assigned_count
+       FROM fit_event_price_lots pl
+       WHERE pl.event_id = $1
+       ORDER BY pl.sort_order ASC, pl.created_at ASC`,
+      [eventId]
+    );
+
+    return result.rows.map(r => ({
+      _id: r.id,
+      eventId: r.event_id,
+      name: r.name,
+      priceCents: r.price_cents,
+      sortOrder: r.sort_order,
+      maxRegistrations: r.max_registrations,
+      assignedCount: r.assigned_count || 0,
+      status: r.status,
+    }));
   },
 
   // events:listRegistrations — listar inscrições de alunos em um evento
@@ -1981,29 +2054,64 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
     const result = await fitflowPool.query(
-      `SELECT r.id as reg_id, r.status, r.belt, r.academy, r.weight, r.modality, r.notes, m.id as member_id, m.name, m.email, m.photo_url 
-       FROM fit_event_registrations r 
-       JOIN members m ON r.student_id = m.id 
-       WHERE r.event_id = $1 
+      `SELECT r.id as reg_id, r.status, r.belt, r.academy, r.weight, r.modality, r.notes,
+              r.price_lot_id, r.price_paid_cents, r.payment_id,
+              pl.name as lot_name, pl.price_cents as lot_price_cents,
+              p.status as payment_status, p.expected_amount, p.paid_amount, p.payment_method,
+              m.id as member_id, m.name, m.email, m.phone, m.whatsapp, m.birth_date, m.photo_url
+       FROM fit_event_registrations r
+       JOIN members m ON r.student_id = m.id
+       LEFT JOIN fit_event_price_lots pl ON r.price_lot_id = pl.id
+       LEFT JOIN payments p ON r.payment_id = p.id
+       WHERE r.event_id = $1
        ORDER BY m.name ASC`,
       [eventId]
     );
 
-    return result.rows.map(r => ({
-      _id: r.reg_id,
-      status: r.status,
-      belt: r.belt || '',
-      academy: r.academy || '',
-      weight: r.weight || '',
-      modality: r.modality || '',
-      notes: r.notes || '',
-      student: {
-        _id: r.member_id,
-        name: r.name,
-        email: r.email,
-        avatarUrl: r.photo_url
+    return result.rows.map(r => {
+      let birthDate = '';
+      if (r.birth_date instanceof Date) {
+        birthDate = r.birth_date.toISOString().split('T')[0];
+      } else if (r.birth_date && typeof r.birth_date === 'string') {
+        birthDate = r.birth_date.split('T')[0];
       }
-    }));
+
+      const isPaid = r.payment_status === 'paid' || r.status === 'paid' || (r.price_paid_cents != null && r.price_paid_cents > 0 && ['confirmed', 'checked_in'].includes(r.status));
+
+      return {
+        _id: r.reg_id,
+        status: r.status,
+        belt: r.belt || '',
+        academy: r.academy || '',
+        weight: r.weight || '',
+        modality: r.modality || '',
+        notes: r.notes || '',
+        priceLotId: r.price_lot_id || null,
+        pricePaidCents: r.price_paid_cents,
+        isPaid,
+        priceLot: r.price_lot_id ? {
+          _id: r.price_lot_id,
+          name: r.lot_name,
+          priceCents: r.lot_price_cents,
+        } : null,
+        payment: r.payment_id ? {
+          _id: r.payment_id,
+          status: r.payment_status,
+          expectedAmount: r.expected_amount,
+          paidAmount: r.paid_amount,
+          paymentMethod: r.payment_method,
+        } : null,
+        student: {
+          _id: r.member_id,
+          name: r.name,
+          email: r.email,
+          phone: r.phone || '',
+          whatsapp: r.whatsapp || '',
+          birthDate,
+          avatarUrl: r.photo_url
+        }
+      };
+    });
   },
 
   // events:getMyRegistration — buscar a inscrição do próprio atleta logado no evento OPEM ITAPIPOCA
@@ -3648,6 +3756,202 @@ export const fitflowMutations = {
         [photoUrl, studentId, user.organization_id]
       );
     }
+
+    return { success: true };
+  },
+
+  // events:savePriceLot — criar ou editar lote de preço do evento
+  'events:savePriceLot': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { eventId, lotId, name, priceCents, sortOrder, maxRegistrations, status } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    if (!name || !name.trim()) throw new Error('Nome do lote é obrigatório.');
+    if (priceCents == null || priceCents < 0) throw new Error('Preço do lote é obrigatório.');
+
+    const evCheck = await fitflowPool.query(
+      'SELECT id FROM fit_events WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [eventId, user.organization_id]
+    );
+    if (evCheck.rows.length === 0) throw new Error('Evento não encontrado.');
+
+    const lotStatus = status || 'active';
+    const lotSortOrder = sortOrder != null ? sortOrder : 0;
+    const lotMaxRegistrations = maxRegistrations != null && maxRegistrations !== '' ? parseInt(maxRegistrations) : null;
+
+    if (lotId) {
+      const lotCheck = await fitflowPool.query(
+        `SELECT pl.id FROM fit_event_price_lots pl
+         JOIN fit_events e ON pl.event_id = e.id
+         WHERE pl.id = $1 AND e.organization_id = $2 LIMIT 1`,
+        [lotId, user.organization_id]
+      );
+      if (lotCheck.rows.length === 0) throw new Error('Lote não encontrado.');
+
+      await fitflowPool.query(
+        `UPDATE fit_event_price_lots
+         SET name = $1, price_cents = $2, sort_order = $3, max_registrations = $4, status = $5, updated_at = NOW()
+         WHERE id = $6`,
+        [name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus, lotId]
+      );
+      return { success: true, lotId };
+    }
+
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_event_price_lots (event_id, name, price_cents, sort_order, max_registrations, status)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id`,
+      [eventId, name.trim(), priceCents, lotSortOrder, lotMaxRegistrations, lotStatus]
+    );
+    return { success: true, lotId: insertRes.rows[0].id };
+  },
+
+  // events:deletePriceLot — excluir lote de preço
+  'events:deletePriceLot': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { lotId } = args;
+    if (!lotId) throw new Error('ID do lote é obrigatório.');
+
+    const lotCheck = await fitflowPool.query(
+      `SELECT pl.id,
+              (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id) AS assigned_count
+       FROM fit_event_price_lots pl
+       JOIN fit_events e ON pl.event_id = e.id
+       WHERE pl.id = $1 AND e.organization_id = $2 LIMIT 1`,
+      [lotId, user.organization_id]
+    );
+    if (lotCheck.rows.length === 0) throw new Error('Lote não encontrado.');
+    if ((lotCheck.rows[0].assigned_count || 0) > 0) {
+      throw new Error('Não é possível excluir um lote com inscrições vinculadas.');
+    }
+
+    await fitflowPool.query('DELETE FROM fit_event_price_lots WHERE id = $1', [lotId]);
+    return { success: true };
+  },
+
+  // events:assignRegistrationLot — atribuir lote a uma inscrição
+  'events:assignRegistrationLot': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { registrationId, priceLotId } = args;
+    if (!registrationId) throw new Error('ID da inscrição é obrigatório.');
+
+    const regRes = await fitflowPool.query(
+      `SELECT r.id, r.event_id, r.payment_id, r.status
+       FROM fit_event_registrations r
+       JOIN fit_events e ON r.event_id = e.id
+       WHERE r.id = $1 AND e.organization_id = $2 LIMIT 1`,
+      [registrationId, user.organization_id]
+    );
+    if (regRes.rows.length === 0) throw new Error('Inscrição não encontrada.');
+
+    const registration = regRes.rows[0];
+    let lotPriceCents = null;
+
+    if (priceLotId) {
+      const lotRes = await fitflowPool.query(
+        `SELECT id, price_cents, max_registrations,
+                (SELECT COUNT(*)::int FROM fit_event_registrations r WHERE r.price_lot_id = pl.id AND r.id != $3) AS assigned_count
+         FROM fit_event_price_lots pl
+         WHERE pl.id = $1 AND pl.event_id = $2 LIMIT 1`,
+        [priceLotId, registration.event_id, registrationId]
+      );
+      if (lotRes.rows.length === 0) throw new Error('Lote não encontrado para este evento.');
+
+      const lot = lotRes.rows[0];
+      if (lot.max_registrations != null && lot.assigned_count >= lot.max_registrations) {
+        throw new Error('Este lote atingiu o limite de vagas.');
+      }
+      lotPriceCents = lot.price_cents;
+    }
+
+    await fitflowPool.query(
+      `UPDATE fit_event_registrations
+       SET price_lot_id = $1, price_paid_cents = NULL, updated_at = NOW()
+       WHERE id = $2`,
+      [priceLotId || null, registrationId]
+    );
+
+    if (registration.payment_id && lotPriceCents != null) {
+      const payRes = await fitflowPool.query('SELECT status FROM payments WHERE id = $1 LIMIT 1', [registration.payment_id]);
+      if (payRes.rows.length > 0 && payRes.rows[0].status !== 'paid') {
+        await fitflowPool.query(
+          `UPDATE payments SET expected_amount = $1, updated_at = NOW() WHERE id = $2`,
+          [lotPriceCents, registration.payment_id]
+        );
+      }
+    }
+
+    return { success: true };
+  },
+
+  // events:markRegistrationPaid — marcar inscrição como paga (dinheiro, PIX manual, etc.)
+  'events:markRegistrationPaid': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { registrationId, paymentMethod } = args;
+    if (!registrationId) throw new Error('ID da inscrição é obrigatório.');
+
+    const regRes = await fitflowPool.query(
+      `SELECT r.id, r.event_id, r.student_id, r.payment_id, r.price_lot_id, r.status,
+              pl.price_cents AS lot_price_cents,
+              e.price_cents AS event_price_cents,
+              e.title AS event_title
+       FROM fit_event_registrations r
+       JOIN fit_events e ON r.event_id = e.id
+       LEFT JOIN fit_event_price_lots pl ON r.price_lot_id = pl.id
+       WHERE r.id = $1 AND e.organization_id = $2 LIMIT 1`,
+      [registrationId, user.organization_id]
+    );
+    if (regRes.rows.length === 0) throw new Error('Inscrição não encontrada.');
+
+    const reg = regRes.rows[0];
+    const amountCents = reg.lot_price_cents ?? reg.event_price_cents ?? 0;
+    if (amountCents <= 0) {
+      throw new Error('Atribua um lote com valor antes de marcar como pago.');
+    }
+
+    let paymentId = reg.payment_id;
+    const method = paymentMethod || 'cash';
+    const now = new Date();
+
+    if (paymentId) {
+      await fitflowPool.query(
+        `UPDATE payments
+         SET status = 'paid', paid_amount = $1, expected_amount = $1, payment_method = $2, paid_at = $3, updated_at = NOW()
+         WHERE id = $4`,
+        [amountCents, method, now, paymentId]
+      );
+    } else {
+      const payInsert = await fitflowPool.query(
+        `INSERT INTO payments
+         (id, organization_id, member_id, reference_month, type, expected_amount, paid_amount, due_date, status, payment_method, paid_at, notes, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, 'event', $4, $4, $5, 'paid', $6, $5, $7, NOW(), NOW())
+         RETURNING id`,
+        [
+          user.organization_id,
+          reg.student_id,
+          now.toISOString().substring(0, 7),
+          amountCents,
+          now,
+          method,
+          `Inscrição Evento: ${reg.event_title}`,
+        ]
+      );
+      paymentId = payInsert.rows[0].id;
+    }
+
+    await fitflowPool.query(
+      `UPDATE fit_event_registrations
+       SET payment_id = $1, price_paid_cents = $2, status = 'confirmed', updated_at = NOW()
+       WHERE id = $3`,
+      [paymentId, amountCents, registrationId]
+    );
 
     return { success: true };
   },

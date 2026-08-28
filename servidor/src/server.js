@@ -153,6 +153,23 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   }
 });
 
+app.get('/api/fitflow/organizations', async (req, res) => {
+  try {
+    const { rows } = await fitflowPool.query(
+      "SELECT slug, name FROM organizations WHERE status = 'active' ORDER BY name ASC"
+    );
+    res.json({
+      organizations: rows.map((row) => ({
+        slug: row.slug,
+        name: row.name,
+      })),
+    });
+  } catch (err) {
+    console.error('[FitFlow API] Erro ao listar organizações:', err.message);
+    res.status(500).json({ error: 'Erro interno ao listar organizações.' });
+  }
+});
+
 // ── Planejamento FGA (FlowOS) ──────────────────────────────────────────────────
 app.get('/api/planning', async (req, res) => {
   try {
