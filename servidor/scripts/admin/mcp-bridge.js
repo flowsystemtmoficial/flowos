@@ -11,11 +11,11 @@ import https from 'https';
 import readline from 'readline';
 import { URL } from 'url';
 
-const targetUrlStr = process.argv[2] || process.env.MCP_SERVER_URL;
+const targetUrlStr = process.argv[2] || process.env.MCP_SERVER_URL || 'https://api.fgaos.com.br/mcp';
 
 if (!targetUrlStr) {
-  console.error('❌ Erro: Forneça a URL do servidor MCP.');
-  console.error('Uso: node mcp-bridge.js <URL>');
+  console.error('❌ Erro: Forneça a URL do servidor MCP ou defina MCP_SERVER_URL.');
+  console.error('Uso: node mcp-bridge.js [URL]');
   process.exit(1);
 }
 
@@ -23,7 +23,14 @@ const targetUrl = new URL(targetUrlStr);
 const isHttps = targetUrl.protocol === 'https:';
 const client = isHttps ? https : http;
 const origin = targetUrl.origin;
-const token = targetUrl.searchParams.get('token') || '';
+const token = targetUrl.searchParams.get('token') || process.env.MCP_SECRET_TOKEN || '';
+
+if (!token) {
+  console.error('❌ Erro: Token MCP ausente. Defina MCP_SECRET_TOKEN no .env ou passe ?token= na URL.');
+  process.exit(1);
+}
+
+const TOOL_SCHEMAS = {};
 
 // Helper para fazer requisições HTTP normais (sem conexão persistente) à VPS
 function makeRequest(path, method, body = null) {
@@ -75,10 +82,16 @@ function makeRequest(path, method, body = null) {
 
 // Armazena a lista de ferramentas que buscaremos dinamicamente na inicialização
 let toolsList = [];
+const toolsReady = initTools();
+
 async function initTools() {
   try {
     const response = await makeRequest('/mcp/tools', 'GET');
-    toolsList = response.tools || [];
+    toolsList = (response.tools || []).map((tool) => ({
+      name: tool.name,
+      description: tool.description || '',
+      inputSchema: tool.inputSchema || { type: 'object', properties: {} },
+    }));
   } catch (err) {
     console.error(`[Bridge Error] Falha ao carregar as ferramentas da VPS: ${err.message}`);
     process.exit(1);
@@ -98,6 +111,7 @@ function sendResponse(response) {
 
 rl.on('line', async (line) => {
   if (!line.trim()) return;
+  await toolsReady;
   try {
     const request = JSON.parse(line);
     const { id, method, params } = request;
@@ -113,12 +127,18 @@ rl.on('line', async (line) => {
           },
           serverInfo: {
             name: 'fgaos-vps-local-bridge',
-            version: '1.0.0'
+            version: '2.0.0'
           }
         }
       });
     } else if (method === 'notifications/initialized') {
       // Notificações não exigem resposta
+    } else if (method === 'ping') {
+      sendResponse({ jsonrpc: '2.0', id, result: {} });
+    } else if (method === 'resources/list') {
+      sendResponse({ jsonrpc: '2.0', id, result: { resources: [] } });
+    } else if (method === 'prompts/list') {
+      sendResponse({ jsonrpc: '2.0', id, result: { prompts: [] } });
     } else if (method === 'tools/list') {
       sendResponse({
         jsonrpc: '2.0',
@@ -169,7 +189,4 @@ rl.on('line', async (line) => {
   }
 });
 
-// Inicialização dinâmica antes de abrir o stream
-initTools().then(() => {
-  // Ferramentas prontas, ponte rodando em Stdio
-});
+// toolsReady resolve quando a lista de ferramentas estiver carregada

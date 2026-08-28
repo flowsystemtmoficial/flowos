@@ -12,13 +12,16 @@ import { readFile, writeFile, readdir, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import express from 'express';
 import { pool } from './db.js';
+import { fitflowPool } from './db_fitflow.js';
+import { auditLog, isPathAllowed, jsonResult, READ_PATH_PREFIXES, WRITE_PATH_PREFIXES } from './mcp_helpers.js';
+import { registerFitflowTools, FITFLOW_TOOL_SCHEMAS } from './mcp_fitflow_tools.js';
 
 const execAsync = promisify(exec);
 
 // ── 1. Cria o Servidor MCP Oficial ───────────────────────────────────────────
 const mcp = new McpServer({
   name: 'fgaos-vps-mcp',
-  version: '1.0.0',
+  version: '2.0.0',
 });
 
 // ── 2. Registro das Ferramentas (Tools) no SDK usando Zod ────────────────────
@@ -33,19 +36,14 @@ mcp.tool(
   async ({ command }) => {
     const blocked = ['rm -rf /', 'mkfs', 'dd if=/dev/zero', 'shutdown', 'halt'];
     if (blocked.some(b => command.includes(b))) {
-      return {
-        content: [{ type: 'text', text: JSON.stringify({ error: `Comando bloqueado por segurança: ${command}` }) }]
-      };
+      return jsonResult({ error: `Comando bloqueado por segurança: ${command}` });
     }
+    await auditLog('vps_run_command', { command: command.slice(0, 200) });
     try {
       const { stdout, stderr } = await execAsync(command, { timeout: 15000 });
-      return {
-        content: [{ type: 'text', text: JSON.stringify({ stdout: stdout || '(sem saída)', stderr: stderr || '' }) }]
-      };
+      return jsonResult({ stdout: stdout || '(sem saída)', stderr: stderr || '' });
     } catch (err) {
-      return {
-        content: [{ type: 'text', text: JSON.stringify({ error: err.message, stdout: err.stdout || '', stderr: err.stderr || '' }) }]
-      };
+      return jsonResult({ error: err.message, stdout: err.stdout || '', stderr: err.stderr || '' });
     }
   }
 );
@@ -58,11 +56,14 @@ mcp.tool(
     path: z.string().describe('Caminho absoluto do arquivo na VPS')
   },
   async ({ path }) => {
+    if (!isPathAllowed(path, READ_PATH_PREFIXES)) {
+      return jsonResult({ error: `Leitura bloqueada fora dos caminhos permitidos: ${path}` });
+    }
     try {
       const content = await readFile(path, 'utf-8');
-      return { content: [{ type: 'text', text: JSON.stringify({ content, path }) }] };
+      return jsonResult({ content, path });
     } catch (err) {
-      return { content: [{ type: 'text', text: JSON.stringify({ error: `Não foi possível ler: ${err.message}` }) }] };
+      return jsonResult({ error: `Não foi possível ler: ${err.message}` });
     }
   }
 );
@@ -76,11 +77,17 @@ mcp.tool(
     content: z.string().describe('Conteúdo a escrever')
   },
   async ({ path, content }) => {
+    if (!isPathAllowed(path, WRITE_PATH_PREFIXES)) {
+      return jsonResult({
+        error: `Escrita bloqueada. Use fitflow_run_admin_script ou deploy via GitHub Actions. Caminho: ${path}`,
+      });
+    }
     try {
       await writeFile(path, content, 'utf-8');
-      return { content: [{ type: 'text', text: JSON.stringify({ success: true, path, bytes: Buffer.byteLength(content) }) }] };
+      await auditLog('vps_write_file', { path, bytes: Buffer.byteLength(content) });
+      return jsonResult({ success: true, path, bytes: Buffer.byteLength(content) });
     } catch (err) {
-      return { content: [{ type: 'text', text: JSON.stringify({ error: `Não foi possível escrever: ${err.message}` }) }] };
+      return jsonResult({ error: `Não foi possível escrever: ${err.message}` });
     }
   }
 );
@@ -255,6 +262,8 @@ mcp.tool(
   }
 );
 
+registerFitflowTools(mcp, { execAsync, fitflowPool });
+
 // ── 3. Router de Integração com Express e SSE ──────────────────────────────────
 export function createMcpRouter() {
   const router = express.Router();
@@ -378,10 +387,74 @@ export function createMcpRouter() {
   // 4. GET /mcp/tools — Lista todas as ferramentas registradas e seus schemas
   router.get('/tools', (req, res) => {
     try {
+      const schemas = {
+        vps_run_command: {
+          type: 'object',
+          properties: {
+            command: { type: 'string', description: 'Comando shell a executar na VPS' },
+          },
+          required: ['command'],
+        },
+        vps_read_file: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Caminho absoluto do arquivo na VPS' },
+          },
+          required: ['path'],
+        },
+        vps_write_file: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Caminho absoluto do arquivo na VPS' },
+            content: { type: 'string', description: 'Conteúdo a escrever' },
+          },
+          required: ['path', 'content'],
+        },
+        vps_list_dir: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Caminho absoluto da pasta na VPS' },
+          },
+          required: ['path'],
+        },
+        vps_get_logs: {
+          type: 'object',
+          properties: {
+            source: {
+              type: 'string',
+              enum: ['pm2_out', 'pm2_err', 'traccar', 'nginx_access', 'nginx_error', 'backup'],
+              description: 'Fonte dos logs',
+            },
+          },
+          required: ['source'],
+        },
+        vps_health: { type: 'object', properties: {} },
+        vps_restart_service: {
+          type: 'object',
+          properties: {
+            service: {
+              type: 'string',
+              enum: ['api', 'traccar', 'postgres', 'nginx'],
+              description: 'Nome do serviço a reiniciar',
+            },
+          },
+          required: ['service'],
+        },
+        vps_db_query: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Consulta SQL SELECT a executar' },
+          },
+          required: ['query'],
+        },
+        vps_disk_cleanup: { type: 'object', properties: {} },
+        ...FITFLOW_TOOL_SCHEMAS,
+      };
+
       const list = Object.entries(mcp._registeredTools).map(([name, tool]) => ({
         name,
-        description: tool.description,
-        inputSchema: tool.inputSchema
+        description: tool.description || '',
+        inputSchema: schemas[name] || { type: 'object', properties: {} },
       }));
       res.json({ tools: list });
     } catch (err) {
