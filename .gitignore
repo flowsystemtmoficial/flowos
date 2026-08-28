@@ -45,6 +45,12 @@ build/
 # =========================
 .vscode/
 .idea/
+
+# Whitelabel build artifacts (frontend/build_client.sh)
+frontend/android/app/src/fitflow/strings.xml.backup
+frontend/android/app/google-services.json.backup
+frontend/assets/images/video_login.mp4.backup
+frontend/assets/whitelabel_icon_temp.png
 *.swp
 *.swo
 .DS_Store

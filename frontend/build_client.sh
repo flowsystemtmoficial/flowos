@@ -193,7 +193,38 @@ fi
 # ── Gerenciamento do Nome do App (strings.xml) ──────────────────
 CLIENT_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml"
 BACKUP_STRINGS_PATH="android/app/src/fitflow/strings.xml.backup"
+TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
 HAS_CUSTOM_STRINGS=false
+
+restore_whitelabel_artifacts() {
+  if [ "$HAS_CUSTOM_STRINGS" = true ] && [ -f "$BACKUP_STRINGS_PATH" ]; then
+    echo "↩️ Restaurando strings.xml original..."
+    mv "$BACKUP_STRINGS_PATH" "$CLIENT_STRINGS_PATH"
+    HAS_CUSTOM_STRINGS=false
+  fi
+
+  if [ -f "$TEMP_ICON_PATH" ]; then
+    rm -f "$TEMP_ICON_PATH"
+  fi
+
+  if [ "$HAS_CUSTOM_FIREBASE" = true ]; then
+    if [ -f "$BACKUP_GOOGLE_SERVICES" ]; then
+      echo "↩️ Restaurando google-services.json padrão..."
+      mv "$BACKUP_GOOGLE_SERVICES" "$DEFAULT_GOOGLE_SERVICES"
+    else
+      echo "🗑️ Removendo google-services.json customizado..."
+      rm -f "$DEFAULT_GOOGLE_SERVICES"
+    fi
+    HAS_CUSTOM_FIREBASE=false
+  fi
+
+  if [ -f "$LOGIN_VIDEO_BACKUP" ]; then
+    echo "↩️ Restaurando vídeo de login padrão..."
+    mv "$LOGIN_VIDEO_BACKUP" "$LOGIN_VIDEO_PATH"
+  fi
+}
+
+trap restore_whitelabel_artifacts EXIT INT TERM
 
 if [ -n "$APP_NAME" ]; then
   echo "📝 Configurando o nome do aplicativo para '$APP_NAME'..."
@@ -216,7 +247,6 @@ fi
 
 # ── Gerenciamento do Ícone do App ───────────────────────────────
 CLIENT_ICON_PATH="clients/$CLIENT_NAME/icon.png"
-TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
 
 if [ -f "$CLIENT_ICON_PATH" ]; then
   echo "🎨 Copiando ícone customizado do cliente..."
@@ -273,34 +303,9 @@ else
   BUILD_EXIT_CODE=$?
 fi
 
-# ── Restauração e Limpeza ────────────────────────────────────────
 echo "🧹 Limpando arquivos temporários..."
-
-if [ "$HAS_CUSTOM_STRINGS" = true ]; then
-  if [ -f "$BACKUP_STRINGS_PATH" ]; then
-    echo "↩️ Restaurando strings.xml original..."
-    mv "$BACKUP_STRINGS_PATH" "$CLIENT_STRINGS_PATH"
-  fi
-fi
-
-if [ -f "$TEMP_ICON_PATH" ]; then
-  rm "$TEMP_ICON_PATH"
-fi
-
-if [ "$HAS_CUSTOM_FIREBASE" = true ]; then
-  if [ -f "$BACKUP_GOOGLE_SERVICES" ]; then
-    echo "↩️ Restaurando google-services.json padrão..."
-    mv "$BACKUP_GOOGLE_SERVICES" "$DEFAULT_GOOGLE_SERVICES"
-  else
-    echo "🗑️ Removendo google-services.json customizado..."
-    rm "$DEFAULT_GOOGLE_SERVICES"
-  fi
-fi
-
-if [ -f "$LOGIN_VIDEO_BACKUP" ]; then
-  echo "↩️ Restaurando vídeo de login padrão..."
-  mv "$LOGIN_VIDEO_BACKUP" "$LOGIN_VIDEO_PATH"
-fi
+restore_whitelabel_artifacts
+trap - EXIT INT TERM
 
 if [ $BUILD_EXIT_CODE -eq 0 ]; then
   echo "✅ Sucesso!"
