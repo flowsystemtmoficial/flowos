@@ -10,7 +10,8 @@ import {
   TrendingUp,
   ArrowRight,
   Sparkles,
-  Swords
+  Swords,
+  Beef,
 } from "lucide-react";
 
 interface RouteCard {
@@ -61,6 +62,16 @@ const ROUTES: RouteCard[] = [
     icon: <Utensils className="w-6 h-6" />,
     themeColor: "from-orange-500 to-amber-500",
     glowColor: "rgba(249, 115, 22, 0.15)"
+  },
+  {
+    title: "Barraca O Miraíma",
+    description: "Página institucional da churrascaria em Itapipoca-CE. +28 anos na Praça da Prefeitura com churrasco na brasa, baião, delivery e animações imersivas.",
+    path: "/miraima",
+    category: "food",
+    badge: "Novo",
+    icon: <Beef className="w-6 h-6" />,
+    themeColor: "from-amber-500 to-orange-600",
+    glowColor: "rgba(245, 158, 11, 0.2)"
   },
   {
     title: "BarberFlow Agenda",

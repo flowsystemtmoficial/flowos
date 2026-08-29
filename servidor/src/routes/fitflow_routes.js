@@ -658,6 +658,62 @@ async function syncMemberPaymentStatus(memberId) {
   }
 }
 
+async function resolveMemberBillingAmounts({ planId, monthlyAmount, discountAmount }) {
+  let monthlyCents = Math.round((Number(monthlyAmount) || 0) * 100);
+  const discountCents = Math.round((Number(discountAmount) || 0) * 100);
+
+  if (planId && monthlyCents <= 0) {
+    const planRes = await fitflowPool.query(
+      'SELECT price_cents FROM fit_plans WHERE id = $1 LIMIT 1',
+      [planId]
+    );
+    if (planRes.rows[0]) {
+      monthlyCents = planRes.rows[0].price_cents || 0;
+    }
+  }
+
+  const finalCents = Math.max(monthlyCents - discountCents, 0);
+  return { monthlyCents, discountCents, finalCents };
+}
+
+async function ensureInitialMonthlyPayment({
+  organizationId,
+  memberId,
+  finalAmountCents,
+  dueDay,
+  planName,
+}) {
+  if (!memberId || finalAmountCents <= 0) return;
+
+  const now = new Date();
+  const referenceMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const existingPaymentRes = await fitflowPool.query(
+    `SELECT id FROM payments
+     WHERE member_id = $1 AND reference_month = $2 AND type = 'monthly'
+     LIMIT 1`,
+    [memberId, referenceMonth]
+  );
+  if (existingPaymentRes.rows.length > 0) return;
+
+  const safeDueDay = Math.min(Math.max(Number(dueDay) || 10, 1), 28);
+  let dueDate = new Date(now.getFullYear(), now.getMonth(), safeDueDay);
+  if (dueDate < now) {
+    dueDate = new Date(now);
+    dueDate.setDate(dueDate.getDate() + 5);
+  }
+
+  const notes = planName
+    ? `Mensalidade ${referenceMonth} - ${planName}`
+    : `Mensalidade ${referenceMonth}`;
+
+  await fitflowPool.query(
+    `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, status, type, notes, created_at, updated_at)
+     VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
+    [organizationId, memberId, referenceMonth, dueDate, finalAmountCents, notes]
+  );
+}
+
 async function assertMemberInOrg(memberId, organizationId) {
   const res = await fitflowPool.query(
     'SELECT id, partnership_approval_status FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
@@ -3453,7 +3509,7 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities, password, createAppAccess, isPartnership, username } = args;
+    const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities, password, createAppAccess, isPartnership, username, monthlyAmount, discountAmount, dueDay } = args;
 
     const normalizedEmail = email && String(email).trim()
       ? String(email).trim().toLowerCase()
@@ -3463,6 +3519,12 @@ export const fitflowMutations = {
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
     const memberRoles = roles || ['student'];
     const shouldCreateAppAccess = createAppAccess !== false && normalizedEmail;
+    const memberDueDay = Math.min(Math.max(Number(dueDay) || 10, 1), 28);
+    const { monthlyCents, discountCents, finalCents } = await resolveMemberBillingAmounts({
+      planId,
+      monthlyAmount,
+      discountAmount,
+    });
 
     let photoUrl = null;
     if (imageStorageId) {
@@ -3476,15 +3538,32 @@ export const fitflowMutations = {
 
     const insertRes = await fitflowPool.query(
       `INSERT INTO members 
-       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, final_amount, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'paid', 0, NOW(), NOW())
+       (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, monthly_amount, discount_amount, final_amount, due_day, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'pending', $14, $15, $16, $17, NOW(), NOW())
        RETURNING id`,
-      [user.organization_id, name, normalizedEmail, contactPhone, contactPhone, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl]
+      [user.organization_id, name, normalizedEmail, contactPhone, contactPhone, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl, monthlyCents, discountCents, finalCents, memberDueDay]
     );
 
     const memberId = insertRes.rows[0].id;
     if (isPartnership === true) {
       await applyPartnershipApproved(memberId, user.organization_id);
+    } else if (finalCents > 0) {
+      let planName = null;
+      if (planId) {
+        const planRes = await fitflowPool.query(
+          'SELECT name FROM fit_plans WHERE id = $1 LIMIT 1',
+          [planId]
+        );
+        planName = planRes.rows[0]?.name || null;
+      }
+      await ensureInitialMonthlyPayment({
+        organizationId: user.organization_id,
+        memberId,
+        finalAmountCents: finalCents,
+        dueDay: memberDueDay,
+        planName,
+      });
+      await syncMemberPaymentStatus(memberId);
     } else {
       await syncMemberPaymentStatus(memberId);
     }
@@ -3515,7 +3594,7 @@ export const fitflowMutations = {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado.');
 
-    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId, whatsapp, modalities, password, username } = args;
+    const { id, name, email, phone, cpf, birthDate, planId, categoryId, notes, status, roles, imageStorageId, whatsapp, modalities, password, username, monthlyAmount, discountAmount, dueDay } = args;
 
     const existingRes = await fitflowPool.query(
       'SELECT * FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
@@ -3541,6 +3620,14 @@ export const fitflowMutations = {
     const finalStatus = status !== undefined ? status : existing.status;
     const finalRoles = roles !== undefined ? roles : existing.roles;
     const finalModalities = modalities !== undefined ? JSON.stringify(modalities || []) : existing.modalities;
+    const billing = await resolveMemberBillingAmounts({
+      planId: finalPlanId,
+      monthlyAmount: monthlyAmount !== undefined ? monthlyAmount : (existing.monthly_amount || 0) / 100,
+      discountAmount: discountAmount !== undefined ? discountAmount : (existing.discount_amount || 0) / 100,
+    });
+    const finalDueDay = dueDay !== undefined
+      ? Math.min(Math.max(Number(dueDay) || 10, 1), 28)
+      : (existing.due_day || 10);
 
     let photoUrlQuery = '';
     const queryParams = [
@@ -3556,6 +3643,10 @@ export const fitflowMutations = {
       finalRoles,
       finalContactPhone,
       finalModalities,
+      billing.monthlyCents,
+      billing.discountCents,
+      billing.finalCents,
+      finalDueDay,
     ];
     
     if (imageStorageId !== undefined) {
@@ -3568,7 +3659,7 @@ export const fitflowMutations = {
         const baseUrl = `${finalProtocol}://${host}`;
         photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
       }
-      photoUrlQuery = `, photo_url = $13`;
+      photoUrlQuery = `, photo_url = $17`;
       queryParams.push(photoUrl);
     }
 
@@ -3580,12 +3671,37 @@ export const fitflowMutations = {
       `UPDATE members SET
          name = $1, email = $2, phone = $3, cpf = $4, birth_date = $5, plan_id = $6, 
          category_id = $7, notes = $8, status = COALESCE($9, status), roles = COALESCE($10, roles),
-         whatsapp = $11, modalities = COALESCE($12::jsonb, modalities)
+         whatsapp = $11, modalities = COALESCE($12::jsonb, modalities),
+         monthly_amount = $13, discount_amount = $14, final_amount = $15, due_day = $16
          ${photoUrlQuery},
          updated_at = NOW()
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
       queryParams
     );
+
+    if (billing.finalCents > 0 && existing.partnership_approval_status !== 'approved') {
+      const paymentsRes = await fitflowPool.query(
+        'SELECT id FROM payments WHERE member_id = $1 LIMIT 1',
+        [id]
+      );
+      if (paymentsRes.rows.length === 0) {
+        let planName = null;
+        if (finalPlanId) {
+          const planRes = await fitflowPool.query(
+            'SELECT name FROM fit_plans WHERE id = $1 LIMIT 1',
+            [finalPlanId]
+          );
+          planName = planRes.rows[0]?.name || null;
+        }
+        await ensureInitialMonthlyPayment({
+          organizationId: user.organization_id,
+          memberId: id,
+          finalAmountCents: billing.finalCents,
+          dueDay: finalDueDay,
+          planName,
+        });
+      }
+    }
 
     await syncMemberPaymentStatus(id);
 

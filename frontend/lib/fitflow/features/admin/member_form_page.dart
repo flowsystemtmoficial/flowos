@@ -1277,18 +1277,177 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
+  Widget _buildSelectableOptionTile({
+    required String title,
+    String? subtitle,
+    required bool isSelected,
+    required VoidCallback onTap,
+    IconData icon = Icons.radio_button_unchecked_rounded,
+  }) {
+    final primary = ClientConfig.primaryColor;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: isSelected ? primary.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.03),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? primary : Colors.white.withValues(alpha: 0.1),
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isSelected ? Icons.check_circle_rounded : icon,
+                color: isSelected ? primary : Colors.white38,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlanSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSelectableOptionTile(
+          title: 'Sem plano — valor avulso',
+          subtitle: 'Cobrança personalizada no passo financeiro',
+          isSelected: _selectedPlan == null,
+          icon: Icons.money_off_csred_outlined,
+          onTap: () => _onPlanChanged(null),
+        ),
+        if (_plans.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Nenhum plano cadastrado.',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+            ),
+          )
+        else
+          ..._plans.map((plan) {
+            final planId = _itemId(plan);
+            final amount = (plan['amount'] as num?)?.toDouble() ?? 0.0;
+            return _buildSelectableOptionTile(
+              title: plan['name']?.toString() ?? 'Plano',
+              subtitle: 'R\$ ${amount.toStringAsFixed(2)} / mês',
+              isSelected: planId != null && _selectedPlan == planId,
+              icon: Icons.card_membership_outlined,
+              onTap: () => _onPlanChanged(planId),
+            );
+          }),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _navigateToCreatePlan,
+            icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+            label: Text(
+              'Criar Novo Plano',
+              style: TextStyle(
+                color: ClientConfig.primaryColor,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategorySelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSelectableOptionTile(
+          title: 'Sem turma vinculada',
+          subtitle: 'O membro não participará de uma turma fixa',
+          isSelected: _selectedCategory == null,
+          icon: Icons.person_outline,
+          onTap: () => setState(() => _selectedCategory = null),
+        ),
+        if (_categories.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Nenhuma turma cadastrada.',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
+            ),
+          )
+        else
+          ..._categories.map((cat) {
+            final categoryId = _itemId(cat);
+            final time = cat['time']?.toString();
+            final teacher = cat['teacher']?.toString();
+            final subtitleParts = <String>[
+              if (time != null && time.isNotEmpty) time else 'Sem horário',
+              if (teacher != null && teacher.isNotEmpty) teacher,
+            ];
+            return _buildSelectableOptionTile(
+              title: cat['name']?.toString() ?? 'Turma',
+              subtitle: subtitleParts.join(' • '),
+              isSelected: categoryId != null && _selectedCategory == categoryId,
+              icon: Icons.fitness_center_outlined,
+              onTap: () => setState(() => _selectedCategory = categoryId),
+            );
+          }),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _navigateToCreateClass,
+            icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+            label: Text(
+              'Criar Nova Turma',
+              style: TextStyle(
+                color: ClientConfig.primaryColor,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   // STEP 2 CONTENT: Plan and Class (Category) — apenas alunos/admins
   Widget _buildStep2Content() {
     if (_isInstructor) {
       return _buildFinancialStep(instructorMode: true);
     }
-
-    final planValue = (_selectedPlan != null && _plans.any((p) => _itemId(p) == _selectedPlan))
-        ? _selectedPlan
-        : null;
-    final categoryValue = (_selectedCategory != null && _categories.any((c) => _itemId(c) == _selectedCategory))
-        ? _selectedCategory
-        : null;
 
     if (_metadataLoading) {
       return SingleChildScrollView(
@@ -1317,8 +1476,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         children: [
           _buildStepper(),
           const SizedBox(height: 24),
-          _buildSectionHeader('ASSINATURA E TURMA'),
-          const SizedBox(height: 12),
           if (_metadataError != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
@@ -1346,199 +1503,108 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
             ),
             const SizedBox(height: 12),
           ],
+          _buildSectionHeader('PLANO'),
+          const SizedBox(height: 12),
+          _buildGlassCard(child: _buildPlanSelector()),
+          const SizedBox(height: 24),
+          _buildSectionHeader('TURMA'),
+          const SizedBox(height: 12),
+          _buildGlassCard(child: _buildCategorySelector()),
+          const SizedBox(height: 24),
+          _buildSectionHeader('MODALIDADES PRATICADAS'),
+          const SizedBox(height: 12),
           _buildGlassCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DropdownButtonFormField<String?>(
-                  value: planValue,
-                  isExpanded: true,
-                  dropdownColor: const Color(0xFF1C1A17),
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: _inputDecoration('Plano (Opcional)', Icons.card_membership_outlined),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Sem plano — valor avulso'),
-                    ),
-                    ..._plans.map<DropdownMenuItem<String?>>((plan) {
-                      return DropdownMenuItem<String?>(
-                        value: _itemId(plan),
-                        child: Text(
-                          '${plan['name']} - R\$ ${plan['amount']}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }),
-                  ],
-                  onChanged: _onPlanChanged,
-                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: _navigateToCreatePlan,
-                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
-                    label: Text(
-                      'Criar Novo Plano',
-                      style: TextStyle(
-                        color: ClientConfig.primaryColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String?>(
-                  value: categoryValue,
-                  isExpanded: true,
-                  dropdownColor: const Color(0xFF1C1A17),
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: _inputDecoration('Turma (Opcional)', Icons.fitness_center_outlined),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Sem turma vinculada'),
-                    ),
-                    ..._categories.map<DropdownMenuItem<String?>>((cat) {
-                      return DropdownMenuItem<String?>(
-                        value: _itemId(cat),
-                        child: Text(
-                          '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }),
-                  ],
-                  onChanged: (val) => setState(() => _selectedCategory = _normalizeId(val)),
-                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: _navigateToCreateClass,
-                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
-                    label: Text(
-                      'Criar Nova Turma',
-                      style: TextStyle(
-                        color: ClientConfig.primaryColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'MODALIDADES PRATICADAS',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 if (_allCtModalities.isEmpty && _selectedModalities.isEmpty)
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Nenhuma modalidade disponível.',
-                      style: TextStyle(color: Colors.white38, fontSize: 13),
-                    ),
+                  Text(
+                    'Nenhuma modalidade disponível.',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 13),
                   )
                 else
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: { ..._allCtModalities, ..._selectedModalities }.map((modality) {
-                        final isSelected = _selectedModalities.contains(modality);
-                        return FilterChip(
-                          label: Text(modality),
-                          selected: isSelected,
-                          onSelected: (selected) {
-                            setState(() {
-                              if (selected) {
-                                _selectedModalities.add(modality);
-                              } else {
-                                _selectedModalities.remove(modality);
-                              }
-                            });
-                          },
-                          backgroundColor: Colors.white.withValues(alpha: 0.05),
-                          selectedColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
-                          checkmarkColor: ClientConfig.primaryColor,
-                          labelStyle: TextStyle(
-                            color: isSelected ? ClientConfig.primaryColor : Colors.white70,
-                            fontSize: 13,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          ),
-                          side: BorderSide(
-                            color: isSelected 
-                                ? ClientConfig.primaryColor 
-                                : Colors.white.withValues(alpha: 0.12),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final controller = TextEditingController();
-                      final result = await showDialog<String>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          backgroundColor: const Color(0xFF161616),
-                          title: const Text('Nova Modalidade', style: TextStyle(color: Colors.white)),
-                          content: TextField(
-                            controller: controller,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              hintText: 'Digite o nome da modalidade',
-                              hintStyle: const TextStyle(color: Colors.white30),
-                              enabledBorder: const UnderlineInputBorder(
-                                borderSide: BorderSide(color: Colors.white24),
-                              ),
-                              focusedBorder: UnderlineInputBorder(
-                                borderSide: BorderSide(color: ClientConfig.primaryColor),
-                              ),
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, controller.text.trim()),
-                              child: Text('Adicionar', style: TextStyle(color: ClientConfig.primaryColor)),
-                            ),
-                          ],
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: { ..._allCtModalities, ..._selectedModalities }.map((modality) {
+                      final isSelected = _selectedModalities.contains(modality);
+                      return FilterChip(
+                        label: Text(modality),
+                        selected: isSelected,
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              _selectedModalities.add(modality);
+                            } else {
+                              _selectedModalities.remove(modality);
+                            }
+                          });
+                        },
+                        backgroundColor: Colors.white.withValues(alpha: 0.05),
+                        selectedColor: ClientConfig.primaryColor.withValues(alpha: 0.2),
+                        checkmarkColor: ClientConfig.primaryColor,
+                        labelStyle: TextStyle(
+                          color: isSelected ? ClientConfig.primaryColor : Colors.white70,
+                          fontSize: 13,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                        side: BorderSide(
+                          color: isSelected
+                              ? ClientConfig.primaryColor
+                              : Colors.white.withValues(alpha: 0.12),
                         ),
                       );
-                      if (result != null && result.isNotEmpty) {
-                        setState(() {
-                          if (!_selectedModalities.contains(result)) {
-                            _selectedModalities.add(result);
-                          }
-                        });
-                      }
-                    },
-                    icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
-                    label: Text(
-                      'Outra Modalidade',
-                      style: TextStyle(
-                        color: ClientConfig.primaryColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                    }).toList(),
+                  ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final controller = TextEditingController();
+                    final result = await showDialog<String>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        backgroundColor: const Color(0xFF161616),
+                        title: const Text('Nova Modalidade', style: TextStyle(color: Colors.white)),
+                        content: TextField(
+                          controller: controller,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: 'Digite o nome da modalidade',
+                            hintStyle: const TextStyle(color: Colors.white30),
+                            enabledBorder: const UnderlineInputBorder(
+                              borderSide: BorderSide(color: Colors.white24),
+                            ),
+                            focusedBorder: UnderlineInputBorder(
+                              borderSide: BorderSide(color: ClientConfig.primaryColor),
+                            ),
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, controller.text.trim()),
+                            child: Text('Adicionar', style: TextStyle(color: ClientConfig.primaryColor)),
+                          ),
+                        ],
                       ),
+                    );
+                    if (result != null && result.isNotEmpty) {
+                      setState(() {
+                        if (!_selectedModalities.contains(result)) {
+                          _selectedModalities.add(result);
+                        }
+                      });
+                    }
+                  },
+                  icon: Icon(Icons.add, size: 14, color: ClientConfig.primaryColor),
+                  label: Text(
+                    'Outra Modalidade',
+                    style: TextStyle(
+                      color: ClientConfig.primaryColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
@@ -1677,7 +1743,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     final double total = (amount - discount).clamp(0.0, double.infinity);
     
     final selectedPlanObj = _plans.cast<Map<String, dynamic>?>().firstWhere(
-      (p) => p?['_id'] == _selectedPlan,
+      (p) => _itemId(p) == _selectedPlan,
       orElse: () => null,
     );
     final planName = instructorMode
