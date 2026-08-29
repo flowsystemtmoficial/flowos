@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "martial-arts-motion-main", "kinetic-gym-pages-main", "miraima", "riva", "riva-flame-motion-main", "mira-ma-motion-feast-main", "ctteladepatrocinios"]
+  "exclude": ["node_modules", "martial-arts-motion-main", "kinetic-gym-pages-main", "miraima", "riva", "riva-flame-motion-main", "mira-ma-motion-feast-main", "ctteladepatrocinios", "appdowload", "martial-arts-download-hub-main", "ct-showcase-display-main"]
 }

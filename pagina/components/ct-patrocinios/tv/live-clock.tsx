@@ -28,7 +28,7 @@ export function LiveClock() {
 
   return (
     <div className="text-right">
-      <p className="font-display text-5xl leading-none tracking-wider text-foreground tabular-nums">
+      <p className="font-display text-5xl leading-none tracking-wider text-gold tabular-nums">
         {time}
       </p>
       <p className="mt-1 text-sm tracking-[0.25em] text-muted-foreground uppercase">{date}</p>

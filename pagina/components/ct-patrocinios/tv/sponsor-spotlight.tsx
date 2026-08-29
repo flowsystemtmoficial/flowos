@@ -32,48 +32,51 @@ export function SponsorSpotlight({ sponsors }: { sponsors: TvSponsor[] }) {
   const imageUrl = sponsorImageUrl(sponsor);
 
   return (
-    <div className="relative flex h-full flex-col items-center justify-center">
+    <div className="relative flex h-full min-h-0 flex-col">
       <AnimatePresence mode="wait">
         <motion.div
           key={sponsor._id}
-          className="flex h-full w-full max-w-6xl flex-col items-center justify-center text-center"
-          initial={{ opacity: 0, y: 40, scale: 0.94, filter: "blur(10px)" }}
+          className="flex h-full min-h-0 w-full flex-col items-center text-center"
+          initial={{ opacity: 0, y: 24, scale: 0.96, filter: "blur(8px)" }}
           animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-          exit={{ opacity: 0, y: -40, scale: 1.04, filter: "blur(10px)" }}
+          exit={{ opacity: 0, y: -24, scale: 1.02, filter: "blur(8px)" }}
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="flex items-center gap-2 text-gold">
-            <Handshake className="h-5 w-5" />
-            <span className="text-sm font-semibold tracking-[0.4em] uppercase">Patrocinador</span>
+          <div className="flex shrink-0 items-center gap-2 text-gold">
+            <Handshake className="h-4 w-4" />
+            <span className="text-xs font-semibold tracking-[0.4em] uppercase">Patrocinador</span>
           </div>
 
           {imageUrl ? (
-            <div className="relative mt-6 flex h-[min(52vh,420px)] w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/20 bg-black/20 shadow-[0_0_60px_-12px_var(--gold-dim)]">
+            <div className="relative mt-3 flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-gold/20 bg-black/20 shadow-[0_0_60px_-12px_var(--gold-dim)]">
               <img
                 src={imageUrl}
-                alt={sponsor.name}
+                alt=""
+                aria-hidden
                 className="absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-3xl"
               />
               <img
                 src={imageUrl}
                 alt={sponsor.name}
-                className="relative z-10 max-h-full max-w-full object-contain p-8 drop-shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
+                className="relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
               />
             </div>
           ) : (
-            <h2 className="font-display mt-6 bg-gradient-to-b from-foreground to-muted-foreground bg-clip-text text-[min(9vw,9rem)] leading-none tracking-wide text-transparent uppercase drop-shadow-[0_0_40px_var(--gold-dim)]">
-              {sponsor.name}
-            </h2>
+            <div className="flex flex-1 items-center justify-center">
+              <h2 className="font-display bg-gradient-to-b from-foreground to-muted-foreground bg-clip-text text-[min(8vw,7rem)] leading-none tracking-wide text-transparent uppercase drop-shadow-[0_0_40px_var(--gold-dim)]">
+                {sponsor.name}
+              </h2>
+            </div>
           )}
 
-          <p className="font-display mt-5 text-4xl tracking-wider text-foreground uppercase md:text-5xl">
+          <p className="font-display mt-3 shrink-0 text-2xl tracking-wider text-foreground uppercase md:text-3xl">
             {sponsor.name}
           </p>
         </motion.div>
       </AnimatePresence>
 
       {sponsors.length > 1 && (
-        <div className="mt-8 flex gap-2">
+        <div className="mt-3 flex shrink-0 justify-center gap-2">
           {sponsors.map((s, i) => (
             <div key={s._id} className="h-1 w-10 overflow-hidden rounded-full bg-muted">
               {i === index && (

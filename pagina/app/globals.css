@@ -571,3 +571,40 @@ html.lenis body {
   font-family: var(--font-ct-patrocinios-display);
   letter-spacing: 0.02em;
 }
+
+/* Theme Configurations - Dojo Kensei App Download */
+.theme-app-download {
+  --radius: 0.625rem;
+  --background: oklch(0.09 0.008 20);
+  --foreground: oklch(0.96 0.005 60);
+  --card: oklch(0.14 0.012 25);
+  --card-foreground: oklch(0.96 0.005 60);
+  --popover: oklch(0.14 0.012 25);
+  --popover-foreground: oklch(0.96 0.005 60);
+  --primary: #d4af37;
+  --primary-foreground: #0b0c10;
+  --secondary: oklch(0.18 0.015 30);
+  --secondary-foreground: oklch(0.96 0.005 60);
+  --muted: oklch(0.18 0.015 30);
+  --muted-foreground: oklch(0.68 0.02 40);
+  --accent: #f5d76e;
+  --accent-foreground: #0b0c10;
+  --destructive: #d4af37;
+  --destructive-foreground: #0b0c10;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #d4af37;
+  --glow-primary: rgba(212, 175, 55, 0.45);
+  --gold-glow: rgba(212, 175, 55, 0.35);
+  --brand-highlight: #ffe9a8;
+
+  font-family: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-app-download h1,
+.theme-app-download h2,
+.theme-app-download h3,
+.theme-app-download .font-display {
+  font-family: var(--font-bebas-neue), "Bebas Neue", "Barlow", ui-sans-serif, sans-serif;
+  letter-spacing: 0.02em;
+}

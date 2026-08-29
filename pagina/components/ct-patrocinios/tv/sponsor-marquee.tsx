@@ -25,7 +25,7 @@ export function SponsorMarquee({ sponsors }: { sponsors: TvSponsor[] }) {
                 <img
                   src={imageUrl}
                   alt={s.name}
-                  className="h-10 w-24 object-contain object-center opacity-90"
+                  className="h-14 w-32 object-contain object-center opacity-90"
                 />
               ) : (
                 <Handshake className="h-5 w-5 text-gold/70" />

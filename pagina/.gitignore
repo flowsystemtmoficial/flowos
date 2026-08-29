@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# APKs gerados pelo run.sh (manifest.json permanece versionado)
+/public/downloads/apks/*.apk

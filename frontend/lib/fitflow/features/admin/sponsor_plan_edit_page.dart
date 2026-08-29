@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 
@@ -136,13 +137,13 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
     }
   }
 
-  InputDecoration _inputDecoration(String label, {IconData? icon}) {
+  InputDecoration _inputDecoration(String label, {IconData? icon, required Color primary}) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
       prefixIcon:
           icon != null
-              ? Icon(icon, color: Colors.white30, size: 20)
+              ? Icon(icon, color: primary.withValues(alpha: 0.7), size: 20)
               : null,
       filled: true,
       fillColor: Colors.white.withValues(alpha: 0.04),
@@ -156,7 +157,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+        borderSide: BorderSide(color: primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -171,6 +172,9 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authNotifierProvider);
+    final brand = OrgBrandColors.fromRef(ref);
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,

@@ -13,6 +13,7 @@ import {
   Swords,
   Beef,
   Monitor,
+  Smartphone,
 } from "lucide-react";
 
 interface RouteCard {
@@ -121,6 +122,16 @@ const ROUTES: RouteCard[] = [
     icon: <Monitor className="w-6 h-6" />,
     themeColor: "from-amber-400 to-red-600",
     glowColor: "rgba(245, 158, 11, 0.2)"
+  },
+  {
+    title: "JOHNTOP TEAM — Download",
+    description: "Página de download do app do CT JOHNTOP TEAM. APK Android publicado automaticamente a cada build pelo run.sh.",
+    path: "/app-download",
+    category: "fitness",
+    badge: "Novo",
+    icon: <Smartphone className="w-6 h-6" />,
+    themeColor: "from-red-600 to-amber-500",
+    glowColor: "rgba(220, 38, 38, 0.22)"
   }
 ];
 

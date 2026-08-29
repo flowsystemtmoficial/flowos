@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/glass_card.dart';
 import 'widgets/sponsor_tv_link_sheet.dart';
@@ -24,6 +25,12 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
   String? _subdomain;
   String? _customDomain;
   String? _ctId;
+
+  late OrgBrandColors _brand;
+
+  void _syncBrandColors() {
+    _brand = OrgBrandColors.fromRef(ref);
+  }
 
   @override
   void initState() {
@@ -153,10 +160,10 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
+                      color: _brand.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.monetization_on_outlined, color: Color(0xFF00F0FF), size: 22),
+                    child: Icon(Icons.monetization_on_outlined, color: _brand.primary, size: 22),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -201,8 +208,11 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: () => _navigateToSponsorEdit(),
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00F0FF)),
-                    child: const Text('Cadastrar Primeiro', style: TextStyle(color: Colors.black)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _brand.primary,
+                      foregroundColor: _brand.onPrimary,
+                    ),
+                    child: const Text('Cadastrar Primeiro'),
                   ),
                 ],
               ),
@@ -347,6 +357,9 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authNotifierProvider);
+    _syncBrandColors();
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -362,11 +375,11 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
             child: Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Color(0xFF1F2937),
+                    color: _brand.secondary.withValues(alpha: 0.25),
                     width: 1.0,
                   ),
                 ),
@@ -401,9 +414,9 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
       body: AnimatedBackground(
         child: SafeArea(
           child: _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00F0FF)),
+                    valueColor: AlwaysStoppedAnimation<Color>(_brand.primary),
                   ),
                 )
               : _error != null
@@ -423,7 +436,7 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
                         Expanded(
                           child: RefreshIndicator(
                             onRefresh: _loadData,
-                            color: const Color(0xFF00F0FF),
+                            color: _brand.primary,
                             child: _buildSponsorsContent(
                               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                             ),

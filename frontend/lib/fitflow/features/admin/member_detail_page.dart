@@ -457,11 +457,11 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
       final responseData = jsonDecode(uploadResponse.body);
       final storageId = responseData['storageId'];
 
-      // 3. Update student avatar with storageId
-      await client.mutation('members:updateStudentAvatarByStudentId', {
+      // 3. Atualiza foto do membro (mesma mutation usada no formulário de edição)
+      await client.mutation('members:updateStudent', {
         'token': token,
-        'studentId': widget.memberId,
-        'storageId': storageId,
+        'id': widget.memberId,
+        'imageStorageId': storageId,
       });
 
       if (mounted) {

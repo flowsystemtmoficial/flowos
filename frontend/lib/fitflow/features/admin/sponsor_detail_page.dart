@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
 import '../../core/utils/file_saver.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/glass_card.dart';
@@ -224,6 +225,9 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authNotifierProvider);
+    final brand = OrgBrandColors.fromRef(ref);
+
     final logoUrl = _sponsor['logoUrl'] as String?;
     final tvLogoUrl = _sponsor['tvLogoUrl'] as String?;
     final name = _sponsor['name'] ?? 'Patrocinador';
@@ -263,7 +267,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                   color: Colors.transparent,
                   border: Border(
                     bottom: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: brand.secondary.withValues(alpha: 0.25),
                       width: 1.0,
                     ),
                   ),
@@ -281,7 +285,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.edit_outlined, color: Color(0xFF00F0FF)),
+              icon: Icon(Icons.edit_outlined, color: brand.primary),
               tooltip: 'Editar Patrocinador',
               onPressed: _navigateToEdit,
             ),
@@ -318,7 +322,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                                     color: Colors.white.withValues(alpha: 0.03),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                      color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                                      color: brand.primary.withValues(alpha: 0.3),
                                       width: 1.5,
                                     ),
                                   ),
@@ -335,13 +339,13 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                                             ),
                                             loadingBuilder: (context, child, progress) {
                                               if (progress == null) return child;
-                                              return const Center(
+                                              return Center(
                                                 child: SizedBox(
                                                   width: 20,
                                                   height: 20,
                                                   child: CircularProgressIndicator(
                                                     strokeWidth: 2,
-                                                    color: Color(0xFF00F0FF),
+                                                    color: brand.primary,
                                                   ),
                                                 ),
                                               );
@@ -361,7 +365,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                                       color: Colors.white.withValues(alpha: 0.03),
                                       borderRadius: BorderRadius.circular(16),
                                       border: Border.all(
-                                        color: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                                        color: brand.primary.withValues(alpha: 0.3),
                                         width: 1.5,
                                       ),
                                     ),
@@ -390,12 +394,12 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                                               color: Colors.black.withValues(alpha: 0.7),
                                               borderRadius: BorderRadius.circular(6),
                                             ),
-                                            child: const Row(
+                                            child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Icon(Icons.tv, color: Color(0xFF00F0FF), size: 10),
-                                                SizedBox(width: 3),
-                                                Text(
+                                                Icon(Icons.tv, color: brand.primary, size: 10),
+                                                const SizedBox(width: 3),
+                                                const Text(
                                                   'TV',
                                                   style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
                                                 ),
@@ -453,14 +457,21 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                               children: [
                                 ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFFF6D00),
-                                    foregroundColor: Colors.white,
+                                    backgroundColor: brand.primary,
+                                    foregroundColor: brand.onPrimary,
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                   ),
                                   onPressed: _navigateToEdit,
-                                  icon: const Icon(Icons.edit_outlined, size: 18, color: Colors.black),
-                                  label: const Text('Editar Patrocinador', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black)),
+                                  icon: Icon(Icons.edit_outlined, size: 18, color: brand.onPrimary),
+                                  label: Text(
+                                    'Editar Patrocinador',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: brand.onPrimary,
+                                    ),
+                                  ),
                                 ),
                                 if (logoUrl != null)
                                   OutlinedButton.icon(
@@ -495,7 +506,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                       const SizedBox(height: 20),
 
                       // ─── Contact Information Card ──────────────────────────────
-                      _buildSectionHeader('INFORMAÇÕES DE CONTATO', Icons.business_outlined),
+                      _buildSectionHeader('INFORMAÇÕES DE CONTATO', Icons.business_outlined, brand),
                       const SizedBox(height: 8),
                       GlassCard(
                         borderRadius: 20,
@@ -526,7 +537,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                                 icon: Icons.card_membership_outlined,
                                 label: 'Plano Vinculado',
                                 value: planName,
-                                valueColor: const Color(0xFF00F0FF),
+                                valueColor: brand.primary,
                               ),
                             ],
                           ],
@@ -536,7 +547,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                       const SizedBox(height: 20),
 
                       // ─── Visibility Settings Card ──────────────────────────────
-                      _buildSectionHeader('ONDE EXIBIR', Icons.visibility_outlined),
+                      _buildSectionHeader('ONDE EXIBIR', Icons.visibility_outlined, brand),
                       const SizedBox(height: 8),
                       GlassCard(
                         borderRadius: 20,
@@ -549,6 +560,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                               subtitle: 'Portal público da academia',
                               value: showOnSite,
                               onChanged: (v) => _toggleVisibility('showOnSite', v),
+                              brand: brand,
                             ),
                             Divider(color: Colors.white.withValues(alpha: 0.06), height: 16),
                             _buildVisibilitySwitch(
@@ -557,6 +569,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                               subtitle: 'Carrossel em tela cheia na TV',
                               value: showOnTv,
                               onChanged: (v) => _toggleVisibility('showOnTv', v),
+                              brand: brand,
                             ),
                             Divider(color: Colors.white.withValues(alpha: 0.06), height: 16),
                             _buildVisibilitySwitch(
@@ -565,6 +578,7 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
                               subtitle: 'Cards de lutas e eventos',
                               value: showOnFightCard,
                               onChanged: (v) => _toggleVisibility('showOnFightCard', v),
+                              brand: brand,
                             ),
                           ],
                         ),
@@ -598,10 +612,10 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon) {
+  Widget _buildSectionHeader(String title, IconData icon, OrgBrandColors brand) {
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF00F0FF), size: 18),
+        Icon(icon, color: brand.primary, size: 18),
         const SizedBox(width: 8),
         Text(
           title,
@@ -675,18 +689,19 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
     required String subtitle,
     required bool value,
     required Function(bool) onChanged,
+    required OrgBrandColors brand,
   }) {
     return Row(
       children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: value ? const Color(0xFF00F0FF).withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.04),
+            color: value ? brand.primary.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.04),
             shape: BoxShape.circle,
           ),
           child: Icon(
             icon,
-            color: value ? const Color(0xFF00F0FF) : Colors.white38,
+            color: value ? brand.primary : Colors.white38,
             size: 20,
           ),
         ),
@@ -710,8 +725,8 @@ class _SponsorDetailPageState extends ConsumerState<SponsorDetailPage> {
         Switch(
           value: value,
           onChanged: onChanged,
-          activeThumbColor: const Color(0xFF00F0FF),
-          activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+          activeThumbColor: brand.primary,
+          activeTrackColor: brand.primary.withValues(alpha: 0.3),
           inactiveThumbColor: Colors.white30,
           inactiveTrackColor: Colors.white10,
         ),

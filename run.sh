@@ -29,6 +29,8 @@ source "${ROOT_DIR}/scripts/lib/prereqs.sh"
 source "${ROOT_DIR}/scripts/lib/cleanup.sh"
 # shellcheck source=scripts/lib/flutter.sh
 source "${ROOT_DIR}/scripts/lib/flutter.sh"
+# shellcheck source=scripts/lib/apk_downloads.sh
+source "${ROOT_DIR}/scripts/lib/apk_downloads.sh"
 # shellcheck source=scripts/lib/vercel.sh
 source "${ROOT_DIR}/scripts/lib/vercel.sh"
 # shellcheck source=scripts/lib/fitflow.sh

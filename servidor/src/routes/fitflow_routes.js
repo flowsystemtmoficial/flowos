@@ -1157,7 +1157,9 @@ export const fitflowQueries = {
     const { slug } = args;
     if (!slug) throw new Error('Slug do CT é obrigatório.');
     const res = await fitflowPool.query(
-      'SELECT id, name, slug, subdomain, address, status, ct_code as "ctCode", modalities FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+      `SELECT id, name, slug, subdomain, address, status, ct_code as "ctCode", modalities,
+              logo_url, instagram, primary_color, secondary_color
+       FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1`,
       [slug.trim().toLowerCase()]
     );
     if (res.rows.length === 0) return null;
@@ -1403,7 +1405,8 @@ export const fitflowQueries = {
     const { ctId } = args;
     if (!ctId) return null;
     const res = await fitflowPool.query(
-      `SELECT id, name, slug, subdomain, logo_url, instagram, address, status
+      `SELECT id, name, slug, subdomain, logo_url, instagram, address, status,
+              primary_color, secondary_color
        FROM organizations WHERE id = $1 LIMIT 1`,
       [ctId]
     );
@@ -3740,6 +3743,37 @@ export const fitflowMutations = {
     }
 
     return { success: true };
+  },
+
+  // members:updateStudentAvatarByStudentId — atualiza só a foto do aluno
+  'members:updateStudentAvatarByStudentId': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId, storageId, imageStorageId } = args;
+    const targetId = studentId;
+    const fileId = imageStorageId ?? storageId;
+    if (!targetId) throw new Error('ID do aluno é obrigatório.');
+
+    let photoUrl = null;
+    if (fileId) {
+      const host = req.headers.host || 'localhost:4000';
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      const isProd = host.includes('api.fgaos.com.br');
+      const finalProtocol = isProd ? 'https' : protocol;
+      const baseUrl = `${finalProtocol}://${host}`;
+      photoUrl = `${baseUrl}/uploads/${fileId}`;
+    }
+
+    const result = await fitflowPool.query(
+      `UPDATE members SET photo_url = $1, updated_at = NOW()
+       WHERE id = $2 AND organization_id = $3
+       RETURNING id`,
+      [photoUrl, targetId, user.organization_id]
+    );
+    if (result.rowCount === 0) throw new Error('Membro não encontrado.');
+
+    return { success: true, photoUrl };
   },
 
   // members:resetMemberPassword — redefine senha do membro no app

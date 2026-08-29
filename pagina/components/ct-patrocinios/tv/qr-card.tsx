@@ -1,30 +1,46 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { Camera } from "lucide-react";
+import { Instagram, Smartphone } from "lucide-react";
+import { formatInstagramHandle } from "@/lib/ct-patrocinios";
+
+type QRCardVariant = "instagram" | "app-download";
 
 interface QRCardProps {
   url?: string | null;
   handle?: string | null;
+  variant?: QRCardVariant;
+  title?: string | null;
 }
 
-export function QRCard({ url, handle }: QRCardProps) {
+export function QRCard({
+  url,
+  handle,
+  variant = "instagram",
+  title,
+}: QRCardProps) {
   if (!url) return null;
 
-  const displayHandle = handle?.trim() || "Instagram";
+  const isApp = variant === "app-download";
+  const displayHandle = formatInstagramHandle(handle) ?? "Instagram";
+  const headline = isApp ? "Baixe o App" : "Siga o CT";
+  const subtitle = isApp ? title?.trim() || "Nosso App" : displayHandle;
+  const Icon = isApp ? Smartphone : Instagram;
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="rounded-lg bg-foreground p-2.5 shadow-[0_0_30px_-8px_var(--gold-dim)]">
-        <QRCodeSVG value={url} size={92} bgColor="transparent" fgColor="#14121c" />
+    <div className="flex items-center gap-4 rounded-lg border border-gold/20 bg-card/30 p-3">
+      <div className="rounded-lg bg-white p-2 shadow-[0_0_30px_-8px_var(--gold-dim)]">
+        <QRCodeSVG value={url} size={88} bgColor="#ffffff" fgColor="#14121c" />
       </div>
-      <div>
-        <p className="flex items-center gap-2 text-sm font-semibold tracking-[0.25em] text-gold uppercase">
-          <Camera className="h-4 w-4" />
-          Siga o CT
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.25em] text-gold uppercase">
+          <Icon className="h-4 w-4" />
+          {headline}
         </p>
-        <p className="font-display mt-1 text-2xl tracking-wider text-foreground">{displayHandle}</p>
-        <p className="mt-1 text-xs tracking-widest text-muted-foreground uppercase">
+        <p className="font-display mt-1 truncate text-xl tracking-wider text-foreground">
+          {subtitle}
+        </p>
+        <p className="mt-1 text-[10px] tracking-widest text-muted-foreground uppercase">
           Aponte a câmera
         </p>
       </div>

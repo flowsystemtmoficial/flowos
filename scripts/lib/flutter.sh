@@ -134,6 +134,7 @@ build_flutter_apk() {
   local flavor=$1
   local target_file=$2
   local app_name=$3
+  local module_id=${4:-$app_name}
 
   check_prereqs flutter || return 1
   echo -e "${GREEN}Gerando APK do ${app_name}...${NC}"
@@ -163,6 +164,7 @@ build_flutter_apk() {
   fi
 
   move_apk_to_desktop "$app_name" "$flavor"
+  publish_apk_outputs "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk" "$module_id" "$app_name" "$flavor" "" "$build_number" "false"
   pause_menu
 }
 
@@ -225,7 +227,7 @@ run_app_module() {
 
 build_app_apk() {
   local module=$1
-  build_flutter_apk "${APP_FLAVOR[$module]}" "${APP_ENTRYPOINT[$module]}" "${APP_NAME[$module]}"
+  build_flutter_apk "${APP_FLAVOR[$module]}" "${APP_ENTRYPOINT[$module]}" "${APP_NAME[$module]}" "$module"
 }
 
 build_app_aab() {

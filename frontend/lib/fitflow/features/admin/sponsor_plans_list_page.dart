@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/glass_card.dart';
 import 'widgets/sponsor_tv_link_sheet.dart';
@@ -178,15 +179,19 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
   }
 
   Future<void> _navigateToPlanEdit([Map<String, dynamic>? plan]) async {
-    final result = await context.push<bool>('/admin/marketing/patrocinadores/plano', extra: plan);
+    final result = await context.push<bool>('/admin/academia/patrocinadores/plano', extra: plan);
     if (result == true) {
       await _loadPlans();
     }
   }
 
-  Widget _buildPlansTab() {
+  Widget _buildPlansTab(OrgBrandColors brand) {
     if (_isLoadingPlans) {
-      return const Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(Color(0xFF00F0FF))));
+      return Center(
+        child: CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation(brand.primary),
+        ),
+      );
     }
     if (_plansError != null) {
       return Center(child: Text(_plansError!, style: const TextStyle(color: Colors.redAccent)));
@@ -202,8 +207,11 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () => _navigateToPlanEdit(),
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00F0FF)),
-              child: const Text('Cadastrar Primeiro', style: TextStyle(color: Colors.black)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: brand.primary,
+                foregroundColor: brand.onPrimary,
+              ),
+              child: const Text('Cadastrar Primeiro'),
             ),
           ],
         ),
@@ -241,14 +249,14 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
                             mainAxisExtent: 220,
                           ),
                           itemCount: _plans.length,
-                          itemBuilder: (context, index) => _buildPlanCard(_plans[index], true),
+                          itemBuilder: (context, index) => _buildPlanCard(_plans[index], true, brand),
                         )
                       : ReorderableListView.builder(
                           physics: const BouncingScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 90),
                           itemCount: _plans.length,
                           onReorderItem: _onReorderPlanItem,
-                          itemBuilder: (context, index) => _buildPlanCard(_plans[index], false),
+                          itemBuilder: (context, index) => _buildPlanCard(_plans[index], false, brand),
                         ),
                 ),
               ),
@@ -259,7 +267,7 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
     );
   }
 
-  Widget _buildPlanCard(dynamic p, bool isGrid) {
+  Widget _buildPlanCard(dynamic p, bool isGrid, OrgBrandColors brand) {
     final id = p['_id'] as String;
     final name = p['name'] ?? 'Plano';
     final desc = p['description'] ?? '';
@@ -305,7 +313,7 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
                 const SizedBox(width: 12),
                 Text(
                   'R\$ ${amount.toStringAsFixed(2).replaceAll('.', ',')}',
-                  style: const TextStyle(color: Color(0xFF00F0FF), fontWeight: FontWeight.bold, fontSize: 16),
+                  style: TextStyle(color: brand.primary, fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ],
             ),
@@ -348,8 +356,8 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
                         child: Switch(
                           value: active,
                           onChanged: (_) => _toggleActive(id, active),
-                          activeThumbColor: const Color(0xFF00F0FF),
-                          activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+                          activeThumbColor: brand.primary,
+                          activeTrackColor: brand.primary.withValues(alpha: 0.3),
                           inactiveThumbColor: Colors.white30,
                           inactiveTrackColor: Colors.white10,
                         ),
@@ -360,7 +368,7 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
                 Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.edit_outlined, color: Colors.white54, size: 20),
+                      icon: Icon(Icons.edit_outlined, color: brand.primary, size: 20),
                       onPressed: () => _navigateToPlanEdit(p),
                     ),
                     IconButton(
@@ -403,6 +411,9 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authNotifierProvider);
+    final brand = OrgBrandColors.fromRef(ref);
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -432,7 +443,7 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
       ),
       body: AnimatedBackground(
         child: SafeArea(
-          child: _buildPlansTab(),
+          child: _buildPlansTab(brand),
         ),
       ),
     );

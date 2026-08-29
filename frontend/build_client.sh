@@ -333,6 +333,15 @@ if [ $BUILD_EXIT_CODE -eq 0 ]; then
   echo "✅ Sucesso!"
   if [ "$BUILD_TYPE" = "apk" ]; then
     echo "📂 APK gerado em: build/app/outputs/flutter-apk/app-fitflow-release.apk"
+    SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    ROOT_DIR="$SCRIPT_ROOT"
+    # shellcheck source=/dev/null
+    source "${SCRIPT_ROOT}/scripts/lib/colors.sh"
+    # shellcheck source=/dev/null
+    source "${SCRIPT_ROOT}/scripts/lib/apk_downloads.sh"
+    featured="false"
+    [ "$CLIENT_NAME" = "ctjhowntopteam" ] && featured="true"
+    publish_apk_outputs "${SCRIPT_ROOT}/frontend/build/app/outputs/flutter-apk" "$CLIENT_NAME" "$APP_NAME" "fitflow" "$VERSION_NAME" "$VERSION_CODE" "$featured" || true
   elif [ "$BUILD_TYPE" = "run" ] || [ "$BUILD_TYPE" = "run-web" ]; then
     echo "✅ Emulação concluída com sucesso."
   else
