@@ -199,7 +199,7 @@ export function Inscricao() {
                   </ul>
 
                   <MagneticButton
-                    href={canRegister ? (user ? "#formulario" : "/on-itapipoca/cadastro") : "#inscricao"}
+                    href={canRegister ? (user ? "/on-itapipoca/area-atleta" : "/on-itapipoca/cadastro") : "#inscricao"}
                     variant={isCurrent ? "primary" : "ghost"}
                     className="mt-8 w-full text-base"
                   >
@@ -292,7 +292,7 @@ export function CtaFinal() {
       <Reveal delay={0.1}>
         <div className="relative mt-12 flex justify-center gap-4 flex-wrap">
           {user ? (
-            <MagneticButton href="#formulario">Acessar Área do Atleta</MagneticButton>
+            <MagneticButton href="/on-itapipoca/area-atleta">Acessar Área do Atleta</MagneticButton>
           ) : (
             <>
               <MagneticButton

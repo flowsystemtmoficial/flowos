@@ -22,7 +22,7 @@ export default function LoginPage() {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.authenticated && data.user) {
-          router.push("/on-itapipoca#formulario");
+          router.push("/on-itapipoca/area-atleta");
         } else {
           setCheckingAuth(false);
         }
@@ -48,7 +48,7 @@ export default function LoginPage() {
         throw new Error(data.error || "E-mail ou senha incorretos.");
       }
       toast.success("Login efetuado com sucesso!");
-      router.push("/on-itapipoca#formulario");
+      router.push("/on-itapipoca/area-atleta");
     } catch (err: any) {
       toast.error(err.message);
     } finally {

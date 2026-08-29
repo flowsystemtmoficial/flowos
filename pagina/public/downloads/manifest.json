@@ -1,4 +1,17 @@
 {
-  "updatedAt": "2026-08-29T00:00:00.000Z",
-  "apps": []
+  "updatedAt": "2026-08-29T20:19:57.151Z",
+  "apps": [
+    {
+      "id": "lobomauteam",
+      "slug": "lobomauteam",
+      "name": "lobomauteam",
+      "file": "/downloads/apks/lobomauteam.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 157866244,
+      "featured": false,
+      "updatedAt": "2026-08-29T20:19:57.055Z"
+    }
+  ]
 }

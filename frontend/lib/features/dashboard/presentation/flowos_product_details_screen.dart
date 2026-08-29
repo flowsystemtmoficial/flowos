@@ -1022,7 +1022,7 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Crashes, falhas de API e contexto completo para resolver problemas do FitFlow.',
+                                  'Crashes, falhas de API (4xx/5xx), erros tratados, offline e todos os apps do ecossistema.',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.inter(

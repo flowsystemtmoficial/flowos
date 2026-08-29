@@ -24,7 +24,7 @@ export default function RegisterPage() {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.authenticated && data.user) {
-          router.push("/on-itapipoca#formulario");
+          router.push("/on-itapipoca/area-atleta");
         } else {
           setCheckingAuth(false);
         }
@@ -68,7 +68,7 @@ export default function RegisterPage() {
       }
 
       toast.success("Conta criada com sucesso!");
-      router.replace("/on-itapipoca#formulario");
+      router.replace("/on-itapipoca/area-atleta");
     } catch (err: any) {
       toast.error(err.message);
     } finally {

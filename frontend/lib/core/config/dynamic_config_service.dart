@@ -126,7 +126,9 @@ class DynamicConfigService {
         }
 
         // Atualiza a cor primária dinamicamente se configurada
-        if (primaryColorHex != null && primaryColorHex.isNotEmpty) {
+        if (!config.isWhiteLabel &&
+            primaryColorHex != null &&
+            primaryColorHex.isNotEmpty) {
           final color = _parseColor(primaryColorHex);
           if (color != null) {
             final currentConfig = ref.read(appConfigProvider);
@@ -135,6 +137,7 @@ class DynamicConfigService {
               appName: currentConfig.appName,
               initialRoute: currentConfig.initialRoute,
               primaryColor: color,
+              isWhiteLabel: currentConfig.isWhiteLabel,
             );
           }
         }

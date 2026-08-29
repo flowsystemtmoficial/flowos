@@ -195,6 +195,7 @@ class _FlowOSFitflowErrorLogDetailScreenState
         ),
         const SizedBox(height: 20),
         _section('Contexto', [
+          _kv('App origem', _sourceLabel(log['sourceApp'])),
           _kv('Academia', log['organizationName'] ?? log['organizationSlug']),
           _kv('Usuário', log['userEmail']),
           _kv('Papel', log['userRole']),
@@ -330,4 +331,21 @@ String _formatTs(dynamic value) {
   if (value is String) dt = DateTime.tryParse(value);
   if (dt == null) return '-';
   return DateFormat('dd/MM/yyyy HH:mm:ss').format(dt.toLocal());
+}
+
+String _sourceLabel(dynamic value) {
+  switch (value?.toString()) {
+    case 'flowos':
+      return 'FGA Admin';
+    case 'barber':
+      return 'Agenda OS';
+    case 'grillflow':
+      return 'GrillFlow';
+    case 'tracker':
+      return 'Sentinela GPS';
+    case 'fitflow':
+      return 'FitFlow';
+    default:
+      return value?.toString() ?? '-';
+  }
 }

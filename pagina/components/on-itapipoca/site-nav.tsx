@@ -76,7 +76,7 @@ export function SiteNav() {
             </>
           ) : (
             <a
-              href="#formulario"
+              href="/on-itapipoca/area-atleta"
               className="font-display bg-blood px-5 py-2 text-base tracking-widest text-primary-foreground uppercase transition-colors hover:bg-blood-glow"
             >
               Área do Atleta

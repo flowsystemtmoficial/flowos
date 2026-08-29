@@ -178,7 +178,7 @@ export function Hero() {
             </p>
           )}
           {user ? (
-            <MagneticButton href="#formulario">
+            <MagneticButton href="/on-itapipoca/area-atleta">
               Área do Atleta
             </MagneticButton>
           ) : (

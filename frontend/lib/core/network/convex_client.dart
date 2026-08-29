@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../auth/auth_service.dart';
+import '../services/app_error_reporter.dart';
 
 class ConvexClient {
   final String url;
@@ -75,21 +76,37 @@ class ConvexClient {
 
     try {
       final response = await http.post(uri, headers: headers, body: body);
-      
+
+      AppErrorReporter.instance.addBreadcrumb(
+        path: apiRoute,
+        status: response.statusCode,
+        snippet: response.body.length > 280 ? response.body.substring(0, 280) : response.body,
+      );
+
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
         if (data['status'] == 'success') {
           return data['value'];
         } else {
           final errorMsg = data['errorMessage'] ?? 'Erro desconhecido do Convex';
+          AppErrorReporter.instance.captureConvexStatusError(path: apiRoute, errorMessage: errorMsg.toString());
           _handleAuthError(errorMsg, response.statusCode, requestToken);
           throw Exception(errorMsg);
         }
       } else {
+        AppErrorReporter.instance.captureApi(
+          path: apiRoute,
+          status: response.statusCode,
+          body: response.body,
+        );
         _handleAuthError(response.body, response.statusCode, requestToken);
         throw Exception('Erro HTTP: ${response.statusCode} - ${response.body}');
       }
-    } catch (e) {
+    } catch (e, stack) {
+      final msg = e.toString();
+      if (!msg.contains('Erro HTTP:') && !msg.contains('Erro desconhecido')) {
+        AppErrorReporter.instance.captureNetwork(e, stack, apiRoute: apiRoute);
+      }
       print('Falha na requisicao ao Convex [$apiRoute]: $e');
       rethrow;
     }

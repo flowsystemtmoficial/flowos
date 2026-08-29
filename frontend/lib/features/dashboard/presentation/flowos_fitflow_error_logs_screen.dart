@@ -35,6 +35,16 @@ class _FlowOSFitflowErrorLogsScreenState
   String? _errorMessage;
   String _status = 'open';
   String? _organizationId;
+  String _sourceApp = 'all';
+
+  static const _sourceApps = [
+    ('all', 'Todos os apps'),
+    ('fitflow', 'FitFlow'),
+    ('flowos', 'FGA Admin'),
+    ('barber', 'Agenda OS'),
+    ('grillflow', 'GrillFlow'),
+    ('tracker', 'Sentinela GPS'),
+  ];
 
   Color get _themeColor =>
       widget.productData?['color'] as Color? ?? const Color(0xFF00F0FF);
@@ -62,6 +72,7 @@ class _FlowOSFitflowErrorLogsScreenState
         convex.query('app_errors:list', {
           'status': _status,
           'search': _searchController.text.trim(),
+          'sourceApp': _sourceApp,
           if (_organizationId != null) 'organizationId': _organizationId,
         }),
         convex.query('organizations:list', {}),
@@ -91,7 +102,7 @@ class _FlowOSFitflowErrorLogsScreenState
           elevation: 0,
           iconTheme: IconThemeData(color: _themeColor),
           title: FlowAppBarTitle(
-            title: 'Logs de erros — FitFlow',
+            title: 'Logs de erros — Ecossistema',
             icon: Icons.bug_report_outlined,
             gradientColors: [_errorAccent, _themeColor],
           ),
@@ -112,6 +123,8 @@ class _FlowOSFitflowErrorLogsScreenState
                 child: Column(
                   children: [
                     _buildStatusChips(),
+                    const SizedBox(height: 12),
+                    _buildSourceAppChips(),
                     const SizedBox(height: 12),
                     _buildFilters(),
                   ],
@@ -156,6 +169,38 @@ class _FlowOSFitflowErrorLogsScreenState
         chip('resolved', 'Resolvidos'),
         chip('all', 'Todos'),
       ],
+    );
+  }
+
+  Widget _buildSourceAppChips() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: _sourceApps.map((entry) {
+          final selected = _sourceApp == entry.$1;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(entry.$2),
+              selected: selected,
+              onSelected: (_) {
+                setState(() => _sourceApp = entry.$1);
+                _load();
+              },
+              selectedColor: _themeColor.withValues(alpha: 0.25),
+              labelStyle: GoogleFonts.inter(
+                color: selected ? _themeColor : Colors.white70,
+                fontWeight: FontWeight.w600,
+                fontSize: 11,
+              ),
+              backgroundColor: Colors.white.withValues(alpha: 0.04),
+              side: BorderSide(
+                color: selected ? _themeColor : Colors.white.withValues(alpha: 0.08),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -357,6 +402,7 @@ class _ErrorLogCard extends StatelessWidget {
                 spacing: 12,
                 runSpacing: 6,
                 children: [
+                  _Meta(Icons.apps, _sourceLabel(log['sourceApp'])),
                   _Meta(Icons.apartment, log['organizationName'] ?? log['organizationSlug'] ?? 'sem academia'),
                   _Meta(Icons.person_outline, log['userEmail'] ?? 'anônimo'),
                   _Meta(Icons.devices, log['platform'] ?? '-'),
@@ -420,6 +466,23 @@ class _Meta extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+String _sourceLabel(dynamic value) {
+  switch (value?.toString()) {
+    case 'flowos':
+      return 'FGA Admin';
+    case 'barber':
+      return 'Agenda OS';
+    case 'grillflow':
+      return 'GrillFlow';
+    case 'tracker':
+      return 'Sentinela GPS';
+    case 'fitflow':
+      return 'FitFlow';
+    default:
+      return value?.toString() ?? '-';
   }
 }
 

@@ -199,17 +199,19 @@ elif [ "$IS_WEB_RUN" != true ]; then
   echo "   O build usará o arquivo padrão do repositório. O package_id '$PACKAGE_ID' deve estar cadastrado nele."
 fi
 
-# ── Gerenciamento do Nome do App (strings.xml) ──────────────────
+# ── Gerenciamento de recursos Android do flavor fitflow ─────────
 CLIENT_STRINGS_PATH="android/app/src/fitflow/res/values/strings.xml"
-BACKUP_STRINGS_PATH="android/app/src/fitflow/strings.xml.backup"
+FITFLOW_RES_DIR="android/app/src/fitflow/res"
+FITFLOW_RES_BACKUP="android/app/src/fitflow/res.whitelabel.backup"
 TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
-HAS_CUSTOM_STRINGS=false
+HAS_CUSTOM_FITFLOW_RES=false
 
 restore_whitelabel_artifacts() {
-  if [ "$HAS_CUSTOM_STRINGS" = true ] && [ -f "$BACKUP_STRINGS_PATH" ]; then
-    echo "↩️ Restaurando strings.xml original..."
-    mv "$BACKUP_STRINGS_PATH" "$CLIENT_STRINGS_PATH"
-    HAS_CUSTOM_STRINGS=false
+  if [ "$HAS_CUSTOM_FITFLOW_RES" = true ] && [ -d "$FITFLOW_RES_BACKUP" ]; then
+    echo "↩️ Restaurando recursos Android originais do flavor fitflow..."
+    rm -rf "$FITFLOW_RES_DIR"
+    mv "$FITFLOW_RES_BACKUP" "$FITFLOW_RES_DIR"
+    HAS_CUSTOM_FITFLOW_RES=false
   fi
 
   if [ -f "$TEMP_ICON_PATH" ]; then
@@ -235,14 +237,14 @@ restore_whitelabel_artifacts() {
 
 trap restore_whitelabel_artifacts EXIT INT TERM
 
+if [ "$IS_WEB_RUN" != true ] && [ -d "$FITFLOW_RES_DIR" ] && [ ! -d "$FITFLOW_RES_BACKUP" ]; then
+  echo "💾 Criando backup dos recursos Android do flavor fitflow..."
+  cp -a "$FITFLOW_RES_DIR" "$FITFLOW_RES_BACKUP"
+  HAS_CUSTOM_FITFLOW_RES=true
+fi
+
 if [ "$IS_WEB_RUN" != true ] && [ -n "$APP_NAME" ]; then
   echo "📝 Configurando o nome do aplicativo para '$APP_NAME'..."
-  if [ -f "$CLIENT_STRINGS_PATH" ]; then
-    cp "$CLIENT_STRINGS_PATH" "$BACKUP_STRINGS_PATH"
-    HAS_CUSTOM_STRINGS=true
-  fi
-  
-  # Cria o diretório se não existir
   mkdir -p "$(dirname "$CLIENT_STRINGS_PATH")"
   
   # Grava o strings.xml com o nome dinâmico da organização
@@ -284,7 +286,7 @@ elif [ "$IS_WEB_RUN" != true ]; then
 fi
 
 # ── Executando Build ou Emulação do Flutter ─────────────────────
-if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ]; then
+if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ]; then
   echo "🧹 Limpando cache do Flutter (flutter clean)..."
   flutter clean || exit 1
   echo "📦 Restaurando dependências (flutter pub get)..."
@@ -308,6 +310,16 @@ if [ "$BUILD_TYPE" = "run-web" ]; then
     "${DART_DEFINES[@]}"
   BUILD_EXIT_CODE=$?
 elif [ "$BUILD_TYPE" = "run" ]; then
+  echo "🛑 Parando Gradle daemon para reler PACKAGE_ID..."
+  (cd android && ./gradlew --stop) 2>/dev/null || true
+
+  if command -v adb >/dev/null 2>&1; then
+    if adb devices 2>/dev/null | grep -qE '[[:space:]]device$'; then
+      echo "🧼 Limpando dados do app no dispositivo ($PACKAGE_ID)..."
+      adb shell pm clear "$PACKAGE_ID" 2>/dev/null || true
+    fi
+  fi
+
   echo "📱 Iniciando emulação (flutter run) com --dart-define..."
   flutter run \
     --flavor fitflow \

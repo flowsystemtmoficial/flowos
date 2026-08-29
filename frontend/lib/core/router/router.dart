@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../auth/auth_provider.dart';
 import '../auth/fga_permissions.dart';
 import '../theme/flow_background.dart';
+import '../services/app_error_reporter.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/change_password_screen.dart'; // <--- NEW
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -159,6 +160,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: config.initialRoute,
+    observers: [AppErrorRouteObserver.instance],
     refreshListenable: notifier,
     redirect: (context, state) {
       final isAuth = ref.read(authStateProvider);

@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { Reveal, TiltCard, SpotlightArea } from "@/components/on-itapipoca/motion-ui";
-import { patrocinadores } from "@/app/on-itapipoca/data/event";
+import { patrocinadores, contato } from "@/app/on-itapipoca/data/event";
 
 export function Patrocinadores() {
   return (
@@ -63,7 +63,12 @@ export function Patrocinadores() {
         <Reveal delay={0.1}>
           <p className="mt-14 text-sm text-muted-foreground">
             Quer patrocinar a próxima edição?{" "}
-            <a href="#formulario" className="story-link text-gold">
+            <a
+              href={`https://wa.me/${contato.whatsapp}?text=${encodeURIComponent("Olá! Tenho interesse em patrocinar o OPEN ITAPIPOCA.")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="story-link text-gold"
+            >
               Fale com a organização
             </a>
             .
