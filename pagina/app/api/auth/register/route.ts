@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { getOpemOrganizationSlug } from '@/lib/opem-config';
 
 export async function POST(req: Request) {
@@ -46,10 +47,23 @@ export async function POST(req: Request) {
       );
     }
 
+    const { token, user } = data.value || {};
+
+    if (token) {
+      const cookieStore = await cookies();
+      cookieStore.set('fitflow_token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       message: 'Cadastro realizado com sucesso!',
-      value: data.value
+      user: user || null,
     });
 
   } catch (err: any) {

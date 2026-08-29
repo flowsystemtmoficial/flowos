@@ -1429,6 +1429,9 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     final username = _member?['username'] as String?;
     final phone = _member?['phone'] as String?;
     final whatsapp = _member?['whatsapp'] as String?;
+    final contactWhatsapp = (whatsapp != null && whatsapp.isNotEmpty)
+        ? whatsapp
+        : phone;
     final planName = _member?['planName'] as String?;
     final categoryName = _member?['categoryName'] as String?;
     final birthDate = _member?['birthDate'] as String?;
@@ -1719,8 +1722,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         ),
         const SizedBox(height: 16),
         _buildInfoSection(
-          phone: phone,
-          whatsapp: whatsapp,
+          whatsapp: contactWhatsapp,
           email: email,
           username: username,
           birthDate: formattedBirthDate,
@@ -1871,7 +1873,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   }
 
   Widget _buildInfoSection({
-    String? phone,
     String? whatsapp,
     String? email,
     String? username,
@@ -1909,17 +1910,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
               spacing: 12,
               runSpacing: 12,
               children: [
-                SizedBox(
-                  width: cardWidth,
-                  child: _buildInfoCard(
-                    icon: Icons.phone_outlined,
-                    title: 'Telefone',
-                    value: phone,
-                    emptyText: 'Não informado',
-                    onTap: phone != null && phone.isNotEmpty ? () => _openDialer(phone) : null,
-                    copyable: true,
-                  ),
-                ),
                 SizedBox(
                   width: cardWidth,
                   child: _buildInfoCard(

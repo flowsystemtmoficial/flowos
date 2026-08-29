@@ -55,19 +55,20 @@ export default function RegisterPage() {
         throw new Error(regData.error || "Erro ao realizar cadastro.");
       }
 
-      // 2. Faz o login automático imediatamente
-      const loginRes = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const loginData = await loginRes.json();
-      if (!loginRes.ok || !loginData.success) {
-        throw new Error(loginData.error || "Erro no login automático.");
+      if (!regData.user) {
+        const loginRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const loginData = await loginRes.json();
+        if (!loginRes.ok || !loginData.success) {
+          throw new Error(loginData.error || "Conta criada, mas não foi possível iniciar a sessão.");
+        }
       }
 
-      toast.success("Conta criada e login efetuado!");
-      router.push("/on-itapipoca#formulario");
+      toast.success("Conta criada com sucesso!");
+      router.replace("/on-itapipoca#formulario");
     } catch (err: any) {
       toast.error(err.message);
     } finally {

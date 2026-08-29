@@ -41,11 +41,21 @@ export async function GET() {
       });
     }
 
+    const profile = data.value;
+    if (!profile || typeof profile !== 'object') {
+      cookieStore.delete('fitflow_token');
+      return NextResponse.json({
+        success: false,
+        authenticated: false,
+        user: null,
+      });
+    }
+
     return NextResponse.json({
       success: true,
       authenticated: true,
-      user: data.value.user,
-      ctName: data.value.ctName
+      user: profile,
+      ctName: profile.ctName,
     });
 
   } catch (err: any) {

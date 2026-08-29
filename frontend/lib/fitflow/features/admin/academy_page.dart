@@ -521,7 +521,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                       badgeColor: _sponsorsEnabled
                                           ? Colors.greenAccent
                                           : const Color(0xFFF59E0B),
-                                      imagePath: 'assets/capas/patrocinadores.png',
+                                      imagePath: 'assets/capas/fga_sponsors_cover.jpg',
                                       onTap: _sponsorsEnabled
                                           ? _navigateToSponsors
                                           : _showSponsorsUpgradeDialog,

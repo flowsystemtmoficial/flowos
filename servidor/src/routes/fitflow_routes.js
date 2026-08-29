@@ -3445,9 +3445,14 @@ export const fitflowMutations = {
 
     const { name, email, phone, cpf, birthDate, planId, categoryId, notes, roles, imageStorageId, whatsapp, modalities, password, createAppAccess, isPartnership, username } = args;
 
+    const normalizedEmail = email && String(email).trim()
+      ? String(email).trim().toLowerCase()
+      : null;
+    const contactPhone = whatsapp || phone || null;
+
     const formattedBirthDate = birthDate ? new Date(birthDate) : null;
     const memberRoles = roles || ['student'];
-    const shouldCreateAppAccess = createAppAccess !== false && email && String(email).trim();
+    const shouldCreateAppAccess = createAppAccess !== false && normalizedEmail;
 
     let photoUrl = null;
     if (imageStorageId) {
@@ -3464,7 +3469,7 @@ export const fitflowMutations = {
        (id, organization_id, name, email, phone, whatsapp, modalities, cpf, birth_date, enrollment_date, status, plan_id, category_id, notes, roles, photo_url, payment_status, final_amount, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW(), 'active', $9, $10, $11, $12, $13, 'paid', 0, NOW(), NOW())
        RETURNING id`,
-      [user.organization_id, name, email, phone, whatsapp || null, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl]
+      [user.organization_id, name, normalizedEmail, contactPhone, contactPhone, JSON.stringify(modalities || []), cpf, formattedBirthDate, planId, categoryId, notes, memberRoles, photoUrl]
     );
 
     const memberId = insertRes.rows[0].id;
@@ -3482,7 +3487,7 @@ export const fitflowMutations = {
       );
       const org = orgRes.rows[0];
       appAccess = await ensureMemberAppAccess({
-        email: String(email).trim(),
+        email: normalizedEmail,
         name,
         password,
         organizationId: user.organization_id,
@@ -3510,8 +3515,14 @@ export const fitflowMutations = {
     const existing = existingRes.rows[0];
 
     const finalName = name !== undefined ? name : existing.name;
-    const finalEmail = email !== undefined ? email : existing.email;
-    const finalPhone = phone !== undefined ? phone : existing.phone;
+    const finalEmail = email !== undefined
+      ? (email && String(email).trim() ? String(email).trim().toLowerCase() : null)
+      : existing.email;
+    const finalWhatsapp = whatsapp !== undefined ? (whatsapp || null) : existing.whatsapp;
+    const finalPhone = phone !== undefined
+      ? (phone || null)
+      : (whatsapp !== undefined ? (whatsapp || null) : existing.phone);
+    const finalContactPhone = finalWhatsapp || finalPhone;
     const finalCpf = cpf !== undefined ? cpf : existing.cpf;
     const finalBirthDate = birthDate !== undefined ? (birthDate ? new Date(birthDate) : null) : existing.birth_date;
     const finalPlanId = planId !== undefined ? planId : existing.plan_id;
@@ -3519,14 +3530,13 @@ export const fitflowMutations = {
     const finalNotes = notes !== undefined ? notes : existing.notes;
     const finalStatus = status !== undefined ? status : existing.status;
     const finalRoles = roles !== undefined ? roles : existing.roles;
-    const finalWhatsapp = whatsapp !== undefined ? (whatsapp || null) : existing.whatsapp;
     const finalModalities = modalities !== undefined ? JSON.stringify(modalities || []) : existing.modalities;
 
     let photoUrlQuery = '';
     const queryParams = [
       finalName,
       finalEmail,
-      finalPhone,
+      finalContactPhone,
       finalCpf,
       finalBirthDate,
       finalPlanId,
@@ -3534,7 +3544,7 @@ export const fitflowMutations = {
       finalNotes,
       finalStatus,
       finalRoles,
-      finalWhatsapp,
+      finalContactPhone,
       finalModalities,
     ];
     

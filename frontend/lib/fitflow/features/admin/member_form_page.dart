@@ -27,7 +27,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
-  late final TextEditingController _phoneController;
   late final TextEditingController _whatsappController;
   late final TextEditingController _amountController;
   late final TextEditingController _discountController;
@@ -54,10 +53,23 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   bool get _isInstructor => _selectedRole == 'instructor';
   int get _lastStepIndex => _isInstructor ? 1 : 2;
   bool _isLoading = false;
+  bool _metadataLoading = true;
+  String? _metadataError;
   List<dynamic> _categories = [];
   List<dynamic> _plans = [];
   List<String> _selectedModalities = [];
   String? _error;
+
+  String? _normalizeId(dynamic id) {
+    if (id == null) return null;
+    final normalized = id.toString().trim();
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  String? _itemId(dynamic item) {
+    if (item is! Map) return null;
+    return _normalizeId(item['_id'] ?? item['id']);
+  }
 
   String? _imageStorageId;
   String? _avatarUrl;
@@ -82,8 +94,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     final m = widget.member;
     _nameController = TextEditingController(text: m?['name'] ?? '');
     _emailController = TextEditingController(text: m?['email'] ?? '');
-    _phoneController = TextEditingController(text: m?['phone'] ?? '');
-    _whatsappController = TextEditingController(text: m?['whatsapp'] ?? '');
+    _whatsappController = TextEditingController(
+      text: (m?['whatsapp'] ?? m?['phone'] ?? '').toString(),
+    );
     _amountController = TextEditingController(text: m?['monthlyAmount']?.toString() ?? '0');
     _discountController = TextEditingController(text: m?['discountAmount']?.toString() ?? '0');
     _dueDayController = TextEditingController(text: m?['dueDay']?.toString() ?? DateTime.now().day.toString());
@@ -91,8 +104,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _birthDateController = TextEditingController(text: m?['birthDate'] ?? '');
     _instagramController = TextEditingController(text: m?['instagram'] ?? '');
     _passwordController = TextEditingController();
-    _selectedCategory = m?['categoryId'];
-    _selectedPlan = m?['planId'];
+    _selectedCategory = _normalizeId(m?['categoryId'] ?? m?['category_id']);
+    _selectedPlan = _normalizeId(m?['planId'] ?? m?['plan_id']);
     _imageStorageId = m?['imageStorageId'];
     _avatarUrl = m?['avatarUrl'];
 
@@ -135,7 +148,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _pageController.dispose();
     _nameController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     _whatsappController.dispose();
     _amountController.dispose();
     _discountController.dispose();
@@ -149,22 +161,71 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   }
 
   Future<void> _fetchMetadata() async {
+    if (!mounted) return;
+    setState(() {
+      _metadataLoading = true;
+      _metadataError = null;
+    });
+
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
       final token = await authProvider.authService.getToken();
       final client = authProvider.authService.client;
 
-      if (token == null) return;
+      if (token == null) throw Exception('Sessão expirada.');
 
-      final cats = await client.query('categories:listByToken', {'token': token});
-      final pls = await client.query('plans:getPlans', {'token': token});
+      final results = await Future.wait([
+        client.query('categories:listByToken', {'token': token}),
+        client.query('plans:getPlans', {'token': token}),
+      ]);
 
+      final cats = (results[0] as List<dynamic>?) ?? [];
+      final pls = (results[1] as List<dynamic>?) ?? [];
+
+      if (!mounted) return;
       setState(() {
-        _categories = cats ?? [];
-        _plans = pls ?? [];
+        _categories = List<dynamic>.from(cats);
+        _plans = List<dynamic>.from(pls);
+        _ensureMemberSelectionsInLists();
+        _metadataLoading = false;
       });
     } catch (e) {
-      // Non-blocking error for dropdowns
+      debugPrint('Erro ao carregar planos/turmas: $e');
+      if (!mounted) return;
+      setState(() {
+        _metadataError = e.toString().replaceAll('Exception: ', '');
+        _metadataLoading = false;
+      });
+    }
+  }
+
+  void _ensureMemberSelectionsInLists() {
+    final m = widget.member;
+    if (m == null) return;
+
+    final planId = _normalizeId(m['planId'] ?? m['plan_id']);
+    if (planId != null && !_plans.any((p) => _itemId(p) == planId)) {
+      _plans = [
+        {
+          '_id': planId,
+          'name': m['planName'] ?? 'Plano atual',
+          'amount': m['monthlyAmount'] ?? 0,
+        },
+        ..._plans,
+      ];
+    }
+
+    final categoryId = _normalizeId(m['categoryId'] ?? m['category_id']);
+    if (categoryId != null && !_categories.any((c) => _itemId(c) == categoryId)) {
+      _categories = [
+        {
+          '_id': categoryId,
+          'name': m['categoryName'] ?? 'Turma atual',
+          'time': null,
+          'modalities': m['modalities'] ?? [],
+        },
+        ..._categories,
+      ];
     }
   }
 
@@ -186,10 +247,10 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
   void _onPlanChanged(String? planId) {
     setState(() {
-      _selectedPlan = planId;
-      if (planId == null) return;
+      _selectedPlan = _normalizeId(planId);
+      if (_selectedPlan == null) return;
       final plan = _plans.cast<Map<String, dynamic>?>().firstWhere(
-        (p) => p?['_id'] == planId,
+        (p) => _itemId(p) == _selectedPlan,
         orElse: () => null,
       );
       if (plan != null) {
@@ -638,12 +699,13 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         'discountAmount': double.tryParse(_discountController.text) ?? 0.0,
       };
 
-      args['email'] = _emailController.text.trim();
+      final email = _emailController.text.trim();
+      if (email.isNotEmpty) args['email'] = email;
       final username = _usernameController.text.trim().toLowerCase();
       if (username.isNotEmpty) args['username'] = username;
-      final phone = _phoneController.text.trim();
-      if (phone.isNotEmpty) args['phone'] = phone;
-      args['whatsapp'] = _whatsappController.text.trim();
+      final whatsapp = _whatsappController.text.trim();
+      args['whatsapp'] = whatsapp;
+      args['phone'] = whatsapp;
       args['modalities'] = _isInstructor ? <String>[] : _selectedModalities;
       if (!_isInstructor && _selectedCategory != null) args['categoryId'] = _selectedCategory;
       if (!_isInstructor && _selectedPlan != null) args['planId'] = _selectedPlan;
@@ -1066,13 +1128,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   controller: _emailController,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   keyboardType: TextInputType.emailAddress,
-                  decoration: _inputDecoration('E-mail', Icons.email_outlined),
+                  decoration: _inputDecoration('E-mail (Opcional)', Icons.email_outlined),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Informe o e-mail';
-                    }
+                    final value = v?.trim() ?? '';
+                    if (value.isEmpty) return null;
                     final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-                    if (!emailRegex.hasMatch(v.trim())) {
+                    if (!emailRegex.hasMatch(value)) {
                       return 'E-mail inválido';
                     }
                     return null;
@@ -1112,14 +1173,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 ],
                 const SizedBox(height: 16),
                 TextFormField(
-                  controller: _phoneController,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  keyboardType: TextInputType.phone,
-                  decoration: _inputDecoration('Telefone (Opcional)', Icons.phone_outlined),
-                  validator: (v) => null,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
                   controller: _whatsappController,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
                   keyboardType: TextInputType.phone,
@@ -1148,7 +1201,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
-                  initialValue: _selectedRole,
+                  value: _selectedRole,
                   isExpanded: true,
                   dropdownColor: const Color(0xFF1C1A17),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
@@ -1230,12 +1283,31 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       return _buildFinancialStep(instructorMode: true);
     }
 
-    final planValue = (_selectedPlan != null && _plans.any((p) => p['_id'] == _selectedPlan))
+    final planValue = (_selectedPlan != null && _plans.any((p) => _itemId(p) == _selectedPlan))
         ? _selectedPlan
         : null;
-    final categoryValue = (_selectedCategory != null && _categories.any((c) => c['_id'] == _selectedCategory))
+    final categoryValue = (_selectedCategory != null && _categories.any((c) => _itemId(c) == _selectedCategory))
         ? _selectedCategory
         : null;
+
+    if (_metadataLoading) {
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
+        child: Column(
+          children: [
+            _buildStepper(),
+            const SizedBox(height: 48),
+            const Center(child: CircularProgressIndicator()),
+            const SizedBox(height: 16),
+            Text(
+              'Carregando planos e turmas...',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+            ),
+          ],
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1247,11 +1319,38 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           const SizedBox(height: 24),
           _buildSectionHeader('ASSINATURA E TURMA'),
           const SizedBox(height: 12),
+          if (_metadataError != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.redAccent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.redAccent, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _metadataError!,
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _fetchMetadata,
+                    child: const Text('Tentar novamente'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           _buildGlassCard(
             child: Column(
               children: [
                 DropdownButtonFormField<String?>(
-                  initialValue: planValue,
+                  value: planValue,
                   isExpanded: true,
                   dropdownColor: const Color(0xFF1C1A17),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
@@ -1263,7 +1362,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     ),
                     ..._plans.map<DropdownMenuItem<String?>>((plan) {
                       return DropdownMenuItem<String?>(
-                        value: plan['_id'],
+                        value: _itemId(plan),
                         child: Text(
                           '${plan['name']} - R\$ ${plan['amount']}',
                           overflow: TextOverflow.ellipsis,
@@ -1291,7 +1390,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String?>(
-                  initialValue: categoryValue,
+                  value: categoryValue,
                   isExpanded: true,
                   dropdownColor: const Color(0xFF1C1A17),
                   style: const TextStyle(color: Colors.white, fontSize: 15),
@@ -1303,7 +1402,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     ),
                     ..._categories.map<DropdownMenuItem<String?>>((cat) {
                       return DropdownMenuItem<String?>(
-                        value: cat['_id'],
+                        value: _itemId(cat),
                         child: Text(
                           '${cat['name']} (${cat['time'] ?? 'Sem Horário'})',
                           overflow: TextOverflow.ellipsis,
@@ -1311,7 +1410,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                       );
                     }),
                   ],
-                  onChanged: (val) => setState(() => _selectedCategory = val),
+                  onChanged: (val) => setState(() => _selectedCategory = _normalizeId(val)),
                   icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
                 ),
                 Align(
