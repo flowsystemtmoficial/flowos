@@ -207,6 +207,10 @@ fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS mercadopago_tic
   console.error('[FitFlow Server] Erro ao garantir coluna mercadopago_ticket_url em payments:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE payments ADD COLUMN IF NOT EXISTS cancel_reason TEXT').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna cancel_reason em payments:', err.message);
+});
+
 fitflowPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_modules TEXT[]').catch(err => {
   console.error('[FitFlow Server] Erro ao garantir coluna admin_modules em users:', err.message);
 });
