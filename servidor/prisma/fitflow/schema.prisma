@@ -361,6 +361,7 @@ model AppErrorLog {
   stack             String?   @db.Text
   occurrenceCount   Int       @default(1) @map("occurrence_count")
   status            String    @default("open") @db.VarChar(20)
+  sourceApp         String    @default("fitflow") @map("source_app") @db.VarChar(50)
   userEmail         String?   @map("user_email") @db.VarChar(255)
   userId            String?   @map("user_id") @db.VarChar(100)
   userRole          String?   @map("user_role") @db.VarChar(50)
@@ -384,6 +385,7 @@ model AppErrorLog {
   @@index([lastSeenAt(sort: Desc)])
   @@index([fingerprint, organizationId, status])
   @@index([status])
+  @@index([sourceApp])
   @@map("app_error_logs")
 }
 

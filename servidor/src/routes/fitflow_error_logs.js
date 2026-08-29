@@ -2,7 +2,6 @@ import { fitflowPool } from '../db_fitflow.js';
 import { getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import jwt from 'jsonwebtoken';
 
-const OPEN_WINDOW_SQL = `last_seen_at > NOW() - INTERVAL '24 hours'`;
 const MAX_MESSAGE_LEN = 4000;
 const MAX_STACK_LEN = 20000;
 const MAX_BREADCRUMBS = 10;
@@ -17,6 +16,7 @@ fitflowPool.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"').then(() => {
       stack TEXT,
       occurrence_count INTEGER NOT NULL DEFAULT 1,
       status VARCHAR(20) NOT NULL DEFAULT 'open',
+      source_app VARCHAR(50) DEFAULT 'fitflow',
       user_email VARCHAR(255),
       user_id VARCHAR(100),
       user_role VARCHAR(50),
@@ -39,9 +39,11 @@ fitflowPool.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"').then(() => {
     )
   `);
 }).then(() => Promise.all([
+  fitflowPool.query('ALTER TABLE app_error_logs ADD COLUMN IF NOT EXISTS source_app VARCHAR(50) DEFAULT \'fitflow\''),
   fitflowPool.query('CREATE INDEX IF NOT EXISTS app_error_logs_last_seen_idx ON app_error_logs (last_seen_at DESC)'),
   fitflowPool.query('CREATE INDEX IF NOT EXISTS app_error_logs_fingerprint_org_idx ON app_error_logs (fingerprint, organization_id, status)'),
   fitflowPool.query('CREATE INDEX IF NOT EXISTS app_error_logs_status_idx ON app_error_logs (status)'),
+  fitflowPool.query('CREATE INDEX IF NOT EXISTS app_error_logs_source_app_idx ON app_error_logs (source_app)'),
 ])).catch(err => {
   console.error('[FitFlow Server] Erro ao criar tabela app_error_logs:', err.message);
 });
@@ -61,6 +63,7 @@ function mapErrorLog(row, { includeDetails = false } = {}) {
     message: includeDetails ? row.message : clip(row.message, 220),
     occurrenceCount: row.occurrence_count,
     status: row.status,
+    sourceApp: row.source_app || 'fitflow',
     userEmail: row.user_email,
     userId: row.user_id,
     userRole: row.user_role,
@@ -139,18 +142,11 @@ function normalizeBreadcrumbs(raw) {
   }));
 }
 
-async function findOpenGroup(fingerprint, organizationId) {
-  const res = await fitflowPool.query(
-    `SELECT id FROM app_error_logs
-     WHERE fingerprint = $1
-       AND COALESCE(organization_id::text, '') = COALESCE($2::text, '')
-       AND status = 'open'
-       AND ${OPEN_WINDOW_SQL}
-     ORDER BY last_seen_at DESC
-     LIMIT 1`,
-    [fingerprint, organizationId]
-  );
-  return res.rows[0] || null;
+function resolveSourceApp(args, req) {
+  const headerFlavor = req.headers['x-app-flavor'];
+  if (args.sourceApp) return clip(args.sourceApp, 50);
+  if (headerFlavor) return clip(headerFlavor, 50);
+  return 'fitflow';
 }
 
 export const appErrorQueries = {
@@ -159,6 +155,7 @@ export const appErrorQueries = {
     const status = args.status || 'open';
     const errorType = args.errorType || null;
     const organizationId = args.organizationId || null;
+    const sourceApp = args.sourceApp || null;
     const search = (args.search || '').trim();
     const limit = Math.min(Math.max(Number(args.limit) || 80, 1), 200);
 
@@ -178,8 +175,12 @@ export const appErrorQueries = {
       clauses.push(`organization_id = $${i++}`);
       params.push(organizationId);
     }
+    if (sourceApp && sourceApp !== 'all') {
+      clauses.push(`source_app = $${i++}`);
+      params.push(sourceApp);
+    }
     if (search) {
-      clauses.push(`(message ILIKE $${i} OR user_email ILIKE $${i} OR organization_name ILIKE $${i} OR current_route ILIKE $${i})`);
+      clauses.push(`(message ILIKE $${i} OR user_email ILIKE $${i} OR organization_name ILIKE $${i} OR current_route ILIKE $${i} OR source_app ILIKE $${i})`);
       params.push(`%${search}%`);
       i++;
     }
@@ -214,6 +215,7 @@ export const appErrorMutations = {
     const emailFromToken = await getUserEmailFromRequest(req);
     const token = decodeToken(req);
     const org = await resolveOrganization(args, req);
+    const sourceApp = resolveSourceApp(args, req);
 
     const errorType = clip(args.errorType || 'flutter', 20);
     const userEmail = clip(args.userEmail || emailFromToken, 255);
@@ -223,53 +225,26 @@ export const appErrorMutations = {
     const organizationName = clip(args.organizationName || org?.name, 255);
     const organizationSlug = clip(args.organizationSlug || org?.slug || org?.subdomain, 100);
 
-    const existing = await findOpenGroup(fingerprint, organizationId);
-    if (existing) {
-      await fitflowPool.query(
-        `UPDATE app_error_logs SET
-           occurrence_count = occurrence_count + 1,
-           last_seen_at = NOW(),
-           message = $2,
-           stack = COALESCE($3, stack),
-           user_email = COALESCE($4, user_email),
-           user_id = COALESCE($5, user_id),
-           user_role = COALESCE($6, user_role),
-           breadcrumbs = COALESCE($7, breadcrumbs),
-           extra = COALESCE($8, extra)
-         WHERE id = $1`,
-        [
-          existing.id,
-          message,
-          clip(args.stack, MAX_STACK_LEN),
-          userEmail,
-          userId,
-          userRole,
-          args.breadcrumbs ? normalizeBreadcrumbs(args.breadcrumbs) : null,
-          args.extra && typeof args.extra === 'object' ? args.extra : null,
-        ]
-      );
-      return { ok: true, id: existing.id, grouped: true };
-    }
-
     const inserted = await fitflowPool.query(
       `INSERT INTO app_error_logs (
-         id, fingerprint, error_type, message, stack,
+         id, fingerprint, error_type, message, stack, source_app,
          user_email, user_id, user_role,
          organization_id, organization_name, organization_slug,
          current_route, platform, os_version, device_model,
          app_name, app_version, screen_size, breadcrumbs, extra
        ) VALUES (
-         uuid_generate_v4(), $1, $2, $3, $4,
-         $5, $6, $7,
-         $8, $9, $10,
-         $11, $12, $13, $14,
-         $15, $16, $17, $18, $19
+         uuid_generate_v4(), $1, $2, $3, $4, $5,
+         $6, $7, $8,
+         $9, $10, $11,
+         $12, $13, $14, $15,
+         $16, $17, $18, $19, $20
        ) RETURNING id`,
       [
         fingerprint,
         errorType,
         message,
         clip(args.stack, MAX_STACK_LEN),
+        sourceApp,
         userEmail,
         userId,
         userRole,
