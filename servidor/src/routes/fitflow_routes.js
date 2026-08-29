@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
-import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from '../fitflow_billing_helpers.js';
+import { ensureNextMonthlyPayment, syncMemberPaymentStatus, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -1428,7 +1428,7 @@ export const fitflowQueries = {
     const activeStudents = activeRes.rows[0].count;
 
     const lateStudentsRes = await fitflowPool.query(
-      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND status = 'suspended'",
+      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND payment_status = 'late'",
       [orgId]
     );
     const lateStudents = lateStudentsRes.rows[0].count;
@@ -1448,8 +1448,8 @@ export const fitflowQueries = {
     const finRes = await fitflowPool.query(
       `SELECT 
          COALESCE(SUM(CASE WHEN status = 'paid' THEN paid_amount ELSE 0 END), 0)::float as received,
-         COALESCE(SUM(CASE WHEN status = 'pending' AND due_date >= NOW() THEN expected_amount ELSE 0 END), 0)::float as pending,
-         COALESCE(SUM(CASE WHEN status = 'late' OR (status = 'pending' AND due_date < NOW()) THEN expected_amount ELSE 0 END), 0)::float as late,
+         COALESCE(SUM(CASE WHEN status IN ('pending', 'late') AND due_date::date <= CURRENT_DATE AND due_date::date > CURRENT_DATE - INTERVAL '3 days' THEN expected_amount ELSE 0 END), 0)::float as pending,
+         COALESCE(SUM(CASE WHEN status IN ('pending', 'late') AND due_date::date <= CURRENT_DATE - INTERVAL '3 days' THEN expected_amount ELSE 0 END), 0)::float as late,
          COALESCE(SUM(CASE WHEN status = 'cancelled' THEN expected_amount ELSE 0 END), 0)::float as cancelled
        FROM payments 
        WHERE organization_id = $1`,
@@ -1467,8 +1467,8 @@ export const fitflowQueries = {
          COUNT(*)::int as generated,
          COUNT(CASE WHEN status = 'paid' AND paid_at <= due_date THEN 1 END)::int as paid_on_time,
          COUNT(CASE WHEN status = 'paid' AND paid_at > due_date THEN 1 END)::int as paid_late,
-         COUNT(CASE WHEN status = 'pending' AND due_date >= NOW() THEN 1 END)::int as pending,
-         COUNT(CASE WHEN status = 'late' OR (status = 'pending' AND due_date < NOW()) THEN 1 END)::int as late
+         COUNT(CASE WHEN status IN ('pending', 'late') AND due_date::date <= CURRENT_DATE AND due_date::date > CURRENT_DATE - INTERVAL '3 days' THEN 1 END)::int as pending,
+         COUNT(CASE WHEN status IN ('pending', 'late') AND due_date::date <= CURRENT_DATE - INTERVAL '3 days' THEN 1 END)::int as late
        FROM payments 
        WHERE organization_id = $1`,
       [orgId]
@@ -1769,8 +1769,7 @@ export const fitflowQueries = {
        FROM members m
        JOIN payments p ON p.member_id = m.id
        WHERE m.organization_id = $1 
-         AND p.status = 'pending' 
-         AND p.due_date >= NOW()
+         AND ${PAYMENT_PENDING_WINDOW_SQL}
        ORDER BY p.due_date ASC`,
       [user.organization_id]
     );
@@ -1799,7 +1798,7 @@ export const fitflowQueries = {
        FROM members m
        JOIN payments p ON p.member_id = m.id
        WHERE m.organization_id = $1 
-         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))
+         AND ${PAYMENT_LATE_WINDOW_SQL}
        ORDER BY p.due_date ASC`,
       [user.organization_id]
     );
@@ -1831,7 +1830,7 @@ export const fitflowQueries = {
        FROM members m
        JOIN payments p ON p.member_id = m.id
        WHERE m.organization_id = $1 
-         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))
+         AND ${PAYMENT_LATE_WINDOW_SQL}
        ORDER BY p.due_date ASC`,
       [user.organization_id]
     );
@@ -1863,7 +1862,7 @@ export const fitflowQueries = {
        FROM members m
        JOIN payments p ON p.member_id = m.id
        WHERE m.organization_id = $1 
-         AND (p.status = 'late' OR (p.status = 'pending' AND p.due_date < NOW()))`,
+         AND ${PAYMENT_LATE_WINDOW_SQL}`,
       [orgId]
     );
 
@@ -1872,8 +1871,7 @@ export const fitflowQueries = {
        FROM members m
        JOIN payments p ON p.member_id = m.id
        WHERE m.organization_id = $1 
-         AND p.status = 'pending' 
-         AND p.due_date >= NOW()`,
+         AND ${PAYMENT_PENDING_WINDOW_SQL}`,
       [orgId]
     );
 

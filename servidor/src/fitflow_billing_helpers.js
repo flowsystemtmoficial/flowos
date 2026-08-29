@@ -1,5 +1,18 @@
 import { fitflowPool } from './db_fitflow.js';
 
+export const LATE_GRACE_DAYS = 3;
+
+export const PAYMENT_PENDING_WINDOW_SQL = `
+  p.status IN ('pending', 'late')
+  AND p.due_date::date <= CURRENT_DATE
+  AND p.due_date::date > CURRENT_DATE - INTERVAL '${LATE_GRACE_DAYS} days'
+`;
+
+export const PAYMENT_LATE_WINDOW_SQL = `
+  p.status IN ('pending', 'late')
+  AND p.due_date::date <= CURRENT_DATE - INTERVAL '${LATE_GRACE_DAYS} days'
+`;
+
 function formatDateOnly(value) {
   if (!value) return null;
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
@@ -11,6 +24,30 @@ function formatDateOnly(value) {
   const month = String(d.getUTCMonth() + 1).padStart(2, '0');
   const day = String(d.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function getTodayDateOnly() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function daysBetweenDateOnly(fromDateOnly, toDateOnly) {
+  const [fy, fm, fd] = fromDateOnly.split('-').map(Number);
+  const [ty, tm, td] = toDateOnly.split('-').map(Number);
+  const fromMs = Date.UTC(fy, fm - 1, fd);
+  const toMs = Date.UTC(ty, tm - 1, td);
+  return Math.floor((toMs - fromMs) / (24 * 60 * 60 * 1000));
+}
+
+export function resolveMemberStatusFromDueDate(dueDateOnly, todayOnly = getTodayDateOnly()) {
+  if (!dueDateOnly) return 'paid';
+  const daysSinceDue = daysBetweenDateOnly(dueDateOnly, todayOnly);
+  if (daysSinceDue < 0) return 'paid';
+  if (daysSinceDue < LATE_GRACE_DAYS) return 'pending';
+  return 'late';
 }
 
 function addMonthsToReferenceMonth(referenceMonth, months = 1) {
@@ -135,26 +172,36 @@ export async function syncMemberPaymentStatus(memberId) {
     }
 
     const unpaidPaymentsRes = await fitflowPool.query(
-      `SELECT status, expected_amount, due_date
+      `SELECT id, status, expected_amount, due_date
        FROM payments
        WHERE member_id = $1 AND status IN ('pending', 'late')
        ORDER BY due_date ASC`,
       [memberId]
     );
 
+    const todayOnly = getTodayDateOnly();
     let paymentStatus = 'paid';
     let finalAmount = 0;
     let dueDay = 10;
 
     if (unpaidPaymentsRes.rows.length > 0) {
       const oldestUnpaid = unpaidPaymentsRes.rows[0];
-      const now = new Date();
-      const dueDate = new Date(oldestUnpaid.due_date);
       const dueDateOnly = formatDateOnly(oldestUnpaid.due_date);
-
-      paymentStatus = (dueDate < now || oldestUnpaid.status === 'late') ? 'late' : 'pending';
+      paymentStatus = resolveMemberStatusFromDueDate(dueDateOnly, todayOnly);
       finalAmount = oldestUnpaid.expected_amount || 0;
-      dueDay = dueDateOnly ? parseInt(dueDateOnly.split('-')[2], 10) : dueDate.getUTCDate();
+      dueDay = dueDateOnly ? parseInt(dueDateOnly.split('-')[2], 10) : 10;
+
+      for (const payment of unpaidPaymentsRes.rows) {
+        const paymentDueDate = formatDateOnly(payment.due_date);
+        const derivedStatus = resolveMemberStatusFromDueDate(paymentDueDate, todayOnly);
+        const nextPaymentStatus = derivedStatus === 'late' ? 'late' : 'pending';
+        if (payment.status !== nextPaymentStatus) {
+          await fitflowPool.query(
+            `UPDATE payments SET status = $1, updated_at = NOW() WHERE id = $2`,
+            [nextPaymentStatus, payment.id]
+          );
+        }
+      }
     }
 
     await fitflowPool.query(

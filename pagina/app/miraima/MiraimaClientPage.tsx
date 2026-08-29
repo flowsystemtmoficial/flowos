@@ -259,7 +259,8 @@ function Galeria() {
 function Ambiente() {
   const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const [snapPositions, setSnapPositions] = useState<number[]>([0]);
+  const [maxScroll, setMaxScroll] = useState(0);
+  const [sectionHeight, setSectionHeight] = useState<number | null>(null);
 
   const painéis = [
     { img: images.salaoDia, titulo: "De dia", texto: "Almoço tranquilo debaixo do telhado de barro, com brisa e mesa de madeira." },
@@ -267,64 +268,37 @@ function Ambiente() {
     { img: images.praca, titulo: "Na praça", texto: "Bem na Praça da Prefeitura, no coração de Itapipoca." },
   ];
 
-  const measurePositions = useCallback(() => {
+  const measure = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
 
-    const cards = Array.from(track.children) as HTMLElement[];
-    if (cards.length === 0) return;
-
-    const viewport = window.innerWidth;
-    const maxScroll = Math.max(0, track.scrollWidth - viewport);
-
-    const positions = cards.map((card) => {
-      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
-      const centered = cardCenter - viewport / 2;
-      return Math.max(0, Math.min(centered, maxScroll));
-    });
-
-    setSnapPositions(positions);
+    const horizontal = Math.max(0, track.scrollWidth - window.innerWidth);
+    setMaxScroll(horizontal);
+    // 1px de scroll vertical = 1px de deslocamento horizontal; só libera a página no fim
+    setSectionHeight(window.innerHeight + horizontal);
   }, []);
 
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
 
-    measurePositions();
+    measure();
 
-    const observer = new ResizeObserver(measurePositions);
+    const observer = new ResizeObserver(measure);
     observer.observe(track);
-    window.addEventListener("resize", measurePositions);
+    window.addEventListener("resize", measure);
 
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", measurePositions);
+      window.removeEventListener("resize", measure);
     };
-  }, [measurePositions]);
+  }, [measure]);
 
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
-  const x = useTransform(scrollYProgress, (progress) => {
-    const positions = snapPositions;
-    const count = positions.length;
-    if (count <= 1) return 0;
-
-    const segmentSize = 1 / count;
-    const segmentIndex = Math.min(Math.floor(progress / segmentSize), count - 1);
-    const localProgress = (progress - segmentIndex * segmentSize) / segmentSize;
-
-    const from = positions[segmentIndex] ?? 0;
-    if (segmentIndex >= count - 1) return -from;
-
-    const to = positions[segmentIndex + 1] ?? from;
-    const holdRatio = 0.5;
-    const moveProgress = localProgress <= holdRatio ? 0 : (localProgress - holdRatio) / (1 - holdRatio);
-    const eased = moveProgress * moveProgress * (3 - 2 * moveProgress);
-
-    return -(from + (to - from) * eased);
-  });
+  const x = useTransform(scrollYProgress, (progress) => -progress * maxScroll);
 
   return (
-    <section ref={sectionRef} className="relative" style={{ height: `${painéis.length * 150}vh` }}>
+    <section ref={sectionRef} className="relative min-h-[300vh]" style={sectionHeight ? { height: sectionHeight } : undefined}>
       <div className="sticky top-0 flex h-screen items-center overflow-hidden">
         <motion.div ref={trackRef} style={{ x }} className="flex gap-8 px-6">
           {painéis.map((p) => (
@@ -332,8 +306,7 @@ function Ambiente() {
               <img
                 src={p.img}
                 alt={p.titulo}
-                loading="lazy"
-                onLoad={measurePositions}
+                onLoad={measure}
                 className="h-full w-full object-cover"
               />
               <div className="from-background/90 absolute inset-0 bg-gradient-to-t to-transparent" />
