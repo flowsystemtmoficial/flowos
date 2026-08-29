@@ -4602,6 +4602,7 @@ export const fitflowMutations = {
     const regCheck = await fitflowPool.query(
       `SELECT r.id, r.student_id FROM fit_event_registrations r
        JOIN fit_events e ON r.event_id = e.id
+       JOIN members m ON r.student_id = m.id
        WHERE r.id = $1 AND e.organization_id = $2 LIMIT 1`,
       [registrationId, user.organization_id]
     );
@@ -4628,11 +4629,15 @@ export const fitflowMutations = {
         const baseUrl = `${finalProtocol}://${host}`;
         photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
       }
-      await fitflowPool.query(
+      const memberUpdate = await fitflowPool.query(
         `UPDATE members SET photo_url = $1, updated_at = NOW()
-         WHERE id = $2 AND organization_id = $3`,
-        [photoUrl, studentId, user.organization_id]
+         WHERE id = $2
+         RETURNING id`,
+        [photoUrl, studentId]
       );
+      if (memberUpdate.rowCount === 0) {
+        throw new Error('Não foi possível atualizar a foto do atleta vinculado à inscrição.');
+      }
     }
 
     return { success: true };
@@ -4983,20 +4988,37 @@ export const fitflowMutations = {
     const memberOrgId = memberOrg.id;
     priceCents = parseInt(event.price_cents || 0);
     eventTitle = event.title || 'OPEN ITAPIPOCA 2026';
+    const emailNorm = email.toLowerCase().trim();
+
+    const existingRegRes = await fitflowPool.query(
+      `SELECT r.id, r.status, r.payment_id, r.price_lot_id
+       FROM fit_event_registrations r
+       JOIN members m ON r.student_id = m.id
+       WHERE r.event_id = $1 AND m.email = $2
+       LIMIT 1`,
+      [eventId, emailNorm]
+    );
+    const hasExistingRegistration = existingRegRes.rows.length > 0;
 
     const lots = await fetchEventPriceLots(eventId);
     activeLot = pickCurrentLot(lots);
-    if (lots.length > 0) {
+    if (lots.length > 0 && !hasExistingRegistration) {
       if (!activeLot) {
         throw new Error('Nenhum lote de inscrição disponível no momento. Aguarde a abertura do próximo lote.');
       }
       priceCents = activeLot.priceCents;
+    } else if (hasExistingRegistration && existingRegRes.rows[0].price_lot_id) {
+      const assignedLot = lots.find((lot) => lot._id === existingRegRes.rows[0].price_lot_id);
+      if (assignedLot) {
+        priceCents = assignedLot.priceCents;
+        activeLot = assignedLot;
+      }
     }
 
     // 2. Buscar ou criar o aluno na organização OPEM (não no CT do evento)
     let memberRes = await fitflowPool.query(
       `SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1`,
-      [email.toLowerCase().trim(), memberOrgId]
+      [emailNorm, memberOrgId]
     );
 
     let studentId;
@@ -5015,7 +5037,13 @@ export const fitflowMutations = {
       studentId = memberRes.rows[0].id;
       // Atualiza o nome, telefone e foto se houver alteração/fornecido
       await fitflowPool.query(
-        `UPDATE members SET name = $1, phone = COALESCE($2, phone), whatsapp = COALESCE($2, whatsapp), photo_url = COALESCE($3, photo_url), updated_at = NOW() WHERE id = $4`,
+        `UPDATE members
+         SET name = $1,
+             phone = COALESCE($2, phone),
+             whatsapp = COALESCE($2, whatsapp),
+             photo_url = CASE WHEN $3 IS NOT NULL AND $3 <> '' THEN $3 ELSE photo_url END,
+             updated_at = NOW()
+         WHERE id = $4`,
         [nome, telefone || null, photoUrl || null, studentId]
       );
     }

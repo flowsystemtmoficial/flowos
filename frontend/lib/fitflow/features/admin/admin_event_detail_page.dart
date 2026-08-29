@@ -44,6 +44,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
   static const Map<String, Map<String, dynamic>> _regStatusMeta = {
     'pending': {'label': 'Aguardando', 'color': Color(0xFFFFC107)},
+    'paid': {'label': 'Pago', 'color': Color(0xFF66BB6A)},
     'confirmed': {'label': 'Confirmado', 'color': Color(0xFF66BB6A)},
     'cancelled': {'label': 'Cancelado', 'color': Color(0xFFEF5350)},
     'waitlist': {'label': 'Lista espera', 'color': Color(0xFF616161)},
@@ -2108,10 +2109,20 @@ class _EditRegistrationDialogState extends ConsumerState<_EditRegistrationDialog
   String? _newImageStorageId;
   bool _isUploading = false;
 
+  static const _editRegistrationStatuses = [
+    'pending',
+    'paid',
+    'confirmed',
+    'cancelled',
+    'checked_in',
+    'waitlist',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _status = widget.registration['status'] ?? 'pending';
+    final rawStatus = widget.registration['status'] as String? ?? 'pending';
+    _status = _editRegistrationStatuses.contains(rawStatus) ? rawStatus : 'pending';
     _beltController = TextEditingController(text: widget.registration['belt'] ?? '');
     _academyController = TextEditingController(text: widget.registration['academy'] ?? '');
     _weightController = TextEditingController(text: widget.registration['weight'] ?? '');
@@ -2416,7 +2427,8 @@ class _EditRegistrationDialogState extends ConsumerState<_EditRegistrationDialog
                 ),
                 items: const [
                   DropdownMenuItem(value: 'pending', child: Text('Aguardando Pagamento')),
-                  DropdownMenuItem(value: 'confirmed', child: Text('Confirmado / Pago')),
+                  DropdownMenuItem(value: 'paid', child: Text('Pago')),
+                  DropdownMenuItem(value: 'confirmed', child: Text('Confirmado')),
                   DropdownMenuItem(value: 'cancelled', child: Text('Cancelado')),
                   DropdownMenuItem(value: 'checked_in', child: Text('Check-in Realizado')),
                   DropdownMenuItem(value: 'waitlist', child: Text('Lista de Espera')),

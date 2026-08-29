@@ -252,7 +252,6 @@ export function AthleteAreaPanel() {
       }
 
       setPhotoUrl(result.url);
-      toast.success("Foto de perfil carregada com sucesso!");
 
       // Se já está cadastrado/inscrito, atualiza o cadastro imediatamente
       if (registration?.registered && user) {
@@ -271,10 +270,15 @@ export function AthleteAreaPanel() {
             photoUrl: result.url,
           }),
         });
-        if (updateRes.ok) {
-          toast.success("Foto do atleta atualizada no sistema!");
+        const updateData = await updateRes.json().catch(() => ({}));
+        if (updateRes.ok && updateData.success !== false) {
+          toast.success("Foto de perfil atualizada com sucesso!");
           await fetchRegistration();
+        } else {
+          throw new Error(updateData.error || "Erro ao salvar a foto no cadastro do atleta.");
         }
+      } else {
+        toast.success("Foto de perfil carregada com sucesso!");
       }
     } catch (err: any) {
       toast.error(err.message);
