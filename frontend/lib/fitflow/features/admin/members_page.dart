@@ -12,21 +12,13 @@ class MembersPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final bool isWeb = screenWidth >= 900;
-    final int crossAxisCount = isWeb ? 2 : 1;
-    final double cardHeight = isWeb ? 210.0 : 150.0;
 
-    // Configurando margens e paddings
     double padding = 20.0;
     if (screenWidth >= 900) {
       padding = 40.0;
     } else if (screenWidth >= 600) {
       padding = 30.0;
     }
-
-    final double gridWidth = screenWidth - (padding * 2);
-    final double totalSpacing = (crossAxisCount - 1) * 16.0;
-    final double cellWidth = (gridWidth - totalSpacing) / crossAxisCount;
-    final double childAspectRatio = cellWidth / cardHeight;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -69,12 +61,7 @@ class MembersPage extends StatelessWidget {
               children: [
                 const SizedBox(height: 28),
                 Expanded(
-                  child: GridView.count(
-                    shrinkWrap: true,
-                    crossAxisCount: crossAxisCount,
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 16,
-                    childAspectRatio: childAspectRatio,
+                  child: ListView(
                     children: [
                       _buildLinkCard(
                         context,
@@ -85,6 +72,7 @@ class MembersPage extends StatelessWidget {
                         onTap: () => context.push('/admin/academia/membros/lista/todos'),
                         isWeb: isWeb,
                       ),
+                      const SizedBox(height: 16),
                       _buildLinkCard(
                         context,
                         title: 'Alunos',
@@ -94,6 +82,7 @@ class MembersPage extends StatelessWidget {
                         onTap: () => context.push('/admin/academia/membros/lista/aluno'),
                         isWeb: isWeb,
                       ),
+                      const SizedBox(height: 16),
                       _buildLinkCard(
                         context,
                         title: 'Instrutores',
@@ -103,6 +92,7 @@ class MembersPage extends StatelessWidget {
                         onTap: () => context.push('/admin/academia/membros/lista/instrutor'),
                         isWeb: isWeb,
                       ),
+                      const SizedBox(height: 16),
                       _buildLinkCard(
                         context,
                         title: 'Admins',
@@ -139,6 +129,7 @@ class MembersPage extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
           child: Container(
+            height: isWeb ? 150 : 130,
             decoration: BoxDecoration(
               color: const Color(0xFF16161C).withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(24),

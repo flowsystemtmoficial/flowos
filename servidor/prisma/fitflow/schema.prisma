@@ -352,6 +352,41 @@ model DiscountCoupon {
   @@map("discount_coupons")
 }
 
+// ── Logs de erro do app (crash / API) ─────────────────────────────────────────
+model AppErrorLog {
+  id                String    @id @default(uuid()) @db.Uuid
+  fingerprint       String    @db.VarChar(64)
+  errorType         String    @default("flutter") @map("error_type") @db.VarChar(20)
+  message           String    @db.Text
+  stack             String?   @db.Text
+  occurrenceCount   Int       @default(1) @map("occurrence_count")
+  status            String    @default("open") @db.VarChar(20)
+  userEmail         String?   @map("user_email") @db.VarChar(255)
+  userId            String?   @map("user_id") @db.VarChar(100)
+  userRole          String?   @map("user_role") @db.VarChar(50)
+  organizationId    String?   @map("organization_id") @db.Uuid
+  organizationName  String?   @map("organization_name") @db.VarChar(255)
+  organizationSlug  String?   @map("organization_slug") @db.VarChar(100)
+  currentRoute      String?   @map("current_route") @db.VarChar(512)
+  platform          String?   @db.VarChar(20)
+  osVersion         String?   @map("os_version") @db.VarChar(100)
+  deviceModel       String?   @map("device_model") @db.VarChar(100)
+  appName           String?   @map("app_name") @db.VarChar(100)
+  appVersion        String?   @map("app_version") @db.VarChar(50)
+  screenSize        String?   @map("screen_size") @db.VarChar(50)
+  breadcrumbs       Json?
+  extra             Json?
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz
+  resolvedBy        String?   @map("resolved_by") @db.VarChar(255)
+
+  @@index([lastSeenAt(sort: Desc)])
+  @@index([fingerprint, organizationId, status])
+  @@index([status])
+  @@map("app_error_logs")
+}
+
 // ── ENUMs ─────────────────────────────────────────────────────────────────────
 enum UserRole {
   Admin

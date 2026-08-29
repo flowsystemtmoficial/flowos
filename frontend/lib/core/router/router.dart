@@ -93,6 +93,8 @@ import '../../features/dashboard/presentation/flowos_product_user_detail_screen.
 import '../../features/dashboard/presentation/flowos_product_user_create_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_user_edit_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_test_environment_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_error_logs_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_error_log_detail_screen.dart';
 import '../../features/dashboard/presentation/flowos_image_library_screen.dart';
 import '../../features/dashboard/presentation/flowos_pricing_calculator_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
@@ -880,6 +882,32 @@ final routerProvider = Provider<GoRouter>((ref) {
               final productId = state.pathParameters['id'] ?? '';
               return FlowOSProductTestEnvironmentScreen(
                 productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/error-logs',
+            name: 'admin_product_error_logs',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSFitflowErrorLogsScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/error-logs/:logId',
+            name: 'admin_product_error_log_detail',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              final logId = state.pathParameters['logId'] ?? '';
+              return FlowOSFitflowErrorLogDetailScreen(
+                productId: productId,
+                logId: logId,
                 productData: productData,
               );
             },

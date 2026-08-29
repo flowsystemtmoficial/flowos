@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/client_config.dart';
+import '../services/error_reporter.dart';
 
 class ConvexClient {
   final String baseUrl;
@@ -54,8 +55,19 @@ class ConvexClient {
       }),
     ).timeout(const Duration(seconds: 10));
 
+    FitflowErrorReporter.instance.addBreadcrumb(
+      path: path,
+      status: response.statusCode,
+      snippet: response.body.length > 280 ? response.body.substring(0, 280) : response.body,
+    );
+
     if (response.statusCode != 200) {
       debugPrint('Convex Error [$path]: ${response.statusCode} - ${response.body}');
+      FitflowErrorReporter.instance.captureApi(
+        path: path,
+        status: response.statusCode,
+        body: response.body,
+      );
       try {
         final errorBody = jsonDecode(response.body);
         final msg = errorBody['errorMessage'] ?? errorBody['message'] ?? errorBody['error'] ?? 'Failed to execute $type: $path';

@@ -83,7 +83,6 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
 
     setState(() => _isSaving = true);
 
-    final navigator = Navigator.of(context);
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
       final token = await authProvider.authService.getToken();
@@ -194,7 +193,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: brand.secondary.withValues(alpha: 0.25),
                     width: 1.0,
                   ),
                 ),
@@ -214,25 +213,25 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
           if (!_isSaving)
             TextButton(
               onPressed: _save,
-              child: const Text(
+              child: Text(
                 'Salvar',
                 style: TextStyle(
-                  color: Color(0xFFFF6D00),
+                  color: brand.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
               ),
             )
           else
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(Color(0xFFFF6D00)),
+                    valueColor: AlwaysStoppedAnimation(brand.primary),
                   ),
                 ),
               ),
@@ -264,6 +263,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                         decoration: _inputDecoration(
                           'Nome do Plano *',
                           icon: Icons.label_outline,
+                          primary: brand.primary,
                         ),
                         validator:
                             (v) =>
@@ -282,6 +282,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                         decoration: _inputDecoration(
                           'Descrição (opcional)',
                           icon: Icons.notes_outlined,
+                          primary: brand.primary,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -297,6 +298,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                         decoration: _inputDecoration(
                           'Valor Mensal (R\$) *',
                           icon: Icons.attach_money,
+                          primary: brand.primary,
                         ),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) {
@@ -354,10 +356,8 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                         Switch(
                           value: _active,
                           onChanged: (val) => setState(() => _active = val),
-                          activeThumbColor: const Color(0xFFFF6D00),
-                          activeTrackColor: const Color(
-                            0xFFFF6D00,
-                          ).withValues(alpha: 0.3),
+                          activeThumbColor: brand.primary,
+                          activeTrackColor: brand.primary.withValues(alpha: 0.3),
                           inactiveThumbColor: Colors.white30,
                           inactiveTrackColor: Colors.white10,
                         ),
@@ -387,7 +387,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                     style: TextStyle(color: Colors.white38, fontSize: 11),
                   ),
                 ),
-                ..._buildBenefitFields(),
+                ..._buildBenefitFields(brand),
 
                 const SizedBox(height: 32),
 
@@ -397,10 +397,9 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                   child: ElevatedButton(
                     onPressed: _isSaving ? null : _save,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6D00),
-                      disabledBackgroundColor: const Color(
-                        0xFFFF6D00,
-                      ).withValues(alpha: 0.4),
+                      backgroundColor: brand.primary,
+                      foregroundColor: brand.onPrimary,
+                      disabledBackgroundColor: brand.primary.withValues(alpha: 0.4),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -418,8 +417,8 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                             )
                             : Text(
                               _isEditing ? 'Salvar Alterações' : 'Criar Plano',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: brand.onPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                                 letterSpacing: 0.3,
@@ -435,7 +434,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
     );
   }
 
-  List<Widget> _buildBenefitFields() {
+  List<Widget> _buildBenefitFields(OrgBrandColors brand) {
     return List.generate(_benefitControllers.length, (index) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -461,7 +460,7 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                           width: 20,
                           height: 20,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF6D00).withValues(
+                            color: brand.primary.withValues(
                               alpha: 0.15,
                             ),
                             shape: BoxShape.circle,
@@ -469,8 +468,8 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                           child: Center(
                             child: Text(
                               '${index + 1}',
-                              style: const TextStyle(
-                                color: Color(0xFFFF6D00),
+                              style: TextStyle(
+                                color: brand.primary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -494,8 +493,8 @@ class _SponsorPlanEditPageState extends ConsumerState<SponsorPlanEditPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                          color: Color(0xFFFF6D00),
+                        borderSide: BorderSide(
+                          color: brand.primary,
                           width: 1.5,
                         ),
                       ),
@@ -543,9 +542,10 @@ class _SectionHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = OrgBrandColors.fromRef(ref);
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFFFF6D00), size: 16),
+        Icon(icon, color: brand.primary, size: 16),
         const SizedBox(width: 8),
         Text(
           label,
@@ -593,26 +593,27 @@ class _AddButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = OrgBrandColors.fromRef(ref);
     return GestureDetector(
       onTap: onPressed,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xFFFF6D00).withValues(alpha: 0.1),
+          color: brand.primary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: const Color(0xFFFF6D00).withValues(alpha: 0.3),
+            color: brand.primary.withValues(alpha: 0.3),
           ),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.add, color: Color(0xFFFF6D00), size: 14),
-            SizedBox(width: 4),
+            Icon(Icons.add, color: brand.primary, size: 14),
+            const SizedBox(width: 4),
             Text(
               'Adicionar',
               style: TextStyle(
-                color: Color(0xFFFF6D00),
+                color: brand.primary,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),

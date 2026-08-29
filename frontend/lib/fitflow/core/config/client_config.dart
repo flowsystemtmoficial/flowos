@@ -61,6 +61,12 @@ class ClientConfig {
     defaultValue: 'https://api.fitflow.com.br',
   );
 
+  /// URL base do site Next.js (`pagina/`) — páginas públicas como /app-download.
+  static const String paginaBaseUrl = String.fromEnvironment(
+    'PAGINA_BASE_URL',
+    defaultValue: 'https://sites-three-beta.vercel.app',
+  );
+
   // ── Helpers de cor ──────────────────────────────────────
   /// Converte `primaryColorHex` para um [Color] do Flutter.
   static Color get primaryColor {

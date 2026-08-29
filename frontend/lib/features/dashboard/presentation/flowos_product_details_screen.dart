@@ -94,6 +94,10 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
               const SizedBox(height: 32),
               _buildTestEnvironmentCard(widget.productData!['id'], color),
               const SizedBox(height: 32),
+              if (widget.productData!['id'] == 'fitflow') ...[
+                _buildErrorLogsCard(widget.productData!['id'], color),
+                const SizedBox(height: 32),
+              ],
               if (widget.productData!['id'] == 'guardian') ...[
                 _buildGuardianTrackerCard(color),
                 const SizedBox(height: 32),
@@ -891,6 +895,134 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                                 const SizedBox(height: 6),
                                 Text(
                                   'Monitore as versões de lançamento do app, notas de versão e gerencie bugs e tarefas associadas.',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios,
+                            color: Colors.white.withValues(alpha: 0.3),
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorLogsCard(String productId, Color color) {
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isWeb = screenWidth >= 900;
+    final double cardHeight = isWeb ? 180.0 : 160.0;
+    const errorColor = Color(0xFFEF4444);
+
+    return Container(
+      height: cardHeight,
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161C).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.06),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.7,
+                    child: ShaderMask(
+                      shaderCallback: (rect) {
+                        return LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.55),
+                            Colors.transparent,
+                          ],
+                        ).createShader(rect);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: Image.asset(
+                        'assets/imagens/fga_vps_cover.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: errorColor.withValues(alpha: 0.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      context.push('/admin/products/$productId/error-logs', extra: widget.productData);
+                    },
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'DIAGNÓSTICO DO APP',
+                                  style: GoogleFonts.inter(
+                                    color: errorColor,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Logs de erros',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: isWeb ? 22 : 20,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Crashes, falhas de API e contexto completo para resolver problemas do FitFlow.',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.inter(

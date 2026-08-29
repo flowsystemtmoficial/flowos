@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'fitflow/core/services/cache_service.dart';
+import 'fitflow/core/services/error_reporter.dart';
 import 'fitflow/core/config/client_config.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
@@ -30,47 +32,55 @@ import 'app.dart';
 ///     --dart-define=SERVER_URL=https://api.fitflow.com.br
 /// =========================================
 
-void main() async {
+void main() {
   HttpOverrides.global = MyHttpOverrides();
-  WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  if (kIsWeb) {
-    usePathUrlStrategy();
-  }
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      FitflowErrorReporter.instance.captureFlutter(details);
+    };
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FitflowErrorReporter.instance.capture(error, stack, type: 'zone');
+      return true;
+    };
 
-  await CacheService.init();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
-  // Firebase é usado apenas para push notifications em plataformas nativas.
-  if (!kIsWeb) {
-    try {
-      await Firebase.initializeApp();
-    } catch (e) {
-      debugPrint('Firebase initialization error: $e');
+    if (kIsWeb) {
+      usePathUrlStrategy();
     }
-  }
 
-  // 1. Inicializa o gerenciador de variáveis de ambiente
-  await AppConfig.initEnv(Flavor.fitflow);
+    await CacheService.init();
 
-  // 2. Configura a estrutura do App (cores, rotas).
-  // As propriedades visuais são lidas de ClientConfig, que por sua vez
-  // lê os --dart-define injetados pelo build_client.sh.
-  // Para o app padrão FitFlow, os valores de fallback são usados automaticamente.
-  final fitflowConfig = AppConfig(
-    flavor: Flavor.fitflow,
-    appName: ClientConfig.appName,           // lido de --dart-define APP_NAME
-    initialRoute: '/',
-    primaryColor: ClientConfig.primaryColor, // lido de --dart-define PRIMARY_COLOR
-  );
+    if (!kIsWeb) {
+      try {
+        await Firebase.initializeApp();
+      } catch (e) {
+        debugPrint('Firebase initialization error: $e');
+      }
+    }
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWith((ref) => fitflowConfig),
-      ],
-      child: const FlowOSApp(),
-    ),
-  );
+    await AppConfig.initEnv(Flavor.fitflow);
+
+    final fitflowConfig = AppConfig(
+      flavor: Flavor.fitflow,
+      appName: ClientConfig.appName,
+      initialRoute: '/',
+      primaryColor: ClientConfig.primaryColor,
+    );
+
+    runApp(
+      ProviderScope(
+        overrides: [
+          appConfigProvider.overrideWith((ref) => fitflowConfig),
+        ],
+        child: const FlowOSApp(),
+      ),
+    );
+  }, (error, stack) {
+    FitflowErrorReporter.instance.capture(error, stack, type: 'zone');
+  });
 }

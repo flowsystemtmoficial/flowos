@@ -6,6 +6,7 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus, applyMemberMembershipStatus, memberPaymentStatusSql, buildMembersOrderBy, toMemberCreatedAtMs, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
+import { appErrorQueries, appErrorMutations } from './fitflow_error_logs.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -2768,7 +2769,9 @@ export const fitflowQueries = {
         amount: paymentAmountCents / 100
       } : null
     };
-  }
+  },
+
+  ...appErrorQueries,
 };
 
 export const fitflowMutations = {
@@ -5211,7 +5214,9 @@ export const fitflowMutations = {
       mercadopagoTicketUrl: paymentData?.ticketUrl,
       pixCopiaECola: paymentData?.qrCode
     };
-  }
+  },
+
+  ...appErrorMutations,
 };
 
 export const fitflowActions = {

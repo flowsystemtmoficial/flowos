@@ -9,6 +9,8 @@ import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import '../../../core/config/app_config.dart';
+import '../../core/config/client_config.dart';
+import 'widgets/app_download_link_sheet.dart';
 
 class MembersListPage extends ConsumerStatefulWidget {
   final String roleFilter;
@@ -26,7 +28,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   List<dynamic> _members = [];
   String? _error;
   String _selectedSort = 'date_desc';
-  bool _isGridView = true;
   String _roleSubFilter = 'all';
 
   final ScrollController _scrollController = ScrollController();
@@ -79,7 +80,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       if (mounted) {
         setState(() {
           _selectedSort = prefs.getString('members_sort_preference') ?? 'date_desc';
-          _isGridView = prefs.getBool('members_grid_view') ?? true;
         });
       }
     } catch (_) {}
@@ -93,15 +93,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       await prefs.setString('members_sort_preference', newSort);
     } catch (_) {}
     await _fetchMembers(searchQuery: _searchController.text.trim());
-  }
-
-  Future<void> _toggleView() async {
-    setState(() => _isGridView = !_isGridView);
-    unawaited(_listAnimationController.forward(from: 0.0));
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('members_grid_view', _isGridView);
-    } catch (_) {}
   }
 
   String? _effectiveRoleFilter() {
@@ -195,6 +186,36 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     await _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
+  Future<void> _shareAppDownloadLink() async {
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final ct = await authProvider.authService.client.query(
+        'cts:getMyCT',
+        {'token': token},
+      ) as Map<String, dynamic>?;
+
+      if (!mounted) return;
+
+      await AppDownloadLinkSheet.show(
+        context,
+        ctName: ct?['name'] as String? ?? ClientConfig.appName,
+        primaryColor: _primary,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Erro ao gerar link: ${e.toString().replaceAll('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  }
+
   List<dynamic> _getFilteredMembers(int modalityIndex) {
     return _members.where((m) {
       if (modalityIndex == 0) return true;
@@ -256,124 +277,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
         ),
       ),
       child: child,
-    );
-  }
-
-  // ─── Grid Card ────────────────────────────────────────────────────────────
-  Widget _buildGridCard(dynamic member, int index) {
-    final name = member['name'] ?? 'Sem Nome';
-    final role = _getMemberRole(member);
-    final status = _getMemberStatus(member);
-    final statusColor = status['color'] as Color;
-    final statusText = status['text'] as String;
-    final modalities = (member['modalities'] as List?)?.join(' · ') ?? '';
-
-    return _buildAnimatedItem(
-      index: index,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => _navigateToMemberDetail(member['_id']),
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF09090B),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF1F2937)),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 16),
-                // Avatar
-                Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: statusColor.withValues(alpha: 0.3),
-                        blurRadius: 12,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                  child: CircleAvatar(
-                    radius: 32,
-                    backgroundColor: statusColor.withValues(alpha: 0.15),
-                    child: member['avatarUrl'] != null && member['avatarUrl'].toString().isNotEmpty
-                        ? ClipOval(
-                            child: Image.network(
-                              member['avatarUrl'].toString(),
-                              width: 64,
-                              height: 64,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(Icons.person, color: statusColor, size: 28),
-                            ),
-                          )
-                        : Icon(Icons.person, color: statusColor, size: 28),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // Nome
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                // Role
-                Text(
-                  role,
-                  style: const TextStyle(color: Colors.white38, fontSize: 10, letterSpacing: 0.5),
-                ),
-                if (modalities.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      modalities,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white24, fontSize: 9),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                // Status badge
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      color: statusColor,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -479,21 +382,12 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
         actions: [
-          // Toggle grid/lista
-          IconButton(
-            icon: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: Icon(
-                _isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
-                key: ValueKey(_isGridView),
-                color: Colors.white70,
-                size: 22,
-              ),
+          if (widget.roleFilter == 'todos')
+            IconButton(
+              icon: const Icon(Icons.share_outlined, color: Colors.white70, size: 22),
+              tooltip: 'Compartilhar link do app',
+              onPressed: _shareAppDownloadLink,
             ),
-            onPressed: _toggleView,
-            tooltip: _isGridView ? 'Ver como lista' : 'Ver como grade',
-          ),
-          // Adicionar membro
           IconButton(
             icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
             onPressed: () async {
@@ -634,9 +528,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                                       ),
                                     ],
                                   )
-                                : _isGridView
-                                    ? _buildGridView(filteredList)
-                                    : _buildListView(filteredList),
+                                : _buildListView(filteredList),
                   ),
                 ),
               ],
@@ -644,41 +536,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildGridView(List<dynamic> list) {
-    return GridView.builder(
-      controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.78,
-      ),
-      itemCount: list.length + (_isLoadingMore ? 2 : 0),
-      itemBuilder: (context, index) {
-        if (index >= list.length) {
-          return Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF09090B),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF1F2937)),
-            ),
-            child: Center(
-              child: SizedBox(
-                width: 28, height: 28,
-                child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(_primary),
-                  strokeWidth: 2,
-                ),
-              ),
-            ),
-          );
-        }
-        return _buildGridCard(list[index], index);
-      },
     );
   }
 

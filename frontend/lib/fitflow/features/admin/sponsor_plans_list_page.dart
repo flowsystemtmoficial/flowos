@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -424,6 +425,21 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => context.pop(),
+        ),
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: brand.secondary.withValues(alpha: 0.25),
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
         title: const Text(
           'Planos de Apoio',
