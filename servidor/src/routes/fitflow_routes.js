@@ -220,6 +220,45 @@ fitflowPool.query(
   console.error('[FitFlow Server] Erro ao garantir coluna partnership_approval_status em members:', err.message);
 });
 
+fitflowPool.query('ALTER TABLE categories ADD COLUMN IF NOT EXISTS instructor_id UUID').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna instructor_id em categories:', err.message);
+});
+fitflowPool.query('ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon_type VARCHAR(50)').catch(err => {
+  console.error('[FitFlow Server] Erro ao garantir coluna icon_type em categories:', err.message);
+});
+
+function mapCategoryListRow(r) {
+  const conv = toConvex(r);
+  conv.teacher = r.teacher_name || r.teacher || 'Sem Instrutor';
+  conv.instructorPhotoUrl = r.instructor_photo_url || null;
+  conv.iconType = r.icon_type || null;
+  return conv;
+}
+
+async function listActiveCategories(orgId) {
+  try {
+    const result = await fitflowPool.query(
+      `SELECT c.*, m.photo_url as instructor_photo_url, COALESCE(m.name, c.teacher) as teacher_name
+       FROM categories c
+       LEFT JOIN members m ON c.instructor_id = m.id
+       WHERE c.organization_id = $1 AND c.active = true
+       ORDER BY c.name ASC`,
+      [orgId]
+    );
+    return result.rows.map(mapCategoryListRow);
+  } catch (err) {
+    if (!String(err.message || err).includes('instructor_id')) throw err;
+    const result = await fitflowPool.query(
+      `SELECT *
+       FROM categories
+       WHERE organization_id = $1 AND active = true
+       ORDER BY name ASC`,
+      [orgId]
+    );
+    return result.rows.map(mapCategoryListRow);
+  }
+}
+
 function generateTempPassword(length = 8) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
   let out = '';
@@ -1104,21 +1143,7 @@ export const fitflowQueries = {
   'categories:listActivePublic': async (req, args) => {
     const { ctId } = args;
     if (!ctId) return [];
-    const result = await fitflowPool.query(
-      `SELECT c.*, m.photo_url as instructor_photo_url, COALESCE(m.name, c.teacher) as teacher_name
-       FROM categories c
-       LEFT JOIN members m ON c.instructor_id = m.id
-       WHERE c.organization_id = $1 AND c.active = true 
-       ORDER BY c.name ASC`,
-      [ctId]
-    );
-    return result.rows.map(r => {
-      const conv = toConvex(r);
-      conv.teacher = r.teacher_name || r.teacher || 'Sem Instrutor';
-      conv.instructorPhotoUrl = r.instructor_photo_url;
-      conv.iconType = r.icon_type;
-      return conv;
-    });
+    return listActiveCategories(ctId);
   },
 
 
@@ -1166,22 +1191,7 @@ export const fitflowQueries = {
   'categories:listByToken': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) return [];
-
-    const result = await fitflowPool.query(
-      `SELECT c.*, m.photo_url as instructor_photo_url, COALESCE(m.name, c.teacher) as teacher_name
-       FROM categories c
-       LEFT JOIN members m ON c.instructor_id = m.id
-       WHERE c.organization_id = $1 AND c.active = true 
-       ORDER BY c.name ASC`,
-      [user.organization_id]
-    );
-    return result.rows.map(r => {
-      const conv = toConvex(r);
-      conv.teacher = r.teacher_name || r.teacher || 'Sem Instrutor';
-      conv.instructorPhotoUrl = r.instructor_photo_url;
-      conv.iconType = r.icon_type;
-      return conv;
-    });
+    return listActiveCategories(user.organization_id);
   },
 
   // members:listAllActiveStudents — lista os alunos ativos
