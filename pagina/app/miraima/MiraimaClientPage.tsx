@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { motion, useScroll, useTransform } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import {
   MapPin,
   Phone,
@@ -12,6 +13,7 @@ import {
   ShoppingBag,
   Bike,
   ArrowRight,
+  BookOpen,
 } from "lucide-react";
 
 import { SmoothScroll } from "@/components/miraima/smooth-scroll";
@@ -28,7 +30,6 @@ export default function MiraimaClientPage() {
         <Sobre />
         <Cardapio />
         <Galeria />
-        <Ambiente />
         <Avaliacoes />
         <Servicos />
         <Visite />
@@ -99,11 +100,17 @@ function Hero() {
         </Reveal>
 
         <Reveal delay={0.85} className="mt-10 flex flex-wrap items-center justify-center gap-4">
+          <Link
+            href="/miraima/cardapio"
+            className="btn-glow-miraima bg-brasa text-primary-foreground inline-flex items-center gap-2 rounded-full px-8 py-4 text-sm font-bold uppercase tracking-wider transition-transform hover:scale-105"
+          >
+            <BookOpen className="h-4 w-4" /> Ver cardápio
+          </Link>
           <a
             href={WHATSAPP}
             target="_blank"
             rel="noreferrer"
-            className="btn-glow-miraima bg-brasa text-primary-foreground inline-flex items-center gap-2 rounded-full px-8 py-4 text-sm font-bold uppercase tracking-wider transition-transform hover:scale-105"
+            className="border-amarelo/50 text-amarelo hover:bg-amarelo/10 inline-flex items-center gap-2 rounded-full border px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors"
           >
             Pedir no WhatsApp <ArrowRight className="h-4 w-4" />
           </a>
@@ -209,14 +216,20 @@ function Cardapio() {
           ))}
         </div>
 
-        <Reveal delay={0.2} className="mt-14 text-center">
+        <Reveal delay={0.2} className="mt-14 flex flex-wrap items-center justify-center gap-4">
+          <Link
+            href="/miraima/cardapio"
+            className="btn-glow-miraima bg-brasa text-primary-foreground inline-flex items-center gap-2 rounded-full px-8 py-4 text-sm font-bold uppercase tracking-wider transition-transform hover:scale-105"
+          >
+            Abrir cardápio digital
+          </Link>
           <a
             href={WHATSAPP}
             target="_blank"
             rel="noreferrer"
-            className="btn-glow-miraima bg-brasa text-primary-foreground inline-flex items-center gap-2 rounded-full px-8 py-4 text-sm font-bold uppercase tracking-wider transition-transform hover:scale-105"
+            className="border-amarelo/50 text-amarelo hover:bg-amarelo/10 inline-flex items-center gap-2 rounded-full border px-8 py-4 text-sm font-bold uppercase tracking-wider transition-colors"
           >
-            Ver cardápio completo no WhatsApp
+            Pedir pelo WhatsApp
           </a>
         </Reveal>
       </div>
@@ -251,72 +264,6 @@ function Galeria() {
             </div>
           </Reveal>
         ))}
-      </div>
-    </section>
-  );
-}
-
-function Ambiente() {
-  const sectionRef = useRef<HTMLElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [maxScroll, setMaxScroll] = useState(0);
-  const [sectionHeight, setSectionHeight] = useState<number | null>(null);
-
-  const painéis = [
-    { img: images.salaoDia, titulo: "De dia", texto: "Almoço tranquilo debaixo do telhado de barro, com brisa e mesa de madeira." },
-    { img: images.salaoNoite, titulo: "De noite", texto: "Jogo na telona, mesa cheia, cerveja gelada e churrasco saindo o tempo todo." },
-    { img: images.praca, titulo: "Na praça", texto: "Bem na Praça da Prefeitura, no coração de Itapipoca." },
-  ];
-
-  const measure = useCallback(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    const horizontal = Math.max(0, track.scrollWidth - window.innerWidth);
-    setMaxScroll(horizontal);
-    // 1px de scroll vertical = 1px de deslocamento horizontal; só libera a página no fim
-    setSectionHeight(window.innerHeight + horizontal);
-  }, []);
-
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-
-    measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(track);
-    window.addEventListener("resize", measure);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [measure]);
-
-  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
-  const x = useTransform(scrollYProgress, (progress) => -progress * maxScroll);
-
-  return (
-    <section ref={sectionRef} className="relative min-h-[300vh]" style={sectionHeight ? { height: sectionHeight } : undefined}>
-      <div className="sticky top-0 flex h-screen items-center overflow-hidden">
-        <motion.div ref={trackRef} style={{ x }} className="flex gap-8 px-6">
-          {painéis.map((p) => (
-            <div key={p.titulo} className="relative h-[70vh] w-[85vw] shrink-0 overflow-hidden rounded-3xl md:w-[60vw]">
-              <img
-                src={p.img}
-                alt={p.titulo}
-                onLoad={measure}
-                className="h-full w-full object-cover"
-              />
-              <div className="from-background/90 absolute inset-0 bg-gradient-to-t to-transparent" />
-              <div className="absolute bottom-0 p-8 md:p-12">
-                <h3 className="text-amarelo text-4xl uppercase md:text-6xl">{p.titulo}</h3>
-                <p className="text-foreground/85 mt-3 max-w-md">{p.texto}</p>
-              </div>
-            </div>
-          ))}
-        </motion.div>
       </div>
     </section>
   );

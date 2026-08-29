@@ -13,6 +13,30 @@ export const PAYMENT_LATE_WINDOW_SQL = `
   AND p.due_date::date <= CURRENT_DATE - INTERVAL '${LATE_GRACE_DAYS} days'
 `;
 
+export function memberPaymentStatusSql(memberAlias = 'm') {
+  const m = memberAlias;
+  return `
+    CASE
+      WHEN ${m}.partnership_approval_status = 'approved' THEN 'paid'
+      WHEN NOT EXISTS (
+        SELECT 1 FROM payments p
+        WHERE p.member_id = ${m}.id AND p.status IN ('pending', 'late')
+      ) THEN 'paid'
+      ELSE COALESCE((
+        SELECT CASE
+          WHEN p.due_date::date > CURRENT_DATE THEN 'paid'
+          WHEN p.due_date::date > CURRENT_DATE - INTERVAL '${LATE_GRACE_DAYS} days' THEN 'pending'
+          ELSE 'late'
+        END
+        FROM payments p
+        WHERE p.member_id = ${m}.id AND p.status IN ('pending', 'late')
+        ORDER BY p.due_date ASC
+        LIMIT 1
+      ), 'paid')
+    END
+  `;
+}
+
 function formatDateOnly(value) {
   if (!value) return null;
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
@@ -152,7 +176,9 @@ export async function ensureNextMonthlyPayment({
     [orgId, memberId, nextReferenceMonth, dueDateOnly, amountCents, notes]
   );
 
-  return insertRes.rows[0]?.id || null;
+  const paymentId = insertRes.rows[0]?.id || null;
+  await syncMemberPaymentStatus(memberId);
+  return paymentId;
 }
 
 export async function syncMemberPaymentStatus(memberId) {

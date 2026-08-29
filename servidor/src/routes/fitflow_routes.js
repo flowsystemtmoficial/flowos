@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
-import { ensureNextMonthlyPayment, syncMemberPaymentStatus, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
+import { ensureNextMonthlyPayment, syncMemberPaymentStatus, memberPaymentStatusSql, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -1036,7 +1036,13 @@ export const fitflowQueries = {
       return null;
     }
 
-    const member = memberRes.rows[0];
+    await syncMemberPaymentStatus(id);
+
+    const refreshedRes = await fitflowPool.query(
+      'SELECT * FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    const member = refreshedRes.rows[0];
 
     // Busca o nome do plano se houver
     let planName = null;
@@ -1427,14 +1433,17 @@ export const fitflowQueries = {
     );
     const activeStudents = activeRes.rows[0].count;
 
+    const resolvedStatusSql = memberPaymentStatusSql('m');
     const lateStudentsRes = await fitflowPool.query(
-      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND payment_status = 'late'",
+      `SELECT COUNT(*)::int as count FROM members m
+       WHERE m.organization_id = $1 AND (${resolvedStatusSql}) = 'late'`,
       [orgId]
     );
     const lateStudents = lateStudentsRes.rows[0].count;
 
     const pendingStudentsRes = await fitflowPool.query(
-      "SELECT COUNT(*)::int as count FROM members WHERE organization_id = $1 AND payment_status = 'pending'",
+      `SELECT COUNT(*)::int as count FROM members m
+       WHERE m.organization_id = $1 AND (${resolvedStatusSql}) = 'pending'`,
       [orgId]
     );
     const pendingStudents = pendingStudentsRes.rows[0].count;
@@ -1966,8 +1975,10 @@ export const fitflowQueries = {
     const limitIdx = paramIdx;
     const offsetIdx = paramIdx + 1;
 
+    const resolvedStatusSql = memberPaymentStatusSql('members');
     const result = await fitflowPool.query(
-      `SELECT * FROM members
+      `SELECT members.*, (${resolvedStatusSql}) AS resolved_payment_status
+       FROM members
        WHERE ${whereClause}
        ORDER BY name ASC
        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
@@ -1981,7 +1992,7 @@ export const fitflowQueries = {
       page: pageRows.map(r => {
         const conv = toConvex(r);
         conv.avatarUrl = r.photo_url;
-        conv.paymentStatus = r.payment_status || 'pending';
+        conv.paymentStatus = r.resolved_payment_status || r.payment_status || 'pending';
         conv.partnershipApprovalStatus = r.partnership_approval_status || 'none';
         return conv;
       }),
