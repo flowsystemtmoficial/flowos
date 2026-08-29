@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -101,6 +101,8 @@ function linkWhatsApp(r: RegistrationType) {
   return `https://wa.me/${contato.whatsapp}?text=${encodeURIComponent(texto)}`;
 }
 
+const PAYMENT_POLL_MS = 5000;
+
 export function AthleteAreaPanel() {
   const router = useRouter();
   const { currentLot, loading: loadingEvent } = useOpemEvent();
@@ -118,11 +120,72 @@ export function AthleteAreaPanel() {
   const [erros, setErros] = useState<Erros>({});
   const [enviando, setEnviando] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [pollingPayment, setPollingPayment] = useState(false);
 
   // Verifica a sessão na montagem
   useEffect(() => {
     checkAuth();
   }, []);
+
+  const fetchRegistration = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    if (!silent) setLoadingRegistration(true);
+    try {
+      const res = await fetch("/api/auth/get-registration", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && data.registration) {
+        setRegistration((prev) => {
+          const next = data.registration as RegistrationType;
+          const wasPending = prev?.payment && prev.payment.status !== "paid";
+          const isPaid = next.payment?.status === "paid";
+          if (wasPending && isPaid) {
+            toast.success("Pagamento confirmado! Sua inscrição está ativa.");
+          }
+          return next;
+        });
+        if (data.registration.registered) {
+          setPhotoUrl(data.registration.member.photoUrl || "");
+          setDados({
+            academia: data.registration.academy || "",
+            faixa: data.registration.belt || "",
+            modalidade: data.registration.modality || "",
+            peso: data.registration.weight || "",
+            observacoes: data.registration.notes || "",
+          });
+        } else if (data.registration.member) {
+          setPhotoUrl(data.registration.member.photoUrl || "");
+        }
+      }
+    } catch (err) {
+      console.error("Erro fetchRegistration:", err);
+    } finally {
+      if (!silent) setLoadingRegistration(false);
+    }
+  }, []);
+
+  const paymentPending =
+    registration?.registered &&
+    (!registration.payment || registration.payment.status !== "paid");
+
+  useEffect(() => {
+    if (!paymentPending) {
+      setPollingPayment(false);
+      return;
+    }
+
+    setPollingPayment(true);
+    const poll = () => {
+      if (document.visibilityState === "visible") {
+        fetchRegistration({ silent: true });
+      }
+    };
+
+    const id = setInterval(poll, PAYMENT_POLL_MS);
+    return () => {
+      clearInterval(id);
+      setPollingPayment(false);
+    };
+  }, [paymentPending, fetchRegistration]);
 
   const checkAuth = async () => {
     try {
@@ -139,35 +202,6 @@ export function AthleteAreaPanel() {
       console.error("Erro checkAuth:", err);
     } finally {
       setLoadingUser(false);
-    }
-  };
-
-  const fetchRegistration = async () => {
-    setLoadingRegistration(true);
-    try {
-      const res = await fetch("/api/auth/get-registration");
-      const data = await res.json();
-      if (data.success && data.registration) {
-        setRegistration(data.registration);
-        if (data.registration.registered) {
-          setPhotoUrl(data.registration.member.photoUrl || "");
-          // Preenche os dados caso o usuário precise editar ou ver
-          setDados({
-            academia: data.registration.academy || "",
-            faixa: data.registration.belt || "",
-            modalidade: data.registration.modality || "",
-            peso: data.registration.weight || "",
-            observacoes: data.registration.notes || "",
-          });
-        } else if (data.registration.member) {
-          // Se tem cadastro mas não está inscrito, preenche a foto se já houver no membro
-          setPhotoUrl(data.registration.member.photoUrl || "");
-        }
-      }
-    } catch (err) {
-      console.error("Erro fetchRegistration:", err);
-    } finally {
-      setLoadingRegistration(false);
     }
   };
 
@@ -566,7 +600,7 @@ export function AthleteAreaPanel() {
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        onClick={fetchRegistration}
+                        onClick={() => fetchRegistration()}
                         className="inline-flex items-center justify-center gap-1.5 text-xs text-muted-foreground hover:text-gold transition-colors"
                         title="Atualizar Status"
                       >
@@ -603,6 +637,11 @@ export function AthleteAreaPanel() {
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-gold"></span>
                           </span>
                           <span className="text-xs font-semibold tracking-[0.2em] uppercase">Aguardando Pagamento Pix</span>
+                          {pollingPayment && (
+                            <span className="text-[10px] tracking-wider text-muted-foreground normal-case">
+                              · verificando automaticamente
+                            </span>
+                          )}
                         </div>
 
                         <p className="text-sm text-muted-foreground mb-6 max-w-lg">
@@ -660,8 +699,12 @@ export function AthleteAreaPanel() {
                       <div>
                         <h4 className="font-display text-xl text-gold uppercase tracking-wider">Aguardando Fatura</h4>
                         <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
-                          A inscrição foi recebida, mas o código Pix ainda está sendo processado pela administração. 
-                          Clique em <span className="text-foreground font-semibold">Atualizar</span> em instantes para visualizar a cobrança.
+                          A inscrição foi recebida, mas o código Pix ainda está sendo processado pela administração.
+                          {pollingPayment ? (
+                            <> Verificando automaticamente a cada poucos segundos.</>
+                          ) : (
+                            <> Clique em <span className="text-foreground font-semibold">Atualizar</span> em instantes para visualizar a cobrança.</>
+                          )}
                         </p>
                       </div>
                     </div>
