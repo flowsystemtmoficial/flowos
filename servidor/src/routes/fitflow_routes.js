@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
-import { ensureNextMonthlyPayment, syncMemberPaymentStatus, memberPaymentStatusSql, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
+import { ensureNextMonthlyPayment, syncMemberPaymentStatus, applyMemberMembershipStatus, memberPaymentStatusSql, buildMembersOrderBy, toMemberCreatedAtMs, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -1709,6 +1709,7 @@ export const fitflowQueries = {
       modalities: memberRow ? (memberRow.modalities || []) : [],
       avatarUrl: avatarUrl,
       paymentStatus: memberRow ? memberRow.payment_status : 'paid',
+      status: memberRow ? memberRow.status : 'active',
       finalAmount: memberRow ? (Number(memberRow.final_amount) / 100.0) : 0,
       dueDay: memberRow ? memberRow.due_day : 10,
       ct: {
@@ -1777,7 +1778,8 @@ export const fitflowQueries = {
               p.due_date, p.id as "paymentId"
        FROM members m
        JOIN payments p ON p.member_id = m.id
-       WHERE m.organization_id = $1 
+       WHERE m.organization_id = $1
+         AND m.status = 'active'
          AND ${PAYMENT_PENDING_WINDOW_SQL}
        ORDER BY p.due_date ASC`,
       [user.organization_id]
@@ -1806,7 +1808,8 @@ export const fitflowQueries = {
               p.due_date, p.expected_amount, p.id as "paymentId"
        FROM members m
        JOIN payments p ON p.member_id = m.id
-       WHERE m.organization_id = $1 
+       WHERE m.organization_id = $1
+         AND m.status = 'active'
          AND ${PAYMENT_LATE_WINDOW_SQL}
        ORDER BY p.due_date ASC`,
       [user.organization_id]
@@ -1944,6 +1947,7 @@ export const fitflowQueries = {
 
     const search = String(args.search || '').trim();
     const roleFilter = args.roleFilter || null;
+    const sortBy = String(args.sortBy || 'date_desc').trim();
     const numItems = Math.min(Math.max(parseInt(args.paginationOpts?.numItems || 20, 10), 1), 100);
     const offset = Math.max(parseInt(args.paginationOpts?.cursor || '0', 10) || 0, 0);
 
@@ -1976,11 +1980,12 @@ export const fitflowQueries = {
     const offsetIdx = paramIdx + 1;
 
     const resolvedStatusSql = memberPaymentStatusSql('members');
+    const orderByClause = buildMembersOrderBy(sortBy, 'members');
     const result = await fitflowPool.query(
       `SELECT members.*, (${resolvedStatusSql}) AS resolved_payment_status
        FROM members
        WHERE ${whereClause}
-       ORDER BY name ASC
+       ORDER BY ${orderByClause}
        LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       [...params, numItems + 1, offset]
     );
@@ -1994,6 +1999,8 @@ export const fitflowQueries = {
         conv.avatarUrl = r.photo_url;
         conv.paymentStatus = r.resolved_payment_status || r.payment_status || 'pending';
         conv.partnershipApprovalStatus = r.partnership_approval_status || 'none';
+        conv.createdAt = toMemberCreatedAtMs(r.created_at);
+        conv._creationTime = conv.createdAt;
         return conv;
       }),
       continueCursor: hasMore ? String(offset + numItems) : null,
@@ -3721,6 +3728,25 @@ export const fitflowMutations = {
       temporaryPassword: plainPassword,
       mustChangeOnLogin: isDefaultReset,
     };
+  },
+
+  // members:setMembershipStatus — pausa, desativa ou reativa a assinatura do aluno
+  'members:setMembershipStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { studentId, status, reason } = args;
+    if (!studentId) throw new Error('ID do membro é obrigatório.');
+
+    await assertMemberInOrg(studentId, user.organization_id);
+    await applyMemberMembershipStatus({
+      memberId: studentId,
+      organizationId: user.organization_id,
+      status,
+      reason,
+    });
+
+    return { success: true };
   },
 
   // members:deleteStudent — deleta um aluno

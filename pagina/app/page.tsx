@@ -74,6 +74,16 @@ const ROUTES: RouteCard[] = [
     glowColor: "rgba(245, 158, 11, 0.2)"
   },
   {
+    title: "Churrascaria O Riva",
+    description: "Página institucional da churrascaria na Praça da Prefeitura, Itapipoca-CE. Carne na brasa, salão ventilado, take away e entrega via WhatsApp.",
+    path: "/riva",
+    category: "food",
+    badge: "Novo",
+    icon: <Flame className="w-6 h-6" />,
+    themeColor: "from-red-600 to-amber-500",
+    glowColor: "rgba(220, 38, 38, 0.2)"
+  },
+  {
     title: "BarberFlow Agenda",
     description: "Sistema completo de agendamento para barbearia com ranking de profissionais, escolha de serviços e visualização inteligente de horários.",
     path: "/agenda",

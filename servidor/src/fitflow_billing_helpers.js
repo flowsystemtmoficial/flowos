@@ -17,6 +17,7 @@ export function memberPaymentStatusSql(memberAlias = 'm') {
   const m = memberAlias;
   return `
     CASE
+      WHEN ${m}.status IN ('inactive', 'suspended') THEN 'cancelled_month'
       WHEN ${m}.partnership_approval_status = 'approved' THEN 'paid'
       WHEN NOT EXISTS (
         SELECT 1 FROM payments p
@@ -35,6 +36,29 @@ export function memberPaymentStatusSql(memberAlias = 'm') {
       ), 'paid')
     END
   `;
+}
+
+export function buildMembersOrderBy(sortBy = 'date_desc', memberAlias = 'members') {
+  const statusSql = memberPaymentStatusSql(memberAlias);
+  switch (sortBy) {
+    case 'date_asc':
+      return `${memberAlias}.created_at ASC NULLS LAST, ${memberAlias}.name ASC`;
+    case 'status_late_first':
+      return `CASE (${statusSql}) WHEN 'late' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END ASC, ${memberAlias}.name ASC`;
+    case 'date_desc':
+    default:
+      return `${memberAlias}.created_at DESC NULLS LAST, ${memberAlias}.name ASC`;
+  }
+}
+
+export function toMemberCreatedAtMs(value) {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const ms = new Date(value).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  return 0;
 }
 
 function formatDateOnly(value) {
@@ -184,10 +208,23 @@ export async function ensureNextMonthlyPayment({
 export async function syncMemberPaymentStatus(memberId) {
   try {
     const memberRes = await fitflowPool.query(
-      'SELECT partnership_approval_status FROM members WHERE id = $1 LIMIT 1',
+      'SELECT partnership_approval_status, status FROM members WHERE id = $1 LIMIT 1',
       [memberId]
     );
-    if (memberRes.rows[0]?.partnership_approval_status === 'approved') {
+    const member = memberRes.rows[0];
+    if (!member) return;
+
+    if (member.status && member.status !== 'active') {
+      await fitflowPool.query(
+        `UPDATE members
+         SET payment_status = 'cancelled_month', final_amount = 0, updated_at = NOW()
+         WHERE id = $1`,
+        [memberId]
+      );
+      return;
+    }
+
+    if (member.partnership_approval_status === 'approved') {
       await fitflowPool.query(
         `UPDATE members
          SET payment_status = 'paid', final_amount = 0, updated_at = NOW()
@@ -239,4 +276,120 @@ export async function syncMemberPaymentStatus(memberId) {
   } catch (err) {
     console.error(`[FitFlow Billing Sync] Erro ao sincronizar status de pagamento do membro ${memberId}:`, err.message);
   }
+}
+
+async function ensureCurrentMonthlyPaymentIfNeeded(member) {
+  if (!member || member.status !== 'active') return;
+  if (member.partnership_approval_status === 'approved') return;
+
+  const billing = await resolveMemberBillingAmounts({
+    planId: member.plan_id,
+    monthlyAmount: (member.monthly_amount || 0) / 100,
+    discountAmount: (member.discount_amount || 0) / 100,
+  });
+  if (billing.finalCents <= 0) return;
+
+  const now = new Date();
+  const referenceMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  const existingPaymentRes = await fitflowPool.query(
+    `SELECT id FROM payments
+     WHERE member_id = $1 AND reference_month = $2 AND type = 'monthly'
+     LIMIT 1`,
+    [member.id, referenceMonth]
+  );
+  if (existingPaymentRes.rows.length > 0) return;
+
+  let planName = null;
+  if (member.plan_id) {
+    const planRes = await fitflowPool.query(
+      'SELECT name FROM fit_plans WHERE id = $1 LIMIT 1',
+      [member.plan_id]
+    );
+    planName = planRes.rows[0]?.name || null;
+  }
+
+  const dueDateOnly = buildDueDateForReferenceMonth(referenceMonth, member.due_day);
+  const notes = planName
+    ? `Mensalidade ${referenceMonth} - ${planName}`
+    : `Mensalidade ${referenceMonth}`;
+
+  await fitflowPool.query(
+    `INSERT INTO payments (
+       id, organization_id, member_id, reference_month, due_date, expected_amount,
+       paid_amount, status, type, notes, created_at, updated_at
+     )
+     VALUES (
+       uuid_generate_v4(), $1, $2, $3, $4::date, $5,
+       0, 'pending', 'monthly', $6, NOW(), NOW()
+     )`,
+    [member.organization_id, member.id, referenceMonth, dueDateOnly, billing.finalCents, notes]
+  );
+}
+
+export async function applyMemberMembershipStatus({
+  memberId,
+  organizationId,
+  status,
+  reason,
+}) {
+  const memberRes = await fitflowPool.query(
+    `SELECT id, organization_id, plan_id, monthly_amount, discount_amount, due_day,
+            partnership_approval_status, status
+     FROM members
+     WHERE id = $1
+     LIMIT 1`,
+    [memberId]
+  );
+  const member = memberRes.rows[0];
+  if (!member) throw new Error('Membro não encontrado.');
+  if (organizationId && member.organization_id !== organizationId) {
+    throw new Error('Membro não encontrado.');
+  }
+
+  const normalizedStatus = String(status || '').trim().toLowerCase();
+  if (!['active', 'inactive', 'suspended'].includes(normalizedStatus)) {
+    throw new Error('Status inválido.');
+  }
+
+  if (normalizedStatus === 'inactive' || normalizedStatus === 'suspended') {
+    const cancelReason = String(reason || '').trim()
+      || (normalizedStatus === 'suspended'
+        ? 'Assinatura pausada pelo CT'
+        : 'Aluno desativado pelo CT');
+
+    await fitflowPool.query(
+      `UPDATE payments
+       SET status = 'cancelled', cancel_reason = $1, updated_at = NOW()
+       WHERE member_id = $2
+         AND status IN ('pending', 'late')
+         AND type = 'monthly'`,
+      [cancelReason, memberId]
+    );
+
+    await fitflowPool.query(
+      `UPDATE members
+       SET status = $1, payment_status = 'cancelled_month', final_amount = 0, updated_at = NOW()
+       WHERE id = $2`,
+      [normalizedStatus, memberId]
+    );
+    return;
+  }
+
+  await fitflowPool.query(
+    `UPDATE members SET status = 'active', updated_at = NOW() WHERE id = $1`,
+    [memberId]
+  );
+
+  const refreshedMemberRes = await fitflowPool.query(
+    `SELECT id, organization_id, plan_id, monthly_amount, discount_amount, due_day,
+            partnership_approval_status, status
+     FROM members
+     WHERE id = $1
+     LIMIT 1`,
+    [memberId]
+  );
+  const refreshedMember = refreshedMemberRes.rows[0];
+  await ensureCurrentMonthlyPaymentIfNeeded(refreshedMember);
+  await syncMemberPaymentStatus(memberId);
 }

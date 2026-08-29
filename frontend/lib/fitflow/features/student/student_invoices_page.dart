@@ -556,15 +556,17 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
 
   Widget _buildStatusCard() {
     final member = _profile?['member'] ?? {};
+    final membershipStatus = (member['status'] as String?)?.toLowerCase() ?? 'active';
     final paymentStatus = member['paymentStatus'] ?? 'pending';
     final finalAmount = (member['finalAmount'] ?? 0.0).toDouble();
     final dueDay = member['dueDay'] ?? 10;
 
-    final isPaid = paymentStatus == 'paid';
-    final isLate = paymentStatus == 'late';
-    final isCancelled = _payments.any(
+    final isMembershipPaused = membershipStatus == 'suspended' || membershipStatus == 'inactive';
+    final isPaid = paymentStatus == 'paid' && !isMembershipPaused;
+    final isLate = paymentStatus == 'late' && !isMembershipPaused;
+    final isCancelled = isMembershipPaused || (_payments.any(
       (p) => p['status'] == 'cancelled' && p['type'] == 'monthly',
-    ) && !isPaid && !isLate;
+    ) && !isPaid && !isLate);
 
     Color statusColor;
     IconData statusIcon;
@@ -586,10 +588,14 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
     } else if (isCancelled) {
       statusColor = Colors.blueGrey;
       statusIcon = Icons.pause_circle_outline_rounded;
-      statusTitle = 'Mensalidade Pausada';
-      statusSubtitle =
-          'Sua cobrança foi pausada pelo seu CT. '
-          'Você pode reativar sua assinatura a qualquer momento.';
+      statusTitle = membershipStatus == 'inactive'
+          ? 'Assinatura Inativa'
+          : 'Mensalidade Pausada';
+      statusSubtitle = membershipStatus == 'inactive'
+          ? 'Sua assinatura foi encerrada pelo seu CT. '
+              'Entre em contato para voltar quando quiser.'
+          : 'Sua cobrança foi pausada pelo seu CT. '
+              'Você pode reativar sua assinatura a qualquer momento.';
     } else {
       statusColor = const Color(0xFFFF9100);
       statusIcon = Icons.schedule_outlined;

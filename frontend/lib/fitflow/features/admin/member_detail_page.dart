@@ -496,6 +496,165 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     }
   }
 
+  String _memberStatus() =>
+      (_member?['status'] as String?)?.toLowerCase() ?? 'active';
+
+  bool get _isMembershipActive => _memberStatus() == 'active';
+
+  Future<void> _setMembershipStatus({
+    required String status,
+    required String title,
+    required String content,
+    String confirmLabel = 'Confirmar',
+    bool isDestructive = false,
+    bool askReason = false,
+  }) async {
+    final reasonController = TextEditingController();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFF1F2937)),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(content, style: const TextStyle(color: Colors.white70)),
+            if (askReason) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Motivo (opcional)',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: reasonController,
+                style: const TextStyle(color: Colors.white),
+                maxLines: 2,
+                decoration: InputDecoration(
+                  hintText: 'Ex: Viagem, lesão, pedido do aluno...',
+                  hintStyle: const TextStyle(color: Colors.white24),
+                  filled: true,
+                  fillColor: const Color(0xFF262626),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => context.pop(false),
+            child: const Text(
+              'Cancelar',
+              style: TextStyle(color: Colors.white54),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => context.pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isDestructive
+                  ? Colors.redAccent
+                  : Theme.of(context).colorScheme.primary,
+            ),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) {
+      reasonController.dispose();
+      return;
+    }
+
+    try {
+      if (mounted) setState(() => _isLoading = true);
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final args = <String, dynamic>{
+        'token': token,
+        'studentId': widget.memberId,
+        'status': status,
+      };
+      final reason = reasonController.text.trim();
+      if (reason.isNotEmpty) args['reason'] = reason;
+
+      await client.mutation('members:setMembershipStatus', args);
+
+      reasonController.dispose();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              status == 'active'
+                  ? 'Assinatura reativada com sucesso.'
+                  : status == 'suspended'
+                      ? 'Assinatura pausada com sucesso.'
+                      : 'Aluno desativado com sucesso.',
+            ),
+          ),
+        );
+        _loadMemberData();
+      }
+    } catch (e) {
+      reasonController.dispose();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro: $e')),
+        );
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _pauseMembership() => _setMembershipStatus(
+        status: 'suspended',
+        title: 'Pausar Assinatura',
+        content:
+            'O aluno ficará pausado e as cobranças em aberto serão canceladas. '
+            'Você pode reativar quando ele voltar.',
+        confirmLabel: 'Pausar',
+        askReason: true,
+      );
+
+  Future<void> _deactivateMembership() => _setMembershipStatus(
+        status: 'inactive',
+        title: 'Desativar Aluno',
+        content:
+            'O aluno será marcado como inativo e não receberá novas cobranças. '
+            'O histórico financeiro será mantido.',
+        confirmLabel: 'Desativar',
+        isDestructive: true,
+        askReason: true,
+      );
+
+  Future<void> _reactivateMembership() => _setMembershipStatus(
+        status: 'active',
+        title: 'Reativar Assinatura',
+        content:
+            'O aluno voltará a ficar ativo. Se necessário, uma nova mensalidade '
+            'do mês atual será gerada automaticamente.',
+        confirmLabel: 'Reativar',
+      );
+
   Future<void> _deleteStudent() async {
     final confirm = await _showConfirmDialog(
       title: 'Excluir Aluno',
@@ -1497,6 +1656,9 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     final categoryName = _member?['categoryName'] as String?;
     final birthDate = _member?['birthDate'] as String?;
     final memberPaymentStatus = _member?['paymentStatus'];
+    final membershipStatus = _memberStatus();
+    final isMembershipSuspended = membershipStatus == 'suspended';
+    final isMembershipInactive = membershipStatus == 'inactive';
     final partnershipApprovalStatus = _member?['partnershipApprovalStatus'] as String?;
     final isPartnershipApproved = partnershipApprovalStatus == 'approved';
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
@@ -1514,6 +1676,12 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     if (isPartnershipApproved) {
       paymentBadgeText = 'Parceria';
       paymentBadgeColor = const Color(0xFFA78BFA);
+    } else if (isMembershipSuspended) {
+      paymentBadgeText = 'Pausado';
+      paymentBadgeColor = Colors.blueGrey;
+    } else if (isMembershipInactive) {
+      paymentBadgeText = 'Inativo';
+      paymentBadgeColor = Colors.grey;
     } else if (isPartnershipPending) {
       paymentBadgeText = 'Parceria Pendente';
       paymentBadgeColor = Colors.amber;
@@ -2066,6 +2234,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         _member?['partnershipApprovalStatus'] as String?;
     final isPartnershipApproved = partnershipApprovalStatus == 'approved';
     final isPartnershipPending = partnershipApprovalStatus == 'pending';
+    final isMembershipActive = _isMembershipActive;
     final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Column(
@@ -2116,6 +2285,30 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                   icon: Icons.confirmation_number_outlined,
                   onTap: _showCouponSelector,
                 ),
+                if (isMembershipActive) ...[
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Pausar',
+                    icon: Icons.pause_circle_outline_rounded,
+                    onTap: _pauseMembership,
+                    color: Colors.blueGrey,
+                  ),
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Desativar',
+                    icon: Icons.person_off_outlined,
+                    onTap: _deactivateMembership,
+                    color: Colors.redAccent,
+                  ),
+                ] else ...[
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    label: 'Reativar',
+                    icon: Icons.play_circle_outline_rounded,
+                    onTap: _reactivateMembership,
+                    color: Colors.greenAccent,
+                  ),
+                ],
                 if (isPartnershipPending) ...[
                   const SizedBox(width: 8),
                   _buildActionButton(

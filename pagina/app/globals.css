@@ -62,6 +62,11 @@
   --font-guarda-sans: var(--font-barlow), "Barlow", sans-serif;
   --font-miraima-display: var(--font-anton), "Anton", sans-serif;
   --font-miraima-sans: var(--font-barlow), "Barlow", sans-serif;
+  --font-riva-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-riva-sans: var(--font-barlow), "Barlow", sans-serif;
+  --color-ember-foreground: var(--ember-foreground);
+  --color-leaf: var(--leaf);
+  --color-cream: var(--cream);
   --color-brasa: var(--brasa);
   --color-amarelo: var(--amarelo);
   --color-telha: var(--telha);
@@ -429,4 +434,100 @@ html.lenis body {
   box-shadow:
     0 10px 40px -10px color-mix(in oklab, var(--brasa) 70%, transparent),
     0 0 0 1px color-mix(in oklab, var(--amarelo) 30%, transparent);
+}
+
+/* Theme Configurations - Churrascaria O Riva */
+.theme-riva {
+  --radius: 0.75rem;
+  --background: oklch(0.16 0.023 60);
+  --foreground: oklch(0.95 0.018 85);
+  --card: oklch(0.21 0.028 55);
+  --card-foreground: oklch(0.95 0.018 85);
+  --popover: oklch(0.21 0.028 55);
+  --popover-foreground: oklch(0.95 0.018 85);
+  --primary: oklch(0.55 0.18 32);
+  --primary-foreground: oklch(0.97 0.02 85);
+  --secondary: oklch(0.42 0.09 152);
+  --secondary-foreground: oklch(0.97 0.02 85);
+  --muted: oklch(0.26 0.024 55);
+  --muted-foreground: oklch(0.73 0.03 75);
+  --accent: oklch(0.78 0.15 78);
+  --accent-foreground: oklch(0.2 0.03 55);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.34 0.03 60);
+  --input: oklch(0.34 0.03 60);
+  --ring: oklch(0.78 0.15 78);
+  --ember: oklch(0.62 0.21 35);
+  --ember-foreground: oklch(0.98 0.015 85);
+  --brasa: oklch(0.48 0.19 28);
+  --gold: oklch(0.82 0.15 82);
+  --leaf: oklch(0.4 0.1 155);
+  --cream: oklch(0.96 0.02 88);
+  --gradient-ember: linear-gradient(135deg, var(--brasa), var(--ember) 55%, var(--gold));
+  --gradient-night: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in oklab, var(--ember) 22%, transparent),
+    transparent 70%
+  );
+  --shadow-ember: 0 20px 60px -20px color-mix(in oklab, var(--ember) 55%, transparent);
+
+  font-family: var(--font-riva-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-riva h1,
+.theme-riva h2,
+.theme-riva h3,
+.theme-riva .font-display {
+  font-family: var(--font-riva-display);
+  letter-spacing: 0.01em;
+}
+
+.theme-riva ::selection {
+  background: color-mix(in oklab, var(--ember) 55%, transparent);
+  color: var(--cream);
+}
+
+.theme-riva .riva-text-ember-gradient {
+  background-image: linear-gradient(
+    120deg,
+    var(--gold),
+    var(--ember) 45%,
+    var(--gold) 75%,
+    var(--cream)
+  );
+  background-clip: text;
+  color: transparent;
+}
+
+.theme-riva .riva-grain {
+  position: relative;
+}
+
+.theme-riva .riva-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.theme-riva .riva-marquee-track {
+  animation: riva-marquee-scroll 28s linear infinite;
+}
+
+@keyframes riva-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-riva .riva-marquee-track {
+    animation: none;
+  }
 }

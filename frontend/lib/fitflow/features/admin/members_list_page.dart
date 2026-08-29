@@ -92,6 +92,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('members_sort_preference', newSort);
     } catch (_) {}
+    await _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
   Future<void> _toggleView() async {
@@ -118,6 +119,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   Map<String, dynamic> _buildQueryArgs({String searchQuery = '', String? cursor}) {
     final args = <String, dynamic>{
       'paginationOpts': {'numItems': 20, 'cursor': cursor},
+      'sortBy': _selectedSort,
     };
     if (searchQuery.isNotEmpty) args['search'] = searchQuery;
     final role = _effectiveRoleFilter();
@@ -194,7 +196,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   }
 
   List<dynamic> _getFilteredMembers(int modalityIndex) {
-    final filtered = _members.where((m) {
+    return _members.where((m) {
       if (modalityIndex == 0) return true;
       final mods = (m['modalities'] as List?) ?? [];
       final hasMartial = mods.contains('Artes Marciais');
@@ -203,22 +205,17 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       if (modalityIndex == 2) return hasGym && !hasMartial;
       return true;
     }).toList();
-
-    filtered.sort((a, b) {
-      if (_selectedSort == 'status_late_first') {
-        int p(String s) => s == 'late' ? 0 : s == 'pending' ? 1 : 2;
-        final diff = p(a['paymentStatus'] ?? 'pending').compareTo(p(b['paymentStatus'] ?? 'pending'));
-        if (diff != 0) return diff;
-        return (a['name'] ?? '').toString().toLowerCase().compareTo((b['name'] ?? '').toString().toLowerCase());
-      } else if (_selectedSort == 'date_asc') {
-        return (a['createdAt'] ?? a['_creationTime'] ?? 0).compareTo(b['createdAt'] ?? b['_creationTime'] ?? 0);
-      }
-      return (b['createdAt'] ?? b['_creationTime'] ?? 0).compareTo(a['createdAt'] ?? a['_creationTime'] ?? 0);
-    });
-    return filtered;
   }
 
   Map<String, dynamic> _getMemberStatus(dynamic member) {
+    final memberStatus = (member['status'] as String?)?.toLowerCase();
+    if (memberStatus == 'suspended') {
+      return {'text': 'PAUSADO', 'color': Colors.blueGrey};
+    }
+    if (memberStatus == 'inactive') {
+      return {'text': 'INATIVO', 'color': Colors.grey};
+    }
+
     final paymentStatus = member['paymentStatus'];
     final partnership = member['partnershipApprovalStatus'];
     if (partnership == 'approved') return {'text': 'PARCERIA', 'color': const Color(0xFFA78BFA)};
