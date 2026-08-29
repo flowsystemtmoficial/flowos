@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
+import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from '../fitflow_billing_helpers.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -603,61 +604,6 @@ async function getFitflowUser(req) {
   return user || null;
 }
 
-// Helper: sincroniza o status financeiro de um membro baseado nas faturas ativas
-async function syncMemberPaymentStatus(memberId) {
-  try {
-    const memberRes = await fitflowPool.query(
-      'SELECT partnership_approval_status FROM members WHERE id = $1 LIMIT 1',
-      [memberId]
-    );
-    if (memberRes.rows[0]?.partnership_approval_status === 'approved') {
-      await fitflowPool.query(
-        `UPDATE members
-         SET payment_status = 'paid', final_amount = 0, updated_at = NOW()
-         WHERE id = $1`,
-        [memberId]
-      );
-      return;
-    }
-
-    // 1. Busca se há faturas não pagas (atrasadas ou pendentes) no banco
-    const unpaidPaymentsRes = await fitflowPool.query(
-      `SELECT status, expected_amount, due_date 
-       FROM payments 
-       WHERE member_id = $1 AND status IN ('pending', 'late') 
-       ORDER BY due_date ASC`,
-      [memberId]
-    );
-
-    let paymentStatus = 'paid';
-    let finalAmount = 0;
-    let dueDay = 10;
-
-    if (unpaidPaymentsRes.rows.length > 0) {
-      const oldestUnpaid = unpaidPaymentsRes.rows[0];
-      const now = new Date();
-      const dueDate = new Date(oldestUnpaid.due_date);
-
-      // Se a data de vencimento da fatura é no passado, ou se o status é 'late'
-      paymentStatus = (dueDate < now || oldestUnpaid.status === 'late') ? 'late' : 'pending';
-      finalAmount = oldestUnpaid.expected_amount || 0;
-      dueDay = dueDate.getDate();
-    }
-
-    // 2. Atualiza a tabela members com os novos valores correspondentes
-    await fitflowPool.query(
-      `UPDATE members 
-       SET payment_status = $1, final_amount = $2, due_day = $3, updated_at = NOW() 
-       WHERE id = $4`,
-      [paymentStatus, finalAmount, dueDay, memberId]
-    );
-
-    console.log(`[FitFlow Billing Sync] Membro ${memberId} sincronizado. Status: ${paymentStatus}, Valor: ${finalAmount}, Dia Vencimento: ${dueDay}`);
-  } catch (err) {
-    console.error(`[FitFlow Billing Sync] Erro ao sincronizar status de pagamento do membro ${memberId}:`, err.message);
-  }
-}
-
 async function resolveMemberBillingAmounts({ planId, monthlyAmount, discountAmount }) {
   let monthlyCents = Math.round((Number(monthlyAmount) || 0) * 100);
   const discountCents = Math.round((Number(discountAmount) || 0) * 100);
@@ -709,9 +655,35 @@ async function ensureInitialMonthlyPayment({
 
   await fitflowPool.query(
     `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, status, type, notes, created_at, updated_at)
-     VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
-    [organizationId, memberId, referenceMonth, dueDate, finalAmountCents, notes]
+     VALUES (uuid_generate_v4(), $1, $2, $3, $4::date, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
+    [organizationId, memberId, referenceMonth, formatDateOnly(dueDate), finalAmountCents, notes]
   );
+}
+
+function formatDateOnly(value) {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function normalizeDateOnlyInput(value) {
+  return formatDateOnly(value);
+}
+
+function mapPaymentForClient(row) {
+  const conv = toConvex(row);
+  conv.dueDate = formatDateOnly(row.due_date);
+  if (row.paid_at) conv.paidAt = formatDateOnly(row.paid_at);
+  conv.expectedAmount = (row.expected_amount || 0) / 100.0;
+  conv.paidAmount = (row.paid_amount || 0) / 100.0;
+  return conv;
 }
 
 async function assertMemberInOrg(memberId, organizationId) {
@@ -1138,6 +1110,8 @@ export const fitflowQueries = {
     }
     result.username = username;
     result.hasAppAccess = Boolean(username);
+    result.avatarUrl = member.photo_url || null;
+    result.photoUrl = member.photo_url || null;
 
     return result;
   },
@@ -1279,13 +1253,7 @@ export const fitflowQueries = {
       'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
       [studentId]
     );
-    return result.rows.map(r => {
-      const conv = toConvex(r);
-      // Converte centavos → reais (o banco armazena em centavos como Int)
-      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
-      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
-      return conv;
-    });
+    return result.rows.map(mapPaymentForClient);
   },
 
   // payments:listMyPayments — faturas do aluno logado
@@ -1305,13 +1273,7 @@ export const fitflowQueries = {
       'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
       [member.id]
     );
-    return result.rows.map(r => {
-      const conv = toConvex(r);
-      // Converte centavos → reais (o banco armazena em centavos como Int)
-      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
-      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
-      return conv;
-    });
+    return result.rows.map(mapPaymentForClient);
   },
 
   // payments:getPaymentConfirmationDetails — retorna detalhes de confirmação de um pagamento Pix de aluno
@@ -1326,11 +1288,7 @@ export const fitflowQueries = {
 
     if (result.rows.length === 0) return null;
 
-    const conv = toConvex(result.rows[0]);
-    // Converte centavos -> reais (o banco armazena em centavos como Int)
-    conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
-    conv.paidAmount = (conv.paidAmount || 0) / 100.0;
-    return conv;
+    return mapPaymentForClient(result.rows[0]);
   },
 
   // attendance:listByStudentId — presenças/check-ins do aluno
@@ -1819,7 +1777,7 @@ export const fitflowQueries = {
 
     return result.rows.map(r => {
       const conv = toConvex(r);
-      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      const formattedDueDate = formatDateOnly(r.due_date) || '--';
       return {
         _id: conv._id,
         name: conv.name,
@@ -1848,7 +1806,7 @@ export const fitflowQueries = {
 
     return result.rows.map(r => {
       const conv = toConvex(r);
-      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      const formattedDueDate = formatDateOnly(r.due_date) || '--';
       return {
         _id: conv._id,
         name: conv.name,
@@ -1880,7 +1838,7 @@ export const fitflowQueries = {
 
     return result.rows.map(r => {
       const conv = toConvex(r);
-      const formattedDueDate = r.due_date ? new Date(r.due_date).toLocaleDateString('pt-BR') : '--';
+      const formattedDueDate = formatDateOnly(r.due_date) || '--';
       return {
         _id: conv._id,
         name: conv.name,
@@ -2263,10 +2221,7 @@ export const fitflowQueries = {
     }
 
     const r = result.rows[0];
-    const conv = toConvex(r);
-    conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
-    conv.paidAmount = (conv.paidAmount || 0) / 100.0;
-    return conv;
+    return mapPaymentForClient(r);
   },
 
   // payments:getFinancialReport — gera relatório financeiro consolidado
@@ -2384,12 +2339,7 @@ export const fitflowQueries = {
       'SELECT * FROM payments WHERE member_id = $1 ORDER BY due_date DESC',
       [studentId]
     );
-    return result.rows.map(r => {
-      const conv = toConvex(r);
-      conv.expectedAmount = (conv.expectedAmount || 0) / 100.0;
-      conv.paidAmount = (conv.paidAmount || 0) / 100.0;
-      return conv;
-    });
+    return result.rows.map(mapPaymentForClient);
   },
 
   'fit_billing:listAllInvoices': async (req, args) => {
@@ -2829,8 +2779,8 @@ export const fitflowMutations = {
           
           await fitflowPool.query(
             `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, status, type, notes, created_at, updated_at)
-             VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
-            [user.organization_id, member.id, referenceMonth, dueDate, priceCents, `Mensalidade inicial do plano ${plan.name}`]
+             VALUES (uuid_generate_v4(), $1, $2, $3, $4::date, $5, 0, 'pending', 'monthly', $6, NOW(), NOW())`,
+            [user.organization_id, member.id, referenceMonth, formatDateOnly(dueDate), priceCents, `Mensalidade inicial do plano ${plan.name}`]
           );
         }
       }
@@ -4018,11 +3968,13 @@ export const fitflowMutations = {
     if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
 
     const priceCents = Math.round(expectedAmount * 100);
+    const dueDateOnly = normalizeDateOnlyInput(dueDate);
+    if (!dueDateOnly) throw new Error('Data de vencimento inválida.');
 
     await fitflowPool.query(
       `INSERT INTO payments (id, organization_id, member_id, reference_month, due_date, expected_amount, paid_amount, notes, status, type, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, 0, $6, 'pending', 'monthly', NOW(), NOW())`,
-      [user.organization_id, studentId, referenceMonth, dueDate, priceCents, notes || 'Fatura gerada manualmente']
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4::date, $5, 0, $6, 'pending', 'monthly', NOW(), NOW())`,
+      [user.organization_id, studentId, referenceMonth, dueDateOnly, priceCents, notes || 'Fatura gerada manualmente']
     );
 
     await syncMemberPaymentStatus(studentId);
@@ -4041,14 +3993,16 @@ export const fitflowMutations = {
     if (expectedAmount === undefined || expectedAmount <= 0) throw new Error('Valor inválido.');
 
     const priceCents = Math.round(expectedAmount * 100);
+    const dueDateOnly = normalizeDateOnlyInput(date);
+    if (!dueDateOnly) throw new Error('Data inválida.');
 
     await fitflowPool.query(
       `INSERT INTO payments (id, organization_id, member_id, due_date, expected_amount, paid_amount, status, payment_method, type, notes, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, 'daily', $8, NOW(), NOW())`,
+       VALUES (uuid_generate_v4(), $1, $2, $3::date, $4, $5, $6, $7, 'daily', $8, NOW(), NOW())`,
       [
         user.organization_id,
         studentId,
-        date,
+        dueDateOnly,
         priceCents,
         status === 'paid' ? priceCents : 0,
         status,
@@ -4087,6 +4041,13 @@ export const fitflowMutations = {
     const { id, paidAmount, paymentMethod, paidAt } = args;
     if (!id) throw new Error('ID do pagamento é obrigatório.');
 
+    const paymentRes = await fitflowPool.query(
+      'SELECT * FROM payments WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    if (paymentRes.rows.length === 0) throw new Error('Pagamento não encontrado.');
+    const payment = paymentRes.rows[0];
+
     const paidAmountCents = Math.round((paidAmount || 0) * 100);
     const paidAtVal = paidAt ? new Date(paidAt) : new Date();
 
@@ -4097,10 +4058,20 @@ export const fitflowMutations = {
       [paidAmountCents, paymentMethod || 'other', paidAtVal, id]
     );
 
-    const paymentRes = await fitflowPool.query('SELECT member_id FROM payments WHERE id = $1 LIMIT 1', [id]);
-    const memberId = paymentRes.rows[0]?.member_id;
-    if (memberId) {
-      await syncMemberPaymentStatus(memberId);
+    if (
+      payment.type === 'monthly' &&
+      payment.reference_month &&
+      payment.member_id
+    ) {
+      await ensureNextMonthlyPayment({
+        memberId: payment.member_id,
+        fromReferenceMonth: payment.reference_month,
+        organizationId: user.organization_id,
+      });
+    }
+
+    if (payment.member_id) {
+      await syncMemberPaymentStatus(payment.member_id);
     }
 
     return { success: true };
@@ -4123,8 +4094,10 @@ export const fitflowMutations = {
       values.push(Math.round(expectedAmount * 100));
     }
     if (dueDate !== undefined) {
-      updates.push(`due_date = $${idx++}`);
-      values.push(dueDate);
+      const dueDateOnly = normalizeDateOnlyInput(dueDate);
+      if (!dueDateOnly) throw new Error('Data de vencimento inválida.');
+      updates.push(`due_date = $${idx++}::date`);
+      values.push(dueDateOnly);
     }
     if (referenceMonth !== undefined) {
       updates.push(`reference_month = $${idx++}`);

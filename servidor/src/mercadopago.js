@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { pool } from './db.js';
 import { fitflowPool } from './db_fitflow.js';
+import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from './fitflow_billing_helpers.js';
 // Importa helper de geração automática de faturas
 import { generateNextMonthlyInvoice } from './billing_helpers.js';
 
@@ -258,13 +259,20 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
           [invoice.id]
         );
         console.log(`[MercadoPago Webhook] Inscrição de evento para o aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+      } else if (invoice.type === 'monthly' && invoice.reference_month) {
+        await ensureNextMonthlyPayment({
+          memberId: invoice.member_id,
+          fromReferenceMonth: invoice.reference_month,
+          organizationId: invoice.organization_id,
+        });
+        await syncMemberPaymentStatus(invoice.member_id);
+        console.log(`[MercadoPago Webhook] Mensalidade do aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
       } else {
-        // Atualiza status do aluno para active/paid no sistema (mensalidade comum)
         await fitflowPool.query(
           "UPDATE members SET payment_status = 'paid', updated_at = NOW() WHERE id = $1",
           [invoice.member_id]
         );
-        console.log(`[MercadoPago Webhook] Mensalidade do aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+        console.log(`[MercadoPago Webhook] Pagamento do aluno ${invoice.member_id} marcado como pago (Fatura: ${invoice.id})`);
       }
     } else if (status === 'cancelled' || status === 'rejected') {
       await fitflowPool.query(

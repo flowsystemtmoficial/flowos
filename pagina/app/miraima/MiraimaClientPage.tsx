@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useScroll, useTransform } from "motion/react";
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MapPin,
   Phone,
@@ -257,9 +257,9 @@ function Galeria() {
 }
 
 function Ambiente() {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const x = useTransform(scrollYProgress, [0, 1], ["2%", "-62%"]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [snapPositions, setSnapPositions] = useState<number[]>([0]);
 
   const painéis = [
     { img: images.salaoDia, titulo: "De dia", texto: "Almoço tranquilo debaixo do telhado de barro, com brisa e mesa de madeira." },
@@ -267,13 +267,75 @@ function Ambiente() {
     { img: images.praca, titulo: "Na praça", texto: "Bem na Praça da Prefeitura, no coração de Itapipoca." },
   ];
 
+  const measurePositions = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const cards = Array.from(track.children) as HTMLElement[];
+    if (cards.length === 0) return;
+
+    const viewport = window.innerWidth;
+    const maxScroll = Math.max(0, track.scrollWidth - viewport);
+
+    const positions = cards.map((card) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const centered = cardCenter - viewport / 2;
+      return Math.max(0, Math.min(centered, maxScroll));
+    });
+
+    setSnapPositions(positions);
+  }, []);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    measurePositions();
+
+    const observer = new ResizeObserver(measurePositions);
+    observer.observe(track);
+    window.addEventListener("resize", measurePositions);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measurePositions);
+    };
+  }, [measurePositions]);
+
+  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
+  const x = useTransform(scrollYProgress, (progress) => {
+    const positions = snapPositions;
+    const count = positions.length;
+    if (count <= 1) return 0;
+
+    const segmentSize = 1 / count;
+    const segmentIndex = Math.min(Math.floor(progress / segmentSize), count - 1);
+    const localProgress = (progress - segmentIndex * segmentSize) / segmentSize;
+
+    const from = positions[segmentIndex] ?? 0;
+    if (segmentIndex >= count - 1) return -from;
+
+    const to = positions[segmentIndex + 1] ?? from;
+    const holdRatio = 0.5;
+    const moveProgress = localProgress <= holdRatio ? 0 : (localProgress - holdRatio) / (1 - holdRatio);
+    const eased = moveProgress * moveProgress * (3 - 2 * moveProgress);
+
+    return -(from + (to - from) * eased);
+  });
+
   return (
-    <section ref={ref} className="relative h-[280vh]">
+    <section ref={sectionRef} className="relative" style={{ height: `${painéis.length * 150}vh` }}>
       <div className="sticky top-0 flex h-screen items-center overflow-hidden">
-        <motion.div style={{ x }} className="flex gap-8 pl-6">
+        <motion.div ref={trackRef} style={{ x }} className="flex gap-8 px-6">
           {painéis.map((p) => (
             <div key={p.titulo} className="relative h-[70vh] w-[85vw] shrink-0 overflow-hidden rounded-3xl md:w-[60vw]">
-              <img src={p.img} alt={p.titulo} loading="lazy" className="h-full w-full object-cover" />
+              <img
+                src={p.img}
+                alt={p.titulo}
+                loading="lazy"
+                onLoad={measurePositions}
+                className="h-full w-full object-cover"
+              />
               <div className="from-background/90 absolute inset-0 bg-gradient-to-t to-transparent" />
               <div className="absolute bottom-0 p-8 md:p-12">
                 <h3 className="text-amarelo text-4xl uppercase md:text-6xl">{p.titulo}</h3>

@@ -60,6 +60,20 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   List<String> _selectedModalities = [];
   String? _error;
 
+  String? _extractStorageIdFromPhotoUrl(String? url) {
+    if (url == null || url.isEmpty) return null;
+    final match = RegExp(r'/uploads/([^/?#]+)').firstMatch(url);
+    return match?.group(1);
+  }
+
+  String? _resolveMemberPhotoUrl(Map<String, dynamic>? member) {
+    if (member == null) return null;
+    final raw = member['avatarUrl'] ?? member['photoUrl'] ?? member['photo_url'];
+    if (raw == null) return null;
+    final url = raw.toString().trim();
+    return url.isEmpty ? null : url;
+  }
+
   String? _normalizeId(dynamic id) {
     if (id == null) return null;
     final normalized = id.toString().trim();
@@ -106,8 +120,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _passwordController = TextEditingController();
     _selectedCategory = _normalizeId(m?['categoryId'] ?? m?['category_id']);
     _selectedPlan = _normalizeId(m?['planId'] ?? m?['plan_id']);
-    _imageStorageId = m?['imageStorageId'];
-    _avatarUrl = m?['avatarUrl'];
+    _avatarUrl = _resolveMemberPhotoUrl(m);
+    _imageStorageId = m?['imageStorageId']?.toString() ?? _extractStorageIdFromPhotoUrl(_avatarUrl);
 
     final rawMods = m?['modalities'];
     if (rawMods is List) {

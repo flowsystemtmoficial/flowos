@@ -82,21 +82,39 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
   }
 
   String _formatDueDate(dynamic dueDateVal) {
-    if (dueDateVal == null) return '--';
-    try {
-      if (dueDateVal is int) {
-        return DateFormat('dd/MM/yyyy').format(DateTime.fromMillisecondsSinceEpoch(dueDateVal));
-      } else if (dueDateVal is String) {
-        final parsed = DateTime.tryParse(dueDateVal);
-        if (parsed != null) {
-          return DateFormat('dd/MM/yyyy').format(parsed);
-        }
-        return dueDateVal;
-      }
-      return dueDateVal.toString();
-    } catch (_) {
-      return '--';
+    final parsed = _parseLocalDate(dueDateVal);
+    if (parsed == null) return '--';
+    return DateFormat('dd/MM/yyyy').format(parsed);
+  }
+
+  DateTime? _parseLocalDate(dynamic dueDateVal) {
+    if (dueDateVal == null) return null;
+    if (dueDateVal is int) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(dueDateVal, isUtc: true);
+      return DateTime(dt.year, dt.month, dt.day);
     }
+    if (dueDateVal is String) {
+      final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(dueDateVal);
+      if (match != null) {
+        return DateTime(
+          int.parse(match.group(1)!),
+          int.parse(match.group(2)!),
+          int.parse(match.group(3)!),
+        );
+      }
+      final parsed = DateTime.tryParse(dueDateVal);
+      if (parsed != null) {
+        return DateTime(parsed.year, parsed.month, parsed.day);
+      }
+    }
+    return null;
+  }
+
+  String _formatDateOnly(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
   }
 
   String _translateMethod(String? method) {
@@ -152,11 +170,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
 
   Future<void> _updateDueDate() async {
     final currentDueDateStr = _paymentData?['dueDate'];
-    DateTime initialDate = DateTime.now();
-
-    if (currentDueDateStr is String) {
-      initialDate = DateTime.tryParse(currentDueDateStr) ?? DateTime.now();
-    }
+    DateTime initialDate = _parseLocalDate(currentDueDateStr) ?? DateTime.now();
 
     final primaryColor = Theme.of(context).colorScheme.primary;
     final DateTime? picked = await showDatePicker(
@@ -190,8 +204,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
 
       if (token == null) throw Exception('Sessão expirada.');
 
-      // Format to YYYY-MM-DD
-      final formatted = DateFormat('yyyy-MM-dd').format(picked);
+      final formatted = _formatDateOnly(picked);
 
       await client.mutation('payments:updatePayment', {
         'token': token,

@@ -288,6 +288,67 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     }
   }
 
+  void _openProfilePhotoFullscreen(String imageUrl) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.95),
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.zero,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () => Navigator.of(dialogContext).pop(),
+                  child: Container(color: Colors.transparent),
+                ),
+              ),
+              Center(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4,
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: CircularProgressIndicator(
+                          value: loadingProgress.expectedTotalBytes != null
+                              ? loadingProgress.cumulativeBytesLoaded /
+                                  loadingProgress.expectedTotalBytes!
+                              : null,
+                          color: Colors.white54,
+                        ),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 64);
+                    },
+                  ),
+                ),
+              ),
+              Positioned(
+                top: MediaQuery.of(dialogContext).padding.top + 8,
+                right: 12,
+                child: IconButton(
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black.withValues(alpha: 0.45),
+                  ),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _addProfilePicture() async {
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final authProvider = ref.read(authNotifierProvider.notifier);
@@ -895,7 +956,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                                 final client = authProvider.authService.client;
                                 if (token == null) throw Exception('Sessão expirada.');
 
-                                final formattedDueDate = DateFormat('yyyy-MM-dd').format(selectedDueDate);
+                                final formattedDueDate = _formatDateOnly(selectedDueDate);
                                 final formattedRefMonth = DateFormat('yyyy-MM').format(selectedRefDate);
                                 final notes = notesController.text.trim().isNotEmpty
                                     ? notesController.text.trim()
@@ -1506,12 +1567,14 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
-                  GestureDetector(
-                    onTap: _addProfilePicture,
-                    child: Stack(
-                      alignment: Alignment.bottomRight,
-                      children: [
-                        Container(
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      GestureDetector(
+                        onTap: avatarUrl != null
+                            ? () => _openProfilePhotoFullscreen(avatarUrl)
+                            : _addProfilePicture,
+                        child: Container(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             boxShadow: [
@@ -1541,7 +1604,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                                 : null,
                           ),
                         ),
-                        Container(
+                      ),
+                      GestureDetector(
+                        onTap: _addProfilePicture,
+                        child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
                             color: primaryColor,
@@ -1557,8 +1623,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                             size: 14,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                   if (avatarUrl != null)
                     Positioned(
@@ -2193,6 +2259,36 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
+  DateTime? _parsePaymentLocalDate(dynamic dueDateVal) {
+    if (dueDateVal == null) return null;
+    if (dueDateVal is int) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(dueDateVal, isUtc: true);
+      return DateTime(dt.year, dt.month, dt.day);
+    }
+    if (dueDateVal is String) {
+      final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(dueDateVal);
+      if (match != null) {
+        return DateTime(
+          int.parse(match.group(1)!),
+          int.parse(match.group(2)!),
+          int.parse(match.group(3)!),
+        );
+      }
+      final parsed = DateTime.tryParse(dueDateVal);
+      if (parsed != null) {
+        return DateTime(parsed.year, parsed.month, parsed.day);
+      }
+    }
+    return null;
+  }
+
+  String _formatDateOnly(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+
   Widget _buildTimelinePaymentItem(dynamic payment, bool isLast) {
     final primaryColor = Theme.of(context).colorScheme.primary;
     final status = payment['status'] ?? 'pending';
@@ -2204,16 +2300,9 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
 
     String date = 'Sem data';
     if (payment['dueDate'] != null) {
-      final dueDateVal = payment['dueDate'];
-      if (dueDateVal is int) {
-        date = DateFormat('dd/MM/yyyy').format(DateTime.fromMillisecondsSinceEpoch(dueDateVal));
-      } else if (dueDateVal is String) {
-        final parsed = DateTime.tryParse(dueDateVal);
-        if (parsed != null) {
-          date = DateFormat('dd/MM/yyyy').format(parsed);
-        } else {
-          date = dueDateVal;
-        }
+      final parsed = _parsePaymentLocalDate(payment['dueDate']);
+      if (parsed != null) {
+        date = DateFormat('dd/MM/yyyy').format(parsed);
       }
     }
 
