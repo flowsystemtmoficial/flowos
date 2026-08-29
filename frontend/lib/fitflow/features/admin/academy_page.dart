@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/admin_access.dart';
+import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
@@ -516,11 +517,11 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                           : Icons.lock_outline,
                                       color: _sponsorsEnabled
                                           ? const Color(0xFF00F0FF)
-                                          : const Color(0xFFF59E0B),
+                                          : ClientConfig.primaryColor,
                                       badgeText: _sponsorsEnabled ? 'Ativo' : 'Premium ⚡',
                                       badgeColor: _sponsorsEnabled
                                           ? Colors.greenAccent
-                                          : const Color(0xFFF59E0B),
+                                          : ClientConfig.primaryColor,
                                       imagePath: 'assets/capas/fga_sponsors_cover.jpg',
                                       onTap: _sponsorsEnabled
                                           ? _navigateToSponsors

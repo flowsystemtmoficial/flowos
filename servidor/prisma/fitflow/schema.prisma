@@ -227,10 +227,13 @@ model Sponsor {
   email          String?  @db.VarChar(255)
   phone          String?  @db.VarChar(20)
   website        String?  @db.VarChar(255)
-  logoUrl        String?  @map("logo_url") @db.VarChar(512)
-  showOnSite     Boolean  @default(true) @map("show_on_site")
-  showOnTv       Boolean  @default(true) @map("show_on_tv")
-  status         String   @default("active") @db.VarChar(20) // active, inactive, pending
+  logoUrl          String?  @map("logo_url") @db.VarChar(512)
+  tvLogoUrl        String?  @map("tv_logo_url") @db.VarChar(512)
+  showOnSite       Boolean  @default(true) @map("show_on_site")
+  showOnTv         Boolean  @default(true) @map("show_on_tv")
+  showOnFightCard  Boolean  @default(true) @map("show_on_fight_card")
+  displayOrder     Int      @default(0) @map("display_order")
+  status           String   @default("active") @db.VarChar(20) // active, inactive, pending
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -246,6 +249,7 @@ model SponsorPlan {
   name           String   @db.VarChar(100)
   amount         Int      // Em centavos
   active         Boolean  @default(true)
+  displayOrder   Int      @default(0) @map("display_order")
   benefits       String[] // Array de benefícios
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 

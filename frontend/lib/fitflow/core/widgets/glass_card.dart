@@ -35,14 +35,17 @@ class GlassCard extends StatelessWidget {
       width: 1.0,
     );
 
-    final Widget card = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: effectiveColor,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: effectiveBorder,
+    final Widget card = Material(
+      color: effectiveColor,
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(borderRadius),
+          border: effectiveBorder,
+        ),
+        child: child,
       ),
-      child: child,
     );
 
     if (kIsWeb) {

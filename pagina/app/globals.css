@@ -64,6 +64,9 @@
   --font-miraima-sans: var(--font-barlow), "Barlow", sans-serif;
   --font-riva-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
   --font-riva-sans: var(--font-barlow), "Barlow", sans-serif;
+  --font-ct-patrocinios-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-ct-patrocinios-sans: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --color-gold-dim: var(--gold-dim);
   --color-ember-foreground: var(--ember-foreground);
   --color-leaf: var(--leaf);
   --color-cream: var(--cream);
@@ -295,7 +298,7 @@ html.lenis body {
   overflow: hidden;
 }
 
-/* Theme Configurations - OPEM Itapipoca */
+/* Theme Configurations - OPEN ITAPIPOCA */
 .theme-on-itapipoca {
   --radius: 0.25rem;
   --background: oklch(0.13 0.008 20);
@@ -530,4 +533,41 @@ html.lenis body {
   .theme-riva .riva-marquee-track {
     animation: none;
   }
+}
+
+/* Theme Configurations - CT TV Patrocinadores */
+.theme-ct-patrocinios {
+  --radius: 0.625rem;
+  --background: oklch(0.11 0.015 280);
+  --foreground: oklch(0.96 0.01 95);
+  --card: oklch(0.16 0.02 280);
+  --card-foreground: oklch(0.96 0.01 95);
+  --popover: oklch(0.16 0.02 280);
+  --popover-foreground: oklch(0.96 0.01 95);
+  --primary: oklch(0.58 0.23 27);
+  --primary-foreground: oklch(0.98 0.005 95);
+  --secondary: oklch(0.2 0.025 280);
+  --secondary-foreground: oklch(0.9 0.015 95);
+  --muted: oklch(0.2 0.025 280);
+  --muted-foreground: oklch(0.65 0.03 285);
+  --accent: oklch(0.82 0.16 95);
+  --accent-foreground: oklch(0.14 0.02 280);
+  --destructive: oklch(0.58 0.23 27);
+  --destructive-foreground: oklch(0.98 0.005 95);
+  --border: oklch(0.28 0.03 280 / 60%);
+  --input: oklch(0.28 0.03 280 / 60%);
+  --ring: oklch(0.82 0.16 95);
+  --gold: oklch(0.82 0.16 95);
+  --gold-dim: oklch(0.82 0.16 95 / 40%);
+  --ember: oklch(0.58 0.23 27);
+
+  font-family: var(--font-ct-patrocinios-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-ct-patrocinios h1,
+.theme-ct-patrocinios h2,
+.theme-ct-patrocinios h3,
+.theme-ct-patrocinios .font-display {
+  font-family: var(--font-ct-patrocinios-display);
+  letter-spacing: 0.02em;
 }

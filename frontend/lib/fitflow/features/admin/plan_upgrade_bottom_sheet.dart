@@ -550,12 +550,16 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
                 Expanded(
                   child: Row(
                     children: [
-                      Text(
-                        plan['name'] as String,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.white70,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                      Flexible(
+                        child: Text(
+                          plan['name'] as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.white70,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                       if (isHighlighted) ...[

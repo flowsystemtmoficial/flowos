@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/widgets/glass_card.dart';
+import 'widgets/sponsor_tv_link_sheet.dart';
 
 class SponsorPlansListPage extends ConsumerStatefulWidget {
   const SponsorPlansListPage({super.key});
@@ -17,11 +18,43 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
   bool _isLoadingPlans = true;
   String? _plansError;
   List<dynamic> _plans = [];
+  String? _subdomain;
+  String? _customDomain;
+  String? _ctId;
 
   @override
   void initState() {
     super.initState();
     _loadPlans();
+    _loadCtInfo();
+  }
+
+  Future<void> _loadCtInfo() async {
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) return;
+
+      final me = await client.query('members:getMe', {'token': token});
+      final ct = me?['member']?['ct'];
+      if (!mounted || ct == null) return;
+
+      setState(() {
+        _subdomain = ct['subdomain'] as String?;
+        _customDomain = ct['customDomain'] as String?;
+        _ctId = ct['_id'] as String?;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _showTvLinkOptions() {
+    return SponsorTvLinkSheet.show(
+      context,
+      subdomain: _subdomain,
+      customDomain: _customDomain,
+      ctId: _ctId,
+    );
   }
 
   Future<void> _loadPlans() async {
@@ -386,6 +419,11 @@ class _SponsorPlansListPageState extends ConsumerState<SponsorPlansListPage> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tv, color: Colors.white),
+            tooltip: 'Telão da TV',
+            onPressed: _showTvLinkOptions,
+          ),
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white),
             onPressed: () => _navigateToPlanEdit(),

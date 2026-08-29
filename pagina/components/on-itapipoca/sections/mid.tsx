@@ -46,7 +46,7 @@ export function Sobre() {
       </Reveal>
       <ScrollHighlightText
         className="font-display text-3xl leading-[1.15] text-foreground sm:text-5xl lg:text-6xl"
-        text="O OPEM Itapipoca reúne academias de toda a região em uma arena, onde o que importa é o que acontece no tatame."
+        text="O OPEN ITAPIPOCA reúne academias de toda a região em uma arena, onde o que importa é o que acontece no tatame."
       />
 
       <div className="mt-20 grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">

@@ -290,14 +290,16 @@ class _SiteSalesPageState extends ConsumerState<SiteSalesPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.01),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                    ),
-                    child: Column(
+                  child: Material(
+                    color: Colors.white.withValues(alpha: 0.01),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                      ),
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
@@ -326,6 +328,7 @@ class _SiteSalesPageState extends ConsumerState<SiteSalesPage> {
                       ],
                     ),
                   ),
+                ),
                 ),
               ),
 
@@ -661,31 +664,28 @@ class _SiteSalesPageState extends ConsumerState<SiteSalesPage> {
     required String question,
     required String answer,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: ExpansionTile(
-        title: Text(
-          question,
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+    return ExpansionTile(
+      title: Text(
+        question,
+        style: GoogleFonts.outfit(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+      iconColor: const Color(0xFF38BDF8),
+      collapsedIconColor: Colors.white54,
+      children: [
+        Text(
+          answer,
+          style: GoogleFonts.roboto(
+            color: Colors.white70,
+            fontSize: 13,
+            height: 1.4,
           ),
         ),
-        childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-        iconColor: const Color(0xFF38BDF8),
-        collapsedIconColor: Colors.white54,
-        children: [
-          Text(
-            answer,
-            style: GoogleFonts.roboto(
-              color: Colors.white70,
-              fontSize: 13,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef } from "react";
-import { MapPin, MessageCircle, Star, ChevronDown } from "lucide-react";
+import { MapPin, MessageCircle, Star, ChevronDown, BookOpen } from "lucide-react";
 import { Embers, Magnetic, RevealText } from "@/components/riva/aceternity";
 import { images, info } from "@/components/riva/site-data";
 
@@ -68,11 +69,19 @@ export function Hero() {
           className="mt-10 flex flex-wrap items-center justify-center gap-4"
         >
           <Magnetic>
+            <Link
+              href="/riva/cardapio"
+              className="inline-flex items-center gap-2 rounded-full bg-[image:var(--gradient-ember)] px-7 py-3.5 font-semibold text-ember-foreground shadow-[var(--shadow-ember)] transition-transform hover:scale-[1.03]"
+            >
+              <BookOpen className="size-5" /> Ver cardápio
+            </Link>
+          </Magnetic>
+          <Magnetic>
             <a
               href={info.whatsapp}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-[image:var(--gradient-ember)] px-7 py-3.5 font-semibold text-ember-foreground shadow-[var(--shadow-ember)] transition-transform hover:scale-[1.03]"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card/60 px-7 py-3.5 font-semibold text-foreground backdrop-blur transition-colors hover:border-accent/60"
             >
               <MessageCircle className="size-5" /> Fazer pedido no WhatsApp
             </a>

@@ -11,6 +11,7 @@ import '../../core/auth/auth_provider.dart';
 import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 import 'events_sales_page.dart';
+import 'sponsors_sales_page.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -23,6 +24,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
   bool _isLoading = true;
   bool _imagesLoaded = false;
   bool _eventsEnabled = false;
+  bool _sponsorsEnabled = false;
 
   @override
   void initState() {
@@ -44,6 +46,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         if (mounted && ctData != null) {
           setState(() {
             _eventsEnabled = ctData['eventsEnabled'] == true;
+            _sponsorsEnabled = ctData['sponsorsEnabled'] == true;
           });
         }
       }
@@ -79,6 +82,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         precacheImage(const AssetImage('assets/capas/fitflow_plans.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_whatsapp.png'), context),
         precacheImage(const AssetImage('assets/capas/fga_events_cover.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/fga_sponsors_cover.jpg'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -338,10 +342,19 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     }
   }
 
+  Future<void> _showSponsorsUpgradeDialog() async {
+    final updated = await SponsorsSalesPage.show(context);
+    if (updated == true) {
+      _loadCTData();
+    }
+  }
+
   void _openModule(_ModuleItem mod) {
     if (!mod.isEnabled) {
       if (mod.moduleId == 'events') {
         _showEventsUpgradeDialog();
+      } else if (mod.moduleId == 'sponsors') {
+        _showSponsorsUpgradeDialog();
       }
       return;
     }
@@ -443,10 +456,23 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           eyebrow: 'ORGANIZAÇÃO & EVENTOS',
           route: '/admin/academia/eventos',
           moduleId: 'events',
-          glowColor: const Color(0xFF9333EA),
-          lockedGlowColor: const Color(0xFFC084FC),
+          glowColor: ClientConfig.primaryColor,
+          lockedGlowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/fga_events_cover.jpg',
           isEnabled: _eventsEnabled,
+        ),
+      if (canAccessAdminModule(user, 'sponsors'))
+        _ModuleItem(
+          title: 'Patrocinadores & Visibilidade',
+          subtitle: 'Gerencie logos no site, telão de eventos e cards de luta',
+          lockedSubtitle: 'Monetize com logos no site, telão e cards de luta',
+          eyebrow: 'MARKETING & PARCERIAS',
+          route: '/admin/academia/patrocinadores',
+          moduleId: 'sponsors',
+          glowColor: ClientConfig.primaryColor,
+          lockedGlowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/fga_sponsors_cover.jpg',
+          isEnabled: _sponsorsEnabled,
         ),
       if (isPro) ...[
         _ModuleItem(

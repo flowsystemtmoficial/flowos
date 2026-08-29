@@ -1,12 +1,12 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../core/widgets/glass_card.dart';
+import 'widgets/sponsor_tv_link_sheet.dart';
 
 class MarketingSponsorsPage extends ConsumerStatefulWidget {
   const MarketingSponsorsPage({super.key});
@@ -18,7 +18,7 @@ class MarketingSponsorsPage extends ConsumerStatefulWidget {
 class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
   bool _isLoading = true;
   String? _error;
-  int _sponsorsCount = 0;
+  List<dynamic> _sponsors = [];
   int _plansCount = 0;
 
   String? _subdomain;
@@ -46,19 +46,18 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
 
       final sponsorsRes = await client.query('sponsors:list', {'token': token});
       final plansRes = await client.query('sponsorPlans:list', {'token': token});
-
       final me = await client.query('members:getMe', {'token': token});
       final ct = me?['member']?['ct'];
-      if (ct != null) {
-        _subdomain = ct['subdomain'] as String?;
-        _customDomain = ct['customDomain'] as String?;
-        _ctId = ct['_id'] as String?;
-      }
 
       if (mounted) {
         setState(() {
-          _sponsorsCount = (sponsorsRes as List?)?.length ?? 0;
+          _sponsors = sponsorsRes as List<dynamic>? ?? [];
           _plansCount = (plansRes as List?)?.length ?? 0;
+          if (ct != null) {
+            _subdomain = ct['subdomain'] as String?;
+            _customDomain = ct['customDomain'] as String?;
+            _ctId = ct['_id'] as String?;
+          }
           _isLoading = false;
         });
       }
@@ -72,285 +71,183 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
     }
   }
 
-  Future<String> _resolveTvUrl() async {
-    return _buildTvUrl(_subdomain, _customDomain);
+  Future<void> _showTvLinkOptions() {
+    return SponsorTvLinkSheet.show(
+      context,
+      subdomain: _subdomain,
+      customDomain: _customDomain,
+      ctId: _ctId,
+    );
   }
 
-  String _buildTvUrl(String? subdomain, String? customDomain) {
-    if (customDomain != null && customDomain.trim().isNotEmpty) {
-      return 'https://${customDomain.trim()}/telao-patrocinadores';
+  Future<void> _onReorderItem(int oldIndex, int newIndex) async {
+    if (newIndex > oldIndex) {
+      newIndex -= 1;
     }
-    final sub = (subdomain != null && subdomain.trim().isNotEmpty) ? subdomain.trim() : 'academia';
-    return 'https://$sub.fightflow.com.br/telao-patrocinadores';
+    final item = _sponsors.removeAt(oldIndex);
+    _sponsors.insert(newIndex, item);
+    setState(() {});
+
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final orders = <Map<String, dynamic>>[];
+      for (int i = 0; i < _sponsors.length; i++) {
+        orders.add({
+          'id': _sponsors[i]['_id'],
+          'order': i,
+        });
+      }
+
+      await client.mutation('sponsors:reorder', {
+        'token': token,
+        'orders': orders,
+      });
+      await _loadData();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao reordenar: ${e.toString().replaceAll('Exception: ', '')}')),
+        );
+      }
+    }
   }
 
-  Future<void> _showTvLinkOptions() async {
-    final tvUrl = await _resolveTvUrl();
+  Future<void> _navigateToSponsorDetail(dynamic sponsor) async {
+    final sponsorMap = Map<String, dynamic>.from(sponsor as Map);
+    final result = await context.push<bool>('/admin/academia/patrocinadores/detalhe', extra: sponsorMap);
+    if (result == true) {
+      await _loadData();
+    }
+  }
 
-    if (!mounted) return;
+  Future<void> _navigateToSponsorEdit([Map<String, dynamic>? sponsor]) async {
+    final result = await context.push<bool>('/admin/academia/patrocinadores/formulario', extra: sponsor);
+    if (result == true) {
+      await _loadData();
+    }
+  }
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.7),
-      builder: (context) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF141414).withValues(alpha: 0.95),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  width: 1.0,
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+  void _navigateToPlansList() {
+    context.push('/admin/academia/patrocinadores/planos');
+  }
+
+  Widget _buildPlansBanner() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: GlassCard(
+        borderRadius: 16,
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _navigateToPlansList,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 24),
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF00F0FF).withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.tv,
-                          color: Color(0xFF00F0FF),
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Telão da TV (Patrocinadores)',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Exiba o carrossel em tela cheia na TV do CT',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
                   Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.03),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                      color: const Color(0xFF00F0FF).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Row(
+                    child: const Icon(Icons.monetization_on_outlined, color: Color(0xFF00F0FF), size: 22),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.link, color: Colors.white38, size: 18),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            tvUrl,
-                            style: const TextStyle(
-                              color: Color(0xFF00F0FF),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'monospace',
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        const Text(
+                          'Planos de Apoio',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        Text(
+                          '$_plansCount ${_plansCount == 1 ? 'plano cadastrado' : 'planos cadastrados'}',
+                          style: const TextStyle(color: Colors.white54, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00F0FF),
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () async {
-                      context.pop();
-                      try {
-                        final uri = Uri.parse(tvUrl);
-                        final launched = await launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
-                        );
-                        if (!launched && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Não foi possível abrir a URL: $tvUrl'),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Erro ao abrir link: $e'),
-                              backgroundColor: Colors.redAccent,
-                            ),
-                          );
-                        }
-                      }
-                    },
-                    icon: const Icon(Icons.open_in_new, size: 20),
-                    label: const Text(
-                      'Abrir Telão da TV',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_ctId != null)
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF00F0FF),
-                        side: const BorderSide(
-                          color: Color(0xFF00F0FF),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: () async {
-                        context.pop();
-                        final appTvUrl = Uri.parse(
-                          'https://app.fightflow.com.br/#/tv/$_ctId',
-                        );
-                        try {
-                          await launchUrl(
-                            appTvUrl,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Erro ao abrir: $e'),
-                                backgroundColor: Colors.redAccent,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.tv_outlined, size: 20),
-                      label: const Text(
-                        'Abrir Telão via App',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  if (_ctId != null) const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.15),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () async {
-                      context.pop();
-                      await Clipboard.setData(ClipboardData(text: tvUrl));
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: const Color(0xFF1E1E1E),
-                            content: Row(
-                              children: [
-                                const Icon(Icons.check_circle, color: Colors.greenAccent, size: 18),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Link do Telão copiado: $tvUrl',
-                                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            duration: const Duration(seconds: 3),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy, size: 20),
-                    label: const Text(
-                      'Copiar Link do Telão',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.15),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    onPressed: () async {
-                      context.pop();
-                      try {
-                        await SharePlus.instance.share(
-                          ShareParams(
-                            text: 'Acesse o Telão de Patrocinadores do CT: $tvUrl',
-                          ),
-                        );
-                      } catch (e) {
-                        debugPrint('Erro ao compartilhar: $e');
-                      }
-                    },
-                    icon: const Icon(Icons.share_outlined, size: 20),
-                    label: const Text(
-                      'Compartilhar Link',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                  const Icon(Icons.chevron_right, color: Colors.white38),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSponsorsContent({required ScrollPhysics physics}) {
+    if (_sponsors.isEmpty) {
+      return ListView(
+        physics: physics,
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.35,
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.handshake_outlined, size: 48, color: Colors.white24),
+                  const SizedBox(height: 16),
+                  const Text('Nenhum patrocinador cadastrado', style: TextStyle(color: Colors.white38, fontSize: 14)),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => _navigateToSponsorEdit(),
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00F0FF)),
+                    child: const Text('Cadastrar Primeiro', style: TextStyle(color: Colors.black)),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWeb = kIsWeb || constraints.maxWidth > 800;
+        final double maxWidth = isWeb ? 1200 : double.infinity;
+
+        if (constraints.maxWidth > 800) {
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: GridView.builder(
+                physics: physics,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: constraints.maxWidth > 1200 ? 3 : 2,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: 180,
+                ),
+                itemCount: _sponsors.length,
+                itemBuilder: (context, index) => _buildSponsorCard(_sponsors[index], true),
+              ),
+            ),
+          );
+        }
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            child: ReorderableListView.builder(
+              physics: physics,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              itemCount: _sponsors.length,
+              onReorder: _onReorderItem,
+              itemBuilder: (context, index) => _buildSponsorCard(_sponsors[index], false),
             ),
           ),
         );
@@ -358,12 +255,94 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
     );
   }
 
-  void _navigateToSponsorsList() {
-    context.push('/admin/academia/patrocinadores/lista');
-  }
+  Widget _buildSponsorCard(dynamic s, bool isGrid) {
+    final id = s['_id'] as String;
+    final logoUrl = s['logoUrl'] as String?;
+    final name = s['name'] ?? 'Patrocinador';
+    const bool isWeb = kIsWeb;
 
-  void _navigateToPlansList() {
-    context.push('/admin/academia/patrocinadores/planos');
+    return Container(
+      key: ValueKey(id),
+      margin: !isGrid
+          ? (isWeb ? const EdgeInsets.only(bottom: 8) : const EdgeInsets.only(bottom: 12))
+          : EdgeInsets.zero,
+      child: GlassCard(
+        borderRadius: isWeb ? 16 : 20,
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(isWeb ? 16 : 20),
+            onTap: () => _navigateToSponsorDetail(s),
+            child: Padding(
+              padding: const EdgeInsets.all(14.0),
+              child: isGrid
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.03),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            child: logoUrl != null
+                                ? Image.network(logoUrl, fit: BoxFit.contain)
+                                : const Icon(Icons.business, color: Colors.white30, size: 40),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 54,
+                            height: 54,
+                            color: Colors.white.withValues(alpha: 0.03),
+                            padding: const EdgeInsets.all(6),
+                            child: logoUrl != null
+                                ? Image.network(logoUrl, fit: BoxFit.contain)
+                                : const Icon(Icons.business, color: Colors.white30, size: 28),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.chevron_right, color: Colors.white38, size: 20),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -396,7 +375,7 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
           ),
         ),
         title: const Text(
-          'Patrocinadores e Planos',
+          'Patrocinadores',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
@@ -405,8 +384,17 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.tv, color: Colors.white),
+            tooltip: 'Telão da TV',
+            onPressed: _showTvLinkOptions,
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white70),
             onPressed: _loadData,
+          ),
+          IconButton(
+            icon: const Icon(Icons.add, color: Colors.white),
+            onPressed: () => _navigateToSponsorEdit(),
           ),
         ],
       ),
@@ -420,189 +408,29 @@ class _MarketingSponsorsPageState extends ConsumerState<MarketingSponsorsPage> {
                 )
               : _error != null
                   ? Center(child: Text(_error!, style: const TextStyle(color: Colors.redAccent)))
-                  : RefreshIndicator(
-                      onRefresh: _loadData,
-                      color: const Color(0xFF00F0FF),
-                      child: GridView.count(
-                        padding: const EdgeInsets.all(16),
-                        crossAxisCount: _getCrossAxisCount(context),
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 16,
-                        childAspectRatio: 1.15,
-                        children: [
-                          _buildLinkCard(
-                            title: 'Patrocinadores',
-                            subtitle: 'Lista de apoiadores e parceiros',
-                            icon: Icons.handshake_outlined,
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildPlansBanner(),
+                        if (_sponsors.isNotEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            child: Text(
+                              'Arraste os patrocinadores para ordenar a exibição',
+                              style: TextStyle(color: Colors.white38, fontSize: 11, fontStyle: FontStyle.italic),
+                            ),
+                          ),
+                        Expanded(
+                          child: RefreshIndicator(
+                            onRefresh: _loadData,
                             color: const Color(0xFF00F0FF),
-                            badgeText: '$_sponsorsCount ativos',
-                            imagePath: 'assets/capas/Patrocinadores.png',
-                            onTap: _navigateToSponsorsList,
+                            child: _buildSponsorsContent(
+                              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                            ),
                           ),
-                          _buildLinkCard(
-                            title: 'Planos de Apoio',
-                            subtitle: 'Gerenciar opções de patrocínio',
-                            icon: Icons.monetization_on_outlined,
-                            color: const Color(0xFF00F0FF),
-                            badgeText: '$_plansCount planos',
-                            onTap: _navigateToPlansList,
-                          ),
-                          _buildLinkCard(
-                            title: 'Telão da TV',
-                            subtitle: 'Exibir no estúdio/CT',
-                            icon: Icons.tv,
-                            color: const Color(0xFF00F0FF),
-                            onTap: _showTvLinkOptions,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-        ),
-      ),
-    );
-  }
-
-  int _getCrossAxisCount(BuildContext context) {
-    final double width = MediaQuery.of(context).size.width;
-    if (width > 1100) return 5;
-    if (width > 800) return 4;
-    if (width > 550) return 3;
-    return 2;
-  }
-
-  Widget _buildLinkCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    String? badgeText,
-    Color? badgeColor,
-    String? imagePath,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF09090B),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: const Color(0xFF1F2937),
-                width: 1.5,
-              ),
-            ),
-            child: Stack(
-              children: [
-                if (imagePath != null)
-                  Positioned.fill(
-                    child: Opacity(
-                      opacity: 0.15,
-                      child: Image.asset(
-                        imagePath,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => const SizedBox(),
-                      ),
-                    ),
-                  ),
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          const Color(0xFF09090B).withValues(alpha: 0.8),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: color.withValues(alpha: 0.2),
-                                width: 1,
-                              ),
-                            ),
-                            child: Icon(
-                              icon,
-                              color: color,
-                              size: 24,
-                            ),
-                          ),
-                          if (badgeText != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: (badgeColor ?? color).withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: (badgeColor ?? color).withValues(alpha: 0.3),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                badgeText,
-                                style: TextStyle(
-                                  color: badgeColor ?? color,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              height: 1.2,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            subtitle,
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 11,
-                              height: 1.2,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

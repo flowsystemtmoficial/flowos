@@ -35,6 +35,8 @@ Opções:
 
 Exemplos:
   ./run.sh fitflow emulate -s ctjhowntopteam --web --backend vps
+  ./run.sh fitflow apk
+  ./run.sh fitflow aab
   ./run.sh barber run --web
   ./run.sh tracker apk
   ./run.sh pagina dev
@@ -116,6 +118,7 @@ run_cli_mode() {
         run) long_running=true; run_app_module fitflow ;;
         deploy) deploy_vercel_flutter fitflow; return $? ;;
         apk) build_app_apk fitflow; return $? ;;
+        aab) build_app_aab fitflow; return $? ;;
         emulate) long_running=true; fitflow_emulate_whitelabel ;;
         wl-apk) fitflow_build_whitelabel_apk; return $? ;;
         *) echo -e "${RED}Ação inválida para fitflow: ${CLI_ACTION}${NC}"; return 1 ;;
@@ -270,15 +273,17 @@ run_fitflow_menu() {
   echo -e "  ${CYAN}[3]${NC} 📦 Build APK padrão"
   echo -e "  ${CYAN}[4]${NC} 🏷️  Build APK white label"
   echo -e "  ${CYAN}[5]${NC} ⚡ Emular white label"
+  echo -e "  ${CYAN}[6]${NC} 📦 Build AAB (Play Store)"
   echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
   local cmd_option
-  cmd_option=$(read_menu_option "👉 Opção [0-5]: ")
+  cmd_option=$(read_menu_option "👉 Opção [0-6]: ")
   case "$cmd_option" in
     1) run_app_module fitflow; break ;;
     2) deploy_vercel_flutter fitflow ;;
     3) build_app_apk fitflow ;;
     4) fitflow_build_whitelabel_apk ;;
     5) fitflow_emulate_whitelabel ;;
+    6) build_app_aab fitflow ;;
     0) ;;
     *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
   esac

@@ -300,17 +300,19 @@ class _EventsSalesPageState extends State<EventsSalesPage> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.02),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                          ),
-                          child: Theme(
-                            data: Theme.of(context).copyWith(
-                              dividerColor: Colors.transparent,
+                        Material(
+                          color: Colors.white.withValues(alpha: 0.02),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
                             ),
-                            child: Column(
+                            child: Theme(
+                              data: Theme.of(context).copyWith(
+                                dividerColor: Colors.transparent,
+                              ),
+                              child: Column(
                               children: [
                                 _buildFaqTile(
                                   question: 'Como funciona a cobrança?',
@@ -329,6 +331,7 @@ class _EventsSalesPageState extends State<EventsSalesPage> {
                               ],
                             ),
                           ),
+                        ),
                         ),
                       ],
                     ),
@@ -587,31 +590,28 @@ class _EventsSalesPageState extends State<EventsSalesPage> {
     required String question,
     required String answer,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: ExpansionTile(
-        title: Text(
-          question,
-          style: GoogleFonts.outfit(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+    return ExpansionTile(
+      title: Text(
+        question,
+        style: GoogleFonts.outfit(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+      iconColor: const Color(0xFFC084FC),
+      collapsedIconColor: Colors.white54,
+      children: [
+        Text(
+          answer,
+          style: GoogleFonts.roboto(
+            color: Colors.white70,
+            fontSize: 13,
+            height: 1.4,
           ),
         ),
-        childrenPadding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-        iconColor: const Color(0xFFC084FC),
-        collapsedIconColor: Colors.white54,
-        children: [
-          Text(
-            answer,
-            style: GoogleFonts.roboto(
-              color: Colors.white70,
-              fontSize: 13,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

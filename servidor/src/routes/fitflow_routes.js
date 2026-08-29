@@ -739,7 +739,9 @@ async function clearPartnership(memberId, organizationId, status = 'none') {
 async function resolveOpemEvent() {
   const eventRes = await fitflowPool.query(
     `SELECT id, organization_id, price_cents, title, starts_at, ends_at
-     FROM fit_events WHERE title ILIKE '%OPEM ITAPIPOCA%' LIMIT 1`
+     FROM fit_events
+     WHERE title ILIKE '%OPEN ITAPIPOCA%' OR title ILIKE '%OPEM ITAPIPOCA%'
+     LIMIT 1`
   );
   return eventRes.rows[0] || null;
 }
@@ -761,7 +763,7 @@ async function resolveOpemMemberOrg() {
   );
   if (bySlug.rows.length > 0) return bySlug.rows[0];
 
-  throw new Error('Organização OPEM não configurada. Defina OPEM_ORGANIZATION_SLUG no servidor.');
+  throw new Error('Organização OPEN ITAPIPOCA não configurada. Defina OPEM_ORGANIZATION_SLUG no servidor.');
 }
 
 function mapPriceLotRow(r) {
@@ -1368,10 +1370,45 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) return [];
 
     const result = await fitflowPool.query(
-      "SELECT * FROM sponsors WHERE organization_id = $1 AND status = 'active' ORDER BY name ASC",
+      "SELECT * FROM sponsors WHERE organization_id = $1 AND status = 'active' ORDER BY display_order ASC, name ASC",
       [user.organization_id]
     );
     return result.rows.map(r => toConvex(r));
+  },
+
+  // sponsors:listForTv — patrocinadores públicos para telão (TV)
+  'sponsors:listForTv': async (req, args) => {
+    let orgId = args.ctId || null;
+    const slug = args.subdomain || args.slug;
+    if (!orgId && slug) {
+      const orgRes = await fitflowPool.query(
+        'SELECT id FROM organizations WHERE subdomain = $1 OR slug = $1 LIMIT 1',
+        [String(slug).trim().toLowerCase()]
+      );
+      orgId = orgRes.rows[0]?.id ?? null;
+    }
+    if (!orgId) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT * FROM sponsors
+       WHERE organization_id = $1 AND status = 'active' AND show_on_tv = true
+       ORDER BY display_order ASC, name ASC`,
+      [orgId]
+    );
+    return result.rows.map(r => toConvex(r));
+  },
+
+  // cts:getPublicById — dados públicos mínimos do CT (telão, loja, site)
+  'cts:getPublicById': async (req, args) => {
+    const { ctId } = args;
+    if (!ctId) return null;
+    const res = await fitflowPool.query(
+      `SELECT id, name, slug, subdomain, logo_url, instagram, address, status
+       FROM organizations WHERE id = $1 LIMIT 1`,
+      [ctId]
+    );
+    if (!res.rows.length) return null;
+    return toConvex(res.rows[0]);
   },
 
   // sponsorPlans:list — planos de patrocínio
@@ -1380,7 +1417,7 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM sponsor_plans WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      'SELECT * FROM sponsor_plans WHERE organization_id = $1 AND active = true ORDER BY display_order ASC, name ASC',
       [user.organization_id]
     );
     return result.rows.map(r => toConvex(r));
@@ -4885,7 +4922,7 @@ export const fitflowMutations = {
     let activeLot = null;
 
     if (!event) {
-      console.log('[FitFlow Server] Evento OPEM ITAPIPOCA não encontrado. Buscando organização para criar evento de teste...');
+      console.log('[FitFlow Server] Evento OPEN ITAPIPOCA não encontrado. Buscando organização para criar evento de teste...');
       const orgRes = await fitflowPool.query(`SELECT id FROM organizations LIMIT 1`);
       if (orgRes.rows.length === 0) {
         throw new Error('Nenhuma organização cadastrada no FitFlow.');
@@ -4895,12 +4932,12 @@ export const fitflowMutations = {
       const newEventRes = await fitflowPool.query(
         `INSERT INTO fit_events 
          (id, organization_id, title, type, visibility, starts_at, price_cents, requires_approval, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, 'OPEM ITAPIPOCA 2026', 'tournament', 'public', $2, 4500, false, NOW(), NOW())
+         VALUES (uuid_generate_v4(), $1, 'OPEN ITAPIPOCA 2026', 'tournament', 'public', $2, 4500, false, NOW(), NOW())
          RETURNING id, organization_id, price_cents, title`,
         [orgId, new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)]
       );
       event = newEventRes.rows[0];
-      console.log(`[FitFlow Server] ✅ Evento de testes OPEM ITAPIPOCA criado com ID: ${event.id}`);
+      console.log(`[FitFlow Server] ✅ Evento de testes OPEN ITAPIPOCA criado com ID: ${event.id}`);
     }
 
     eventId = event.id;
@@ -4908,7 +4945,7 @@ export const fitflowMutations = {
     const memberOrg = await resolveOpemMemberOrg();
     const memberOrgId = memberOrg.id;
     priceCents = parseInt(event.price_cents || 0);
-    eventTitle = event.title || 'OPEM ITAPIPOCA 2026';
+    eventTitle = event.title || 'OPEN ITAPIPOCA 2026';
 
     const lots = await fetchEventPriceLots(eventId);
     activeLot = pickCurrentLot(lots);

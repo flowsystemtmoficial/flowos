@@ -74,6 +74,13 @@ run_flutter_app() {
   cd "${ROOT_DIR}" || true
 }
 
+clean_flutter_project() {
+  echo -e "${YELLOW}Limpando cache do Flutter (flutter clean)...${NC}"
+  flutter clean || return 1
+  echo -e "${YELLOW}Restaurando dependências (flutter pub get)...${NC}"
+  flutter pub get || return 1
+}
+
 move_apk_to_desktop() {
   local app_name=$1
   local flavor=$2
@@ -132,6 +139,8 @@ build_flutter_apk() {
   echo -e "${GREEN}Gerando APK do ${app_name}...${NC}"
   cd "${ROOT_DIR}/frontend" || return 1
 
+  clean_flutter_project || return 1
+
   [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
 
   local build_number
@@ -165,6 +174,8 @@ build_flutter_aab() {
   check_prereqs flutter || return 1
   echo -e "${GREEN}Gerando AAB do ${app_name}...${NC}"
   cd "${ROOT_DIR}/frontend" || return 1
+
+  clean_flutter_project || return 1
 
   [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
 

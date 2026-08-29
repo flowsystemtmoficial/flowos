@@ -11,6 +11,7 @@ import { Diferenciais } from "@/components/riva/diferenciais";
 import { Depoimentos } from "@/components/riva/depoimentos";
 import { Local } from "@/components/riva/local";
 import { CtaFooter } from "@/components/riva/cta-footer";
+import { CardapioDestaques } from "@/components/riva/cardapio-destaques";
 import { info, sabores } from "@/components/riva/site-data";
 
 const jsonLd = {
@@ -69,6 +70,7 @@ export default function RivaClientPage() {
         <Hero />
         <Marquee items={sabores} />
         <Sobre />
+        <CardapioDestaques />
         <Galeria />
         <Diferenciais />
         <Depoimentos />

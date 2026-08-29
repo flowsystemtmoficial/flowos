@@ -284,6 +284,13 @@ elif [ "$IS_WEB_RUN" != true ]; then
 fi
 
 # ── Executando Build ou Emulação do Flutter ─────────────────────
+if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ]; then
+  echo "🧹 Limpando cache do Flutter (flutter clean)..."
+  flutter clean || exit 1
+  echo "📦 Restaurando dependências (flutter pub get)..."
+  flutter pub get || exit 1
+fi
+
 DART_DEFINES=(
   --dart-define=ORG_SLUG="$ORG_SLUG"
   --dart-define=APP_NAME="$APP_NAME"

@@ -1,6 +1,6 @@
 export const evento = {
-  nome: "OPEM ITAPIPOCA",
-  edicao: "OPEN 2026",
+  nome: "OPEN ITAPIPOCA",
+  edicao: "2026",
   tagline: "O maior campeonato de jiu-jitsu do Nordeste",
   data: "15 de Novembro de 2026",
   dataISO: "2026-11-15T07:00:00-03:00",
@@ -55,7 +55,7 @@ export const programacao = [
 export const faq = [
   {
     q: "Preciso ser federado para competir?",
-    a: "Não. O OPEM Itapipoca é aberto a qualquer atleta com graduação atestada pelo professor responsável no ato da inscrição.",
+    a: "Não. O OPEN ITAPIPOCA é aberto a qualquer atleta com graduação atestada pelo professor responsável no ato da inscrição.",
   },
   {
     q: "Posso competir no gi e no no-gi?",

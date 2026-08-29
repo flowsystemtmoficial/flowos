@@ -536,10 +536,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
                   const SizedBox(height: 20),
 
-                  // Preço + Botão
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -554,6 +555,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
                                 'R\$ 300',
@@ -1601,16 +1603,20 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                         ),
                       ),
                       const SizedBox(width: 7),
-                      Text(
-                        plan['name'].toString().toUpperCase(),
-                        style: TextStyle(
-                          color: planColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 2,
+                      Expanded(
+                        child: Text(
+                          plan['name'].toString().toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: planColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2,
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       if (isActive)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1844,26 +1850,32 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ],
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
-              ),
-            ),
-            if (isPending) ...[
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_ios, color: Color(0xFFFF9100), size: 12),
+              if (isPending) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_ios, color: Color(0xFFFF9100), size: 12),
+              ],
             ],
-          ],
+          ),
         ),
       ],
     );

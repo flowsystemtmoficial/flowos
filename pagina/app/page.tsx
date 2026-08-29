@@ -12,6 +12,7 @@ import {
   Sparkles,
   Swords,
   Beef,
+  Monitor,
 } from "lucide-react";
 
 interface RouteCard {
@@ -102,7 +103,7 @@ const ROUTES: RouteCard[] = [
     glowColor: "rgba(52, 211, 153, 0.15)"
   },
   {
-    title: "Opem Itapipoca",
+    title: "OPEN ITAPIPOCA",
     description: "Landing page e painel de inscrição para campeonatos de Jiu-Jitsu. Design dark agressivo, interações imersivas e contagem regressiva ativa.",
     path: "/on-itapipoca",
     category: "fitness",
@@ -110,6 +111,16 @@ const ROUTES: RouteCard[] = [
     icon: <Swords className="w-6 h-6" />,
     themeColor: "from-red-700 to-amber-600",
     glowColor: "rgba(185, 28, 28, 0.22)"
+  },
+  {
+    title: "CT TV Patrocínios",
+    description: "Tela full-screen para TV do CT de artes marciais: loop de patrocinadores, grade de treinos do dia, relógio ao vivo e QR do Instagram.",
+    path: "/ct-patrocinios",
+    category: "fitness",
+    badge: "Novo",
+    icon: <Monitor className="w-6 h-6" />,
+    themeColor: "from-amber-400 to-red-600",
+    glowColor: "rgba(245, 158, 11, 0.2)"
   }
 ];
 
