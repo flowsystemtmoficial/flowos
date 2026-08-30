@@ -9,7 +9,9 @@ import 'package:intl/intl.dart';
 import '../../../core/config/app_config.dart';
 
 import '../../../core/widgets/flow_header.dart';
+import 'grill_theme.dart';
 import 'providers/grill_finance_provider.dart';
+import 'providers/grill_reports_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -25,20 +27,31 @@ class GrillFinanceScreen extends ConsumerStatefulWidget {
 class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
   final NumberFormat _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
+  Future<void> _refreshAll() async {
+    await Future.wait([
+      ref.read(grillFinanceProvider.notifier).reload(),
+      ref.read(grillReportsProvider.notifier).refresh(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final financeState = ref.watch(grillFinanceProvider);
+    final reportsState = ref.watch(grillReportsProvider);
+    final primary = grillPrimary(context);
+    final secondary = grillSecondary(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const FlowHeader(
-        title: 'Saúde Financeira',
+        title: 'Financeiro',
         icon: Icons.account_balance_wallet_rounded,
         automaticallyImplyLeading: false,
       ),
       body: financeState.when(
         data: (financeData) => RefreshIndicator(
-          onRefresh: () => ref.read(grillFinanceProvider.notifier).reload(),
+          onRefresh: _refreshAll,
+          color: primary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12),
@@ -46,13 +59,31 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildHeroCard(financeData),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                reportsState.when(
+                  data: (strategic) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildKpiRow(strategic),
+                      const SizedBox(height: 24),
+                      _buildSalesChart(strategic, primary, secondary),
+                      const SizedBox(height: 24),
+                      _buildCategoryChart(strategic, primary, secondary),
+                      const SizedBox(height: 32),
+                    ],
+                  ),
+                  loading: () => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: CircularProgressIndicator(color: primary)),
+                  ),
+                  error: (_, __) => const SizedBox.shrink(),
+                ),
                 _buildBarChart(financeData),
                 const SizedBox(height: 32),
                 _buildRecentTransactions(financeData),
                 const SizedBox(height: 32),
                 _buildReportsSection(context, ref),
-                const SizedBox(height: 24),
+                const SizedBox(height: 32),
                 _buildQuickLinks(context, ref),
                 const SizedBox(height: 120),
               ],
@@ -61,6 +92,270 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         ),
         loading: () => const Center(child: CircularProgressIndicator(color: _kGreen)),
         error: (err, stack) => Center(child: Text('Erro ao carregar finanças: $err', style: const TextStyle(color: Colors.white))),
+      ),
+    );
+  }
+
+  Widget _buildKpiRow(StrategicData data) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        if (isMobile) {
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue))),
+                  const SizedBox(width: 16),
+                  Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio))),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(child: _buildKpiCard('Clientes', '${data.customersServed}')),
+                  const SizedBox(width: 16),
+                  Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min')),
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue))),
+            const SizedBox(width: 16),
+            Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio))),
+            const SizedBox(width: 16),
+            Expanded(child: _buildKpiCard('Clientes Atendidos', '${data.customersServed}')),
+            const SizedBox(width: 16),
+            Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min')),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildKpiCard(String title, String value) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: BackdropFilter(
+        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161B22).withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w600),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                value,
+                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSalesChart(StrategicData data, Color primary, Color secondary) {
+    final maxSales = data.salesByHour.reduce((a, b) => a > b ? a : b);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          height: 300,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161B22).withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pico de Vendas por Hora',
+                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 24),
+              Expanded(
+                child: LineChart(
+                  LineChartData(
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      horizontalInterval: 1000,
+                      getDrawingHorizontalLine: (value) => FlLine(color: Colors.white10, strokeWidth: 1),
+                    ),
+                    titlesData: FlTitlesData(
+                      show: true,
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 30,
+                          interval: 1,
+                          getTitlesWidget: (value, meta) {
+                            const style = TextStyle(color: Colors.white54, fontSize: 12);
+                            final text = switch (value.toInt()) {
+                              11 => '11h',
+                              13 => '13h',
+                              15 => '15h',
+                              18 => '18h',
+                              20 => '20h',
+                              22 => '22h',
+                              _ => '',
+                            };
+                            return SideTitleWidget(axisSide: meta.axisSide, child: Text(text, style: style));
+                          },
+                        ),
+                      ),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          interval: 1000,
+                          reservedSize: 42,
+                          getTitlesWidget: (value, meta) => Text(
+                            '${(value / 1000).toStringAsFixed(0)}k',
+                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            textAlign: TextAlign.left,
+                          ),
+                        ),
+                      ),
+                    ),
+                    borderData: FlBorderData(show: false),
+                    minX: 11,
+                    maxX: 23,
+                    minY: 0,
+                    maxY: maxSales > 1000 ? maxSales + 500 : 2000,
+                    lineBarsData: [
+                      LineChartBarData(
+                        spots: [
+                          for (int i = 11; i <= 23; i++)
+                            FlSpot(i.toDouble(), data.salesByHour[i]),
+                        ],
+                        isCurved: true,
+                        gradient: LinearGradient(colors: [secondary, primary]),
+                        barWidth: 4,
+                        isStrokeCapRound: true,
+                        dotData: const FlDotData(show: false),
+                        belowBarData: BarAreaData(
+                          show: true,
+                          gradient: LinearGradient(
+                            colors: [secondary.withValues(alpha: 0.3), primary.withValues(alpha: 0.0)],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryChart(StrategicData data, Color primary, Color secondary) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          height: 300,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF161B22).withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Faturamento por Categoria',
+                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 24),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: (data.categoryCarnes == 0 && data.categoryBebidas == 0 && data.categoryExtras == 0)
+                          ? const Center(
+                              child: Text('Nenhuma venda hoje', style: TextStyle(color: Colors.white54)),
+                            )
+                          : PieChart(
+                              PieChartData(
+                                sectionsSpace: 2,
+                                centerSpaceRadius: 40,
+                                sections: [
+                                  if (data.categoryCarnes > 0)
+                                    PieChartSectionData(
+                                      color: primary,
+                                      value: data.categoryCarnes,
+                                      title: '${(data.categoryCarnes / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 50,
+                                      titleStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                  if (data.categoryBebidas > 0)
+                                    PieChartSectionData(
+                                      color: secondary,
+                                      value: data.categoryBebidas,
+                                      title: '${(data.categoryBebidas / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 45,
+                                      titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                  if (data.categoryExtras > 0)
+                                    PieChartSectionData(
+                                      color: Colors.blueAccent,
+                                      value: data.categoryExtras,
+                                      title: '${(data.categoryExtras / data.totalRevenue * 100).toStringAsFixed(0)}%',
+                                      radius: 40,
+                                      titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+                                    ),
+                                ],
+                              ),
+                            ),
+                    ),
+                    Expanded(
+                      flex: 1,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _Indicator(color: primary, text: 'Carnes'),
+                          const SizedBox(height: 8),
+                          _Indicator(color: secondary, text: 'Bebidas'),
+                          const SizedBox(height: 8),
+                          const _Indicator(color: Colors.blueAccent, text: 'Extras'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -192,7 +487,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
                 icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
-                onPressed: () => ref.read(grillFinanceProvider.notifier).reload(),
+                onPressed: _refreshAll,
               ),
             ],
           ),

@@ -47,7 +47,6 @@ import '../../features/grillflow/presentation/grillflow_plans_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
 import '../../features/grillflow/presentation/grill_manage_categories_screen.dart';
 import '../../features/grillflow/presentation/grill_category_items_screen.dart';
-import '../../features/grillflow/presentation/grill_reports_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
 import '../../features/grillflow/presentation/grill_add_item_screen.dart';
 import '../../features/grillflow/presentation/grill_item_library_screen.dart';
@@ -536,15 +535,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/grillflow/relatorios',
-            name: 'grill_relatorios',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillReportsScreen(),
-            ),
+            redirect: (context, state) => '/grillflow/financeiro',
           ),
           GoRoute(
             path: '/grillflow/inicio',
-            redirect: (context, state) => '/grillflow/relatorios',
+            redirect: (context, state) => '/grillflow/financeiro',
           ),
           GoRoute(
             path: '/grillflow/gerenciar',

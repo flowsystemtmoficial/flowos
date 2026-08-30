@@ -148,15 +148,9 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       ),
       _SearchableScreen(
         title: 'Financeiro',
-        description: 'Receitas, despesas e saldo',
+        description: 'Receitas, despesas, KPIs e relatórios',
         route: '/grillflow/financeiro',
         icon: Icons.account_balance_wallet_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Relatórios',
-        description: 'KPIs e visão estratégica',
-        route: '/grillflow/relatorios',
-        icon: Icons.bar_chart_rounded,
       ),
       _SearchableScreen(
         title: 'Configurações',
@@ -427,19 +421,11 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       ),
       _ModuleItem(
         title: 'Financeiro',
-        subtitle: 'Receitas e despesas',
+        subtitle: 'Receitas, KPIs e relatórios',
         eyebrow: 'MÉTRICAS',
         route: '/grillflow/financeiro',
         glowColor: const Color(0xFF8B5CF6),
         coverPath: 'assets/capas/grillflow/cardapio.png',
-      ),
-      _ModuleItem(
-        title: 'Relatórios',
-        subtitle: 'Visão estratégica do dia',
-        eyebrow: 'ANALYTICS',
-        route: '/grillflow/relatorios',
-        glowColor: const Color(0xFF00E5FF),
-        coverPath: 'assets/capas/grillflow/mesas.png',
       ),
       _ModuleItem(
         title: 'Planos',

@@ -871,13 +871,26 @@ export const grillMutations = {
     await ensureGrillPdvSchema();
     const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
     if (categoria) {
-      await grillPool.query(
-        `INSERT INTO grill_menu_categories (organization_slug, nome)
-         SELECT $1, $2 WHERE NOT EXISTS (
-           SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 AND nome = $2
-         )`,
+      await grillPool.query(`
+        CREATE TABLE IF NOT EXISTS grill_menu_categories (
+          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+          organization_slug VARCHAR(255) NOT NULL,
+          nome VARCHAR(255) NOT NULL,
+          ativo BOOLEAN DEFAULT true,
+          created_at TIMESTAMP DEFAULT NOW(),
+          updated_at TIMESTAMP DEFAULT NOW()
+        )
+      `);
+      const existingCat = await grillPool.query(
+        'SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 AND nome = $2 LIMIT 1',
         [grillUser.orgSlug, categoria]
       );
+      if (existingCat.rows.length === 0) {
+        await grillPool.query(
+          'INSERT INTO grill_menu_categories (organization_slug, nome) VALUES ($1, $2)',
+          [grillUser.orgSlug, categoria]
+        );
+      }
     }
     const result = await grillPool.query(
       `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, created_at, updated_at)

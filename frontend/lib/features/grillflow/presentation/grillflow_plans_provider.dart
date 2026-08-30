@@ -18,7 +18,6 @@ const kGrillBasicPlanRoutes = [
   '/grillflow/equipe',
   '/grillflow/caixa',
   '/grillflow/financeiro',
-  '/grillflow/relatorios',
   '/grillflow/retaguarda',
   '/grillflow/plans',
 ];
