@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/auth/auth_provider.dart';
+import '../../../core/auth/auth_provider.dart';
 
 class AdminEventBracketSection extends ConsumerStatefulWidget {
   final String eventId;
