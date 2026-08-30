@@ -32,16 +32,12 @@ class GrillPromoCarousel extends ConsumerWidget {
     );
 
     final slides = [
-      reportsAsync.when(
-        loading: () => _slideShell(primary, 'Faturamento Hoje', '...', Icons.payments_outlined),
-        error: (_, __) => _slideShell(primary, 'Faturamento Hoje', 'Indisponível', Icons.payments_outlined),
-        data: (data) => _slideShell(
-          primary,
-          'Faturamento Hoje',
-          currency.format(data.totalRevenue),
-          Icons.payments_outlined,
-          subtitle: '${data.customersServed} clientes atendidos',
-        ),
+      _operationsSlide(
+        primary: primary,
+        reportsAsync: reportsAsync,
+        occupiedTables: occupiedTables,
+        totalTables: totalTables,
+        currency: currency,
       ),
       reportsAsync.when(
         loading: () => _slideShell(primary, 'Ticket Médio', '...', Icons.receipt_long_outlined),
@@ -52,13 +48,6 @@ class GrillPromoCarousel extends ConsumerWidget {
           currency.format(data.ticketMedio),
           Icons.receipt_long_outlined,
         ),
-      ),
-      _slideShell(
-        primary,
-        'Mesas Ocupadas',
-        '$occupiedTables / ${totalTables > 0 ? totalTables : '—'}',
-        Icons.table_restaurant_outlined,
-        subtitle: 'Salão em tempo real',
       ),
       caixaAsync.when(
         loading: () => _slideShell(primary, 'Status do Caixa', '...', Icons.point_of_sale_outlined),
@@ -112,8 +101,132 @@ class GrillPromoCarousel extends ConsumerWidget {
         physics: const BouncingScrollPhysics(),
         itemCount: slides.length,
         separatorBuilder: (_, __) => const SizedBox(width: 14),
-        itemBuilder: (context, index) => SizedBox(width: 280, child: slides[index]),
+        itemBuilder: (context, index) => SizedBox(
+          width: index == 0 ? 320 : 280,
+          child: slides[index],
+        ),
       ),
+    );
+  }
+
+  Widget _operationsSlide({
+    required Color primary,
+    required AsyncValue<StrategicData> reportsAsync,
+    required int occupiedTables,
+    required int totalTables,
+    required NumberFormat currency,
+  }) {
+    final mesasLabel = totalTables > 0 ? '$occupiedTables / $totalTables' : '$occupiedTables / —';
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161C),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: primary.withValues(alpha: 0.25)),
+        boxShadow: [
+          BoxShadow(
+            color: primary.withValues(alpha: 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.insights_outlined, color: primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Operação Hoje',
+                style: GoogleFonts.inter(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: reportsAsync.when(
+                  loading: () => _metricColumn(
+                    label: 'Faturamento',
+                    value: '...',
+                    subtitle: null,
+                  ),
+                  error: (_, __) => _metricColumn(
+                    label: 'Faturamento',
+                    value: '—',
+                    subtitle: 'Indisponível',
+                  ),
+                  data: (data) => _metricColumn(
+                    label: 'Faturamento',
+                    value: currency.format(data.totalRevenue),
+                    subtitle: '${data.customersServed} clientes',
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: Colors.white.withValues(alpha: 0.12),
+              ),
+              Expanded(
+                child: _metricColumn(
+                  label: 'Mesas Ocupadas',
+                  value: mesasLabel,
+                  subtitle: 'Salão em tempo real',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricColumn({
+    required String label,
+    required String value,
+    String? subtitle,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.inter(
+            color: Colors.white54,
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.3,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: GoogleFonts.inter(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            height: 1.1,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: GoogleFonts.inter(color: Colors.white38, fontSize: 10),
+          ),
+        ],
+      ],
     );
   }
 

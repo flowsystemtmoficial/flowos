@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/widgets/flow_header.dart';
+import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/network/convex_client.dart';
-import 'grill_theme.dart';
+import '../grill_theme.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 

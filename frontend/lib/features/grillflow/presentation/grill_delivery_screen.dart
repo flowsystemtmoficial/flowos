@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_header.dart';
+import 'grill_theme.dart';
+import 'widgets/grill_page_scaffold.dart';
 import 'providers/grill_delivery_provider.dart';
 import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
@@ -127,14 +129,13 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
     final ordersAsync = ref.watch(grillDeliveryProvider);
     final primary = ref.watch(appConfigProvider).primaryColor;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0C10),
+    return GrillPageScaffold(
       appBar: FlowHeader(
         title: 'Delivery',
         icon: Icons.delivery_dining_outlined,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white70),
-          onPressed: () => context.go('/grillflow/command-center'),
+          onPressed: () => grillPopOrHome(context),
         ),
       ),
       body: ordersAsync.when(

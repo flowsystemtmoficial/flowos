@@ -11,6 +11,7 @@ import 'providers/grill_comandas_provider.dart';
 import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'widgets/grill_payment_dialog.dart';
+import 'widgets/grill_page_scaffold.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -111,14 +112,13 @@ class _GrillComandasScreenState extends ConsumerState<GrillComandasScreen> {
     final comandasAsync = ref.watch(grillComandasProvider);
     final primary = ref.watch(appConfigProvider).primaryColor;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0C10),
+    return GrillPageScaffold(
       appBar: FlowHeader(
         title: 'Comandas Avulsas',
         icon: Icons.receipt_long_outlined,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white70),
-          onPressed: () => context.go('/grillflow/command-center'),
+          onPressed: () => grillPopOrHome(context),
         ),
       ),
       body: comandasAsync.when(

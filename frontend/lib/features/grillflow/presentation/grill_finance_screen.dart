@@ -6,9 +6,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../../core/config/app_config.dart';
+import '../../../core/config/app_config.dart';
 
-import '../../../../core/widgets/flow_header.dart';
+import '../../../core/widgets/flow_header.dart';
 import 'providers/grill_finance_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);

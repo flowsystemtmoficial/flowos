@@ -2,22 +2,21 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
-import '../../../../core/providers/settings_provider.dart';
+import '../../../core/providers/settings_provider.dart';
 import '../core/grill_print_service.dart';
 import 'widgets/grill_payment_dialog.dart';
 import '../data/models/mesa_model.dart';
 import 'widgets/grill_mesa_card.dart';
 import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_salao_header.dart';
+import 'widgets/grill_page_scaffold.dart';
 import 'grill_mesa_details_screen.dart';
 
 
 // ─── Design Tokens GrillFlow ─────────────────────────────────────────────────
-const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -31,10 +30,7 @@ class GrillCashierDashboard extends ConsumerWidget {
     final pdvAsync = ref.watch(grillPdvProvider);
     final pdvNotifier = ref.read(grillPdvProvider.notifier);
 
-    return Theme(
-      data: _grillTheme(),
-      child: Scaffold(
-        backgroundColor: _kBackground,
+    return GrillPageScaffold(
           body: pdvAsync.when(
           loading: () => Center(
             child: CircularProgressIndicator(color: grillPrimary(context)),
@@ -68,7 +64,6 @@ class GrillCashierDashboard extends ConsumerWidget {
               children: [
                 // Header com KPIs ocupando a largura total no topo
                 GrillSalaoHeader(
-                  nomeEstabelecimento: 'GrillFlow PDV',
                   faturamentoDia: pdvState.faturamentoDia,
                   mesasOcupadas: pdvState.mesasOcupadas,
                   mesasFechando: pdvState.mesasFechando,
@@ -145,15 +140,7 @@ class GrillCashierDashboard extends ConsumerWidget {
             );
           },
         ),
-      ),
-    );
-  }
-
-  ThemeData _grillTheme() {
-    return ThemeData.dark().copyWith(
-      scaffoldBackgroundColor: Colors.transparent,
-      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
-    );
+      );
   }
 }
 

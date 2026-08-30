@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/flow_background.dart';
 import 'providers/grill_employee_provider.dart';
 
 class GrillCategoryEmployeesScreen extends ConsumerWidget {
@@ -17,8 +16,7 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final todosFuncionariosAsync = ref.watch(grillEmployeeProvider);
 
-    return FlowBackground(
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
@@ -81,7 +79,6 @@ class GrillCategoryEmployeesScreen extends ConsumerWidget {
             );
           },
         ),
-      ),
     );
   }
 

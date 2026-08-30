@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_header.dart';
-import '../../../../core/network/convex_client.dart';
+import '../../../core/network/convex_client.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);

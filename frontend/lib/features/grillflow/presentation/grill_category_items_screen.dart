@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/theme/flow_background.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -40,8 +39,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
         ? todosProdutos 
         : todosProdutos.where((p) => p.categoria == _selectedCategory).toList();
 
-    return FlowBackground(
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -212,7 +210,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
           ),
         ],
       ),
-    ));
+    );
   }
 
   Widget _buildCategoryChip(String label) {

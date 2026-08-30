@@ -69,8 +69,8 @@ class _GrillMesaCardState extends State<GrillMesaCard>
 
   Color get _borderColor {
     return switch (widget.mesa.status) {
-      StatusMesa.livre => Colors.white12,
-      StatusMesa.ocupada => grillSecondary(context),
+      StatusMesa.livre => Colors.green.shade400,
+      StatusMesa.ocupada => Colors.red.shade400,
       StatusMesa.fechando => grillPrimary(context),
       StatusMesa.agrupada => Colors.grey.shade700,
     };
@@ -79,7 +79,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
   Color get _statusBadgeColor {
     return switch (widget.mesa.status) {
       StatusMesa.livre => Colors.green.shade400,
-      StatusMesa.ocupada => grillSecondary(context),
+      StatusMesa.ocupada => Colors.red.shade400,
       StatusMesa.fechando => grillPrimary(context),
       StatusMesa.agrupada => Colors.grey.shade600,
     };
@@ -179,7 +179,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                             border: Border.all(
                               color: widget.isSelected
                                   ? grillPrimary(context).withValues(alpha: borderOpacity)
-                                  : const Color(0xFF1F2937),
+                                  : _borderColor.withValues(alpha: borderOpacity),
                               width: borderWidth,
                             ),
                             boxShadow: [

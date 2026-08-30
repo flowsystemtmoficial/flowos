@@ -5,11 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/widgets/flow_header.dart';
-import '../../../../core/network/convex_client.dart';
+import '../../../core/network/convex_client.dart';
 import 'grill_theme.dart';
 import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'widgets/grill_payment_dialog.dart';
+import 'widgets/grill_page_scaffold.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -78,14 +79,13 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
     final produtosAsync = ref.watch(grillMenuProvider);
     final primary = grillPrimary(context);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0C10),
+    return GrillPageScaffold(
       appBar: FlowHeader(
         title: 'Balcão (F2)',
         icon: Icons.storefront_outlined,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white70),
-          onPressed: () => context.go('/grillflow/command-center'),
+          onPressed: () => grillPopOrHome(context),
         ),
       ),
       body: produtosAsync.when(

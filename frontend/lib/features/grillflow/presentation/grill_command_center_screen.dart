@@ -9,9 +9,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../grillflow/core/config/client_config.dart' as grill_config;
 import 'grillflow_plans_provider.dart';
+import 'grill_theme.dart';
 import 'widgets/add_transaction_modal.dart';
 import 'widgets/grill_promo_carousel.dart';
 
@@ -371,6 +373,10 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     final basicPlanFeatures = (featuresMap?['basicPlanFeatures'] as List<dynamic>?)?.cast<String>() ??
         kGrillBasicPlanRoutes;
 
+    final orgSecondary = grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : const Color(0xFFFFB300);
+
     final modules = [
       _ModuleItem(
         title: 'Mesas',
@@ -379,6 +385,14 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         route: '/grillflow/mesas',
         glowColor: primary,
         coverPath: 'assets/capas/grillflow/mesas.png',
+      ),
+      _ModuleItem(
+        title: 'Equipe',
+        subtitle: 'Funcionários do restaurante',
+        eyebrow: 'PESSOAS',
+        route: '/grillflow/equipe',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/equipe.png',
       ),
       _ModuleItem(
         title: 'Comandas',
@@ -411,14 +425,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         route: '/grillflow/cardapio',
         glowColor: const Color(0xFFFFB300),
         coverPath: 'assets/capas/grillflow/cardapio.png',
-      ),
-      _ModuleItem(
-        title: 'Equipe',
-        subtitle: 'Funcionários do restaurante',
-        eyebrow: 'PESSOAS',
-        route: '/grillflow/equipe',
-        glowColor: const Color(0xFF10B981),
-        coverPath: 'assets/capas/grillflow/equipe.png',
       ),
       _ModuleItem(
         title: 'Caixa',
@@ -477,8 +483,9 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         child: Focus(
           autofocus: true,
           child: Scaffold(
-      backgroundColor: Colors.transparent,
-      body: CustomScrollView(
+      backgroundColor: kGrillPageBackground,
+      body: FlowBackground(
+      child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(
@@ -620,21 +627,29 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FractionallySizedBox(
-                                    widthFactor: 0.65,
-                                    child: ShaderMask(
-                                      shaderCallback: (rect) => LinearGradient(
-                                        begin: Alignment.centerRight,
-                                        end: Alignment.centerLeft,
-                                        colors: [
-                                          Colors.black.withValues(alpha: 0.55),
-                                          Colors.transparent,
-                                        ],
-                                      ).createShader(rect),
-                                      blendMode: BlendMode.dstIn,
-                                      child: Image.asset(mod.coverPath, fit: BoxFit.cover),
+                                Positioned.fill(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FractionallySizedBox(
+                                      widthFactor: mod.route == '/grillflow/equipe' ? 0.72 : 0.65,
+                                      heightFactor: 1,
+                                      child: ShaderMask(
+                                        shaderCallback: (rect) => LinearGradient(
+                                          begin: Alignment.centerRight,
+                                          end: Alignment.centerLeft,
+                                          colors: [
+                                            Colors.black.withValues(alpha: 0.55),
+                                            Colors.transparent,
+                                          ],
+                                        ).createShader(rect),
+                                        blendMode: BlendMode.dstIn,
+                                        child: Image.asset(
+                                          mod.coverPath,
+                                          fit: BoxFit.cover,
+                                          width: double.infinity,
+                                          height: double.infinity,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -643,14 +658,11 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        isLocked ? '${mod.eyebrow} 🔒' : mod.eyebrow,
-                                        style: GoogleFonts.inter(
-                                          color: isLocked ? Colors.white38 : mod.glowColor,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.4,
-                                        ),
+                                      _buildModuleEyebrow(
+                                        mod: mod,
+                                        isLocked: isLocked,
+                                        primary: primary,
+                                        secondary: orgSecondary,
                                       ),
                                       const Spacer(),
                                       Text(
@@ -686,9 +698,43 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
           ),
         ],
       ),
+      ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildModuleEyebrow({
+    required _ModuleItem mod,
+    required bool isLocked,
+    required Color primary,
+    required Color secondary,
+  }) {
+    final label = isLocked ? '${mod.eyebrow} 🔒' : mod.eyebrow;
+    final style = GoogleFonts.inter(
+      fontSize: 9,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.4,
+      color: Colors.white,
+    );
+
+    if (isLocked) {
+      return Text(label, style: style.copyWith(color: Colors.white38));
+    }
+
+    if (mod.route == '/grillflow/equipe') {
+      return ShaderMask(
+        shaderCallback: (bounds) => LinearGradient(
+          colors: [primary, secondary],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ).createShader(bounds),
+        blendMode: BlendMode.srcIn,
+        child: Text(label, style: style),
+      );
+    }
+
+    return Text(label, style: style.copyWith(color: mod.glowColor));
   }
 }

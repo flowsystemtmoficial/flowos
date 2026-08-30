@@ -4,7 +4,6 @@ import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/flow_background.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kSurface = Color(0xFF1F2833);
@@ -22,8 +21,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
     final produto = produtos.where((p) => p.id == productId).firstOrNull;
 
     if (produto == null) {
-      return FlowBackground(
-        child: Scaffold(
+      return Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
@@ -36,12 +34,10 @@ class GrillProductDetailsScreen extends ConsumerWidget {
           body: const Center(
             child: Text('Produto não encontrado.', style: TextStyle(color: Colors.white)),
           ),
-        ),
-      );
+        );
     }
 
-    return FlowBackground(
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: Colors.transparent,
         body: CustomScrollView(
           slivers: [
@@ -172,7 +168,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
           ),
         ],
       ),
-    ));
+    );
   }
 
   Widget _buildProductImage(Produto produto) {

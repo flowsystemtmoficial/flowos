@@ -26,6 +26,7 @@ class FlowBackground extends ConsumerWidget {
           child: Image.asset(
             backgroundAsset,
             fit: BoxFit.cover,
+            gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) => Container(color: Colors.black),
           ),
         ),

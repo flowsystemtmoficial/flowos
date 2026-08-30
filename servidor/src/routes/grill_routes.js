@@ -60,6 +60,17 @@ function buildGrillPlanFields(authRow) {
   };
 }
 
+function mapCargoToAuthRole(cargo) {
+  const normalized = (cargo || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (normalized.includes('gerente')) return 'grill_admin';
+  if (normalized.includes('caixa')) return 'grill_caixa';
+  if (normalized.includes('churrasqueiro') || normalized.includes('cozinha')) return 'grill_cozinheiro';
+  return 'grill_garcom';
+}
+
 function mapGrillOrganizationRow(r) {
   return {
     _id: r.id,
@@ -1028,7 +1039,10 @@ export const grillActions = {
       throw new Error('Não autenticado ou organização não associada.');
     }
 
-    const { name, username, password } = args;
+    const { name, username, password, cargo, avatarUrl, corCargo } = args;
+    if (!name?.trim()) {
+      throw new Error('Nome é obrigatório.');
+    }
     if (!username || !password) {
       throw new Error('Usuário e senha são obrigatórios.');
     }
@@ -1039,7 +1053,7 @@ export const grillActions = {
     const BCRYPT_ROUNDS = 12;
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
-    const roleInAuth = 'grill_garcom';
+    const roleInAuth = mapCargoToAuthRole(cargo);
 
     const userExists = await pool.query(
       'SELECT id FROM auth_users WHERE email = $1 OR username = $2 LIMIT 1',
@@ -1059,7 +1073,7 @@ export const grillActions = {
         passwordHash,
         roleInAuth,
         grillUser.orgSlug,
-        grillUser.email
+        grillUser.email,
       ]
     );
     const authUserId = insertedAuth.rows[0].id;
@@ -1067,12 +1081,31 @@ export const grillActions = {
     await grillPool.query(
       `INSERT INTO grill_users (id, email, firebase_uid, organization_slug, role, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, 'employee', NOW(), NOW())
-       ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = 'employee', updated_at = NOW()`,
+       ON CONFLICT (email) DO UPDATE SET organization_slug = $3, role = 'employee', firebase_uid = COALESCE($2, grill_users.firebase_uid), updated_at = NOW()`,
       [email, authUserId.toString(), grillUser.orgSlug]
     );
 
+    const employeeResult = await grillPool.query(
+      `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
+       RETURNING id`,
+      [
+        grillUser.orgSlug,
+        name.trim(),
+        cargo || 'Garçom',
+        avatarUrl || null,
+        corCargo || null,
+      ]
+    );
+
     console.log(`[Convex Emu] Employee Account created: ${username} / ${email} (Auth ID: ${authUserId})`);
-    return { uid: authUserId.toString() };
+    return {
+      uid: authUserId.toString(),
+      employeeId: employeeResult.rows[0].id,
+      username: username.toLowerCase().trim(),
+      email,
+      role: roleInAuth,
+    };
   },
 
   'adminAuth:changeEmployeePassword': async (req, args) => {

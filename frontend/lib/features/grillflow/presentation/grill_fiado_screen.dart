@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_header.dart';
-import '../../../../core/network/convex_client.dart';
+import '../../../core/network/convex_client.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 

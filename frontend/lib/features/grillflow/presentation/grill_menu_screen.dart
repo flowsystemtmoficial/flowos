@@ -2,8 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
+import 'widgets/grill_page_scaffold.dart';
 
 
 class GrillMenuScreen extends StatelessWidget {
@@ -11,9 +11,7 @@ class GrillMenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FlowBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
+    return GrillPageScaffold(
         appBar: FlowHeader(
         title: 'Gerenciar Cardápio',
         icon: Icons.restaurant_menu,
@@ -21,13 +19,7 @@ class GrillMenuScreen extends StatelessWidget {
         leading: Builder(
           builder: (context) => IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/grillflow/gerenciar');
-              }
-            },
+            onPressed: () => grillPopOrHome(context),
           ),
         ),
         actions: [
@@ -74,7 +66,7 @@ class GrillMenuScreen extends StatelessWidget {
           ),
         ),
       ),
-    ));
+    );
   }
 
   Widget _buildLinkCard({

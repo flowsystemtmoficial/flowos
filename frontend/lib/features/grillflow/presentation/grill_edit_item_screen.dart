@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/theme/flow_background.dart';
 import '../../../core/auth/auth_service.dart';
 import 'providers/grill_menu_provider.dart';
 
@@ -70,8 +69,7 @@ class _GrillEditItemScreenState extends ConsumerState<GrillEditItemScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FlowBackground(
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
@@ -114,7 +112,6 @@ class _GrillEditItemScreenState extends ConsumerState<GrillEditItemScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 

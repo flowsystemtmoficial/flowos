@@ -133,6 +133,16 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                     imagePath: 'assets/capas/grillflow/mesas.png',
                   ),
                   _buildLinkCard(
+                    title: 'Equipe',
+                    subtitle: 'Gerencie seus funcionários',
+                    icon: Icons.people_outline,
+                    color: grillSecondary(context),
+                    onTap: () {
+                      context.go('/grillflow/equipe');
+                    },
+                    imagePath: 'assets/capas/grillflow/equipe.png',
+                  ),
+                  _buildLinkCard(
                     title: 'Comandas',
                     subtitle: 'Gerencie comandas e pedidos',
                     icon: Icons.receipt_long_outlined,
@@ -149,16 +159,6 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                     color: grillSecondary(context),
                     onTap: _navigateToCardapio,
                     imagePath: 'assets/capas/grillflow/cardapio.png',
-                  ),
-                  _buildLinkCard(
-                    title: 'Equipe',
-                    subtitle: 'Gerencie seus funcionários',
-                    icon: Icons.people_outline,
-                    color: Colors.purpleAccent,
-                    onTap: () {
-                      context.push('/grillflow/equipe');
-                    },
-                    imagePath: 'assets/capas/grillflow/equipe.png',
                   ),
                   _buildLinkCard(
                     title: 'Caixa',

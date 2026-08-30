@@ -1,22 +1,38 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../grill_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/auth/auth_provider.dart';
+import '../../../../core/utils/url_helper.dart';
+import '../../../../grillflow/core/config/client_config.dart' as grill_config;
+
 const _kTextSec = Color(0xFFC5C6C7);
 const _kSurface = Color(0xFF1F2833);
-const _kSurfaceHigh = Color(0xFF2A3644);
 
 final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
+String _resolveEstablishmentName(AppConfig config, Map<String, dynamic>? userContext) {
+  if (grill_config.ClientConfig.isCustomClient &&
+      grill_config.ClientConfig.appName.isNotEmpty) {
+    return grill_config.ClientConfig.appName;
+  }
+  final org = userContext?['organization'] as Map<String, dynamic>?;
+  final orgName = org?['name'] as String?;
+  if (orgName != null && orgName.isNotEmpty) return orgName;
+  if (config.appName.isNotEmpty) return config.appName;
+  return 'GrillFlow';
+}
+
 /// Barra de status no topo do painel esquerdo (Mapa do Salão)
-class GrillSalaoHeader extends StatelessWidget {
+class GrillSalaoHeader extends ConsumerWidget {
   final double faturamentoDia;
   final int mesasOcupadas;
   final int mesasFechando;
   final int totalMesas;
-  final String nomeEstabelecimento;
 
   const GrillSalaoHeader({
     super.key,
@@ -24,14 +40,80 @@ class GrillSalaoHeader extends StatelessWidget {
     required this.mesasOcupadas,
     required this.mesasFechando,
     required this.totalMesas,
-    required this.nomeEstabelecimento,
   });
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _brandIcon(BuildContext context, AppConfig config) {
+    final primary = config.primaryColor;
+    final secondary = grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : const Color(0xFFFF6B35);
+    final logoUrl = grill_config.ClientConfig.logoUrl;
+
+    if (grill_config.ClientConfig.isCustomClient && logoUrl.isNotEmpty) {
+      return Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: primary.withValues(alpha: 0.35)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Image.network(
+              normalizeUrl(logoUrl),
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => _defaultBrandIcon(primary, secondary),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return _defaultBrandIcon(primary, secondary);
+  }
+
+  Widget _defaultBrandIcon(Color primary, Color secondary) {
     return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [primary, secondary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: primary.withValues(alpha: 0.4),
+            blurRadius: 10,
+            spreadRadius: 0,
+          ),
+        ],
+      ),
+      child: const Icon(
+        Icons.local_fire_department,
+        color: Colors.white,
+        size: 22,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(appConfigProvider);
+    final userContext = ref.watch(userContextProvider).valueOrNull;
+    final establishmentName = _resolveEstablishmentName(config, userContext);
+    final subtitle = config.isWhiteLabel ? 'Mapa do Salão' : 'Mapa do Salão — PDV';
+
+    return SafeArea(
+      bottom: false,
+      child: Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.2),
         border: const Border(
@@ -49,39 +131,16 @@ class GrillSalaoHeader extends StatelessWidget {
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white70),
-                onPressed: () => context.go('/grillflow/command-center'),
+                onPressed: () => grillPopOrHome(context),
                 tooltip: 'Voltar ao Command Center',
               ),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [grillPrimary(context), Color(0xFFFF6B35)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: grillPrimary(context).withValues(alpha: 0.4),
-                      blurRadius: 10,
-                      spreadRadius: 0,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.local_fire_department,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
+              _brandIcon(context, config),
               const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    nomeEstabelecimento,
+                    establishmentName,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 17,
@@ -89,9 +148,9 @@ class GrillSalaoHeader extends StatelessWidget {
                       letterSpacing: -0.3,
                     ),
                   ),
-                  const Text(
-                    'Mapa do Salão — PDV',
-                    style: TextStyle(
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
                       color: _kTextSec,
                       fontSize: 11,
                     ),
@@ -134,6 +193,7 @@ class GrillSalaoHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
