@@ -12,6 +12,15 @@ String? _parseProductImageUrl(dynamic raw) {
   return normalized.isEmpty ? null : normalized;
 }
 
+double _readDouble(dynamic raw, [double fallback = 0]) {
+  if (raw == null) return fallback;
+  if (raw is num) return raw.toDouble();
+  if (raw is String) {
+    return double.tryParse(raw.replaceAll(',', '.')) ?? fallback;
+  }
+  return fallback;
+}
+
 class Produto {
   final String id;
   final String nome;
@@ -40,12 +49,12 @@ class Produto {
       id: map['_id'] as String? ?? '',
       nome: map['nome'] as String? ?? '',
       descricao: map['descricao'] as String? ?? '',
-      preco: (map['preco'] as num?)?.toDouble() ?? 0.0,
+      preco: _readDouble(map['preco']),
       categoria: map['categoria'] as String? ?? '',
       imageUrl: _parseProductImageUrl(map['imageUrl']),
-      estoqueAtual: (map['estoqueAtual'] as num?)?.toDouble() ?? 0,
-      estoqueMinimo: (map['estoqueMinimo'] as num?)?.toDouble() ?? 0,
-      custo: (map['custo'] as num?)?.toDouble() ?? 0,
+      estoqueAtual: _readDouble(map['estoqueAtual']),
+      estoqueMinimo: _readDouble(map['estoqueMinimo']),
+      custo: _readDouble(map['custo']),
     );
   }
 }
@@ -59,17 +68,13 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
   }
 
   Future<List<Produto>> _fetchFromVps() async {
-    try {
-      final orgSlug = await ref.read(grillOrgSlugProvider.future);
-      if (orgSlug == null) return [];
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return [];
 
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
-      final List<dynamic> raw = result as List<dynamic>? ?? [];
-      return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
-    } catch (e) {
-      return [];
-    }
+    final convex = ref.read(convexClientProvider);
+    final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
+    final List<dynamic> raw = result as List<dynamic>? ?? [];
+    return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
   }
 
   Future<void> recarregar() async {

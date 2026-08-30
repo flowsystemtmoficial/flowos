@@ -31,7 +31,11 @@ final grillOrgSlugProvider = FutureProvider<String?>((ref) async {
     final ctx = await convex.query('grill:getUserContext', <String, dynamic>{});
     if (ctx == null) return null;
     final org = ctx['organization'] as Map<String, dynamic>?;
-    return org?['slug'] as String?;
+    final orgSlug = org?['slug'] as String?;
+    if (orgSlug != null && orgSlug.isNotEmpty) return orgSlug;
+    final authOrgSlug = ctx['orgSlug'] as String?;
+    if (authOrgSlug != null && authOrgSlug.isNotEmpty) return authOrgSlug;
+    return null;
   } catch (e) {
     return null;
   }

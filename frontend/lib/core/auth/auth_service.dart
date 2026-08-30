@@ -53,6 +53,8 @@ class AuthUser {
   bool get isFlowOsAdmin => role == 'flowos_admin';
   bool get isBarberAdmin  => role == 'barber_admin';
   bool get isGrillAdmin   => role == 'grill_admin';
+  bool get isGrillGarcom  => role == 'grill_garcom';
+  bool get isGrillCaixa   => role == 'grill_caixa';
   bool get isTrackerAdmin => role == 'tracker_admin';
   bool get isTrackerClientOnly => role == 'tracker_client';
   bool get isFitflowAdmin => role == 'fitflow_admin';

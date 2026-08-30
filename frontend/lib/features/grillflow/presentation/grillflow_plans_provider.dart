@@ -12,11 +12,10 @@ enum GrillOsPlan {
 /// Rotas liberadas no Plano Básico do GrillFlow.
 const kGrillBasicPlanRoutes = [
   '/grillflow/mesas',
-  '/grillflow/balcao',
+  '/grillflow/caixa',
   '/grillflow/delivery',
   '/grillflow/cardapio',
   '/grillflow/equipe',
-  '/grillflow/caixa',
   '/grillflow/financeiro',
   '/grillflow/retaguarda',
   '/grillflow/plans',
@@ -28,7 +27,7 @@ const kGrillDefaultPremiumPrice = 99.90;
 class GrillOsPlanNotifier extends StateNotifier<GrillOsPlan> {
   final Ref _ref;
 
-  GrillOsPlanNotifier(this._ref) : super(GrillOsPlan.allAccess) {
+  GrillOsPlanNotifier(this._ref) : super(GrillOsPlan.pdvOnly) {
     _loadPlan();
   }
 
@@ -43,56 +42,33 @@ class GrillOsPlanNotifier extends StateNotifier<GrillOsPlan> {
       final prefs = await SharedPreferences.getInstance();
 
       if (currentUser != null) {
-        final userContext = _ref.read(userContextProvider).value;
-        if (userContext != null &&
-            userContext['user'] != null &&
-            userContext['user']['grillOsPlan'] != null) {
-          final planStr = userContext['user']['grillOsPlan'] as String;
-          state = GrillOsPlan.values.firstWhere(
-            (e) => e.toString() == planStr,
-            orElse: () => GrillOsPlan.allAccess,
-          );
-          return;
-        }
-
         final emailKey = getPlanKey(currentUser.email);
-        final planStr = prefs.getString(emailKey);
-        if (planStr != null) {
-          state = GrillOsPlan.values.firstWhere(
-            (e) => e.toString() == planStr,
-            orElse: () => GrillOsPlan.allAccess,
-          );
-          return;
-        }
+        await prefs.setString(emailKey, GrillOsPlan.pdvOnly.toString());
       }
-
-      final planStr = prefs.getString(_kPlanKey);
-      if (planStr != null) {
-        state = GrillOsPlan.values.firstWhere(
-          (e) => e.toString() == planStr,
-          orElse: () => GrillOsPlan.allAccess,
-        );
-      }
-    } catch (_) {}
+      await prefs.setString(_kPlanKey, GrillOsPlan.pdvOnly.toString());
+      state = GrillOsPlan.pdvOnly;
+    } catch (_) {
+      state = GrillOsPlan.pdvOnly;
+    }
   }
 
   Future<void> setPlan(GrillOsPlan plan) async {
-    state = plan;
+    state = GrillOsPlan.pdvOnly;
     try {
       final currentUser = _ref.read(currentUserProvider);
       final prefs = await SharedPreferences.getInstance();
 
       if (currentUser != null) {
         final emailKey = getPlanKey(currentUser.email);
-        await prefs.setString(emailKey, plan.toString());
+        await prefs.setString(emailKey, GrillOsPlan.pdvOnly.toString());
       }
-      await prefs.setString(_kPlanKey, plan.toString());
+      await prefs.setString(_kPlanKey, GrillOsPlan.pdvOnly.toString());
       _ref.invalidate(userContextProvider);
     } catch (_) {}
   }
 
   void forceState(GrillOsPlan plan) {
-    state = plan;
+    state = GrillOsPlan.pdvOnly;
   }
 }
 
@@ -103,16 +79,9 @@ final grillOsPlanProvider =
   final notifier = GrillOsPlanNotifier(ref);
 
   if (userContextAsync.valueOrNull != null) {
-    final planStr = userContextAsync.value!['user']?['grillOsPlan'] as String?;
-    if (planStr != null) {
-      final plan = GrillOsPlan.values.firstWhere(
-        (e) => e.toString() == planStr,
-        orElse: () => GrillOsPlan.allAccess,
-      );
-      Future.microtask(() {
-        if (notifier.mounted) notifier.forceState(plan);
-      });
-    }
+    Future.microtask(() {
+      if (notifier.mounted) notifier.forceState(GrillOsPlan.pdvOnly);
+    });
   }
   return notifier;
 });

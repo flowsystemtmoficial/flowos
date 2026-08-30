@@ -186,11 +186,20 @@ export async function getGrillUserFromRequest(req) {
       accessRow?.organization_slug ||
       resolvedHeaderSlug ||
       null;
-    const role =
-      result.rows[0]?.role ||
-      authRow?.role ||
-      accessRow?.role ||
-      null;
+
+    const authRole = authRow?.role || accessRow?.role || null;
+    const grillRole = result.rows[0]?.role || null;
+    let role = authRole;
+    if (!role || role === 'employee') {
+      if (grillRole === 'admin') {
+        role = 'grill_admin';
+      } else if (grillRole && grillRole !== 'employee') {
+        role = grillRole;
+      }
+    }
+    if (authRole && (authRole.startsWith('grill_') || authRole === 'flowos_admin')) {
+      role = authRole;
+    }
 
     if (result.rows.length === 0 && !authRow && !resolvedHeaderSlug) {
       return { email, orgSlug: null, role: null };

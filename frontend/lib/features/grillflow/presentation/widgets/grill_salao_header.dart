@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/auth/auth_provider.dart';
+import '../../../../core/auth/auth_service.dart';
+import '../../core/grill_access.dart';
 import '../../../../core/utils/url_helper.dart';
 import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 
@@ -105,6 +107,8 @@ class GrillSalaoHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(appConfigProvider);
+    final userRole = ref.watch(currentUserProvider)?.role;
+    final isGarcom = userRole == 'grill_garcom';
     final userContext = ref.watch(userContextProvider).valueOrNull;
     final establishmentName = _resolveEstablishmentName(config, userContext);
     final subtitle = config.isWhiteLabel ? 'Mapa do Salão' : 'Mapa do Salão — PDV';
@@ -129,11 +133,12 @@ class GrillSalaoHeader extends ConsumerWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white70),
-                onPressed: () => grillPopOrHome(context),
-                tooltip: 'Voltar ao Command Center',
-              ),
+              if (!isGarcom)
+                IconButton(
+                  icon: const Icon(Icons.arrow_back, color: Colors.white70),
+                  onPressed: () => grillPopOrHome(context, homeRoute: grillHomeRouteForRole(userRole)),
+                  tooltip: 'Voltar ao Command Center',
+                ),
               _brandIcon(context, config),
               const SizedBox(width: 12),
               Column(

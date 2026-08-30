@@ -39,50 +39,12 @@ class GrillPromoCarousel extends ConsumerWidget {
       _operationsSlide(
         primary: primary,
         reportsAsync: reportsAsync,
+        menuAsync: menuAsync,
         occupiedTables: occupiedTables,
         totalTables: totalTables,
         currency: currency,
       ),
       GrillCaixaCarouselCard(primary: primary, secondary: secondary),
-      reportsAsync.when(
-        loading: () => _slideShell(primary, 'Ticket Médio', '...', Icons.receipt_long_outlined),
-        error: (_, __) => _slideShell(primary, 'Ticket Médio', '—', Icons.receipt_long_outlined),
-        data: (data) => _slideShell(
-          primary,
-          'Ticket Médio',
-          currency.format(data.ticketMedio),
-          Icons.receipt_long_outlined,
-        ),
-      ),
-      reportsAsync.when(
-        loading: () => _slideShell(primary, 'Mix de Vendas', '...', Icons.local_fire_department_outlined),
-        error: (_, __) => _slideShell(primary, 'Mix de Vendas', '—', Icons.local_fire_department_outlined),
-        data: (data) {
-          final total = data.categoryCarnes + data.categoryBebidas + data.categoryExtras;
-          final carnesPct = total > 0 ? (data.categoryCarnes / total * 100).round() : 0;
-          return _slideShell(
-            primary,
-            'Mix de Vendas',
-            '$carnesPct% carnes',
-            Icons.local_fire_department_outlined,
-            subtitle: 'Bebidas ${total > 0 ? (100 - carnesPct) : 0}%',
-          );
-        },
-      ),
-      menuAsync.when(
-        loading: () => _slideShell(primary, 'Estoque', '...', Icons.inventory_2_outlined),
-        error: (_, __) => _slideShell(primary, 'Estoque', '—', Icons.inventory_2_outlined),
-        data: (produtos) {
-          final low = produtos.where((p) => p.estoqueMinimo > 0 && p.estoqueAtual <= p.estoqueMinimo).length;
-          return _slideShell(
-            primary,
-            'Alertas Estoque',
-            low > 0 ? '$low item(ns)' : 'OK',
-            Icons.inventory_2_outlined,
-            subtitle: low > 0 ? 'Estoque abaixo do mínimo' : 'Níveis normais',
-          );
-        },
-      ),
     ];
 
     return SizedBox(
@@ -104,6 +66,7 @@ class GrillPromoCarousel extends ConsumerWidget {
   Widget _operationsSlide({
     required Color primary,
     required AsyncValue<StrategicData> reportsAsync,
+    required AsyncValue<List<Produto>> menuAsync,
     required int occupiedTables,
     required int totalTables,
     required NumberFormat currency,
@@ -141,45 +104,90 @@ class GrillPromoCarousel extends ConsumerWidget {
               ),
             ],
           ),
-          const Spacer(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: reportsAsync.when(
-                  loading: () => _metricColumn(
-                    label: 'Faturamento',
-                    value: '...',
-                    subtitle: null,
-                  ),
-                  error: (_, __) => _metricColumn(
-                    label: 'Faturamento',
-                    value: '—',
-                    subtitle: 'Indisponível',
-                  ),
-                  data: (data) => _metricColumn(
-                    label: 'Faturamento',
-                    value: currency.format(data.totalRevenue),
-                    subtitle: '${data.customersServed} clientes',
+          const SizedBox(height: 14),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: reportsAsync.when(
+                          loading: () => _metricColumn(label: 'Faturamento', value: '...'),
+                          error: (_, __) => _metricColumn(
+                            label: 'Faturamento',
+                            value: '—',
+                            subtitle: 'Indisponível',
+                          ),
+                          data: (data) => _metricColumn(
+                            label: 'Faturamento',
+                            value: currency.format(data.totalRevenue),
+                            subtitle: '${data.customersServed} clientes',
+                          ),
+                        ),
+                      ),
+                      _metricDivider(),
+                      Expanded(
+                        child: _metricColumn(
+                          label: 'Mesas Ocupadas',
+                          value: mesasLabel,
+                          subtitle: 'Salão em tempo real',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              Container(
-                width: 1,
-                height: 52,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                color: Colors.white.withValues(alpha: 0.12),
-              ),
-              Expanded(
-                child: _metricColumn(
-                  label: 'Mesas Ocupadas',
-                  value: mesasLabel,
-                  subtitle: 'Salão em tempo real',
+                const SizedBox(height: 10),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: reportsAsync.when(
+                          loading: () => _metricColumn(label: 'Ticket Médio', value: '...'),
+                          error: (_, __) => _metricColumn(label: 'Ticket Médio', value: '—'),
+                          data: (data) => _metricColumn(
+                            label: 'Ticket Médio',
+                            value: currency.format(data.ticketMedio),
+                          ),
+                        ),
+                      ),
+                      _metricDivider(),
+                      Expanded(
+                        child: menuAsync.when(
+                          loading: () => _metricColumn(label: 'Alertas Estoque', value: '...'),
+                          error: (_, __) => _metricColumn(label: 'Alertas Estoque', value: '—'),
+                          data: (produtos) {
+                            final low = produtos
+                                .where((p) => p.estoqueMinimo > 0 && p.estoqueAtual <= p.estoqueMinimo)
+                                .length;
+                            return _metricColumn(
+                              label: 'Alertas Estoque',
+                              value: low > 0 ? '$low item(ns)' : 'OK',
+                              subtitle: low > 0 ? 'Abaixo do mínimo' : 'Níveis normais',
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _metricDivider() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: VerticalDivider(
+        width: 1,
+        thickness: 1,
+        color: Colors.white.withValues(alpha: 0.12),
       ),
     );
   }
@@ -207,7 +215,7 @@ class GrillPromoCarousel extends ConsumerWidget {
           value,
           style: GoogleFonts.inter(
             color: Colors.white,
-            fontSize: 22,
+            fontSize: 18,
             fontWeight: FontWeight.bold,
             height: 1.1,
           ),
@@ -224,65 +232,6 @@ class GrillPromoCarousel extends ConsumerWidget {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _slideShell(
-    Color primary,
-    String title,
-    String value,
-    IconData icon, {
-    String? subtitle,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF16161C),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: primary.withValues(alpha: 0.25)),
-        boxShadow: [
-          BoxShadow(
-            color: primary.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: primary, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            value,
-            style: GoogleFonts.inter(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              style: GoogleFonts.inter(color: Colors.white38, fontSize: 11),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

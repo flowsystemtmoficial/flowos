@@ -160,7 +160,7 @@ class _GrillCaixaCarouselCardState extends ConsumerState<GrillCaixaCarouselCard>
               if (isOpen) ...[
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => context.go('/grillflow/caixa'),
+                    onPressed: () => context.go('/grillflow/caixa?tab=vendas'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white70,
                       side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
@@ -168,7 +168,7 @@ class _GrillCaixaCarouselCardState extends ConsumerState<GrillCaixaCarouselCard>
                       visualDensity: VisualDensity.compact,
                     ),
                     child: Text(
-                      'Detalhes',
+                      'Vender',
                       style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600),
                     ),
                   ),

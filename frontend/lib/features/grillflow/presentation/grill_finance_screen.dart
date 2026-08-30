@@ -1,21 +1,18 @@
 import 'dart:ui' as dart_ui;
 import 'package:flutter/material.dart';
-import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-
-import '../../../core/config/app_config.dart';
 
 import '../../../core/widgets/flow_header.dart';
 import 'grill_theme.dart';
 import 'providers/grill_finance_provider.dart';
 import 'providers/grill_reports_provider.dart';
+import 'widgets/grill_page_scaffold.dart';
 
-const _kBackground = Color(0xFF0B0C10);
-const _kSurface = Color(0xFF1F2833);
-const _kGreen = Color(0xFF00E676);
+const _kExpense = Color(0xFFFF5252);
 
 class GrillFinanceScreen extends ConsumerStatefulWidget {
   const GrillFinanceScreen({super.key});
@@ -41,12 +38,14 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     final primary = grillPrimary(context);
     final secondary = grillSecondary(context);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: const FlowHeader(
+    return GrillPageScaffold(
+      appBar: FlowHeader(
         title: 'Financeiro',
         icon: Icons.account_balance_wallet_rounded,
-        automaticallyImplyLeading: false,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white70),
+          onPressed: () => grillPopOrHome(context),
+        ),
       ),
       body: financeState.when(
         data: (financeData) => RefreshIndicator(
@@ -54,22 +53,26 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
           color: primary,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildHeroCard(financeData),
-                const SizedBox(height: 24),
+                _buildHeroCard(financeData, primary, secondary),
+                const SizedBox(height: 28),
                 reportsState.when(
                   data: (strategic) => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _buildKpiRow(strategic),
-                      const SizedBox(height: 24),
+                      _SectionHeader(eyebrow: 'HOJE', title: 'Indicadores', primary: primary),
+                      const SizedBox(height: 14),
+                      _buildKpiRow(strategic, primary),
+                      const SizedBox(height: 28),
+                      _SectionHeader(eyebrow: 'ANÁLISE', title: 'Gráficos', primary: primary),
+                      const SizedBox(height: 14),
                       _buildSalesChart(strategic, primary, secondary),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                       _buildCategoryChart(strategic, primary, secondary),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 28),
                     ],
                   ),
                   loading: () => Padding(
@@ -78,25 +81,37 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                   ),
                   error: (_, __) => const SizedBox.shrink(),
                 ),
-                _buildBarChart(financeData),
-                const SizedBox(height: 32),
-                _buildRecentTransactions(financeData),
-                const SizedBox(height: 32),
-                _buildReportsSection(context, ref),
-                const SizedBox(height: 32),
-                _buildQuickLinks(context, ref),
-                const SizedBox(height: 120),
+                _SectionHeader(eyebrow: 'SEMANA', title: 'Receitas vs Despesas', primary: primary),
+                const SizedBox(height: 14),
+                _buildBarChart(financeData, primary),
+                const SizedBox(height: 28),
+                _SectionHeader(eyebrow: 'MOVIMENTO', title: 'Transações Recentes', primary: primary),
+                const SizedBox(height: 14),
+                _buildRecentTransactions(financeData, primary),
+                const SizedBox(height: 28),
+                _buildReportsSection(context, ref, primary),
+                const SizedBox(height: 28),
+                _buildQuickLinks(context, primary, secondary),
               ],
             ),
           ),
         ),
-        loading: () => const Center(child: CircularProgressIndicator(color: _kGreen)),
-        error: (err, stack) => Center(child: Text('Erro ao carregar finanças: $err', style: const TextStyle(color: Colors.white))),
+        loading: () => Center(child: CircularProgressIndicator(color: primary)),
+        error: (err, stack) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Erro ao carregar finanças: $err',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildKpiRow(StrategicData data) {
+  Widget _buildKpiRow(StrategicData data, Color primary) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isMobile = constraints.maxWidth < 600;
@@ -105,17 +120,17 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
             children: [
               Row(
                 children: [
-                  Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue))),
-                  const SizedBox(width: 16),
-                  Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio))),
+                  Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue), primary)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio), primary)),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: _buildKpiCard('Clientes', '${data.customersServed}')),
-                  const SizedBox(width: 16),
-                  Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min')),
+                  Expanded(child: _buildKpiCard('Clientes', '${data.customersServed}', primary)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', primary)),
                 ],
               ),
             ],
@@ -123,76 +138,67 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         }
         return Row(
           children: [
-            Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue))),
-            const SizedBox(width: 16),
-            Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio))),
-            const SizedBox(width: 16),
-            Expanded(child: _buildKpiCard('Clientes Atendidos', '${data.customersServed}')),
-            const SizedBox(width: 16),
-            Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min')),
+            Expanded(child: _buildKpiCard('Faturamento (Hoje)', _currencyFormat.format(data.totalRevenue), primary)),
+            const SizedBox(width: 12),
+            Expanded(child: _buildKpiCard('Ticket Médio', _currencyFormat.format(data.ticketMedio), primary)),
+            const SizedBox(width: 12),
+            Expanded(child: _buildKpiCard('Clientes Atendidos', '${data.customersServed}', primary)),
+            const SizedBox(width: 12),
+            Expanded(child: _buildKpiCard('Tempo de Mesa', '45 min', primary)),
           ],
         );
       },
     );
   }
 
-  Widget _buildKpiCard(String title, String value) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFF161B22).withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+  Widget _buildKpiCard(String title, String value, Color primary) {
+    return _GlassCard(
+      borderColor: primary.withValues(alpha: 0.2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: GoogleFonts.inter(
+              color: Colors.white54,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(color: Colors.white54, fontSize: 13, fontWeight: FontWeight.w600),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                value,
-                style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-            ],
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: GoogleFonts.inter(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
   Widget _buildSalesChart(StrategicData data, Color primary, Color secondary) {
     final maxSales = data.salesByHour.reduce((a, b) => a > b ? a : b);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          height: 300,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF161B22).withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Pico de Vendas por Hora',
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: LineChart(
+    return _GlassCard(
+      borderColor: primary.withValues(alpha: 0.2),
+      padding: const EdgeInsets.all(20),
+      child: SizedBox(
+        height: 260,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pico de Vendas por Hora',
+              style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+            Expanded(
+              child: LineChart(
                   LineChartData(
                     gridData: FlGridData(
                       show: true,
@@ -269,33 +275,25 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
             ],
           ),
         ),
-      ),
     );
   }
 
   Widget _buildCategoryChart(StrategicData data, Color primary, Color secondary) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          height: 300,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF161B22).withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Faturamento por Categoria',
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: Row(
+    return _GlassCard(
+      borderColor: primary.withValues(alpha: 0.2),
+      padding: const EdgeInsets.all(20),
+      child: SizedBox(
+        height: 260,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Faturamento por Categoria',
+              style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+            Expanded(
+              child: Row(
                   children: [
                     Expanded(
                       flex: 2,
@@ -326,7 +324,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                                     ),
                                   if (data.categoryExtras > 0)
                                     PieChartSectionData(
-                                      color: Colors.blueAccent,
+                                      color: Colors.white.withValues(alpha: 0.35),
                                       value: data.categoryExtras,
                                       title: '${(data.categoryExtras / data.totalRevenue * 100).toStringAsFixed(0)}%',
                                       radius: 40,
@@ -346,7 +344,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                           const SizedBox(height: 8),
                           _Indicator(color: secondary, text: 'Bebidas'),
                           const SizedBox(height: 8),
-                          const _Indicator(color: Colors.blueAccent, text: 'Extras'),
+                          _Indicator(color: Colors.white.withValues(alpha: 0.35), text: 'Extras'),
                         ],
                       ),
                     ),
@@ -356,32 +354,34 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
             ],
           ),
         ),
-      ),
     );
   }
 
-  Widget _buildQuickLinks(BuildContext context, WidgetRef ref) {
-    final primary = ref.watch(appConfigProvider).primaryColor;
+  Widget _buildQuickLinks(BuildContext context, Color primary, Color secondary) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Gestão PDV', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
+        _SectionHeader(eyebrow: 'PDV', title: 'Gestão Rápida', primary: primary),
+        const SizedBox(height: 14),
         Row(
           children: [
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => context.push('/grillflow/fiado'),
-                icon: Icon(Icons.account_balance_outlined, color: primary),
-                label: const Text('Fiado', style: TextStyle(color: Colors.white)),
+              child: _QuickLinkTile(
+                label: 'Fiado',
+                icon: Icons.account_balance_outlined,
+                primary: primary,
+                secondary: secondary,
+                onTap: () => context.push('/grillflow/fiado'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => context.push('/grillflow/estoque'),
-                icon: Icon(Icons.inventory_2_outlined, color: primary),
-                label: const Text('Estoque', style: TextStyle(color: Colors.white)),
+              child: _QuickLinkTile(
+                label: 'Estoque',
+                icon: Icons.inventory_2_outlined,
+                primary: primary,
+                secondary: secondary,
+                onTap: () => context.push('/grillflow/estoque'),
               ),
             ),
           ],
@@ -390,9 +390,8 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildReportsSection(BuildContext context, WidgetRef ref) {
-    final appConfig = ref.watch(appConfigProvider);
-    final primaryColor = appConfig.primaryColor;
+  Widget _buildReportsSection(BuildContext context, WidgetRef ref, Color primary) {
+    final primaryColor = primary;
 
     final reports = [
       {'title': 'Relatório de Vendas', 'icon': Icons.point_of_sale, 'type': 'sales'},
@@ -409,11 +408,8 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Relatórios',
-          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 16),
+        _SectionHeader(eyebrow: 'EXPORTAR', title: 'Relatórios', primary: primary),
+        const SizedBox(height: 14),
         LayoutBuilder(
           builder: (context, constraints) {
             int crossAxisCount = 2;
@@ -451,7 +447,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildHeroCard(FinanceData data) {
+  Widget _buildHeroCard(FinanceData data, Color primary, Color secondary) {
     final double margemLiquida = data.totalRevenue > 0
         ? ((data.totalRevenue - data.totalExpenses) / data.totalRevenue) * 100
         : 0;
@@ -459,16 +455,21 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0A3D2F), Color(0xFF075E4D), Color(0xFF1A8C6F)],
+        gradient: LinearGradient(
           begin: Alignment.bottomLeft,
           end: Alignment.topRight,
+          colors: [
+            primary.withValues(alpha: 0.42),
+            secondary.withValues(alpha: 0.22),
+            const Color(0xFF09090B),
+          ],
         ),
+        border: Border.all(color: primary.withValues(alpha: 0.35)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF075E4D).withValues(alpha: 0.4),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
+            color: primary.withValues(alpha: 0.22),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -477,38 +478,81 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Saldo em Caixa',
-                style: TextStyle(color: Colors.white70, fontSize: 16, fontWeight: FontWeight.w500),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: primary.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  'RESUMO FINANCEIRO',
+                  style: GoogleFonts.inter(
+                    color: primary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
               ),
+              const Spacer(),
               IconButton(
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
-                icon: const Icon(Icons.refresh, color: Colors.white70, size: 20),
+                icon: Icon(Icons.refresh_rounded, color: Colors.white.withValues(alpha: 0.7), size: 20),
                 onPressed: _refreshAll,
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Text(
-            _currencyFormat.format(data.balance),
-            style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold, letterSpacing: -1),
+            'Saldo em Caixa',
+            style: GoogleFonts.inter(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500),
           ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildMiniKpi('Receitas (Mês)', _currencyFormat.format(data.totalRevenue), true),
-              Container(width: 1, height: 40, color: Colors.white24),
-              _buildMiniKpi('Despesas (Mês)', _currencyFormat.format(data.totalExpenses), false),
-              Container(width: 1, height: 40, color: Colors.white24),
-              _buildMiniKpi('Margem Líquida', '${margemLiquida.toStringAsFixed(1)}%', margemLiquida >= 0),
-            ],
+          const SizedBox(height: 6),
+          ShaderMask(
+            shaderCallback: (bounds) => LinearGradient(colors: [Colors.white, secondary]).createShader(bounds),
+            blendMode: BlendMode.srcIn,
+            child: Text(
+              _currencyFormat.format(data.balance),
+              style: GoogleFonts.inter(
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -1,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _buildMiniKpi('Receitas (Mês)', _currencyFormat.format(data.totalRevenue), true)),
+                _heroDivider(),
+                Expanded(child: _buildMiniKpi('Despesas (Mês)', _currencyFormat.format(data.totalExpenses), false)),
+                _heroDivider(),
+                Expanded(child: _buildMiniKpi('Margem Líquida', '${margemLiquida.toStringAsFixed(1)}%', margemLiquida >= 0)),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _heroDivider() {
+    return Container(
+      width: 1,
+      height: 36,
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      color: Colors.white.withValues(alpha: 0.15),
     );
   }
 
@@ -535,39 +579,33 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
 
 
 
-  Widget _buildBarChart(FinanceData data) {
+  Widget _buildBarChart(FinanceData data, Color primary) {
     double maxY = 100;
     for (var i = 0; i < 7; i++) {
       if (data.incomeChart[i] > maxY) maxY = data.incomeChart[i];
       if (data.expenseChart[i] > maxY) maxY = data.expenseChart[i];
     }
-    // Add 20% padding
     maxY = maxY * 1.2;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: 320,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: const Color(0xFF161B22).withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-        ),
+    return _GlassCard(
+      borderColor: primary.withValues(alpha: 0.2),
+      padding: const EdgeInsets.all(20),
+      child: SizedBox(
+        height: 300,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Row(
               children: [
+                Icon(Icons.bar_chart_rounded, color: primary, size: 18),
+                const SizedBox(width: 8),
                 Text(
-                  'Receitas vs Despesas (Semana)',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  'Comparativo Semanal',
+                  style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                 ),
-                Icon(Icons.more_horiz, color: Colors.white54),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Expanded(
               child: BarChart(
                 BarChartData(
@@ -580,7 +618,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                       sideTitles: SideTitles(
                         showTitles: true,
                         getTitlesWidget: (double value, TitleMeta meta) {
-                          const style = TextStyle(color: Colors.white54, fontWeight: FontWeight.bold, fontSize: 12);
+                          const style = TextStyle(color: Colors.white54, fontWeight: FontWeight.bold, fontSize: 11);
                           String text = switch (value.toInt()) {
                             0 => 'Seg',
                             1 => 'Ter',
@@ -608,17 +646,17 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                     },
                   ),
                   borderData: FlBorderData(show: false),
-                  barGroups: List.generate(7, (i) => _makeGroupData(i, data.incomeChart[i], data.expenseChart[i])),
+                  barGroups: List.generate(7, (i) => _makeGroupData(i, data.incomeChart[i], data.expenseChart[i], primary)),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            const Row(
+            const SizedBox(height: 12),
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _Indicator(color: _kGreen, text: 'Receitas'),
-                SizedBox(width: 16),
-                _Indicator(color: Colors.redAccent, text: 'Despesas'),
+                _Indicator(color: primary, text: 'Receitas'),
+                const SizedBox(width: 16),
+                const _Indicator(color: _kExpense, text: 'Despesas'),
               ],
             ),
           ],
@@ -627,19 +665,19 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
-  BarChartGroupData _makeGroupData(int x, double income, double expense) {
+  BarChartGroupData _makeGroupData(int x, double income, double expense, Color primary) {
     return BarChartGroupData(
       x: x,
       barRods: [
         BarChartRodData(
           toY: income,
-          color: _kGreen,
+          color: primary,
           width: 8,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
         ),
         BarChartRodData(
           toY: expense,
-          color: Colors.redAccent,
+          color: _kExpense,
           width: 8,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
         ),
@@ -647,35 +685,34 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
-  Widget _buildRecentTransactions(FinanceData data) {
+  Widget _buildRecentTransactions(FinanceData data, Color primary) {
     if (data.recentTransactions.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
+      return _GlassCard(
+        borderColor: primary.withValues(alpha: 0.15),
         child: Center(
-          child: Text('Nenhuma transação recente.', style: TextStyle(color: Colors.white54)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'Nenhuma transação recente.',
+              style: GoogleFonts.inter(color: Colors.white54),
+            ),
+          ),
         ),
       );
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Transações Recentes',
-          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 16),
-        ...data.recentTransactions.map((tx) {
-          final isIncome = tx.type == 'income';
-          return _buildTransactionTile(
-            icon: isIncome ? Icons.add_circle_outline : Icons.remove_circle_outline,
-            title: tx.description.isNotEmpty ? tx.description : 'Transação',
-            date: DateFormat('dd/MM HH:mm').format(tx.date),
-            amount: _currencyFormat.format(tx.amount),
-            isIncome: isIncome,
-          );
-        }),
-      ],
+      children: data.recentTransactions.map((tx) {
+        final isIncome = tx.type == 'income';
+        return _buildTransactionTile(
+          icon: isIncome ? Icons.add_circle_outline : Icons.remove_circle_outline,
+          title: tx.description.isNotEmpty ? tx.description : 'Transação',
+          date: DateFormat('dd/MM HH:mm').format(tx.date),
+          amount: _currencyFormat.format(tx.amount),
+          isIncome: isIncome,
+          primary: primary,
+        );
+      }).toList(),
     );
   }
 
@@ -685,51 +722,180 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     required String date,
     required String amount,
     required bool isIncome,
+    required Color primary,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161B22).withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: (isIncome ? _kGreen : Colors.redAccent).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
+    final accent = isIncome ? primary : _kExpense;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _GlassCard(
+        borderColor: accent.withValues(alpha: 0.15),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: accent, size: 20),
             ),
-            child: Icon(icon, color: isIncome ? _kGreen : Colors.redAccent, size: 20),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.inter(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    date,
+                    style: GoogleFonts.inter(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '${isIncome ? '+' : '-'} $amount',
+              style: GoogleFonts.inter(
+                color: accent,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassCard extends StatelessWidget {
+  final Widget child;
+  final Color borderColor;
+  final EdgeInsetsGeometry padding;
+
+  const _GlassCard({
+    required this.child,
+    this.borderColor = const Color(0x14FFFFFF),
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: dart_ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: const Color(0xFF16161C).withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String eyebrow;
+  final String title;
+  final Color primary;
+
+  const _SectionHeader({
+    required this.eyebrow,
+    required this.title,
+    required this.primary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          eyebrow,
+          style: GoogleFonts.inter(
+            color: primary,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          title,
+          style: GoogleFonts.inter(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickLinkTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color primary;
+  final Color secondary;
+  final VoidCallback onTap;
+
+  const _QuickLinkTile({
+    required this.label,
+    required this.icon,
+    required this.primary,
+    required this.secondary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                primary.withValues(alpha: 0.18),
+                secondary.withValues(alpha: 0.08),
+              ],
+            ),
+            border: Border.all(color: primary.withValues(alpha: 0.28)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                Icon(icon, color: primary, size: 22),
+                const SizedBox(width: 10),
                 Text(
-                  title,
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  date,
-                  style: const TextStyle(color: Colors.white54, fontSize: 13),
+                  label,
+                  style: GoogleFonts.inter(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
                 ),
               ],
             ),
           ),
-          Text(
-            '${isIncome ? '+' : '-'} $amount',
-            style: TextStyle(
-              color: isIncome ? _kGreen : Colors.redAccent,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -768,51 +934,38 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: dart_ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            splashColor: primaryColor.withValues(alpha: 0.2),
-            highlightColor: primaryColor.withValues(alpha: 0.1),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF161B22).withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        splashColor: primaryColor.withValues(alpha: 0.2),
+        highlightColor: primaryColor.withValues(alpha: 0.1),
+        child: _GlassCard(
+          borderColor: primaryColor.withValues(alpha: 0.18),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: primaryColor.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: primaryColor, size: 28),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: primaryColor.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      icon,
-                      color: primaryColor,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.25,
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

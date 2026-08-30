@@ -42,13 +42,13 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
   }
 
   /// Gera cobrança PIX via backend e abre modal
-  Future<void> _handleSelectPlan(String plan, double amount) async {
+  Future<void> _handleSelectPlan(double amount) async {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
     try {
       final convex = ref.read(convexClientProvider);
       final raw = await convex.mutation('grill_billing:createPayment', {
-        'plan': plan,
+        'plan': 'basic',
       });
       if (raw != null && mounted) {
         final invoice = Map<String, dynamic>.from(raw);
@@ -57,25 +57,17 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
           barrierDismissible: false,
           builder: (_) => _GrillPixModal(
             invoice: invoice,
-            planName: plan == 'premium' ? 'Plano Premium' : 'Plano Básico',
-            planEnum: plan == 'premium'
-                ? GrillOsPlan.allAccess
-                : GrillOsPlan.pdvOnly,
+            planName: 'Plano Básico',
+            planEnum: GrillOsPlan.pdvOnly,
           ),
         ).then((paid) {
           if (!mounted) return;
           if (paid == true) {
-            // Atualiza estado local e invalida providers
-            ref.read(grillOsPlanProvider.notifier).setPlan(
-                  plan == 'premium'
-                      ? GrillOsPlan.allAccess
-                      : GrillOsPlan.pdvOnly,
-                );
+            ref.read(grillOsPlanProvider.notifier).setPlan(GrillOsPlan.pdvOnly);
             ref.invalidate(grillSubscriptionProvider);
             ref.invalidate(grillInvoicesProvider);
             ScaffoldMessenger.of(context).showSnackBar(
-              _buildSuccessSnackBar(
-                  plan == 'premium' ? 'Plano Premium' : 'Plano Básico'),
+              _buildSuccessSnackBar('Plano Básico'),
             );
           }
         });
@@ -132,7 +124,6 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
     final activePlan = ref.watch(grillOsPlanProvider);
     final pricing = ref.watch(grillOsPricingProvider);
     final basicPrice = pricing['basic'] ?? kGrillDefaultBasicPrice;
-    final premiumPrice = pricing['premium'] ?? kGrillDefaultPremiumPrice;
     final subscriptionAsync = ref.watch(grillSubscriptionProvider);
     final invoicesAsync = ref.watch(grillInvoicesProvider);
     final double screenWidth = MediaQuery.of(context).size.width;
@@ -149,7 +140,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const FlowAppBarTitle(
-          title: 'Planos de Assinatura',
+          title: 'Plano de Assinatura',
           icon: Icons.card_membership_rounded,
           gradientColors: [_kOrange, _kOrangeDark],
         ),
@@ -193,7 +184,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                   children: [
                     // Header de apresentação
                     Text(
-                      'Escolha o plano ideal para o seu negócio',
+                      'Assinatura do GrillFlow',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(
                         fontSize: 22,
@@ -204,7 +195,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Gerencie horários, membros, finanças e decole sua produtividade.',
+                      'Um plano completo para operar mesas, caixa, cardápio, equipe e financeiro.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(
                         fontSize: 14,
@@ -224,81 +215,25 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
 
                     const SizedBox(height: 28),
 
-                    // ── Cards de Planos ───────────────────────────────────
-                    isWide
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: _buildPlanCard(
-                                  context: context,
-                                  plan: GrillOsPlan.pdvOnly,
-                                  planKey: 'basic',
-                                  title: 'Plano Básico',
-                                  price: _formatCurrency(basicPrice),
-                                  subtitle:
-                                      'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
-                                  isActive:
-                                      activePlan == GrillOsPlan.pdvOnly,
-                                  glowColor: _kBlue,
-                                  amount: basicPrice,
-                                  features: _basicFeatures,
-                                ),
-                              ),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                child: _buildPlanCard(
-                                  context: context,
-                                  plan: GrillOsPlan.allAccess,
-                                  planKey: 'premium',
-                                  title: 'Plano Premium',
-                                  price: _formatCurrency(premiumPrice),
-                                  subtitle:
-                                      'Busca global no Command Center e recursos avançados.',
-                                  isActive:
-                                      activePlan == GrillOsPlan.allAccess,
-                                  isRecommended: true,
-                                  glowColor: _kOrange,
-                                  amount: premiumPrice,
-                                  features: _premiumFeatures,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              _buildPlanCard(
-                                context: context,
-                                plan: GrillOsPlan.pdvOnly,
-                                planKey: 'basic',
-                                title: 'Plano Básico',
-                                price: _formatCurrency(basicPrice),
-                                subtitle:
-                                    'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
-                                isActive:
-                                    activePlan == GrillOsPlan.pdvOnly,
-                                glowColor: _kBlue,
-                                amount: basicPrice,
-                                features: _basicFeatures,
-                              ),
-                              const SizedBox(height: 24),
-                              _buildPlanCard(
-                                context: context,
-                                plan: GrillOsPlan.allAccess,
-                                planKey: 'premium',
-                                title: 'Plano Premium',
-                                price: _formatCurrency(premiumPrice),
-                                subtitle:
-                                    'Busca global no Command Center e recursos avançados.',
-                                isActive:
-                                    activePlan == GrillOsPlan.allAccess,
-                                isRecommended: true,
-                                glowColor: _kOrange,
-                                amount: premiumPrice,
-                                features: _premiumFeatures,
-                              ),
-                            ],
-                          ),
+                    // ── Card do Plano ─────────────────────────────────────
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: isWide ? 480 : double.infinity),
+                        child: _buildPlanCard(
+                          context: context,
+                          plan: GrillOsPlan.pdvOnly,
+                          planKey: 'basic',
+                          title: 'Plano Básico',
+                          price: _formatCurrency(basicPrice),
+                          subtitle:
+                              'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
+                          isActive: activePlan == GrillOsPlan.pdvOnly,
+                          glowColor: _kOrange,
+                          amount: basicPrice,
+                          features: _basicFeatures,
+                        ),
+                      ),
+                    ),
 
                     const SizedBox(height: 32),
 
@@ -679,7 +614,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                         ),
                         onPressed: isActive || _isProcessing
                             ? null
-                            : () => _handleSelectPlan(planKey, amount),
+                            : () => _handleSelectPlan(amount),
                         child: _isProcessing && !isActive
                             ? const SizedBox(
                                 width: 18,
@@ -725,8 +660,6 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
     final amount = (inv['amount'] as num?)?.toDouble() ?? 0.0;
     final dueDateMs = (inv['dueDate'] as num?)?.toInt() ??
         (inv['due_date'] as num?)?.toInt();
-    final notes = inv['notes'] as String? ?? '';
-    final plan = notes.contains('premium') ? 'Premium' : 'Básico';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -750,20 +683,14 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                     barrierDismissible: false,
                     builder: (_) => _GrillPixModal(
                       invoice: updated,
-                      planName: 'Plano $plan',
-                      planEnum: plan == 'Premium'
-                          ? GrillOsPlan.allAccess
-                          : GrillOsPlan.pdvOnly,
+                      planName: 'Plano Básico',
+                      planEnum: GrillOsPlan.pdvOnly,
                     ),
                   ).then((paid) {
                     if (paid == true && mounted) {
                       ref.invalidate(grillSubscriptionProvider);
                       ref.invalidate(grillInvoicesProvider);
-                      ref.read(grillOsPlanProvider.notifier).setPlan(
-                            plan == 'Premium'
-                                ? GrillOsPlan.allAccess
-                                : GrillOsPlan.pdvOnly,
-                          );
+                      ref.read(grillOsPlanProvider.notifier).setPlan(GrillOsPlan.pdvOnly);
                     }
                   });
                 }
@@ -804,7 +731,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Plano $plan — Fatura Pendente',
+                          'Plano Básico — Fatura Pendente',
                           style: GoogleFonts.inter(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -865,18 +792,6 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
 // ─── Listas de Features ───────────────────────────────────────────────────────
 
 const _basicFeatures = [
-  _FeatureRow(text: 'PDV de Mesas e Comandas', isAllowed: true),
-  _FeatureRow(text: 'Abertura e Fechamento de Mesas', isAllowed: true),
-  _FeatureRow(text: 'Controle de Comandas Ativas', isAllowed: true),
-  _FeatureRow(text: 'Gestão de Cardápio', isAllowed: true),
-  _FeatureRow(text: 'Equipe e Funcionários', isAllowed: true),
-  _FeatureRow(text: 'Financeiro e Caixa', isAllowed: true),
-  _FeatureRow(text: 'Relatórios e Métricas Estratégicas', isAllowed: true),
-  _FeatureRow(text: 'Carrossel de KPIs no Command Center', isAllowed: true),
-  _FeatureRow(text: 'Busca Global no Command Center', isAllowed: false),
-];
-
-const _premiumFeatures = [
   _FeatureRow(text: 'PDV de Mesas e Comandas', isAllowed: true),
   _FeatureRow(text: 'Abertura e Fechamento de Mesas', isAllowed: true),
   _FeatureRow(text: 'Controle de Comandas Ativas', isAllowed: true),

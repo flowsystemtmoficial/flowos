@@ -7,17 +7,18 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_command_center_header.dart';
 import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import '../core/grill_access.dart';
 import 'grillflow_plans_provider.dart';
 import 'grill_theme.dart';
-import 'widgets/add_transaction_modal.dart';
 import 'widgets/grill_promo_carousel.dart';
 
-class _OpenBalcaoIntent extends Intent {
-  const _OpenBalcaoIntent();
+class _OpenCaixaVendasIntent extends Intent {
+  const _OpenCaixaVendasIntent();
 }
 
 class _ModuleItem {
@@ -68,7 +69,8 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _precacheCovers();
-      _filteredScreens = _getSearchableScreens();
+      final role = ref.read(currentUserProvider)?.role;
+      _filteredScreens = _getSearchableScreens(role);
     });
   }
 
@@ -102,11 +104,11 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     return config.flavor == Flavor.grillflow ? 'GrillFlow' : config.appName;
   }
 
-  List<_SearchableScreen> _getSearchableScreens() {
-    return const [
+  List<_SearchableScreen> _getSearchableScreens(String? role) {
+    const all = [
       _SearchableScreen(
-        title: 'Caixa',
-        description: 'Abertura e fechamento de caixa',
+        title: 'Caixa & Balcão',
+        description: 'Turno, vendas rápidas e fechamento (F2)',
         route: '/grillflow/caixa',
         icon: Icons.point_of_sale_outlined,
       ),
@@ -121,12 +123,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         description: 'Pedidos sem mesa — dentro de Mesas',
         route: '/grillflow/mesas?tab=comandas',
         icon: Icons.receipt_long_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Balcão',
-        description: 'Venda rápida no balcão (F2)',
-        route: '/grillflow/balcao',
-        icon: Icons.storefront_outlined,
       ),
       _SearchableScreen(
         title: 'Delivery',
@@ -171,22 +167,20 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         icon: Icons.person_add_outlined,
       ),
       _SearchableScreen(
-        title: 'Planos',
-        description: 'Assinatura Basic ou Premium',
-        route: '/grillflow/plans',
-        icon: Icons.card_membership_outlined,
-      ),
-      _SearchableScreen(
         title: 'Notificações',
         description: 'Alertas do sistema',
         route: '/notifications',
         icon: Icons.notifications_outlined,
       ),
     ];
+    return all
+        .where((s) => canAccessGrillModule(role, s.route))
+        .toList();
   }
 
   void _onSearchChanged(String query) {
-    final all = _getSearchableScreens();
+    final role = ref.read(currentUserProvider)?.role;
+    final all = _getSearchableScreens(role);
     if (query.trim().isEmpty) {
       setState(() => _filteredScreens = all);
       return;
@@ -201,124 +195,12 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     });
   }
 
-  void _showQuickActions(BuildContext context) {
-    final primary = ref.read(appConfigProvider).primaryColor;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            color: const Color(0xFF16161C).withValues(alpha: 0.95),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Ações Rápidas',
-                  style: GoogleFonts.inter(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _quickActionTile(ctx, 'Novo Item no Cardápio', Icons.restaurant_menu, primary,
-                    () => ctx.push('/grillflow/novo-item')),
-                _quickActionTile(ctx, 'Novo Funcionário', Icons.person_add, primary,
-                    () => ctx.push('/grillflow/equipe/novo')),
-                _quickActionTile(ctx, 'Abrir Mesa (PDV)', Icons.table_restaurant, primary,
-                    () => ctx.go('/grillflow/mesas')),
-                _quickActionTile(ctx, 'Nova Receita', Icons.trending_up, const Color(0xFF10B981),
-                    () => showAddTransactionModal(ctx, ref, true)),
-                _quickActionTile(ctx, 'Nova Despesa', Icons.trending_down, Colors.redAccent,
-                    () => showAddTransactionModal(ctx, ref, false)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _quickActionTile(
-    BuildContext ctx,
-    String label,
-    IconData icon,
-    Color color,
-    VoidCallback onTap,
-  ) {
-    return ListTile(
-      leading: Icon(icon, color: color),
-      title: Text(label, style: const TextStyle(color: Colors.white)),
-      onTap: () {
-        Navigator.pop(ctx);
-        onTap();
-      },
-    );
-  }
-
-  void _showUpgradeDialog(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Color(0xFF16161C),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline, color: Colors.orangeAccent, size: 40),
-            const SizedBox(height: 16),
-            const Text(
-              'Recurso Premium',
-              style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Faça upgrade para o Plano Premium e desbloqueie todos os módulos do GrillFlow.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white60, height: 1.4),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                context.go('/grillflow/plans');
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF4500),
-                minimumSize: const Size(double.infinity, 48),
-              ),
-              child: const Text('Ver Planos', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(appConfigProvider);
+    final userRole = ref.watch(currentUserProvider)?.role;
     final primary = config.primaryColor;
-    final activePlan = ref.watch(grillOsPlanProvider);
     final planExpired = ref.watch(grillOsPlanExpiredProvider);
-    final featuresMap = ref.watch(grillOsFeaturesProvider);
     final screenWidth = MediaQuery.of(context).size.width;
     final isWeb = screenWidth >= 900;
     final padding = isWeb ? 40.0 : 20.0;
@@ -363,18 +245,15 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       );
     }
 
-    final basicPlanFeatures = (featuresMap?['basicPlanFeatures'] as List<dynamic>?)?.cast<String>() ??
-        kGrillBasicPlanRoutes;
-
     final orgSecondary = grill_config.ClientConfig.isCustomClient
         ? grill_config.ClientConfig.secondaryColor
         : const Color(0xFFFFB300);
 
     final modules = [
       _ModuleItem(
-        title: 'Caixa',
-        subtitle: 'Abra o turno antes das vendas',
-        eyebrow: 'CAIXA',
+        title: 'Caixa & Balcão',
+        subtitle: 'Turno, vendas rápidas (F2)',
+        eyebrow: 'PDV',
         route: '/grillflow/caixa',
         glowColor: primary,
         coverPath: 'assets/capas/grillflow/caixa_equipe.jpg',
@@ -396,63 +275,44 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         coverPath: 'assets/capas/grillflow/equipe.png',
       ),
       _ModuleItem(
-        title: 'Balcão',
-        subtitle: 'Venda rápida (F2)',
-        eyebrow: 'PDV',
-        route: '/grillflow/balcao',
-        glowColor: const Color(0xFFE91E63),
-        coverPath: 'assets/capas/grillflow/mesas.png',
-      ),
-      _ModuleItem(
         title: 'Delivery',
         subtitle: 'Pedidos para entrega',
         eyebrow: 'DELIVERY',
         route: '/grillflow/delivery',
-        glowColor: const Color(0xFF00BCD4),
-        coverPath: 'assets/capas/grillflow/comandas.jpg',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/cover_delivery.jpg',
       ),
       _ModuleItem(
         title: 'Cardápio',
         subtitle: 'Itens e categorias',
         eyebrow: 'MENU',
         route: '/grillflow/cardapio',
-        glowColor: const Color(0xFFFFB300),
-        coverPath: 'assets/capas/grillflow/cardapio.png',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/cover_cardapio.jpg',
       ),
       _ModuleItem(
         title: 'Financeiro',
         subtitle: 'Receitas, KPIs e relatórios',
         eyebrow: 'MÉTRICAS',
         route: '/grillflow/financeiro',
-        glowColor: const Color(0xFF8B5CF6),
-        coverPath: 'assets/capas/grillflow/cardapio.png',
-      ),
-      _ModuleItem(
-        title: 'Planos',
-        subtitle: 'Assinatura e limites',
-        eyebrow: 'ASSINATURA',
-        route: '/grillflow/plans',
-        glowColor: const Color(0xFFF59E0B),
-        coverPath: 'assets/capas/grillflow/comandas.jpg',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/cover_financeiro.jpg',
       ),
     ];
 
-    final filteredModules = activePlan == GrillOsPlan.pdvOnly
-        ? modules.where((m) => basicPlanFeatures.contains(m.route)).toList()
-        : modules;
-
-    final isPremium = activePlan == GrillOsPlan.allAccess;
+    final filteredModules =
+        modules.where((m) => canAccessGrillModule(userRole, m.route)).toList();
     final searchResults = _searchController.text.isEmpty ? <_SearchableScreen>[] : _filteredScreens;
 
     return Shortcuts(
       shortcuts: {
-        LogicalKeySet(LogicalKeyboardKey.f2): const _OpenBalcaoIntent(),
+        LogicalKeySet(LogicalKeyboardKey.f2): const _OpenCaixaVendasIntent(),
       },
       child: Actions(
         actions: {
-          _OpenBalcaoIntent: CallbackAction<_OpenBalcaoIntent>(
+          _OpenCaixaVendasIntent: CallbackAction<_OpenCaixaVendasIntent>(
             onInvoke: (_) {
-              context.go('/grillflow/balcao');
+              context.go('/grillflow/caixa?tab=vendas');
               return null;
             },
           ),
@@ -469,7 +329,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
             child: FlowCommandCenterHeader(
               title: _appTitle(config),
               glowColor: primary,
-              onPlusTap: () => _showQuickActions(context),
             ),
           ),
             const SliverToBoxAdapter(
@@ -478,51 +337,49 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                 child: GrillPromoCarousel(),
               ),
             ),
-          if (isPremium) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(padding, 16, padding, 8),
-                child: Container(
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: _onSearchChanged,
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Buscar mesas, cardápio, equipe...',
-                      hintStyle: GoogleFonts.inter(color: Colors.white38, fontSize: 14),
-                      prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.5), size: 20),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(padding, 16, padding, 8),
+              child: Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar mesas, cardápio, equipe...',
+                    hintStyle: GoogleFonts.inter(color: Colors.white38, fontSize: 14),
+                    prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.5), size: 20),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
               ),
             ),
-            if (searchResults.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: padding),
-                  child: Column(
-                    children: searchResults
-                        .map(
-                          (s) => ListTile(
-                            leading: Icon(s.icon, color: primary),
-                            title: Text(s.title, style: const TextStyle(color: Colors.white)),
-                            subtitle: Text(s.description, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                            onTap: () => context.go(s.route),
-                          ),
-                        )
-                        .toList(),
-                  ),
+          ),
+          if (searchResults.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: padding),
+                child: Column(
+                  children: searchResults
+                      .map(
+                        (s) => ListTile(
+                          leading: Icon(s.icon, color: primary),
+                          title: Text(s.title, style: const TextStyle(color: Colors.white)),
+                          subtitle: Text(s.description, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                          onTap: () => context.go(s.route),
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
-          ],
+            ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padding, 20, padding, 40),
             sliver: SliverGrid(
@@ -535,25 +392,17 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final mod = filteredModules[index];
-                  final isLocked = activePlan == GrillOsPlan.pdvOnly &&
-                      !basicPlanFeatures.contains(mod.route);
 
                   return ClipRRect(
                     borderRadius: BorderRadius.circular(24),
                     child: BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                       child: Opacity(
-                        opacity: isLocked ? 0.75 : 1,
+                        opacity: 1,
                         child: Material(
                           color: const Color(0xFF16161C).withValues(alpha: 0.85),
                           child: InkWell(
-                            onTap: () {
-                              if (isLocked) {
-                                _showUpgradeDialog(context);
-                              } else {
-                                context.go(mod.route);
-                              }
-                            },
+                            onTap: () => context.go(mod.route),
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
@@ -590,7 +439,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                                     children: [
                                       _buildModuleEyebrow(
                                         mod: mod,
-                                        isLocked: isLocked,
+                                        isLocked: false,
                                         primary: primary,
                                         secondary: orgSecondary,
                                       ),
@@ -636,7 +485,12 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
   }
 
   bool _usesOrgBranding(String route) =>
-      route == '/grillflow/caixa' || route == '/grillflow/equipe';
+      route == '/grillflow/caixa' ||
+      route == '/grillflow/mesas' ||
+      route == '/grillflow/equipe' ||
+      route == '/grillflow/cardapio' ||
+      route == '/grillflow/delivery' ||
+      route == '/grillflow/financeiro';
 
   Widget _buildModuleEyebrow({
     required _ModuleItem mod,

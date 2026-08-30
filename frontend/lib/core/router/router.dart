@@ -42,12 +42,13 @@ import '../../features/settings/presentation/business_hours_screen.dart';
 import '../../features/settings/presentation/barber_commissions_screen.dart';
 import '../../features/settings/presentation/booking_site_screen.dart';
 import '../../core/notifications/notifications_screen.dart';
+import '../../features/grillflow/core/grill_access.dart';
 import '../../features/grillflow/presentation/grill_command_center_screen.dart';
 import '../../features/grillflow/presentation/grillflow_plans_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
 import '../../features/grillflow/presentation/grill_manage_categories_screen.dart';
-import '../../features/grillflow/presentation/grill_category_items_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
+import '../../features/grillflow/presentation/grill_support_screen.dart';
 import '../../features/grillflow/presentation/grill_add_item_screen.dart';
 import '../../features/grillflow/presentation/grill_item_library_screen.dart';
 import '../../features/grillflow/presentation/grill_add_library_item_screen.dart';
@@ -59,7 +60,6 @@ import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
 import '../../features/grillflow/presentation/grill_employee_detail_screen.dart';
 import '../../features/grillflow/data/models/funcionario_model.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
-import '../../features/grillflow/presentation/grill_counter_sale_screen.dart';
 import '../../features/grillflow/presentation/grill_delivery_screen.dart';
 import '../../features/grillflow/presentation/grill_backoffice_screen.dart';
 import '../../features/grillflow/presentation/grill_fiado_screen.dart';
@@ -115,7 +115,7 @@ import '../../features/tracking/presentation/guardian_geofences_screen.dart';
 import '../../features/tracking/presentation/guardian_vehicles_screen.dart';
 import '../../features/tracking/presentation/guardian_edit_vehicle_screen.dart';
 import '../../features/tracking/presentation/about_app_screen.dart';
-import '../../features/tracking/presentation/guardian_support_screen.dart';
+import '../../features/settings/presentation/support_screen_router.dart';
 import '../../features/tracking/domain/tracking_provider.dart';
 import '../../features/marketing/presentation/fga_marketing_screen.dart';
 import '../../features/marketing/presentation/fga_marketing_images_screen.dart';
@@ -252,7 +252,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isAuth && (!needsWorkspace || hasWorkspace) && !needsPasswordChange && 
           (contractAccepted || config.flavor != Flavor.tracker) &&
           (isGoingToLogin || isGoingToOnboarding || isGoingToChangePassword || (isGoingToContract && !isViewingContractVoluntarily))) {
+        if (config.flavor == Flavor.grillflow) {
+          final role = ref.read(currentUserProvider)?.role;
+          return grillHomeRouteForRole(role);
+        }
         return config.initialRoute; 
+      }
+
+      // GrillFlow: garçom e caixa só acessam rotas permitidas
+      if (isAuth && config.flavor == Flavor.grillflow) {
+        final role = ref.read(currentUserProvider)?.role;
+        final path = state.uri.path;
+        if (!canAccessGrillRoute(role, path)) {
+          return grillHomeRouteForRole(role);
+        }
       }
 
       return null;
@@ -500,7 +513,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'support',
             name: 'tracker_support',
-            builder: (context, state) => const GuardianSupportScreen(),
+            builder: (context, state) => const SupportScreenRouter(),
           ),
           GoRoute(
             path: 'booking-site',
@@ -566,10 +579,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/balcao',
             name: 'grill_balcao',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillCounterSaleScreen(),
-            ),
+            redirect: (context, state) => '/grillflow/caixa?tab=vendas',
           ),
           GoRoute(
             path: '/grillflow/delivery',
@@ -618,10 +628,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/caixa',
             name: 'grillflow_caixa',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillCaixaScreen(),
-            ),
+            pageBuilder: (context, state) {
+              final tab = grillCaixaTabFromQuery(state.uri.queryParameters['tab']);
+              return buildGrillPage(
+                state: state,
+                child: GrillCaixaScreen(initialTab: tab),
+              );
+            },
           ),
           GoRoute(
             path: '/grillflow/cardapio',
@@ -634,10 +647,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/cardapio/itens',
             name: 'grill_manage_items',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillCategoryItemsScreen(category: 'Todos'),
-            ),
+            redirect: (context, state) => '/grillflow/cardapio',
           ),
           GoRoute(
             path: '/grillflow/cardapio/categorias',
@@ -745,6 +755,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => buildGrillPage(
               state: state,
               child: const GrillFinanceScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/suporte',
+            name: 'grill_suporte',
+            pageBuilder: (context, state) => buildGrillPage(
+              state: state,
+              child: const GrillSupportScreen(),
             ),
           ),
           GoRoute(

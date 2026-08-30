@@ -3,10 +3,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../theme/flow_theme.dart';
+import '../config/app_config.dart';
+import '../router/flow_navigation.dart';
 import 'notifications_provider.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -44,12 +44,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     });
 
     try {
-      // Carrega alertas do servidor de banco de dados
       await ref.read(notificationsProvider.notifier).fetchNotifications();
-      
-      // Delay curto estético
       await Future.delayed(const Duration(milliseconds: 300));
-      
+
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -66,9 +63,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     }
   }
 
+  Color _secondaryAccent(Color primary) {
+    final secondary = Theme.of(context).colorScheme.secondary;
+    if (secondary.a > 0 && secondary != primary) return secondary;
+    return Color.lerp(primary, Colors.white, 0.25) ?? primary;
+  }
+
   @override
   Widget build(BuildContext context) {
     final notifications = ref.watch(notificationsProvider);
+    final primary = ref.watch(appConfigProvider).primaryColor;
+    final accent = _secondaryAccent(primary);
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -79,13 +84,20 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
         scrolledUnderElevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => context.pop(),
+          onPressed: () => flowPopOrHome(
+            context,
+            homeRoute: ref.read(appConfigProvider).initialRoute,
+          ),
         ),
-        title: const FlowAppBarTitle(title: 'Notificações', icon: Icons.notifications, gradientColors: [Colors.purpleAccent, Colors.deepPurple]),
+        title: FlowAppBarTitle(
+          title: 'Notificações',
+          icon: Icons.notifications,
+          gradientColors: [primary, accent],
+        ),
         actions: [
           if (notifications.any((n) => n.status != 'read'))
             IconButton(
-              icon: const Icon(Icons.done_all_rounded, color: FlowTheme.accentCyan, size: 24),
+              icon: Icon(Icons.done_all_rounded, color: primary, size: 24),
               tooltip: 'Marcar todas como lidas',
               onPressed: () async {
                 await ref.read(notificationsProvider.notifier).markAllAsRead();
@@ -116,7 +128,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: primary.withValues(alpha: 0.15),
                     width: 1.0,
                   ),
                 ),
@@ -128,38 +140,38 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
       body: Stack(
         children: [
           _isLoading
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(FlowTheme.accentCyan),
+                    valueColor: AlwaysStoppedAnimation<Color>(primary),
                   ),
                 )
               : _error != null
-                  ? _buildErrorState()
+                  ? _buildErrorState(primary)
                   : notifications.isEmpty
-                      ? _buildEmptyState()
-                      : _buildNotificationsList(notifications),
+                      ? _buildEmptyState(primary)
+                      : _buildNotificationsList(notifications, primary),
         ],
       ),
     );
   }
 
-  Widget _buildNotificationsList(List<AppNotification> notifications) {
+  Widget _buildNotificationsList(List<AppNotification> notifications, Color primary) {
     return RefreshIndicator(
       onRefresh: _fetchNotifications,
-      color: FlowTheme.accentCyan,
+      color: primary,
       backgroundColor: const Color(0xFF231F1C),
       child: ListView.builder(
         padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 16, 16, 40),
         itemCount: notifications.length,
         itemBuilder: (context, index) {
           final notification = notifications[index];
-          return _buildNotificationItem(notification, index);
+          return _buildNotificationItem(notification, index, primary);
         },
       ),
     );
   }
 
-  Widget _buildNotificationItem(AppNotification notification, int index) {
+  Widget _buildNotificationItem(AppNotification notification, int index, Color primary) {
     final title = notification.title;
     final body = notification.message;
     final createdAt = DateTime.fromMillisecondsSinceEpoch(notification.creationTime);
@@ -189,10 +201,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: isRead ? Colors.white.withValues(alpha: 0.03) : FlowTheme.accentCyan.withValues(alpha: 0.08),
+          color: isRead ? Colors.white.withValues(alpha: 0.03) : primary.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isRead ? Colors.white.withValues(alpha: 0.06) : FlowTheme.accentCyan.withValues(alpha: 0.2),
+            color: isRead ? Colors.white.withValues(alpha: 0.06) : primary.withValues(alpha: 0.2),
             width: 1,
           ),
         ),
@@ -211,12 +223,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: isRead ? Colors.white.withValues(alpha: 0.05) : FlowTheme.accentCyan.withValues(alpha: 0.15),
+                      color: isRead ? Colors.white.withValues(alpha: 0.05) : primary.withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
-                      color: isRead ? Colors.white54 : FlowTheme.accentCyan,
+                      color: isRead ? Colors.white54 : primary,
                       size: 20,
                     ),
                   ),
@@ -241,7 +253,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                             Text(
                               timeStr,
                               style: TextStyle(
-                                color: isRead ? Colors.white38 : FlowTheme.accentCyan.withValues(alpha: 0.8),
+                                color: isRead ? Colors.white38 : primary.withValues(alpha: 0.8),
                                 fontSize: 11,
                                 fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
                               ),
@@ -269,7 +281,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(Color primary) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -277,13 +289,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.03),
+              color: primary.withValues(alpha: 0.06),
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.notifications_off_outlined,
               size: 48,
-              color: Colors.white.withValues(alpha: 0.2),
+              color: primary.withValues(alpha: 0.35),
             ),
           ),
           const SizedBox(height: 24),
@@ -308,7 +320,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     );
   }
 
-  Widget _buildErrorState() {
+  Widget _buildErrorState(Color primary) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -324,8 +336,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
             icon: const Icon(Icons.refresh, size: 16),
             label: const Text('Tentar Novamente'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white.withValues(alpha: 0.1),
-              foregroundColor: Colors.white,
+              backgroundColor: primary.withValues(alpha: 0.15),
+              foregroundColor: primary,
             ),
           ),
         ],

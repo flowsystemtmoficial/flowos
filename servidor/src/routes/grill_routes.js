@@ -196,7 +196,10 @@ export const grillQueries = {
         photoUrl: authRow?.photo_url || null,
         ...planFields,
       },
-      organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null,
+      orgSlug: grillUser.orgSlug,
+      organization: org
+        ? { _id: org.id, name: org.name, slug: org.slug }
+        : { _id: null, name: grillUser.orgSlug, slug: grillUser.orgSlug },
     };
   },
 

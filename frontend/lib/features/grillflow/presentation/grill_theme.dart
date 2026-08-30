@@ -23,10 +23,12 @@ Color grillSecondary(BuildContext context) {
   return secondary.a > 0 ? secondary : kGrillAmbarFallback;
 }
 
-void grillPopOrHome(BuildContext context) {
+import '../core/grill_access.dart';
+
+void grillPopOrHome(BuildContext context, {String? homeRoute}) {
   if (context.canPop()) {
     context.pop();
   } else {
-    context.go('/grillflow/command-center');
+    context.go(homeRoute ?? '/grillflow/command-center');
   }
 }

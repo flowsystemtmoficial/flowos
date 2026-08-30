@@ -1,12 +1,14 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/router/flow_navigation.dart';
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/widgets/flow_header.dart';
+import '../../../../core/widgets/flow_module_grid_card.dart';
 import '../../../../core/theme/flow_background.dart';
+import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 import '../../grillflow/presentation/grillflow_plans_provider.dart';
 
@@ -39,12 +41,11 @@ class SettingsScreen extends ConsumerWidget {
     final appConfig = ref.watch(appConfigProvider);
     final isTracker = appConfig.flavor == Flavor.tracker;
     final isGrill = appConfig.flavor == Flavor.grillflow;
-    final isWeb = MediaQuery.of(context).size.width >= 800;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isWeb = screenWidth >= 900;
     final activePlan = ref.watch(
       isGrill ? grillOsPlanProvider : agendaOsPlanProvider,
     );
-    
-
 
     final List<_ModuleInfo> modules;
     if (appConfig.flavor == Flavor.flowos) {
@@ -94,48 +95,47 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ];
     } else if (isGrill) {
+      final primary = appConfig.primaryColor;
       modules = [
         _ModuleInfo(
           title: 'Meu Perfil',
           subtitle: 'Gerencie seus dados e senha',
           eyebrow: 'CONTA',
-          coverPath: 'assets/capas/grillflow/equipe.png',
+          coverPath: 'assets/capas/grillflow/cover_perfil.jpg',
           route: '/settings/profile',
-          glowColor: appConfig.primaryColor,
+          glowColor: primary,
         ),
         _ModuleInfo(
           title: 'Planos',
-          subtitle: activePlan == GrillOsPlan.pdvOnly
-              ? 'Upgrade para Premium'
-              : 'Assinatura e limites do app',
+          subtitle: 'Assinatura e faturas do app',
           eyebrow: 'ASSINATURA',
-          coverPath: 'assets/capas/grillflow/comandas.jpg',
+          coverPath: 'assets/capas/grillflow/cover_planos.jpg',
           route: '/grillflow/plans',
-          glowColor: const Color(0xFFF59E0B),
+          glowColor: primary,
         ),
         _ModuleInfo(
           title: 'Retaguarda PDV',
           subtitle: 'Pagamentos, taxas, setores e clientes',
           eyebrow: 'OPERAÇÃO',
-          coverPath: 'assets/capas/grillflow/cardapio.png',
+          coverPath: 'assets/capas/grillflow/cover_retaguarda.jpg',
           route: '/grillflow/retaguarda',
-          glowColor: const Color(0xFF6366F1),
+          glowColor: primary,
         ),
         _ModuleInfo(
           title: 'Preferências',
           subtitle: 'Notificações e ajustes de app',
           eyebrow: 'SISTEMA',
-          coverPath: 'assets/capas/grillflow/background-grillfolow.png',
+          coverPath: 'assets/capas/grillflow/cover_preferencias.jpg',
           route: '/settings/preferences',
-          glowColor: const Color(0xFF10B981),
+          glowColor: primary,
         ),
         _ModuleInfo(
           title: 'Suporte',
           subtitle: 'Fale com nossa equipe técnica',
           eyebrow: 'AJUDA',
-          coverPath: 'assets/capas/grillflow/mesas.png',
-          route: '/settings/support',
-          glowColor: const Color(0xFFEC4899),
+          coverPath: 'assets/capas/grillflow/cover_suporte.jpg',
+          route: '/grillflow/suporte',
+          glowColor: primary,
         ),
       ];
     } else {
@@ -186,8 +186,16 @@ class SettingsScreen extends ConsumerWidget {
     }
 
     final double padding = isWeb ? 40.0 : 20.0;
-    final int crossAxisCount = isWeb ? 2 : 1;
-    final double childAspectRatio = isWeb ? 2.5 : 2.2;
+    final int crossAxisCount = isWeb ? 3 : 1;
+    final double childAspectRatio = flowModuleGridAspectRatio(
+      screenWidth,
+      padding: padding,
+      crossAxisCount: crossAxisCount,
+    );
+    final primary = appConfig.primaryColor;
+    final orgSecondary = isGrill && grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : const Color(0xFFFFB300);
 
     return FlowBackground(
       child: Scaffold(
@@ -198,7 +206,7 @@ class SettingsScreen extends ConsumerWidget {
           automaticallyImplyLeading: true,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-            onPressed: () => context.pop(),
+            onPressed: () => flowPopOrHome(context, homeRoute: appConfig.initialRoute),
           ),
         ),
         body: CustomScrollView(
@@ -224,140 +232,23 @@ class SettingsScreen extends ConsumerWidget {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final mod = modules[index];
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0e0f14).withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.06),
-                              width: 1.0,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 15,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Stack(
-                            children: [
-                              // Imagem de capa
-                              Positioned.fill(
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FractionallySizedBox(
-                                    widthFactor: 0.7,
-                                    child: ShaderMask(
-                                      shaderCallback: (rect) {
-                                        return LinearGradient(
-                                          begin: Alignment.centerRight,
-                                          end: Alignment.centerLeft,
-                                          colors: [
-                                            Colors.black.withValues(alpha: 0.55),
-                                            Colors.transparent,
-                                          ],
-                                        ).createShader(rect);
-                                      },
-                                      blendMode: BlendMode.dstIn,
-                                      child: Image.asset(
-                                        mod.coverPath,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) => Container(color: Colors.transparent),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // Clique
-                              Positioned.fill(
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    onTap: () {
-                                      if (mod.onTap != null) {
-                                        mod.onTap!(context);
-                                      } else if (mod.route != null) {
-                                        context.push(mod.route!);
-                                      }
-                                    },
-                                    borderRadius: BorderRadius.circular(24),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  mod.eyebrow,
-                                                  style: GoogleFonts.inter(
-                                                    color: mod.glowColor,
-                                                    fontSize: 9.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    letterSpacing: 1.5,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 8),
-                                                Text(
-                                                  mod.title,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: GoogleFonts.inter(
-                                                    color: Colors.white,
-                                                    fontSize: isWeb ? 22 : 20,
-                                                    fontWeight: FontWeight.bold,
-                                                    letterSpacing: -0.2,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 6),
-                                                Text(
-                                                  mod.subtitle,
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: GoogleFonts.inter(
-                                                    color: Colors.white.withValues(alpha: 0.6),
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w400,
-                                                    height: 1.3,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 16),
-                                          Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: mod.glowColor.withValues(alpha: 0.1),
-                                              border: Border.all(
-                                                color: mod.glowColor.withValues(alpha: 0.15),
-                                                width: 1,
-                                              ),
-                                            ),
-                                            child: Icon(
-                                              Icons.chevron_right_rounded,
-                                              color: mod.glowColor,
-                                              size: 20,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    final useOrgBranding = isGrill;
+                    return FlowModuleGridCard(
+                      title: mod.title,
+                      subtitle: mod.subtitle,
+                      eyebrow: mod.eyebrow,
+                      coverPath: mod.coverPath,
+                      accentColor: mod.glowColor,
+                      secondaryColor: orgSecondary,
+                      useOrgBranding: useOrgBranding,
+                      coverWidthFactor: useOrgBranding ? 0.72 : 0.65,
+                      onTap: () {
+                        if (mod.onTap != null) {
+                          mod.onTap!(context);
+                        } else if (mod.route != null) {
+                          context.push(mod.route!);
+                        }
+                      },
                     );
                   },
                   childCount: modules.length,
