@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/convex_client.dart';
 import '../config/app_config.dart';
+import '../../features/tracking/domain/sentinela_contract.dart';
 import 'auth_service.dart';
 
 enum AuthState { initial, authenticated, unauthenticated }
@@ -103,7 +104,9 @@ class ContractAcceptedNotifier extends StateNotifier<AsyncValue<bool>> {
       if (clientData != null) {
         final Map<String, dynamic> clientMap = Map<String, dynamic>.from(clientData as Map);
         final contractAcceptedAt = clientMap['contractAcceptedAt'];
-        final isAccepted = contractAcceptedAt != null;
+        final acceptedVersion = clientMap['contractVersion'] as String?;
+        final isAccepted = contractAcceptedAt != null &&
+            acceptedVersion == SentinelaContract.version;
 
         if (prefs != null) {
           await prefs.setBool('tracker_contract_accepted', isAccepted);
@@ -126,6 +129,7 @@ class ContractAcceptedNotifier extends StateNotifier<AsyncValue<bool>> {
       final convex = ref.read(convexClientProvider);
       final result = await convex.mutation("gt_clients:acceptContract", {
         'version': version,
+        'contractTextHash': SentinelaContract.canonicalTextHash,
         if (document != null && document.trim().isNotEmpty) 'document': document,
       });
 

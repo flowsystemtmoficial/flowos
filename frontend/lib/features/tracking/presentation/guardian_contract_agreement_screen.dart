@@ -7,6 +7,8 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/utils/document_validator.dart';
+import '../domain/sentinela_contract.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -97,7 +99,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                 pw.Text('E-mail: $_clientEmail', style: pw.TextStyle(font: font, fontSize: 8.5)),
                 pw.Text('IP do Assinante: ${_contractIpAddress ?? "0.0.0.0"}', style: pw.TextStyle(font: font, fontSize: 8.5)),
                 pw.Text('Data/Hora de Aceite: ${DateTime.fromMillisecondsSinceEpoch(_contractAcceptedAt!).toLocal().toString().substring(0, 19)}', style: pw.TextStyle(font: font, fontSize: 8.5)),
-                pw.Text('Versão do Contrato: ${_contractVersion ?? "1.0.0"}', style: pw.TextStyle(font: font, fontSize: 8.5)),
+                pw.Text('Versão do Contrato: ${_contractVersion ?? SentinelaContract.version}', style: pw.TextStyle(font: font, fontSize: 8.5)),
               ],
             ];
           },
@@ -183,7 +185,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
           _loadingClient = false;
           
           if (_contractAcceptedAt != null) {
-            _accepted = true;
+            _accepted = _contractVersion == SentinelaContract.version;
             _hasScrolledToBottom = true;
           }
         });
@@ -208,7 +210,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
               _loadingClient = false;
 
               if (_contractAcceptedAt != null) {
-                _accepted = true;
+                _accepted = _contractVersion == SentinelaContract.version;
                 _hasScrolledToBottom = true;
               }
             });
@@ -234,6 +236,18 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
       return;
     }
 
+    final docValidationError = validateCpfOrCnpj(_docController.text.trim());
+    if (docValidationError != null &&
+        (_currentDoc.isEmpty || _currentDoc.startsWith('GT_'))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(docValidationError),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     if (!_accepted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -248,7 +262,10 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
 
     try {
       final doc = _docController.text.trim();
-      final success = await ref.read(clientContractAcceptedProvider.notifier).acceptContract('1.0.0', doc);
+      final success = await ref.read(clientContractAcceptedProvider.notifier).acceptContract(
+        SentinelaContract.version,
+        doc,
+      );
       
       if (success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -288,14 +305,16 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
           : (_docController.text.isNotEmpty ? ', CPF/CNPJ: ${_docController.text.trim()}' : '');
       qualificado = '$_clientName (E-mail: $_clientEmail$docPart)';
     } else {
-      qualificado = 'qualificado no momento do aceite eletrônico na plataforma';
+      qualificado = SentinelaContract.clientPlaceholder;
     }
 
-    return _contractText.replaceAll(
-      'o CONTRATANTE (CLIENTE) qualificado no momento do aceite eletrônico na plataforma',
-      'o CONTRATANTE (CLIENTE): $qualificado',
+    return SentinelaContract.buildContractText(
+      clientQualification: 'o CONTRATANTE (CLIENTE): $qualificado',
     );
   }
+
+  bool get _isCurrentVersionSigned =>
+      _contractAcceptedAt != null && _contractVersion == SentinelaContract.version;
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +341,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                 _docController.text = _currentDoc;
               }
               if (_contractAcceptedAt != null) {
-                _accepted = true;
+                _accepted = _contractVersion == SentinelaContract.version;
                 _hasScrolledToBottom = true;
               }
             });
@@ -383,6 +402,15 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                           style: TextStyle(
                             fontSize: 14,
                             color: Colors.white.withOpacity(0.6),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Versão ${SentinelaContract.version} · Atualizado em ${SentinelaContract.lastUpdated}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withOpacity(0.45),
                           ),
                         ),
                         const Divider(
@@ -472,7 +500,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                           const SizedBox(height: 8),
 
                           // Se o contrato já foi assinado, exibe os logs de aceite e botão voltar
-                          if (_contractAcceptedAt != null) ...[
+                          if (_isCurrentVersionSigned) ...[
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.all(16.0),
@@ -512,7 +540,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                                     const SizedBox(height: 6),
                                   ],
                                   Text(
-                                    'Versão do Contrato: ${_contractVersion ?? "1.0.0"}',
+                                    'Versão do Contrato: ${_contractVersion ?? SentinelaContract.version}',
                                     style: const TextStyle(color: Colors.white, fontSize: 13),
                                   ),
                                   const SizedBox(height: 6),
@@ -599,6 +627,28 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                               ),
                             ),
                           ] else ...[
+                            if (_contractAcceptedAt != null &&
+                                _contractVersion != null &&
+                                _contractVersion != SentinelaContract.version) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color: Colors.amberAccent.withOpacity(0.08),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: Colors.amberAccent.withOpacity(0.3)),
+                                ),
+                                child: Text(
+                                  'Há uma nova versão do contrato (${SentinelaContract.version}). '
+                                  'Leia até o final e assine novamente para continuar usando o app.',
+                                  style: TextStyle(
+                                    color: Colors.amberAccent.withOpacity(0.95),
+                                    fontSize: 12,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
                             // Fluxo de Assinatura Pendente
                             // Indicação de Rolagem Necessária
                             if (!_hasScrolledToBottom)
@@ -676,12 +726,7 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                                     borderSide: const BorderSide(color: Colors.redAccent),
                                   ),
                                 ),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'CPF ou CNPJ é obrigatório.';
-                                  }
-                                  return null;
-                                },
+                                validator: validateCpfOrCnpj,
                               ),
                               const SizedBox(height: 16),
                             ],
@@ -792,9 +837,9 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
                                           valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
                                         ),
                                       )
-                                    : const Text(
-                                        'ASSINAR E LIBERAR ACESSO',
-                                        style: TextStyle(
+                                    : Text(
+                                        SentinelaContract.signButtonLabel,
+                                        style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 14,
                                           letterSpacing: 1.0,
@@ -815,67 +860,4 @@ class _GuardianContractAgreementScreenState extends ConsumerState<GuardianContra
       ),
     );
   }
-
-  // Texto completo do Contrato Épico embutido
-  static const String _contractText = '''
-CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE RASTREAMENTO E LICENCIAMENTO DE PLATAFORMA TECNOLÓGICA (SENTINELA GPS)
-
-Pelo presente instrumento particular, o CONTRATANTE (CLIENTE) qualificado no momento do aceite eletrônico na plataforma, e a CONTRATADA: FGA SOLUÇÕES TECNOLÓGICAS LTDA. (detentora da marca SENTINELA GPS, ou empresa do grupo econômico FGAOS), doravante denominada simplesmente "SENTINELA GPS"; têm justo e acordado o presente contrato conforme as cláusulas e condições descritas a seguir:
-
-CLÁUSULA PRIMEIRA – DO OBJETO
-1.1. O presente Contrato tem por objeto a licença de uso temporária, não exclusiva e intransferível, da plataforma de software Sentinela GPS (nas versões aplicativo mobile e PWA/Web), bem como a prestação de serviços de rastreamento, monitoramento logístico e telemetria do(s) veículo(s) cadastrado(s) pelo CLIENTE, mediante o processamento e a exibição em tempo real de informações enviadas pelo dispositivo rastreador (hardware) instalado no veículo.
-
-CLÁUSULA SEGUNDA – DAS CARACTERÍSTICAS TÉCNICAS E LIMITAÇÕES DO SISTEMA
-2.1. O CLIENTE declara ter plena ciência de que o sistema de rastreamento do Sentinela GPS é composto por:
-- Hardware (Rastreador): Dispositivo instalado no veículo (ex: modelo J16 ou compatível), responsável pela captação de coordenadas geográficas via satélite (GPS/GNSS);
-- Transmissão: Chip de telemetria (SIM Card M2M/GPRS) que transmite os dados de localização por meio da rede celular das operadoras de telefonia móvel;
-- Software (Plataforma): Servidor TCP e banco de dados que processam as coordenadas e as disponibilizam no aplicativo do CLIENTE.
-
-2.2. DAS ZONAS DE SOMBRA E FALHAS DE TRANSMISSÃO: O CLIENTE compreende e aceita que a transmissão de dados depende diretamente de redes de telecomunicações de terceiros. Portanto, a transmissão poderá apresentar indisponibilidade, atraso ou incorreção em decorrência de:
-- Ausência de cobertura de rede celular na região onde o veículo se encontra ("zonas de sombra", garagens subterrâneas, túneis, áreas rurais ou encostas);
-- Bloqueio ou interferência intencional do sinal por terceiros através de inibidores de frequência ("jammers");
-- Instabilidade nas redes de dados GPRS das operadoras móveis ou falha temporária no satélite de posicionamento global (GPS).
-
-2.3. MODO SLEEP (DESCANSO) DO VEÍCULO: Para preservação da bateria física do veículo, o rastreador configurado entra em modo sleep (repouso) após período de inatividade (ignição desligada). Neste período, as atualizações em tempo real são espaçadas ou pausadas até a nova detecção de ignição física ou movimentação física do veículo, conforme políticas do firmware e do sistema.
-
-CLÁUSULA TERCEIRA – DA INSTALAÇÃO E MANUTENÇÃO DO RASTREADOR
-3.1. DA INSTALAÇÃO PELA CONTRATADA: A instalação física e elétrica do dispositivo rastreador no veículo do CLIENTE será realizada diretamente pela equipe técnica autorizada da CONTRATADA (FGA SOLUÇÕES TECNOLÓGICAS), em local, data e hora previamente agendados entre as Partes.
-3.2. DA GARANTIA E LIMITES TÉCNICOS: A CONTRATADA oferece garantia legal de 90 (noventa) dias sobre a instalação elétrica e física realizada por seus profissionais. A CONTRATADA fica integralmente isenta de qualquer responsabilidade civil por danos elétricos ou mecânicos resultantes de intervenções posteriores na fiação do veículo efetuadas por terceiros não autorizados, desgaste natural da bateria física do veículo ou sinistros externos que atinjam o hardware instalado.
-3.3. DA OBRIGATORIEDADE DE TESTES: O CLIENTE obriga-se a realizar testes periódicos de funcionamento do sistema (a cada 30 dias), verificando se a localização posicional e o sinal de ignição estão sendo reportados corretamente na tela do aplicativo, acionando o suporte da CONTRATADA imediatamente caso note qualquer divergência ou ausência de sinal.
-
-CLÁUSULA QUARTA – DO COMANDO DE BLOQUEIO DO MOTOR (CORTE DE COMBUSTÍVEL/IGNIÇÃO)
-4.1. O aplicativo disponibiliza a ferramenta de "Bloqueio de Motor" (Corte de Combustível), permitindo o envio de comando para interrupção de corrente elétrica do veículo em caso de emergência ou roubo.
-4.2. DA RESPONSABILIDADE EXCLUSIVA DO CLIENTE NO ACIONAMENTO: O acionamento deste comando é de decisão exclusiva, discricionária e sob inteira responsabilidade do CLIENTE. O CLIENTE declara expressamente ter conhecimento dos graves riscos de acidentes inerentes à parada repentina de motores térmicos ou elétricos.
-4.3. REGRAS DE SEGURANÇA E ISENÇÃO DE ACIDENTES:
-- O comando de bloqueio deve ser utilizado preferencialmente com o veículo estacionado.
-- O acionamento do bloqueio com o veículo em movimento (especialmente em rodovias, pontes, curvas ou trânsito de alta velocidade) pode causar a perda repentina do controle de direção, perda de assistência de frenagem (hidrovácuo) e travamento de sistemas auxiliares, gerando colisões e mortes.
-- O Sentinela GPS não responderá, civil ou criminalmente, por acidentes, danos corporais, lesões físicas, mortes ou danos a terceiros decorrentes do uso inadequado do comando de bloqueio remoto.
-
-CLÁUSULA QUINTA – DA NÃO-GARANTIA DE RECUPERAÇÃO E ISENÇÃO DE SEGURO
-5.1. O SENTINELA GPS NÃO É SEGURADORA: O CLIENTE declara estar ciente de que o serviço contratado limita-se ao fornecimento da plataforma tecnológica para fins logísticos e de monitoramento posicional. O Sentinela GPS não garante, sob nenhuma hipótese, a recuperação de veículos furtados ou roubados, tampouco a inviolabilidade do veículo contra ações criminosas.
-5.2. DA AUSÊNCIA DE DEVER DE INDENIZAR: O Sentinela GPS não substitui apólices de seguro de automóvel ou proteção de associações veiculares. Em caso de roubo, furto, apropriação indębita, incêndio, colisão ou qualquer sinistro envolvendo o veículo, o Sentinela GPS não pagará indenizações pelo valor do veículo, nem responderá por lucros cessantes, perdas financeiras ou danos morais causados ao CLIENTE ou a terceiros.
-
-CLÁUSULA SEXTA – DA PRIVACIDADE, GEOLOCALIZAÇÃO E LGPD
-6.1. O CLIENTE concede consentimento livre, expresso, informado e inequívoco para que o Sentinela GPS colete, armazene, processe e compartilhe seus dados de geolocalização física contínua, histórico de rotas, velocidade e status de ignição do veículo rastreado, em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 - LGPD).
-6.2. DA FINALIDADE: Os dados coletados serão tratados para a execução deste contrato, auditorias de sistema, aprimoramento de rotas e segurança do próprio CLIENTE.
-6.3. COMPARTILHAMENTO COM AUTORIDADES: Em caso de ocorrência de sinistro (roubo/furto), o CLIENTE autoriza a disponibilização imediata do histórico e da localização em tempo real para as autoridades policiais ou judiciais competentes para fins de recuperação do veículo.
-6.4. DA RESPONSABILIDADE DO CLIENTE PERANTE CONDUTORES TERCEIROS: O CLIENTE assume a obrigação de informar a qualquer terceiro (motorista profissional, empregado, cônjuge, parentes ou locatários) que conduzir o veículo que o mesmo está equipado com rastreador eletrônico em tempo real de localização e telemetria. O Sentinela GPS exime-se de qualquer responsabilidade por invasão de privacidade de condutores que não foram informados previamente pelo CLIENTE.
-
-CLÁUSULA SÉTIMA – PREÇO, FATURAMENTO E SUSPENSÃO POR INADIMPLÊNCIA
-7.1. Pela licença de uso da plataforma e serviços de rastreamento, o CLIENTE pagará a assinatura conforme plano contratado e prazos estabelecidos nas telas do aplicativo.
-7.2. DO BLOQUEIO DE ACESSO POR INADIMPLÊNCIA: O atraso no pagamento das parcelas de assinatura mensal superior a 5 (cinco) dias corridos acarretará, independentemente de notificação judicial ou extrajudicial:
-- A suspensão imediata do acesso do CLIENTE ao aplicativo de rastreamento e ao mapa de localização;
-- A suspensão da transmissão de dados GPRS do dispositivo (desativação temporária do chip SIM Card de dados).
-7.3. O restabelecimento do serviço dar-se-á em até 24 horas úteis após a compensação bancária do pagamento da pendência financeira.
-
-CLÁUSULA OITAVA – VIGÊNCIA E RESCISÃO
-8.1. O presente Contrato vige por prazo indeterminado, a contar da data de aceite eletrônico pelo CLIENTE.
-8.2. Qualquer das partes poderá rescindir o presente contrato sem ônus a qualquer momento, mediante solicitação formal (por e-mail ou botão de cancelamento no app) com antecedência mínima de 30 (trinta) dias.
-
-CLÁUSULA NONA – DA VALIDADE DA ASSINATURA ELETRÔNICA
-9.1. As partes reconhecem a plena validade jurídica do presente Contrato celebrado em formato digital, sendo o consentimento do CLIENTE formalizado mediante a marcação do checkbox eletrônico de aceite no aplicativo e o clique no botão "Assinar Contrato".
-9.2. A assinatura digital eletrônica é realizada em estrita observância à Medida Provisória nº 2.200-2/2001 e ao Código Civil Brasileiro, servindo como comprovação incontestável de anuência e manifestação de vontade, sendo o registro do Aceite vinculado ao e-mail cadastrado, IP da transação e identificadores exclusivos do dispositivo do CLIENTE.
-
-Ao concordar eletronicamente e clicar no botão de assinatura, o CLIENTE declara ciência e concordância integral com todas as cláusulas do presente instrumento.
-''';
 }

@@ -3,8 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/tracking_provider.dart';
 import '../../data/tracking_sse_service.dart';
+import '../guardian_commands_screen.dart' show getTrackerCommandPayload, showGuardianGprsCommandDialog;
 import '../../../../core/theme/flow_theme.dart';
-import '../../../../core/network/convex_client.dart';
 import '../../../../core/utils/url_helper.dart';
 
 class GuardianVehicleCarousel extends ConsumerStatefulWidget {
@@ -54,33 +54,19 @@ class _GuardianVehicleCarouselState extends ConsumerState<GuardianVehicleCarouse
     setState(() => _isSending = true);
 
     try {
-      final convex = ref.read(convexClientProvider);
-      
-      await convex.mutation('gt_commands:send', {
-        'trackerId': tracker.id,
-        'commandType': type,
-        'notes': 'Enviado via App Cliente (Painel Principal)',
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Comando $label enviado!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao enviar comando: $e'), 
-            backgroundColor: FlowTheme.errorRed,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      await showGuardianGprsCommandDialog(
+        context: context,
+        ref: ref,
+        tracker: tracker,
+        type: type,
+        label: label,
+        args: {
+          'trackerId': tracker.id,
+          'commandType': type,
+          'notes': 'Enviado via App Cliente (Painel Principal)',
+          'payload': getTrackerCommandPayload(tracker, type),
+        },
+      );
     } finally {
       if (mounted) setState(() => _isSending = false);
     }

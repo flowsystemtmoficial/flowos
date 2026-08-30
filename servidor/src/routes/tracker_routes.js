@@ -3,6 +3,11 @@ import { toConvex, getUserEmailFromRequest, isTrackerAdmin, detectStops, execPro
 import { registerImeiInTraccar } from '../traccar_commands.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 import { sendSmsGateway } from '../sms_helpers.js';
+import {
+  SENTINELA_CONTRACT_VERSION,
+  SENTINELA_CONTRACT_CANONICAL_HASH,
+  isValidContractAcceptance,
+} from '../sentinela_contract.js';
 
 async function getHistoryRetentionDays(vehicleId) {
   try {
@@ -920,15 +925,15 @@ export const trackerMutations = {
       err.statusCode = 401;
       throw err;
     }
-    const { version, document } = args;
-    if (!version) throw new Error('A versão do contrato é obrigatória.');
+    const { version, document, contractTextHash } = args;
+    const resolvedVersion = version || SENTINELA_CONTRACT_VERSION;
+    if (!isValidContractAcceptance(resolvedVersion, contractTextHash)) {
+      throw new Error('Versão ou hash do contrato inválido. Atualize o aplicativo e tente novamente.');
+    }
 
-    // Captura informações do IP de forma robusta
     const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip || '0.0.0.0';
-    // Captura User Agent
     const userAgent = req.headers['user-agent'] || 'Desconhecido';
 
-    // Verifica se o cliente correspondente existe no banco
     const checkClient = await pool.query('SELECT id, document FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
     if (checkClient.rows.length === 0) {
       throw new Error('Cliente correspondente ao usuário logado não encontrado.');
@@ -936,12 +941,17 @@ export const trackerMutations = {
 
     const currentDoc = checkClient.rows[0].document;
 
-    // Se o documento estiver ausente ou provisório (iniciando com "GT_") e o cliente enviou um novo, atualiza
     let updateDocQuery = '';
-    const queryParams = [version, ip, userAgent, email];
-    
+    const queryParams = [
+      resolvedVersion,
+      SENTINELA_CONTRACT_CANONICAL_HASH,
+      ip,
+      userAgent,
+      email,
+    ];
+
     if (document && document.trim() !== '' && (!currentDoc || currentDoc.startsWith('GT_'))) {
-      updateDocQuery = ', document = $5';
+      updateDocQuery = ', document = $6';
       queryParams.push(document.trim());
     }
 
@@ -949,11 +959,12 @@ export const trackerMutations = {
       UPDATE gt_clients
       SET contract_accepted_at = NOW(),
           contract_version = $1,
-          contract_ip_address = $2,
-          contract_user_agent = $3,
+          contract_text_hash = $2,
+          contract_ip_address = $3,
+          contract_user_agent = $4,
           updated_at = NOW()
           ${updateDocQuery}
-      WHERE email = $4
+      WHERE email = $5
       RETURNING *
     `;
 

@@ -38,31 +38,19 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     _pageController.dispose();
     super.dispose();
   }
-  String _getPayloadForTracker(TrackerModel tracker, String type) {
-    final normalizedModel = tracker.model.toLowerCase();
-    final SmsTemplate template;
-    if (normalizedModel.contains('coban') || normalizedModel.contains('tk303') || normalizedModel.contains('gps103')) {
-      template = smsTemplates[1]; // Coban Modern
-    } else if (normalizedModel.contains('tk103')) {
-      template = smsTemplates[2]; // Coban Old
-    } else {
-      template = smsTemplates[0]; // J16 / GT06 (Padrão)
-    }
 
-    if (type == 'block_engine') return template.blockCommand;
-    if (type == 'unblock_engine') return template.unblockCommand;
-    if (type == 'config_server') return template.configCommand;
-    if (type == 'config_apn') return template.apnCommand;
-    if (type.contains('status') || type == 'custom') return template.statusCommand;
-    if (type == 'reset_device') return template.resetCommand;
-    if (type == 'sleep_on') return template.sleepOnCommand;
-    if (type == 'sleep_off') return template.sleepOffCommand;
-    if (type == 'static_interval') return template.staticCommand;
-    if (type == 'interval_normal') return template.intervalNormalCommand;
-    if (type == 'interval_eco') return template.intervalEcoCommand;
-    if (type == 'interval_fast') return template.intervalFastCommand;
-    return 'RELAY,1#';
+  Future<void> _refreshData(String? vehicleId) async {
+    ref.invalidate(trackingStreamProvider);
+    final futures = <Future>[ref.read(trackingStreamProvider.future)];
+    if (vehicleId != null) {
+      ref.invalidate(vehicleCommandsProvider(vehicleId));
+      futures.add(ref.read(vehicleCommandsProvider(vehicleId).future));
+    }
+    await Future.wait(futures);
   }
+
+  String _getPayloadForTracker(TrackerModel tracker, String type) =>
+      getTrackerCommandPayload(tracker, type);
 
   Future<void> _showSmsDialog(TrackerModel tracker, String commandType, String label) async {
     final TextEditingController chipController = TextEditingController(text: tracker.simCard ?? '');
@@ -345,289 +333,19 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
   }
 
   Future<void> _showGprsProgressDialog(
-    TrackerModel tracker, 
-    String type, 
-    String label, 
-    Map<String, dynamic> args
+    TrackerModel tracker,
+    String type,
+    String label,
+    Map<String, dynamic> args,
   ) async {
-    String step = 'sending'; // 'sending' -> 'waiting' -> 'success' | 'failed' | 'timeout'
-    String message = 'Enviando comando para o servidor...';
-    String? errorDetail;
-    final List<String> logs = [
-      '> CONECTANDO AO SERVIDOR SENTINELA...',
-      '> ENVIANDO COMANDO VIA PORTA TCP GPRS...',
-    ];
-
-    await showDialog(
+    await showGuardianGprsCommandDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setModalState) {
-          Future<void> executeAndMonitor() async {
-            try {
-              final convex = ref.read(convexClientProvider);
-              final dynamic result = await convex.mutation('gt_commands:send', args);
-
-              if (result == null || result is! String) {
-                setModalState(() {
-                  step = 'failed';
-                  message = 'Erro ao registrar comando.';
-                  logs.add('> ERRO: REGISTRO FALHOU NO CONVEX.');
-                });
-                return;
-              }
-
-              final String commandId = result;
-              setModalState(() {
-                step = 'waiting';
-                message = 'Aguardando resposta do veículo via internet...';
-                logs.add('> SUCESSO: COMANDO ENVIADO.');
-                logs.add('> ID: ${commandId.substring(0, math.min(10, commandId.length))}...');
-                logs.add('> AGUARDANDO CONFIRMAÇÃO DO APARELHO...');
-              });
-
-              int seconds = 0;
-              bool finished = false;
-
-              while (seconds < 45 && !finished && dialogCtx.mounted) {
-                await Future.delayed(const Duration(seconds: 1));
-                seconds++;
-
-                final cmdData = await convex.query('gt_commands:get', {'id': commandId});
-                if (cmdData != null && cmdData is Map) {
-                  final status = cmdData['status'] as String? ?? 'pending';
-                  final errorMsg = cmdData['errorMessage'] as String?;
-
-                  if (status == 'confirmed') {
-                    finished = true;
-                    setModalState(() {
-                      step = 'success';
-                      message = '✅ Comando executado!';
-                      logs.add('> STATUS: CONFIRMADO');
-                      logs.add('> OPERAÇÃO CONCLUÍDA COM SUCESSO!');
-                    });
-
-                    Future.delayed(const Duration(milliseconds: 1800), () {
-                      if (dialogCtx.mounted) {
-                        Navigator.pop(dialogCtx);
-                      }
-                    });
-                  } else if (status == 'failed') {
-                    finished = true;
-                    setModalState(() {
-                      step = 'failed';
-                      message = '❌ O comando falhou no rastreador.';
-                      errorDetail = errorMsg ?? 'Erro desconhecido do aparelho.';
-                      logs.add('> STATUS: FALHA');
-                      logs.add('> ERRO NO RASTREADOR.');
-                    });
-                  } else {
-                    setModalState(() {
-                      logs.add('> PINGING VEHICLE... AGUARDANDO (${45 - seconds}s)');
-                    });
-                  }
-                }
-              }
-
-              if (!finished && seconds >= 15) {
-                if ((type == 'block_engine' || type == 'unblock_engine') &&
-                    tracker.simCard != null && tracker.simCard!.trim().isNotEmpty) {
-                  setModalState(() {
-                    message = 'Sem resposta GPRS. Acionando SMS...';
-                    logs.add('> GPRS TIMEOUT: SEM RESPOSTA.');
-                    logs.add('> INICIANDO FALLBACK AUTOMÁTICO VIA SMS...');
-                  });
-                  
-                  try {
-                    final smsText = _getPayloadForTracker(tracker, type);
-                    logs.add('> ENVIANDO SMS: "$smsText"');
-                    
-                    await convex.mutation('gt_sms:sendCommand', {
-                      'trackerId': tracker.id,
-                      'text': smsText,
-                    });
-                    
-                    finished = true;
-                    setModalState(() {
-                      step = 'success';
-                      message = '✅ Comando disparado via SMS!';
-                      logs.add('> SMS ENVIADO COM SUCESSO VIA GATEWAY!');
-                      logs.add('> OPERAÇÃO FINALIZADA COM SUCESSO.');
-                    });
-                    
-                    Future.delayed(const Duration(milliseconds: 2500), () {
-                      if (dialogCtx.mounted) {
-                        Navigator.pop(dialogCtx);
-                      }
-                    });
-                  } catch (e) {
-                    finished = true;
-                    setModalState(() {
-                      step = 'failed';
-                      message = '❌ Falha no fallback de SMS.';
-                      errorDetail = e.toString().replaceAll('Exception: ', '');
-                      logs.add('> ERRO NO DISPARO DO SMS: $errorDetail');
-                    });
-                  }
-                } else {
-                  setModalState(() {
-                    step = 'timeout';
-                    message = '⚠️ Sem resposta do veículo.';
-                    errorDetail = 'O sinal de internet do rastreador pode estar fraco ou o aparelho em repouso.';
-                    logs.add('> TIMEOUT: SEM RESPOSTA.');
-                  });
-                }
-              }
-            } catch (e) {
-              setModalState(() {
-                step = 'failed';
-                message = 'Erro de rede ou execução.';
-                errorDetail = e.toString();
-                logs.add('> ERRO EXCEPCIONAL DE REDE.');
-              });
-            }
-          }
-
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (step == 'sending') {
-              step = 'sending_in_flight';
-              executeAndMonitor();
-            }
-          });
-
-          Color accentColor = const Color(0xFF00F0FF);
-          if (step == 'success') {
-            accentColor = Colors.greenAccent;
-          } else if (step == 'failed') {
-            accentColor = FlowTheme.errorRed;
-          } else if (step == 'timeout') {
-            accentColor = Colors.amberAccent;
-          }
-
-          return AlertDialog(
-            backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-              side: BorderSide(color: accentColor.withValues(alpha: 0.25), width: 2),
-            ),
-            content: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Radar ou ícone de status animado
-                  if (step == 'sending' || step == 'sending_in_flight' || step == 'waiting')
-                    RadarProgressIndicator(color: accentColor, size: 100)
-                  else if (step == 'success')
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.greenAccent.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 56),
-                    )
-                  else if (step == 'failed')
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: FlowTheme.errorRed.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.error_outline_rounded, color: FlowTheme.errorRed, size: 56),
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.amberAccent.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.hourglass_empty_rounded, color: Colors.amberAccent, size: 56),
-                    ),
-                  const SizedBox(height: 20),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  if (errorDetail != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      errorDetail!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  
-                  // Console de Logs
-                  Container(
-                    width: double.maxFinite,
-                    height: 100,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                    ),
-                    child: SingleChildScrollView(
-                      reverse: true, // Mantém o foco no log mais recente
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: logs.map((log) => Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            log,
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              color: log.contains('ERRO') || log.contains('FALHA') 
-                                  ? FlowTheme.errorRed 
-                                  : (log.contains('SUCESSO') || log.contains('CONFIRMADO') ? Colors.greenAccent : const Color(0xFF00F0FF)),
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        )).toList(),
-                      ),
-                    ),
-                  ),
-                  
-                  const SizedBox(height: 20),
-                  if (step == 'failed' || step == 'timeout') ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextButton(
-                            onPressed: () => Navigator.pop(dialogCtx),
-                            child: const Text('Fechar', style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF00F0FF),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            onPressed: () {
-                              Navigator.pop(dialogCtx);
-                              _showSmsDialog(tracker, type, label);
-                            },
-                            icon: const Icon(Icons.sms_rounded, color: Colors.black, size: 14),
-                            label: const Text('Via SMS', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+      ref: ref,
+      tracker: tracker,
+      type: type,
+      label: label,
+      args: args,
+      onSmsFallback: () => _showSmsDialog(tracker, type, label),
     );
   }
 
@@ -750,8 +468,24 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
           }
 
           if (displayTrackers.isEmpty) {
-            return const Center(
-              child: Text('Nenhum veículo disponível.', style: TextStyle(color: FlowTheme.textSecondary)),
+            return RefreshIndicator(
+              color: const Color(0xFF00F0FF),
+              backgroundColor: FlowTheme.surface,
+              onRefresh: () => _refreshData(null),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                children: const [
+                  SizedBox(height: 180),
+                  Center(
+                    child: Text(
+                      'Nenhum veículo disponível.',
+                      style: TextStyle(color: FlowTheme.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
             );
           }
 
@@ -772,14 +506,23 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                   },
                   itemCount: displayTrackers.length,
                   itemBuilder: (context, index) {
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        16, 
-                        displayTrackers.length > 1 ? 8 : kToolbarHeight + 40, 
-                        16, 
-                        100
+                    final tracker = displayTrackers[index];
+                    return RefreshIndicator(
+                      color: const Color(0xFF00F0FF),
+                      backgroundColor: FlowTheme.surface,
+                      onRefresh: () => _refreshData(tracker.vehicleId),
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          displayTrackers.length > 1 ? 8 : kToolbarHeight + 40,
+                          16,
+                          100,
+                        ),
+                        child: _buildVehiclePanel(tracker),
                       ),
-                      child: _buildVehiclePanel(displayTrackers[index]),
                     );
                   },
                 ),
@@ -1482,4 +1225,334 @@ class RadarPainter extends CustomPainter {
   }
 }
 
+String getTrackerCommandPayload(TrackerModel tracker, String type) {
+  final normalizedModel = tracker.model.toLowerCase();
+  final SmsTemplate template;
+  if (normalizedModel.contains('coban') || normalizedModel.contains('tk303') || normalizedModel.contains('gps103')) {
+    template = smsTemplates[1];
+  } else if (normalizedModel.contains('tk103')) {
+    template = smsTemplates[2];
+  } else {
+    template = smsTemplates[0];
+  }
+
+  if (type == 'block_engine') return template.blockCommand;
+  if (type == 'unblock_engine') return template.unblockCommand;
+  if (type == 'config_server') return template.configCommand;
+  if (type == 'config_apn') return template.apnCommand;
+  if (type.contains('status') || type == 'custom') return template.statusCommand;
+  if (type == 'reset_device') return template.resetCommand;
+  if (type == 'sleep_on') return template.sleepOnCommand;
+  if (type == 'sleep_off') return template.sleepOffCommand;
+  if (type == 'static_interval') return template.staticCommand;
+  if (type == 'interval_normal') return template.intervalNormalCommand;
+  if (type == 'interval_eco') return template.intervalEcoCommand;
+  if (type == 'interval_fast') return template.intervalFastCommand;
+  return 'RELAY,1#';
+}
+
+Future<void> showGuardianGprsCommandDialog({
+  required BuildContext context,
+  required WidgetRef ref,
+  required TrackerModel tracker,
+  required String type,
+  required String label,
+  required Map<String, dynamic> args,
+  Future<void> Function()? onSmsFallback,
+}) async {
+  String step = 'sending';
+  String message = 'Enviando comando para o servidor...';
+  String? errorDetail;
+  final List<String> logs = [
+    '> CONECTANDO AO SERVIDOR SENTINELA...',
+    '> ENVIANDO COMANDO VIA PORTA TCP GPRS...',
+  ];
+
+  await showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogCtx) => StatefulBuilder(
+      builder: (context, setModalState) {
+        Future<void> executeAndMonitor() async {
+          try {
+            final convex = ref.read(convexClientProvider);
+            final dynamic result = await convex.mutation('gt_commands:send', args);
+
+            if (result == null || result is! String) {
+              setModalState(() {
+                step = 'failed';
+                message = 'Erro ao registrar comando.';
+                logs.add('> ERRO: REGISTRO FALHOU NO CONVEX.');
+              });
+              return;
+            }
+
+            final String commandId = result;
+            setModalState(() {
+              step = 'waiting';
+              message = 'Aguardando resposta do veículo via internet...';
+              logs.add('> SUCESSO: COMANDO ENVIADO.');
+              logs.add('> ID: ${commandId.substring(0, math.min(10, commandId.length))}...');
+              logs.add('> AGUARDANDO CONFIRMAÇÃO DO APARELHO...');
+            });
+
+            int seconds = 0;
+            bool finished = false;
+
+            while (seconds < 45 && !finished && dialogCtx.mounted) {
+              await Future.delayed(const Duration(seconds: 1));
+              seconds++;
+
+              final cmdData = await convex.query('gt_commands:get', {'id': commandId});
+              if (cmdData != null && cmdData is Map) {
+                final status = cmdData['status'] as String? ?? 'pending';
+                final errorMsg = cmdData['errorMessage'] as String?;
+
+                if (status == 'confirmed') {
+                  finished = true;
+                  ref.invalidate(trackingStreamProvider);
+                  setModalState(() {
+                    step = 'success';
+                    message = '✅ Comando executado!';
+                    logs.add('> STATUS: CONFIRMADO');
+                    logs.add('> OPERAÇÃO CONCLUÍDA COM SUCESSO!');
+                  });
+
+                  Future.delayed(const Duration(milliseconds: 1800), () {
+                    if (dialogCtx.mounted) {
+                      Navigator.pop(dialogCtx);
+                    }
+                  });
+                } else if (status == 'failed') {
+                  final isRecoverableGprsTimeout = (errorMsg ?? '').contains('Timeout de GPRS');
+                  if (isRecoverableGprsTimeout && seconds < 40) {
+                    setModalState(() {
+                      logs.add('> TIMEOUT GPRS TEMPORÁRIO — AGUARDANDO CONFIRMAÇÃO...');
+                    });
+                  } else {
+                    finished = true;
+                    setModalState(() {
+                      step = 'failed';
+                      message = '❌ O comando falhou no rastreador.';
+                      errorDetail = errorMsg ?? 'Erro desconhecido do aparelho.';
+                      logs.add('> STATUS: FALHA');
+                      logs.add('> ERRO NO RASTREADOR.');
+                    });
+                  }
+                } else {
+                  setModalState(() {
+                    logs.add('> PINGING VEHICLE... AGUARDANDO (${45 - seconds}s)');
+                  });
+                }
+              }
+            }
+
+            if (!finished && seconds >= 45) {
+              if ((type == 'block_engine' || type == 'unblock_engine') &&
+                  tracker.simCard != null && tracker.simCard!.trim().isNotEmpty) {
+                setModalState(() {
+                  message = 'Sem resposta GPRS. Acionando SMS...';
+                  logs.add('> GPRS TIMEOUT: SEM RESPOSTA.');
+                  logs.add('> INICIANDO FALLBACK AUTOMÁTICO VIA SMS...');
+                });
+
+                try {
+                  final smsText = getTrackerCommandPayload(tracker, type);
+                  logs.add('> ENVIANDO SMS: "$smsText"');
+
+                  await convex.mutation('gt_sms:sendCommand', {
+                    'trackerId': tracker.id,
+                    'text': smsText,
+                  });
+
+                  finished = true;
+                  ref.invalidate(trackingStreamProvider);
+                  setModalState(() {
+                    step = 'success';
+                    message = '✅ Comando disparado via SMS!';
+                    logs.add('> SMS ENVIADO COM SUCESSO VIA GATEWAY!');
+                    logs.add('> OPERAÇÃO FINALIZADA COM SUCESSO.');
+                  });
+
+                  Future.delayed(const Duration(milliseconds: 2500), () {
+                    if (dialogCtx.mounted) {
+                      Navigator.pop(dialogCtx);
+                    }
+                  });
+                } catch (e) {
+                  finished = true;
+                  setModalState(() {
+                    step = 'failed';
+                    message = '❌ Falha no fallback de SMS.';
+                    errorDetail = e.toString().replaceAll('Exception: ', '');
+                    logs.add('> ERRO NO DISPARO DO SMS: $errorDetail');
+                  });
+                }
+              } else {
+                setModalState(() {
+                  step = 'timeout';
+                  message = '⚠️ Sem resposta do veículo.';
+                  errorDetail = 'O sinal de internet do rastreador pode estar fraco ou o aparelho em repouso.';
+                  logs.add('> TIMEOUT: SEM RESPOSTA.');
+                });
+              }
+            }
+          } catch (e) {
+            setModalState(() {
+              step = 'failed';
+              message = 'Erro de rede ou execução.';
+              errorDetail = e.toString();
+              logs.add('> ERRO EXCEPCIONAL DE REDE.');
+            });
+          }
+        }
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (step == 'sending') {
+            step = 'sending_in_flight';
+            executeAndMonitor();
+          }
+        });
+
+        Color accentColor = const Color(0xFF00F0FF);
+        if (step == 'success') {
+          accentColor = Colors.greenAccent;
+        } else if (step == 'failed') {
+          accentColor = FlowTheme.errorRed;
+        } else if (step == 'timeout') {
+          accentColor = Colors.amberAccent;
+        }
+
+        return AlertDialog(
+          backgroundColor: const Color(0xFF0B0C10).withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: accentColor.withValues(alpha: 0.25), width: 2),
+          ),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (step == 'sending' || step == 'sending_in_flight' || step == 'waiting')
+                  RadarProgressIndicator(color: accentColor, size: 100)
+                else if (step == 'success')
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.greenAccent.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.check_circle_outline_rounded, color: Colors.greenAccent, size: 56),
+                  )
+                else if (step == 'failed')
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: FlowTheme.errorRed.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.error_outline_rounded, color: FlowTheme.errorRed, size: 56),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.amberAccent.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.hourglass_empty_rounded, color: Colors.amberAccent, size: 56),
+                  ),
+                const SizedBox(height: 20),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                if (errorDetail != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorDetail!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: FlowTheme.textSecondary, fontSize: 11),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  width: double.maxFinite,
+                  height: 100,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: SingleChildScrollView(
+                    reverse: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: logs.map((log) => Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          log,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            color: log.contains('ERRO') || log.contains('FALHA')
+                                ? FlowTheme.errorRed
+                                : (log.contains('SUCESSO') || log.contains('CONFIRMADO')
+                                    ? Colors.greenAccent
+                                    : const Color(0xFF00F0FF)),
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )).toList(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (step == 'failed' || step == 'timeout') ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(dialogCtx),
+                          child: const Text(
+                            'Fechar',
+                            style: TextStyle(color: FlowTheme.textSecondary, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                      if (onSmsFallback != null) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF00F0FF),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () async {
+                              Navigator.pop(dialogCtx);
+                              await onSmsFallback();
+                            },
+                            icon: const Icon(Icons.sms_rounded, color: Colors.black, size: 14),
+                            label: const Text(
+                              'Via SMS',
+                              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
 

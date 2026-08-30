@@ -32,6 +32,7 @@ model GtClient {
   // Logs de aceitação do contrato de prestação de serviços
   contractAcceptedAt DateTime? @map("contract_accepted_at") @db.Timestamptz
   contractVersion    String?   @map("contract_version") @db.VarChar(50)
+  contractTextHash   String?   @map("contract_text_hash") @db.VarChar(64)
   contractIpAddress  String?   @map("contract_ip_address") @db.VarChar(45)
   contractUserAgent  String?   @map("contract_user_agent") @db.Text
   historyRetentionDays Int?    @default(7) @map("history_retention_days")

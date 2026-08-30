@@ -45,9 +45,17 @@ const router = express.Router();
 
 function inferBlockStateFromResult(resultText) {
   const t = (resultText || '').toLowerCase();
-  if (t.includes('cut off') && (t.includes('success') || t.includes('already'))) return true;
-  if (t.includes('restore fuel') && t.includes('success')) return false;
+  if (t.includes('cut off') || (t.includes('fuel supply') && t.includes('cut off'))) return true;
+  if (t.includes('restore fuel') || (t.includes('fuel supply') && t.includes('resume'))) return false;
   return null;
+}
+
+function isSuccessfulCommandResult(resultText) {
+  const t = (resultText || '').toLowerCase();
+  if (!t) return false;
+  if (t.includes('success')) return true;
+  if (t.includes('already in the state')) return true;
+  return inferBlockStateFromResult(resultText) !== null;
 }
 
 // ── Cache IMEI → traccarDeviceId (evita consultas repetidas ao Traccar) ───────
@@ -173,10 +181,15 @@ router.post('/', async (req, res) => {
         const trackerId = trackerRes.rows[0].id;
         
         // 2. Busca comando recente (pending ou failed por timeout/SMS antes da confirmação)
+        if (!isSuccessfulCommandResult(resultText)) {
+          console.log(`[Webhook] Resultado ignorado (não indica sucesso): "${resultText}"`);
+          return;
+        }
+
         const cmdRes = await pool.query(
           `SELECT id, command_type FROM gt_commands
            WHERE tracker_id = $1
-             AND command_type IN ('block_engine', 'block_engine_force', 'unblock_engine')
+             AND command_type::text IN ('block_engine', 'unblock_engine')
              AND (
                status = 'pending'
                OR (
@@ -206,7 +219,7 @@ router.post('/', async (req, res) => {
             [`Confirmado via Webhook: ${resultText}`, cmd.id]
           );
 
-          if (cmd.command_type === 'block_engine' || cmd.command_type === 'block_engine_force') {
+          if (cmd.command_type === 'block_engine') {
             await updateTrackerBlockStatusPg(imei, true);
             console.log(`[Webhook] Estado de bloqueio do motor atualizado para BLOQUEADO (true) para IMEI ${imei}`);
           } else if (cmd.command_type === 'unblock_engine') {
