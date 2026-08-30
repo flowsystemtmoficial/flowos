@@ -9,9 +9,17 @@ import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
 import 'widgets/admin_event_bracket_section.dart';
 
+enum AdminEventDetailSection { overview, priceLots, registrations, bracket }
+
 class AdminEventDetailPage extends ConsumerStatefulWidget {
   final String eventId;
-  const AdminEventDetailPage({super.key, required this.eventId});
+  final AdminEventDetailSection section;
+
+  const AdminEventDetailPage({
+    super.key,
+    required this.eventId,
+    this.section = AdminEventDetailSection.overview,
+  });
 
   @override
   ConsumerState<AdminEventDetailPage> createState() => _AdminEventDetailPageState();
@@ -52,6 +60,17 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     'checked_in': {'label': 'Check-in feito', 'color': Color(0xFF42A5F5)},
   };
 
+  bool get _isOverview => widget.section == AdminEventDetailSection.overview;
+
+  int get _registrationCountFromStats {
+    if (_stats == null) return _registrations.length;
+    final s = _stats!;
+    return ((s['confirmed'] as num?) ?? 0).toInt() +
+        ((s['pending'] as num?) ?? 0).toInt() +
+        ((s['cancelled'] as num?) ?? 0).toInt() +
+        ((s['checkedIn'] as num?) ?? 0).toInt();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -76,20 +95,40 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
       final client = authProvider.authService.client;
       if (token == null) throw Exception('Sessão expirada.');
 
-      final results = await Future.wait([
+      final futures = <Future<dynamic>>[
         client.query('events:getById', {'token': token, 'id': widget.eventId}),
-        client.query('events:getEventStats', {'token': token, 'eventId': widget.eventId}),
-        client.query('events:listRegistrations', {'token': token, 'eventId': widget.eventId}),
-        client.query('events:listPriceLots', {'token': token, 'eventId': widget.eventId}),
-      ]);
+      ];
+
+      if (_isOverview) {
+        futures.addAll([
+          client.query('events:getEventStats', {'token': token, 'eventId': widget.eventId}),
+          client.query('events:listPriceLots', {'token': token, 'eventId': widget.eventId}),
+        ]);
+      } else if (widget.section == AdminEventDetailSection.priceLots) {
+        futures.add(client.query('events:listPriceLots', {'token': token, 'eventId': widget.eventId}));
+      } else if (widget.section == AdminEventDetailSection.registrations) {
+        futures.addAll([
+          client.query('events:listRegistrations', {'token': token, 'eventId': widget.eventId}),
+          client.query('events:listPriceLots', {'token': token, 'eventId': widget.eventId}),
+        ]);
+      }
+
+      final results = await Future.wait(futures);
 
       if (!mounted) return;
 
       setState(() {
         _event = results[0] as Map<String, dynamic>?;
-        _stats = results[1] as Map<String, dynamic>?;
-        _registrations = results[2] as List<dynamic>? ?? [];
-        _priceLots = results[3] as List<dynamic>? ?? [];
+        var index = 1;
+        if (_isOverview) {
+          _stats = results[index++] as Map<String, dynamic>?;
+          _priceLots = results[index] as List<dynamic>? ?? [];
+        } else if (widget.section == AdminEventDetailSection.priceLots) {
+          _priceLots = results[index] as List<dynamic>? ?? [];
+        } else if (widget.section == AdminEventDetailSection.registrations) {
+          _registrations = results[index++] as List<dynamic>? ?? [];
+          _priceLots = results[index] as List<dynamic>? ?? [];
+        }
         _isLoading = false;
       });
     } catch (e) {
@@ -200,6 +239,26 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_isOverview) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF000000),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF000000),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            _sectionTitle(),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
+        ),
+        body: _isLoading
+            ? Center(child: CircularProgressIndicator(valueColor: AlwaysStoppedAnimation<Color>(_primary)))
+            : _error != null
+                ? _buildError()
+                : _buildSectionContent(),
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: _isLoading
@@ -207,6 +266,146 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           : _error != null
               ? _buildError()
               : _buildContent(),
+    );
+  }
+
+  String _sectionTitle() {
+    switch (widget.section) {
+      case AdminEventDetailSection.priceLots:
+        return 'Lotes de preço';
+      case AdminEventDetailSection.registrations:
+        return 'Inscritos';
+      case AdminEventDetailSection.bracket:
+        return 'Chaveamento';
+      case AdminEventDetailSection.overview:
+        return 'Evento';
+    }
+  }
+
+  Widget _buildSectionContent() {
+    if (_event == null) {
+      return const Center(child: Text('Evento não encontrado.', style: TextStyle(color: Colors.white54)));
+    }
+
+    return RefreshIndicator(
+      color: _primary,
+      onRefresh: _loadData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+        children: [
+          if (_event?['title'] != null) ...[
+            Text(
+              _event!['title'] as String,
+              style: const TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+          ],
+          switch (widget.section) {
+            AdminEventDetailSection.priceLots => _buildPriceLotsSection(),
+            AdminEventDetailSection.registrations => _buildRegistrationsSection(),
+            AdminEventDetailSection.bracket => AdminEventBracketSection(eventId: widget.eventId, primary: _primary),
+            AdminEventDetailSection.overview => const SizedBox.shrink(),
+          },
+        ],
+      ),
+    );
+  }
+
+  void _openSection(AdminEventDetailSection section) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => AdminEventDetailPage(eventId: widget.eventId, section: section),
+          ),
+        )
+        .then((_) => _loadData());
+  }
+
+  Widget _buildSectionNavCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: _primary, size: 20),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Colors.white38, size: 22),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildManagementLinks() {
+    final isTournament = _event?['type'] == 'tournament';
+    final lotsLabel = _priceLots.isEmpty
+        ? 'Nenhum lote cadastrado'
+        : '${_priceLots.length} lote${_priceLots.length == 1 ? '' : 's'} configurado${_priceLots.length == 1 ? '' : 's'}';
+    final regCount = _registrationCountFromStats;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'GERENCIAR',
+          style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+        ),
+        const SizedBox(height: 10),
+        _buildSectionNavCard(
+          title: 'Lotes de preço',
+          subtitle: lotsLabel,
+          icon: Icons.local_offer_outlined,
+          onTap: () => _openSection(AdminEventDetailSection.priceLots),
+        ),
+        _buildSectionNavCard(
+          title: 'Inscritos',
+          subtitle: regCount == 0 ? 'Nenhum inscrito' : '$regCount inscrito${regCount == 1 ? '' : 's'}',
+          icon: Icons.people_outline,
+          onTap: () => _openSection(AdminEventDetailSection.registrations),
+        ),
+        if (isTournament)
+          _buildSectionNavCard(
+            title: 'Chaveamento',
+            subtitle: 'Gerar chaves e registrar resultados',
+            icon: Icons.emoji_events_outlined,
+            onTap: () => _openSection(AdminEventDetailSection.bracket),
+          ),
+      ],
     );
   }
 
@@ -336,16 +535,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
               if (_stats != null) _buildStatsCard(),
               const SizedBox(height: 24),
 
-              // Price lots
-              _buildPriceLotsSection(),
-              const SizedBox(height: 24),
-
-              // Registrations
-              _buildRegistrationsSection(),
-              if (_event?['type'] == 'tournament') ...[
-                const SizedBox(height: 24),
-                AdminEventBracketSection(eventId: widget.eventId, primary: _primary),
-              ],
+              _buildManagementLinks(),
             ]),
           ),
         ),

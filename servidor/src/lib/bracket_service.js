@@ -83,6 +83,7 @@ export async function listBracketDivisionsForEvent(eventId) {
         academy: r.academy || '',
         weight: r.weight || '',
         modality: r.modality || '',
+        photoUrl: r.photo_url || null,
       })),
     };
   });
@@ -155,6 +156,25 @@ export async function generateAllBracketsForEvent(eventId) {
   }
 
   return { generated: generated.length, skipped };
+}
+
+export async function deleteBracketForDivision(eventId, divisionKey) {
+  const result = await fitflowPool.query(
+    `DELETE FROM fit_event_brackets
+     WHERE event_id = $1 AND division_key = $2
+     RETURNING id`,
+    [eventId, divisionKey]
+  );
+  if (result.rowCount === 0) throw new Error('Chaveamento não encontrado para esta divisão.');
+  return { success: true, divisionKey };
+}
+
+export async function deleteAllBracketsForEvent(eventId) {
+  const result = await fitflowPool.query(
+    'DELETE FROM fit_event_brackets WHERE event_id = $1 RETURNING id',
+    [eventId]
+  );
+  return { success: true, deletedCount: result.rowCount };
 }
 
 export async function setBracketMatchResult(eventId, divisionKey, matchId, winnerId) {

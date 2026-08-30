@@ -13,6 +13,8 @@ import {
   generateBracketForDivision,
   generateAllBracketsForEvent,
   setBracketMatchResult,
+  deleteBracketForDivision,
+  deleteAllBracketsForEvent,
   getPublicBracketsForEvent,
   findAthleteBracket,
   assertEventAccess,
@@ -296,6 +298,55 @@ function resolveAdminModules(memberRoles) {
   return null;
 }
 
+async function upsertFitflowUserForAuth({
+  authId,
+  normalizedEmail,
+  organizationId,
+  name,
+  adminModules,
+  username,
+}) {
+  const tokenId = authId.toString();
+
+  const existingByEmailOrg = await fitflowPool.query(
+    'SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2 LIMIT 1',
+    [normalizedEmail, organizationId]
+  );
+  if (existingByEmailOrg.rows.length > 0) {
+    await fitflowPool.query(
+      `UPDATE users
+       SET name = $1,
+           admin_modules = $2,
+           token_identifier = COALESCE(token_identifier, $3),
+           username = COALESCE($4, username)
+       WHERE id = $5`,
+      [name, adminModules, tokenId, username || null, existingByEmailOrg.rows[0].id]
+    );
+    return;
+  }
+
+  const existingByToken = await fitflowPool.query(
+    'SELECT id FROM users WHERE token_identifier = $1 LIMIT 1',
+    [tokenId]
+  );
+  if (existingByToken.rows.length > 0) {
+    await fitflowPool.query(
+      `UPDATE users
+       SET username = COALESCE($1, username),
+           name = COALESCE(NULLIF($2, ''), name)
+       WHERE id = $3`,
+      [username || null, name || '', existingByToken.rows[0].id]
+    );
+    return;
+  }
+
+  await fitflowPool.query(
+    `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
+     VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, $5, $6, NOW())`,
+    [tokenId, name, normalizedEmail, organizationId, adminModules, username || null]
+  );
+}
+
 function hasRestrictedAdminAccess(user) {
   const modules = user?.admin_modules;
   return Array.isArray(modules) && modules.length > 0;
@@ -346,28 +397,14 @@ async function ensureMemberAppAccess({ email, name, password, organizationId, me
     );
   }
 
-  const existingUser = await fitflowPool.query(
-    'SELECT id FROM users WHERE email = $1 AND organization_id = $2 LIMIT 1',
-    [normalizedEmail, organizationId]
-  );
-
-  if (existingUser.rows.length === 0) {
-    await fitflowPool.query(
-      `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, $5, $6, NOW())`,
-      [authId.toString(), name, normalizedEmail, organizationId, adminModules, resolvedUsername]
-    );
-  } else {
-    await fitflowPool.query(
-      `UPDATE users
-       SET name = $1,
-           admin_modules = $2,
-           token_identifier = COALESCE(token_identifier, $3),
-           username = $4
-       WHERE id = $5`,
-      [name, adminModules, authId.toString(), resolvedUsername, existingUser.rows[0].id]
-    );
-  }
+  await upsertFitflowUserForAuth({
+    authId,
+    normalizedEmail,
+    organizationId,
+    name,
+    adminModules,
+    username: resolvedUsername,
+  });
 
   if (orgSubdomain) {
     try {
@@ -438,29 +475,28 @@ async function syncMemberUsername({ email, organizationId, username, memberName,
       [uTrim, authId]
     );
 
-    const existingUser = await fitflowPool.query(
-      'SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2 LIMIT 1',
-      [normalizedEmail, organizationId]
-    );
-
-    if (existingUser.rows.length === 0) {
-      const adminModules = resolveAdminModules(memberRoles || ['student']);
-      await fitflowPool.query(
-        `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, 'Employee', $4, $5, $6, NOW())`,
-        [authId.toString(), memberName || uTrim, normalizedEmail, organizationId, adminModules, uTrim]
-      );
-    } else {
-      await fitflowPool.query(
-        `UPDATE users
-         SET username = $1, name = COALESCE(NULLIF($4, ''), name)
-         WHERE LOWER(email) = $2 AND organization_id = $3`,
-        [uTrim, normalizedEmail, organizationId, memberName || '']
-      );
-    }
+    await upsertFitflowUserForAuth({
+      authId,
+      normalizedEmail,
+      organizationId,
+      name: memberName || uTrim,
+      adminModules: resolveAdminModules(memberRoles || ['student']),
+      username: uTrim,
+    });
   } catch (err) {
     if (err.code === '23505' && String(err.constraint || '').includes('username')) {
       throw new Error('Este nome de usuário (username) já está em uso.');
+    }
+    if (err.code === '23505' && String(err.constraint || '').includes('token_identifier')) {
+      await upsertFitflowUserForAuth({
+        authId,
+        normalizedEmail,
+        organizationId,
+        name: memberName || uTrim,
+        adminModules: resolveAdminModules(memberRoles || ['student']),
+        username: uTrim,
+      });
+      return;
     }
     throw err;
   }
@@ -5381,6 +5417,21 @@ export const fitflowMutations = {
       ...updated,
       bracket: enrichBracket(updated.bracket, lookup),
     };
+  },
+
+  // events:deleteBracket — remove chaveamento gerado (desfazer)
+  'events:deleteBracket': async (req, args) => {
+    const { eventId, divisionKey, all } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    await assertEventAccess(eventId, user.organization_id);
+
+    if (all) {
+      return deleteAllBracketsForEvent(eventId);
+    }
+    if (!divisionKey) throw new Error('Informe divisionKey ou all=true.');
+    return deleteBracketForDivision(eventId, divisionKey);
   },
 
   ...appErrorMutations,

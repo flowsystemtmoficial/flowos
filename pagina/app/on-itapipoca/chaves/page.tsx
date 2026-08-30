@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowLeft, Loader2, Trophy } from "lucide-react";
-import { BracketBoard, BracketFilters } from "@/components/on-itapipoca/bracket-view";
+import { BracketDiagram, BracketFilters } from "@/components/on-itapipoca/bracket-view";
 import { evento } from "@/app/on-itapipoca/data/event";
 import type { OpemPublicBracketsData } from "@/lib/opem-event";
 
@@ -78,11 +78,11 @@ export default function ChavesPage() {
             <div className="space-y-6">
               <BracketFilters brackets={data.brackets} selectedKey={selectedKey} onSelect={setSelectedKey} />
               {selectedBracket && (
-                <div>
-                  <h2 className="font-display mb-4 text-xl uppercase tracking-wide text-foreground">
+                <div className="rounded-xl border border-border/60 bg-background/40 p-4 sm:p-6">
+                  <h2 className="font-display mb-6 text-xl uppercase tracking-wide text-foreground">
                     {selectedBracket.divisionLabel}
                   </h2>
-                  <BracketBoard bracket={selectedBracket.bracket} />
+                  <BracketDiagram bracket={selectedBracket.bracket} />
                 </div>
               )}
             </div>

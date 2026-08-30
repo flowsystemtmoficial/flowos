@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import { contato, evento, modalidadesInscricao, categoriasPeso } from "@/app/on-itapipoca/data/event";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import { formatLotPeriod, formatLotPrice } from "@/lib/opem-event";
-import { BracketBoard } from "@/components/on-itapipoca/bracket-view";
+import { BracketDiagram } from "@/components/on-itapipoca/bracket-view";
 import type { MyBracketData } from "@/lib/opem-event";
 
 interface UserType {
@@ -818,7 +818,7 @@ export function AthleteAreaPanel() {
                       ) : myBracket ? (
                         <div>
                           <p className="mb-3 text-sm font-medium text-foreground">{myBracket.divisionLabel}</p>
-                          <BracketBoard
+                          <BracketDiagram
                             bracket={myBracket.bracket}
                             highlightRegistrationId={myBracket.myRegistrationId}
                           />
