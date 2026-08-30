@@ -82,15 +82,27 @@ export function Categorias() {
           {categorias.map((c, i) => (
             <Reveal key={c.titulo} delay={i * 0.07}>
               <TiltCard>
-                <SpotlightArea className="h-full border border-border bg-card/60 p-8 backdrop-blur-sm transition-colors duration-500 hover:border-blood/60">
-                  <span className="font-display text-7xl text-foreground/10 transition-colors duration-500 group-hover:text-blood/25">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <h3 className="font-display mt-2 text-4xl tracking-wide text-foreground">
-                    {c.titulo}
-                  </h3>
-                  <p className="mt-1 text-xs tracking-[0.2em] text-gold uppercase">{c.faixa}</p>
-                  <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{c.desc}</p>
+                <SpotlightArea className="relative h-full min-h-[28rem] overflow-hidden border border-border bg-ink p-0 transition-colors duration-500 hover:border-blood/60">
+                  <img
+                    src={c.imagem}
+                    alt={`Categoria ${c.titulo} — OPEN ITAPIPOCA`}
+                    width={853}
+                    height={1280}
+                    loading="lazy"
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/55 to-ink/15" />
+                  <div className="relative z-10 flex min-h-[28rem] h-full flex-col justify-end p-8">
+                    <span className="font-display absolute top-6 left-8 text-7xl text-foreground/15 transition-colors duration-500 group-hover:text-blood/30">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <h3 className="font-display text-4xl tracking-wide text-foreground">
+                      {c.titulo}
+                    </h3>
+                    {c.faixa.trim() ? (
+                      <p className="mt-1 text-xs tracking-[0.2em] text-gold uppercase">{c.faixa}</p>
+                    ) : null}
+                  </div>
                 </SpotlightArea>
               </TiltCard>
             </Reveal>

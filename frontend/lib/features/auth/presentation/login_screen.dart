@@ -1062,7 +1062,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Logo Dinâmica
-                      _buildLogo(config, size: config.flavor == Flavor.flowos ? 120 : 48),
+                      _buildLogo(config, size: config.flavor == Flavor.flowos ? 72 : 48),
                       const SizedBox(height: 24),
                       
                       Text(
@@ -1205,7 +1205,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           : (config.flavor == Flavor.tracker 
           ? 'SENTINELA GPS' 
           : (config.flavor == Flavor.flowos 
-              ? 'FGA OS' 
+              ? 'FGA' 
               : (config.flavor == Flavor.fitflow 
                   ? (ClientConfig.appName.isNotEmpty ? ClientConfig.appName.toUpperCase() : 'FITFLOW') 
                   : 'AGENDA OS'))));
@@ -1214,7 +1214,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       : (config.flavor == Flavor.tracker 
           ? 'SISTEMA DE\nMONITORAMENTO' 
           : (config.flavor == Flavor.flowos 
-              ? 'FGA OS\n' 
+              ? 'FGA\n' 
               : (config.flavor == Flavor.fitflow 
                   ? 'ÁREA DO ALUNO\nE DO GESTOR' 
                   : 'ÁREA DO\nMEMBRO')));
@@ -1240,7 +1240,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               // Logo Top-Left
               Row(
                 children: [
-                  _buildLogo(config, size: config.flavor == Flavor.flowos ? 150 : 28),
+                  _buildLogo(config, size: config.flavor == Flavor.flowos ? 80 : 28),
                   if (config.flavor != Flavor.flowos) ...[
                     const SizedBox(width: 12),
                     Text(

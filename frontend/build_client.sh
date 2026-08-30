@@ -204,6 +204,7 @@ IS_WEB_RUN=false
 CLIENT_GOOGLE_SERVICES="clients/$CLIENT_NAME/google-services.json"
 DEFAULT_GOOGLE_SERVICES="android/app/google-services.json"
 BACKUP_GOOGLE_SERVICES="android/app/google-services.json.backup"
+LAUNCHER_YAML_BACKUP="${LAUNCHER_ICONS_YAML}.whitelabel.backup"
 HAS_CUSTOM_FIREBASE=false
 TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
 HAS_CUSTOM_FLAVOR_RES=false
@@ -217,6 +218,10 @@ restore_whitelabel_artifacts() {
   fi
 
   rm -f "$TEMP_ICON_PATH"
+
+  if [ -f "$LAUNCHER_YAML_BACKUP" ]; then
+    mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
+  fi
 
   if [ "$HAS_CUSTOM_FIREBASE" = true ]; then
     if [ -f "$BACKUP_GOOGLE_SERVICES" ]; then
@@ -232,6 +237,71 @@ restore_whitelabel_artifacts() {
   fi
 }
 
+ensure_google_services_package() {
+  if [ "$IS_WEB_RUN" = true ] || [ -z "$PACKAGE_ID" ]; then
+    return 0
+  fi
+  if [ ! -f "$DEFAULT_GOOGLE_SERVICES" ]; then
+    echo "⚠️  google-services.json ausente; o build Android pode falhar."
+    return 0
+  fi
+
+  local already
+  already=$(node -e '
+    const fs = require("fs");
+    const gs = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    const pkg = process.argv[2];
+    const found = (gs.client || []).some((c) => {
+      return c && c.client_info && c.client_info.android_client_info
+        && c.client_info.android_client_info.package_name === pkg;
+    });
+    process.stdout.write(found ? "yes" : "no");
+  ' "$DEFAULT_GOOGLE_SERVICES" "$PACKAGE_ID")
+
+  if [ "$already" = "yes" ]; then
+    return 0
+  fi
+
+  echo "🔧 Registrando package '$PACKAGE_ID' no google-services.json..."
+  if [ ! -f "$BACKUP_GOOGLE_SERVICES" ]; then
+    cp "$DEFAULT_GOOGLE_SERVICES" "$BACKUP_GOOGLE_SERVICES"
+  fi
+  HAS_CUSTOM_FIREBASE=true
+
+  node -e '
+    const fs = require("fs");
+    const crypto = require("crypto");
+    const gsFile = process.argv[1];
+    const packageId = process.argv[2];
+    const templatePackage = process.argv[3];
+    const gs = JSON.parse(fs.readFileSync(gsFile, "utf8"));
+    const clients = gs.client || [];
+    const exists = clients.some((c) => {
+      return c && c.client_info && c.client_info.android_client_info
+        && c.client_info.android_client_info.package_name === packageId;
+    });
+    if (exists) process.exit(0);
+    const template = clients.find((c) => {
+      return c && c.client_info && c.client_info.android_client_info
+        && c.client_info.android_client_info.package_name === templatePackage;
+    }) || clients[0];
+    if (!template) {
+      console.error("google-services.json sem clientes para clonar");
+      process.exit(1);
+    }
+    const clone = JSON.parse(JSON.stringify(template));
+    const existingId = String((clone.client_info && clone.client_info.mobilesdk_app_id) || "1:449867044787:android:0");
+    const prefix = existingId.split(":").slice(0, 3).join(":") || "1:449867044787:android";
+    const suffix = crypto.createHash("md5").update(packageId).digest("hex").slice(0, 22);
+    clone.client_info = clone.client_info || {};
+    clone.client_info.mobilesdk_app_id = prefix + ":" + suffix;
+    clone.client_info.android_client_info = { package_name: packageId };
+    clients.push(clone);
+    gs.client = clients;
+    fs.writeFileSync(gsFile, JSON.stringify(gs, null, 2) + "\n");
+  ' "$DEFAULT_GOOGLE_SERVICES" "$PACKAGE_ID" "$DEFAULT_PACKAGE_ID"
+}
+
 trap restore_whitelabel_artifacts EXIT INT TERM
 
 if [ "$IS_WEB_RUN" = true ]; then
@@ -245,6 +315,8 @@ if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
   cp "$CLIENT_GOOGLE_SERVICES" "$DEFAULT_GOOGLE_SERVICES"
   HAS_CUSTOM_FIREBASE=true
 fi
+
+ensure_google_services_package
 
 if [ "$IS_WEB_RUN" != true ] && [ -d "$FLAVOR_RES_DIR" ] && [ ! -d "$FLAVOR_RES_BACKUP" ]; then
   cp -a "$FLAVOR_RES_DIR" "$FLAVOR_RES_BACKUP"
@@ -263,18 +335,44 @@ fi
 
 if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
   cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
-  cat <<EOT > "$LAUNCHER_ICONS_YAML"
+  if [ -f "$LAUNCHER_ICONS_YAML" ] && [ ! -f "$LAUNCHER_YAML_BACKUP" ]; then
+    cp "$LAUNCHER_ICONS_YAML" "$LAUNCHER_YAML_BACKUP"
+  fi
+  if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
+    cat <<EOT > "$LAUNCHER_ICONS_YAML"
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
   image_path: "$TEMP_ICON_PATH"
-  adaptive_icon_background: "#$PRIMARY_COLOR"
+  min_sdk_android: 24
+  flavor: $FLAVOR
+EOT
+  else
+    case "$WL_ECOSYSTEM" in
+      grillflow) ICON_BG="#$PRIMARY_COLOR" ;;
+      barberflow) ICON_BG="#0A0A0A" ;;
+      *) ICON_BG="#00000000" ;;
+    esac
+    cat <<EOT > "$LAUNCHER_ICONS_YAML"
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: false
+  image_path: "$TEMP_ICON_PATH"
+  adaptive_icon_background: "$ICON_BG"
   adaptive_icon_foreground: "$TEMP_ICON_PATH"
   min_sdk_android: 24
   flavor: $FLAVOR
 EOT
+  fi
   flutter pub run flutter_launcher_icons -f "$LAUNCHER_ICONS_YAML"
-  rm -f "$LAUNCHER_ICONS_YAML"
+  if [ -f "$LAUNCHER_YAML_BACKUP" ]; then
+    mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
+  else
+    rm -f "$LAUNCHER_ICONS_YAML"
+  fi
+  if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
+    rm -rf "$FLAVOR_RES_DIR/mipmap-anydpi-v26"
+  fi
 fi
 
 if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ]; then
@@ -316,7 +414,7 @@ fi
 restore_whitelabel_artifacts
 trap - EXIT INT TERM
 
-if [ $BUILD_EXIT_CODE -eq 0 ]; then
+if [ "${BUILD_EXIT_CODE:-1}" -eq 0 ]; then
   echo "✅ Sucesso!"
   if [ "$BUILD_TYPE" = "apk" ]; then
     echo "📂 APK: build/app/outputs/flutter-apk/app-${FLAVOR}-release.apk"
@@ -328,6 +426,6 @@ if [ $BUILD_EXIT_CODE -eq 0 ]; then
     publish_apk_outputs "${SCRIPT_ROOT}/frontend/build/app/outputs/flutter-apk" "$CLIENT_NAME" "$APP_NAME" "$WL_ECOSYSTEM" "$VERSION_NAME" "$VERSION_CODE" "$featured" 2>/dev/null || true
   fi
 else
-  echo "❌ Build falhou (código $BUILD_EXIT_CODE)."
-  exit $BUILD_EXIT_CODE
+  printf 'Build falhou com codigo %s.\n' "${BUILD_EXIT_CODE:-1}"
+  exit "${BUILD_EXIT_CODE:-1}"
 fi

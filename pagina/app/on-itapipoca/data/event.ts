@@ -21,21 +21,25 @@ export const categorias = [
     titulo: "GI",
     faixa: "Branca → Preta",
     desc: "Kimono tradicional. Todas as faixas e pesos, do galo ao pesadíssimo.",
+    imagem: "/assets/on-itapipoca/cat-gi.jpg",
   },
   {
     titulo: "NO-GI",
     faixa: " ",
     desc: "Sem kimono, ritmo alto. Regras submission-only nas finais.",
+    imagem: "/assets/on-itapipoca/cat-nogi.jpg",
   },
   {
     titulo: "KIDS",
     faixa: "4 a 15 anos",
     desc: "Áreas exclusivas, arbitragem especializada e medalha para todos.",
+    imagem: "/assets/on-itapipoca/cat-kids.jpg",
   },
   {
     titulo: "ABSOLUTO",
     faixa: "Faixa preta",
     desc: "Chave aberta sem limite de peso. O cinturão e R$ 30 mil na mesa.",
+    imagem: "/assets/on-itapipoca/cat-absoluto.jpg",
   },
 ];
 

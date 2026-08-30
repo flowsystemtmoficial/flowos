@@ -12,7 +12,7 @@ void main() {
   runWithErrorReporting(
     config: AppErrorReporterConfig(
       sourceApp: 'flowos',
-      appName: 'FGA OS',
+      appName: 'FGA',
       resolveBaseUrl: () => defaultErrorReporterBaseUrl(),
     ),
     body: () async {
@@ -20,7 +20,7 @@ void main() {
 
       const adminConfig = AppConfig(
         flavor: Flavor.flowos,
-        appName: 'FGA OS',
+        appName: 'FGA',
         initialRoute: '/admin/dashboard',
         primaryColor: Color(0xFF007788),
       );

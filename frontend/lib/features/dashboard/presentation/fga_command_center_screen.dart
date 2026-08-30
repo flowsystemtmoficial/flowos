@@ -190,7 +190,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
           children: [
             // Header estilo Guardian CommandCenter, mas adaptado para FGA
             FlowCommandCenterHeader(
-              title: 'FGA Group',
+              title: 'FGA',
               onPlusTap: () => _showAdminMenu(context),
             ),
             const SizedBox(height: 32),
