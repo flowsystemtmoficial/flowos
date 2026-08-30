@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
+import '../providers/grill_pdv_config_provider.dart';
+import '../../../../core/providers/settings_provider.dart';
 import 'grill_add_order_sheet.dart';
 import '../providers/grill_employee_provider.dart';
 import 'juntar_mesas_dialog.dart';
@@ -448,6 +450,12 @@ class _ComandaFooter extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final total = mesa.valorAtual;
     final isFechando = mesa.status == StatusMesa.fechando;
+    final configAsync = ref.watch(grillPdvConfigProvider);
+    final settingsAsync = ref.watch(settingsProvider);
+    final feeEnabled = settingsAsync.valueOrNull?.enableServiceFee ?? true;
+    final feePct = configAsync.valueOrNull?.serviceFeePercent ?? 10.0;
+    final serviceFee = feeEnabled ? total * (feePct / 100) : 0.0;
+    final grandTotal = total + serviceFee;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -468,8 +476,8 @@ class _ComandaFooter extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           _TotalRow(
-            label: 'Serviço (10%)',
-            valor: total * 0.10,
+            label: 'Serviço (${feePct.toStringAsFixed(0)}%)',
+            valor: serviceFee,
             isMain: false,
           ),
           Container(
@@ -479,9 +487,37 @@ class _ComandaFooter extends ConsumerWidget {
           ),
           _TotalRow(
             label: 'TOTAL',
-            valor: total * 1.10,
+            valor: grandTotal,
             isMain: true,
           ),
+          if (!isFechando) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    await ref.read(grillPdvProvider.notifier).pedirConta(mesa.numero);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Conta solicitada — mesa em fechamento')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+                    }
+                  }
+                },
+                icon: const Icon(Icons.receipt_outlined, size: 18),
+                label: const Text('Pediu Conta'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
 
           // Botões Adicionar Item e Finalizar Pagamento
@@ -610,7 +646,7 @@ class _ComandaFooter extends ConsumerWidget {
                               ),
                             ),
                             Text(
-                              _currencyFormat.format(total * 1.10),
+                              _currencyFormat.format(grandTotal),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,

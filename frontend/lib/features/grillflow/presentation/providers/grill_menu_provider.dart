@@ -10,6 +10,9 @@ class Produto {
   final double preco;
   final String categoria;
   final String? imageUrl;
+  final double estoqueAtual;
+  final double estoqueMinimo;
+  final double custo;
 
   Produto({
     required this.id,
@@ -18,6 +21,9 @@ class Produto {
     required this.preco,
     required this.categoria,
     this.imageUrl,
+    this.estoqueAtual = 0,
+    this.estoqueMinimo = 0,
+    this.custo = 0,
   });
 
   factory Produto.fromMap(Map<String, dynamic> map) {
@@ -28,6 +34,9 @@ class Produto {
       preco: (map['preco'] as num?)?.toDouble() ?? 0.0,
       categoria: map['categoria'] as String? ?? '',
       imageUrl: normalizeUrl(map['imageUrl'] as String?),
+      estoqueAtual: (map['estoqueAtual'] as num?)?.toDouble() ?? 0,
+      estoqueMinimo: (map['estoqueMinimo'] as num?)?.toDouble() ?? 0,
+      custo: (map['custo'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -59,7 +68,7 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
     state = await AsyncValue.guard(() => _fetchFromVps());
   }
 
-  Future<void> adicionarProduto(Produto produto) async {
+  Future<void> adicionarProduto(Produto produto, {double? estoqueAtual, double? estoqueMinimo, double? custo}) async {
     try {
       final convex = ref.read(convexClientProvider);
       await convex.mutation('grill:createMenuItem', {
@@ -68,6 +77,9 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
         'preco': produto.preco,
         'categoria': produto.categoria,
         'imageUrl': produto.imageUrl,
+        if (estoqueAtual != null) 'estoqueAtual': estoqueAtual,
+        if (estoqueMinimo != null) 'estoqueMinimo': estoqueMinimo,
+        if (custo != null) 'custo': custo,
       });
       await recarregar();
     } catch (e) {

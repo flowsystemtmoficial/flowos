@@ -7,6 +7,7 @@ import '../../../../core/config/app_config.dart';
 import '../providers/grill_caixa_provider.dart';
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_reports_provider.dart';
+import '../providers/grill_menu_provider.dart';
 
 class GrillPromoCarousel extends ConsumerWidget {
   const GrillPromoCarousel({super.key});
@@ -18,6 +19,7 @@ class GrillPromoCarousel extends ConsumerWidget {
     final reportsAsync = ref.watch(grillReportsProvider);
     final pdvAsync = ref.watch(grillPdvProvider);
     final caixaAsync = ref.watch(grillCaixaProvider);
+    final menuAsync = ref.watch(grillMenuProvider);
     final currency = NumberFormat.simpleCurrency(locale: 'pt_BR');
 
     final occupiedTables = pdvAsync.maybeWhen(
@@ -83,6 +85,20 @@ class GrillPromoCarousel extends ConsumerWidget {
             '$carnesPct% carnes',
             Icons.local_fire_department_outlined,
             subtitle: 'Bebidas ${total > 0 ? (100 - carnesPct) : 0}%',
+          );
+        },
+      ),
+      menuAsync.when(
+        loading: () => _slideShell(primary, 'Estoque', '...', Icons.inventory_2_outlined),
+        error: (_, __) => _slideShell(primary, 'Estoque', '—', Icons.inventory_2_outlined),
+        data: (produtos) {
+          final low = produtos.where((p) => p.estoqueMinimo > 0 && p.estoqueAtual <= p.estoqueMinimo).length;
+          return _slideShell(
+            primary,
+            'Alertas Estoque',
+            low > 0 ? '$low item(ns)' : 'OK',
+            Icons.inventory_2_outlined,
+            subtitle: low > 0 ? 'Estoque abaixo do mínimo' : 'Níveis normais',
           );
         },
       ),

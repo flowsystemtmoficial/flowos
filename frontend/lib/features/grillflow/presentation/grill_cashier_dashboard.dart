@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'providers/grill_pdv_provider.dart';
+import 'providers/grill_pdv_config_provider.dart';
+import '../../../../core/providers/settings_provider.dart';
+import '../core/grill_print_service.dart';
+import 'widgets/grill_payment_dialog.dart';
 import '../data/models/mesa_model.dart';
 import 'widgets/grill_mesa_card.dart';
 import 'widgets/grill_comanda_panel.dart';
@@ -30,7 +34,7 @@ class GrillCashierDashboard extends ConsumerWidget {
     return Theme(
       data: _grillTheme(),
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: _kBackground,
           body: pdvAsync.when(
           loading: () => Center(
             child: CircularProgressIndicator(color: grillPrimary(context)),
@@ -399,14 +403,6 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
   late AnimationController _ctrl;
   late Animation<double> _scale;
   late Animation<double> _fade;
-  int _selectedPayment = 0;
-
-  final _paymentMethods = [
-    ('Cartão Débito', Icons.credit_card),
-    ('Cartão Crédito', Icons.credit_card_outlined),
-    ('PIX', Icons.pix),
-    ('Dinheiro', Icons.money),
-  ];
 
   @override
   void initState() {
@@ -428,7 +424,14 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
 
   @override
   Widget build(BuildContext context) {
-    final total = widget.mesa.valorAtual * 1.10;
+    final configAsync = ref.watch(grillPdvConfigProvider);
+    final settings = ref.watch(settingsProvider).valueOrNull;
+    final subtotal = widget.mesa.valorAtual;
+    final feeEnabled = settings?.enableServiceFee ?? true;
+    final feePct = configAsync.valueOrNull?.serviceFeePercent ?? 10.0;
+    final serviceFee = feeEnabled ? subtotal * (feePct / 100) : 0.0;
+    final total = subtotal + serviceFee;
+    final methods = configAsync.valueOrNull?.paymentMethods ?? [];
 
     return FadeTransition(
       opacity: _fade,
@@ -536,6 +539,15 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
 
                 const SizedBox(height: 24),
 
+                if (serviceFee > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Inclui taxa de serviço (${feePct.toStringAsFixed(0)}%): R\$ ${serviceFee.toStringAsFixed(2)}',
+                      style: const TextStyle(color: _kTextSec, fontSize: 12),
+                    ),
+                  ),
+
                 // Forma de Pagamento
                 const Text(
                   'FORMA DE PAGAMENTO',
@@ -547,59 +559,17 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                   ),
                 ),
                 const SizedBox(height: 12),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 110,
-                    mainAxisExtent: 80,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                if (methods.isEmpty)
+                  const Text('Carregando formas de pagamento...', style: TextStyle(color: _kTextSec))
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: methods.map((m) => Chip(
+                      label: Text(m.name, style: const TextStyle(fontSize: 11)),
+                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                    )).toList(),
                   ),
-                  itemCount: _paymentMethods.length,
-                  itemBuilder: (ctx, i) {
-                    final (label, icon) = _paymentMethods[i];
-                    final isSelected = _selectedPayment == i;
-                    return GestureDetector(
-                      onTap: () => setState(() => _selectedPayment = i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? grillPrimary(context).withValues(alpha: 0.15)
-                              : Colors.white.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected
-                                ? grillPrimary(context).withValues(alpha: 0.6)
-                                : Colors.white.withValues(alpha: 0.08),
-                            width: isSelected ? 2 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(icon,
-                                color: isSelected ? grillPrimary(context) : _kTextSec,
-                                size: 22),
-                            const SizedBox(height: 4),
-                            Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: isSelected ? grillPrimary(context) : _kTextSec,
-                                fontSize: 10,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
 
                 const SizedBox(height: 28),
 
@@ -613,13 +583,18 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Enviando comando para a impressora...'),
-                            backgroundColor: Color(0xFF1F2833),
-                          ),
+                      onPressed: () async {
+                        final bill = BillData(
+                          title: 'Conferência de Conta',
+                          subtitle: 'Mesa ${widget.mesa.numero.toString().padLeft(2, '0')}',
+                          items: widget.mesa.itens
+                              .map((i) => BillItem(name: i.descricao, qty: i.quantidade, unitPrice: i.valorUnitario))
+                              .toList(),
+                          subtotal: subtotal,
+                          serviceFee: serviceFee,
+                          total: total,
                         );
+                        await GrillPrintService.shareBillPdf(bill);
                       },
                       child: const Icon(Icons.print_outlined, size: 20),
                     ),
@@ -651,21 +626,41 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: () async {
-                          try {
-                            await ref.read(grillPdvProvider.notifier).fecharMesa(widget.mesa.numero);
-                            if (context.mounted) {
-                              Navigator.of(context).pop();
-                              _showSuccessSnackbar(context);
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Erro ao fechar mesa: $e')),
-                              );
-                            }
-                          }
-                        },
+                        onPressed: methods.isEmpty
+                            ? null
+                            : () async {
+                                final payment = await showDialog<PaymentSelection>(
+                                  context: context,
+                                  builder: (_) => GrillPaymentDialog(
+                                    title: 'Forma de Pagamento',
+                                    subtitle: 'Mesa ${widget.mesa.numero}',
+                                    subtotal: subtotal,
+                                    serviceFee: serviceFee,
+                                    paymentMethods: methods,
+                                  ),
+                                );
+                                if (payment == null) return;
+                                try {
+                                  await ref.read(grillPdvProvider.notifier).fecharMesa(
+                                        widget.mesa.numero,
+                                        paymentMethodId: payment.id,
+                                        paymentMethodName: payment.name,
+                                        paymentType: payment.type,
+                                        serviceFee: serviceFee,
+                                        isOnCredit: payment.type == 'credit_account',
+                                      );
+                                  if (context.mounted) {
+                                    Navigator.of(context).pop();
+                                    _showSuccessSnackbar(context);
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Erro ao fechar mesa: $e')),
+                                    );
+                                  }
+                                }
+                              },
                         child: const Text(
                           'Confirmar Pagamento',
                           style: TextStyle(

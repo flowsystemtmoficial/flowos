@@ -21,6 +21,7 @@ class GrillAddOrderSheet extends ConsumerStatefulWidget {
 
 class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
   final Map<String, int> _quantidades = {};
+  final Map<String, String> _observacoes = {};
   String _searchQuery = '';
 
   void _increment(String id) {
@@ -57,6 +58,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           'nome': p.nome,
           'qtd': qtd,
           'preco': p.preco,
+          if (_observacoes[p.id]?.isNotEmpty == true) 'observacao': _observacoes[p.id],
         });
       }
     }
@@ -202,7 +204,10 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(12),
-                              child: Row(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Row(
                                 children: [
                                   Expanded(
                                     child: Column(
@@ -252,6 +257,25 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                       ),
                                     ],
                                   ),
+                                ],
+                              ),
+                              if (qtd > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: TextField(
+                                    onChanged: (v) => _observacoes[p.id] = v,
+                                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                                    decoration: InputDecoration(
+                                      hintText: 'Observação (ex: sem cebola)',
+                                      hintStyle: TextStyle(color: _kTextSec.withValues(alpha: 0.5), fontSize: 12),
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: Colors.white.withValues(alpha: 0.04),
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    ),
+                                  ),
+                                ),
                                 ],
                               ),
                             ),

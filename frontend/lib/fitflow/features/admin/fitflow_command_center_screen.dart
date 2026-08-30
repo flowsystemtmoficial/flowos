@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 import 'events_sales_page.dart';
 import 'sponsors_sales_page.dart';
+import 'fitflow_platform_plan_provider.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
   const FitflowCommandCenterScreen({super.key});
@@ -418,6 +420,15 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     final user = ref.watch(authNotifierProvider).currentUser;
     final platformPlan = user?['platformPlan'] ?? 'basico';
     final isPro = platformPlan == 'pro';
+    final planAsync = ref.watch(fitflowPlatformPlanProvider);
+    final planInfo = planAsync.maybeWhen(
+      data: (plan) => plan,
+      orElse: () => FitflowPlatformPlanInfo(
+        planId: platformPlan.toString(),
+        label: isPro ? 'Plano Pro' : 'Plano Starter',
+        isPremium: isPro,
+      ),
+    );
 
     // Lista de Módulos Principais do Fitflow
     final allModules = [
@@ -547,6 +558,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
               await Future.wait([
                 ref.refresh(fitflowCommandCenterStatsProvider.future),
                 ref.refresh(fitflowFinancialReportProvider.future),
+                ref.refresh(fitflowPlatformPlanProvider.future),
                 _loadCTData(),
               ]);
             } catch (_) {}
@@ -560,10 +572,56 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 SliverToBoxAdapter(
                   child: FlowCommandCenterHeader(
                     title: ClientConfig.appName,
-                  glowColor: ClientConfig.primaryColor,
-                  onPlusTap: () => _showAddMenu(context),
+                    glowColor: ClientConfig.primaryColor,
+                    onPlusTap: () => _showAddMenu(context),
+                    subtitleWidget: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final accent = planInfo.isPremium
+                            ? const Color(0xFF10B981)
+                            : ClientConfig.primaryColor;
+                        return GestureDetector(
+                          onTap: () => context.push('/admin/perfil/assinatura'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: accent.withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  planInfo.isPremium
+                                      ? CupertinoIcons.checkmark_shield
+                                      : CupertinoIcons.lock,
+                                  size: 11,
+                                  color: accent,
+                                ),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (constraints.maxWidth - 24).clamp(0.0, double.infinity),
+                                  ),
+                                  child: Text(
+                                    planInfo.label,
+                                    style: GoogleFonts.inter(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
-              ),
 
               // Seção de Telemetria/Métricas Principais (Carrossel Estratégico)
               const SliverToBoxAdapter(

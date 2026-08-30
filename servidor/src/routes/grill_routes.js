@@ -3,6 +3,13 @@ import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
 import jwt from 'jsonwebtoken';
+import {
+  grillPdvQueries,
+  grillPdvMutations,
+  closeTableWithSale,
+  closeCaixaWithSummary,
+} from './grill_pdv_routes.js';
+import { ensureGrillPdvSchema } from './grill_pdv_schema.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
 
@@ -26,7 +33,7 @@ async function upsertGrillGtClient(email, displayName) {
 }
 
 const GRILL_PLAN_AMOUNT = {
-  basic: 49.90,
+  basic: 70,
   premium: 99.90,
 };
 
@@ -528,6 +535,13 @@ export const grillMutations = {
   'grill:closeTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await ensureGrillPdvSchema();
+
+    const hasPaymentArgs = args.paymentMethodId || args.paymentMethodName || args.paymentType;
+    if (hasPaymentArgs) {
+      return closeTableWithSale(grillUser, args);
+    }
+
     const { tableNumber } = args;
     await grillPool.query(
       `UPDATE grill_orders SET status = 'pago'
@@ -664,12 +678,13 @@ export const grillMutations = {
   'grill:createMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
-    const { nome, descricao, preco, categoria, imageUrl } = args;
+    await ensureGrillPdvSchema();
+    const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
     const result = await grillPool.query(
-      `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, true, NOW(), NOW())
+      `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, NOW(), NOW())
        RETURNING id`,
-      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null]
+      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null, estoqueAtual || 0, estoqueMinimo || 0, custo || 0]
     );
     return result.rows[0].id;
   },
@@ -677,11 +692,14 @@ export const grillMutations = {
   'grill:updateMenuItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
-    const { id, nome, descricao, preco, categoria, imageUrl } = args;
+    await ensureGrillPdvSchema();
+    const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
     await grillPool.query(
-      `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5, updated_at = NOW()
-       WHERE id = $6 AND organization_slug = $7`,
-      [nome, descricao || null, preco, categoria, imageUrl || null, id, grillUser.orgSlug]
+      `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5,
+       estoque_atual = COALESCE($6, estoque_atual), estoque_minimo = COALESCE($7, estoque_minimo),
+       custo = COALESCE($8, custo), updated_at = NOW()
+       WHERE id = $9 AND organization_slug = $10`,
+      [nome, descricao || null, preco, categoria, imageUrl || null, estoqueAtual, estoqueMinimo, custo, id, grillUser.orgSlug]
     );
     return id;
   },
@@ -823,13 +841,9 @@ export const grillMutations = {
   'grill:fecharCaixa': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
-    
+    await ensureGrillPdvSchema();
     const { id } = args;
-    await grillPool.query(
-      `UPDATE grill_caixas SET status = 'fechado', closed_at = NOW() WHERE id = $1 AND organization_slug = $2`,
-      [id, grillUser.orgSlug]
-    );
-    return true;
+    return closeCaixaWithSummary(grillUser, { id });
   },
 
   'grill:organizations:updateBranding': async (req, args) => {

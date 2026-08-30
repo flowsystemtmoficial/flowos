@@ -131,8 +131,8 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
   Widget build(BuildContext context) {
     final activePlan = ref.watch(grillOsPlanProvider);
     final pricing = ref.watch(grillOsPricingProvider);
-    final basicPrice = pricing['basic'] ?? 39.90;
-    final premiumPrice = pricing['premium'] ?? 79.90;
+    final basicPrice = pricing['basic'] ?? kGrillDefaultBasicPrice;
+    final premiumPrice = pricing['premium'] ?? kGrillDefaultPremiumPrice;
     final subscriptionAsync = ref.watch(grillSubscriptionProvider);
     final invoicesAsync = ref.watch(grillInvoicesProvider);
     final double screenWidth = MediaQuery.of(context).size.width;
@@ -237,7 +237,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                   title: 'Plano Básico',
                                   price: _formatCurrency(basicPrice),
                                   subtitle:
-                                      'Foco exclusivo em agendamentos rápidos.',
+                                      'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
                                   isActive:
                                       activePlan == GrillOsPlan.pdvOnly,
                                   glowColor: _kBlue,
@@ -254,7 +254,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                   title: 'Plano Premium',
                                   price: _formatCurrency(premiumPrice),
                                   subtitle:
-                                      'Controle total da sua barbearia ou negócio.',
+                                      'Busca global no Command Center e recursos avançados.',
                                   isActive:
                                       activePlan == GrillOsPlan.allAccess,
                                   isRecommended: true,
@@ -274,7 +274,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                 title: 'Plano Básico',
                                 price: _formatCurrency(basicPrice),
                                 subtitle:
-                                    'Foco exclusivo em agendamentos rápidos.',
+                                    'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
                                 isActive:
                                     activePlan == GrillOsPlan.pdvOnly,
                                 glowColor: _kBlue,
@@ -289,7 +289,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                 title: 'Plano Premium',
                                 price: _formatCurrency(premiumPrice),
                                 subtitle:
-                                    'Controle total da sua barbearia ou negócio.',
+                                    'Busca global no Command Center e recursos avançados.',
                                 isActive:
                                     activePlan == GrillOsPlan.allAccess,
                                 isRecommended: true,
@@ -868,10 +868,12 @@ const _basicFeatures = [
   _FeatureRow(text: 'PDV de Mesas e Comandas', isAllowed: true),
   _FeatureRow(text: 'Abertura e Fechamento de Mesas', isAllowed: true),
   _FeatureRow(text: 'Controle de Comandas Ativas', isAllowed: true),
-  _FeatureRow(text: 'Gestão de Cardápio', isAllowed: false),
-  _FeatureRow(text: 'Equipe e Funcionários', isAllowed: false),
-  _FeatureRow(text: 'Financeiro e Caixa', isAllowed: false),
-  _FeatureRow(text: 'Relatórios e Métricas Estratégicas', isAllowed: false),
+  _FeatureRow(text: 'Gestão de Cardápio', isAllowed: true),
+  _FeatureRow(text: 'Equipe e Funcionários', isAllowed: true),
+  _FeatureRow(text: 'Financeiro e Caixa', isAllowed: true),
+  _FeatureRow(text: 'Relatórios e Métricas Estratégicas', isAllowed: true),
+  _FeatureRow(text: 'Carrossel de KPIs no Command Center', isAllowed: true),
+  _FeatureRow(text: 'Busca Global no Command Center', isAllowed: false),
 ];
 
 const _premiumFeatures = [
@@ -882,6 +884,8 @@ const _premiumFeatures = [
   _FeatureRow(text: 'Equipe e Funcionários', isAllowed: true),
   _FeatureRow(text: 'Financeiro e Caixa', isAllowed: true),
   _FeatureRow(text: 'Relatórios e Métricas Estratégicas', isAllowed: true),
+  _FeatureRow(text: 'Carrossel de KPIs no Command Center', isAllowed: true),
+  _FeatureRow(text: 'Busca Global no Command Center', isAllowed: true),
 ];
 
 class _FeatureRow {

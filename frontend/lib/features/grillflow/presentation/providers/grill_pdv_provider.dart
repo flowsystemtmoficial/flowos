@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/utils/url_helper.dart';
@@ -8,6 +9,13 @@ import '../../data/models/mesa_model.dart';
 // ─── Provider do orgSlug dinâmico ─────────────────────────────────────────────
 // Busca a organização do usuário autenticado via grill:getUserContext
 final grillOrgSlugProvider = FutureProvider<String?>((ref) async {
+  final config = ref.read(appConfigProvider);
+  if (config.orgSlug != null &&
+      config.orgSlug!.isNotEmpty &&
+      config.orgSlug != 'grillflow') {
+    return config.orgSlug;
+  }
+
   try {
     final convex = ref.read(convexClientProvider);
     final ctx = await convex.query('grill:getUserContext', <String, dynamic>{});
@@ -226,16 +234,41 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     }
   }
 
-  Future<void> fecharMesa(int tableNumber) async {
+  Future<void> fecharMesa(
+    int tableNumber, {
+    String? paymentMethodId,
+    String? paymentMethodName,
+    String? paymentType,
+    double serviceFee = 0,
+    double discount = 0,
+    bool isOnCredit = false,
+    String? notes,
+  }) async {
     if (_orgSlug == null) return;
     try {
       final convex = ref.read(convexClientProvider);
-      await convex.mutation('grill:closeTable', {'tableNumber': tableNumber});
+      await convex.mutation('grill:closeTable', {
+        'tableNumber': tableNumber,
+        if (paymentMethodId != null) 'paymentMethodId': paymentMethodId,
+        if (paymentMethodName != null) 'paymentMethodName': paymentMethodName,
+        if (paymentType != null) 'paymentType': paymentType,
+        'serviceFee': serviceFee,
+        'discount': discount,
+        'isOnCredit': isOnCredit,
+        if (notes != null) 'notes': notes,
+      });
       deselecionarMesa();
       await _fetchData();
     } catch (e) {
       rethrow;
     }
+  }
+
+  Future<void> pedirConta(int tableNumber) async {
+    if (_orgSlug == null) return;
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:requestBill', {'tableNumber': tableNumber});
+    await _fetchData();
   }
 
   Future<void> juntarMesas(int sourceMesaNum, int targetMesaNum) async {

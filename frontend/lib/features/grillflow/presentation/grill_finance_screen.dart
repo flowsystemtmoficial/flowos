@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/config/app_config.dart';
@@ -51,6 +52,8 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                 _buildRecentTransactions(financeData),
                 const SizedBox(height: 32),
                 _buildReportsSection(context, ref),
+                const SizedBox(height: 24),
+                _buildQuickLinks(context, ref),
                 const SizedBox(height: 120),
               ],
             ),
@@ -62,20 +65,50 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     );
   }
 
+  Widget _buildQuickLinks(BuildContext context, WidgetRef ref) {
+    final primary = ref.watch(appConfigProvider).primaryColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Gestão PDV', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/grillflow/fiado'),
+                icon: Icon(Icons.account_balance_outlined, color: primary),
+                label: const Text('Fiado', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/grillflow/estoque'),
+                icon: Icon(Icons.inventory_2_outlined, color: primary),
+                label: const Text('Estoque', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildReportsSection(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
     final primaryColor = appConfig.primaryColor;
 
     final reports = [
-      {'title': 'Relatório de Vendas', 'icon': Icons.point_of_sale},
-      {'title': 'Relatório de Vendas por Produto', 'icon': Icons.fastfood},
-      {'title': 'Relatório de Cancelamento de Vendas', 'icon': Icons.cancel_presentation},
-      {'title': 'Curva ABC das Vendas', 'icon': Icons.sort},
-      {'title': 'Mapa de Vendas', 'icon': Icons.map},
-      {'title': 'Relatório de Taxas por Funcionário', 'icon': Icons.people},
-      {'title': 'Relatório de Caixa', 'icon': Icons.account_balance_wallet},
-      {'title': 'Relatório de Pagamentos', 'icon': Icons.payment},
-      {'title': 'Relatório de Produtos', 'icon': Icons.inventory_2},
+      {'title': 'Relatório de Vendas', 'icon': Icons.point_of_sale, 'type': 'sales'},
+      {'title': 'Relatório de Vendas por Produto', 'icon': Icons.fastfood, 'type': 'byProduct'},
+      {'title': 'Relatório de Cancelamento de Vendas', 'icon': Icons.cancel_presentation, 'type': 'cancellations'},
+      {'title': 'Curva ABC das Vendas', 'icon': Icons.sort, 'type': 'abc'},
+      {'title': 'Mapa de Vendas', 'icon': Icons.map, 'type': 'salesMap'},
+      {'title': 'Relatório de Taxas por Funcionário', 'icon': Icons.people, 'type': 'employeeFees'},
+      {'title': 'Relatório de Caixa', 'icon': Icons.account_balance_wallet, 'type': 'cashRegister'},
+      {'title': 'Relatório de Pagamentos', 'icon': Icons.payment, 'type': 'payments'},
+      {'title': 'Relatório de Produtos', 'icon': Icons.inventory_2, 'type': 'products'},
     ];
 
     return Column(
@@ -112,9 +145,7 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
                   icon: report['icon'] as IconData,
                   primaryColor: primaryColor,
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Em breve: ${report['title']}')),
-                    );
+                    context.push('/grillflow/relatorio/${report['type']}', extra: report['title']);
                   },
                 );
               },

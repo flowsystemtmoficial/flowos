@@ -10,6 +10,7 @@ class AppConfig {
   final String initialRoute;
   final Color primaryColor;
   final bool isWhiteLabel;
+  final String? orgSlug;
 
   const AppConfig({
     required this.flavor,
@@ -17,6 +18,7 @@ class AppConfig {
     required this.initialRoute,
     required this.primaryColor,
     this.isWhiteLabel = false,
+    this.orgSlug,
   });
 
   bool get isGrill => flavor == Flavor.grillflow;

@@ -31,6 +31,7 @@ void main() {
         initialRoute: '/grillflow/command-center',
         primaryColor: ClientConfig.primaryColor,
         isWhiteLabel: ClientConfig.isCustomClient,
+        orgSlug: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
       );
 
       runApp(

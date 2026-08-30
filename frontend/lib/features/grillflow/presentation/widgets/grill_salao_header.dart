@@ -49,8 +49,8 @@ class GrillSalaoHeader extends StatelessWidget {
             children: [
               IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white70),
-                onPressed: () => context.go('/grillflow/gerenciar'),
-                tooltip: 'Voltar ao Dashboard',
+                onPressed: () => context.go('/grillflow/command-center'),
+                tooltip: 'Voltar ao Command Center',
               ),
               Container(
                 width: 42,

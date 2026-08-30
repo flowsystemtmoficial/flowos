@@ -11,6 +11,7 @@ class ConvexClient {
   final String url;
   String? _token;
   String? _flavorHeader;
+  String? _orgSlugHeader;
   final String? Function()? _tokenProvider;
   void Function(String? token)? onUnauthorized;
 
@@ -39,6 +40,10 @@ class ConvexClient {
     _flavorHeader = flavor;
   }
 
+  void setOrgSlugHeader(String? orgSlug) {
+    _orgSlugHeader = orgSlug;
+  }
+
   Future<dynamic> query(String apiRoute, Map<String, dynamic> args) async {
     return _sendRequest('/api/query', apiRoute, args);
   }
@@ -64,6 +69,11 @@ class ConvexClient {
     }
     if (_flavorHeader != null) {
       headers['X-App-Flavor'] = _flavorHeader!;
+    }
+    if (_orgSlugHeader != null &&
+        _orgSlugHeader!.isNotEmpty &&
+        _orgSlugHeader != 'grillflow') {
+      headers['X-Org-Slug'] = _orgSlugHeader!;
     }
 
     print('[ConvexClient] Enviando request para "$apiRoute" com token: ${requestToken != null ? (requestToken.length > 15 ? "${requestToken.substring(0, 10)}...${requestToken.substring(requestToken.length - 5)}" : requestToken) : "NULL"}');
@@ -197,6 +207,7 @@ final convexClientProvider = Provider<ConvexClient>((ref) {
   try {
     final appConfig = ref.read(appConfigProvider);
     client.setFlavorHeader(appConfig.flavor.name);
+    client.setOrgSlugHeader(appConfig.orgSlug);
   } catch (e) {
     print('[ConvexClient] Nao foi possivel obter appConfigProvider: $e');
   }

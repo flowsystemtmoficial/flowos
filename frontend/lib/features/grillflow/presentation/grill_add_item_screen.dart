@@ -32,12 +32,18 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
   final _nomeController = TextEditingController();
   final _precoController = TextEditingController();
   final _descricaoController = TextEditingController();
+  final _custoController = TextEditingController();
+  final _estoqueController = TextEditingController(text: '0');
+  final _estoqueMinController = TextEditingController(text: '0');
 
   @override
   void dispose() {
     _nomeController.dispose();
     _precoController.dispose();
     _descricaoController.dispose();
+    _custoController.dispose();
+    _estoqueController.dispose();
+    _estoqueMinController.dispose();
     super.dispose();
   }
 
@@ -78,6 +84,16 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(child: _buildTextField('Custo (R\$)', 'Ex: 40.00', Icons.money_off, isNumber: true, controller: _custoController)),
+                    const SizedBox(width: 16),
+                    Expanded(child: _buildTextField('Estoque inicial', '0', Icons.inventory, isNumber: true, controller: _estoqueController)),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                _buildTextField('Estoque mínimo', '0', Icons.warning_amber_outlined, isNumber: true, controller: _estoqueMinController),
                 const SizedBox(height: 20),
                 _buildTextField('Descrição (Opcional)', 'Detalhes do prato...', Icons.description_outlined, maxLines: 3, controller: _descricaoController),
                 const SizedBox(height: 40),
@@ -284,7 +300,12 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
             imageUrl: _imageUrl,
           );
 
-          ref.read(grillMenuProvider.notifier).adicionarProduto(novoProduto);
+          ref.read(grillMenuProvider.notifier).adicionarProduto(
+            novoProduto,
+            estoqueAtual: double.tryParse(_estoqueController.text.replaceAll(',', '.')) ?? 0,
+            estoqueMinimo: double.tryParse(_estoqueMinController.text.replaceAll(',', '.')) ?? 0,
+            custo: double.tryParse(_custoController.text.replaceAll(',', '.')) ?? 0,
+          );
 
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Item cadastrado com sucesso!'), backgroundColor: Colors.green),

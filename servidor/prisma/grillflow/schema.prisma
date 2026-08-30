@@ -107,6 +107,9 @@ model GrillMenuItem {
   categoria        String   @db.VarChar(100)
   imageUrl         String?  @map("image_url") @db.Text
   ativo            Boolean  @default(true)
+  estoqueAtual     Float    @default(0) @map("estoque_atual")
+  estoqueMinimo    Float    @default(0) @map("estoque_minimo")
+  custo            Float    @default(0)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -129,6 +132,237 @@ model GrillEmployee {
 
   @@index([organizationSlug])
   @@map("grill_employees")
+}
+
+// ── PDV: Configurações ────────────────────────────────────────────────────────
+model GrillOrgSettings {
+  organizationSlug   String   @id @map("organization_slug") @db.VarChar(100)
+  serviceFeePercent  Float    @default(10) @map("service_fee_percent")
+  serviceFeeEnabled  Boolean  @default(true) @map("service_fee_enabled")
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("grill_org_settings")
+}
+
+model GrillPaymentMethod {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  name             String   @db.VarChar(100)
+  type             String   @default("other") @db.VarChar(50)
+  active           Boolean  @default(true)
+  sortOrder        Int      @default(0) @map("sort_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_payment_methods")
+}
+
+model GrillSector {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  name             String   @db.VarChar(100)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_sectors")
+}
+
+model GrillFee {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  name             String   @db.VarChar(100)
+  feeType          String   @default("percent") @map("fee_type") @db.VarChar(50)
+  value            Float    @default(0)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_fees")
+}
+
+model GrillCustomer {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  name             String   @db.VarChar(200)
+  phone            String?  @db.VarChar(50)
+  email            String?  @db.VarChar(200)
+  address          String?  @db.Text
+  notes            String?  @db.Text
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_customers")
+}
+
+// ── PDV: Comandas Avulsas ─────────────────────────────────────────────────────
+model GrillComanda {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  comandaNumber    Int      @map("comanda_number")
+  status           String   @default("aberta") @db.VarChar(50)
+  customerId       String?  @map("customer_id") @db.Uuid
+  customerName     String?  @map("customer_name") @db.VarChar(200)
+  currentTotal     Float    @default(0) @map("current_total")
+  openedBy         String?  @map("opened_by") @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([organizationSlug, comandaNumber])
+  @@index([organizationSlug])
+  @@map("grill_comandas")
+}
+
+model GrillComandaOrder {
+  id        String   @id @default(uuid()) @db.Uuid
+  comandaId String   @map("comanda_id") @db.Uuid
+  items     Json     @default("[]")
+  status    String   @default("preparando") @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([comandaId])
+  @@map("grill_comanda_orders")
+}
+
+// ── PDV: Vendas ───────────────────────────────────────────────────────────────
+model GrillSale {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationSlug  String   @map("organization_slug") @db.VarChar(100)
+  modality          String   @db.VarChar(50)
+  referenceId       String?  @map("reference_id") @db.VarChar(100)
+  tableNumber       Int?     @map("table_number")
+  comandaNumber     Int?     @map("comanda_number")
+  customerId        String?  @map("customer_id") @db.Uuid
+  subtotal          Float    @default(0)
+  serviceFee        Float    @default(0) @map("service_fee")
+  discount          Float    @default(0)
+  total             Float    @default(0)
+  paymentMethodId   String?  @map("payment_method_id") @db.Uuid
+  paymentMethodName String?  @map("payment_method_name") @db.VarChar(100)
+  paymentType       String?  @map("payment_type") @db.VarChar(50)
+  isOnCredit        Boolean  @default(false) @map("is_on_credit")
+  caixaId           String?  @map("caixa_id") @db.Uuid
+  closedBy          String?  @map("closed_by") @db.VarChar(255)
+  notes             String?  @db.Text
+  status            String   @default("closed") @db.VarChar(50)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug, createdAt])
+  @@index([organizationSlug, modality])
+  @@map("grill_sales")
+}
+
+model GrillSaleItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  saleId      String   @map("sale_id") @db.Uuid
+  menuItemId  String?  @map("menu_item_id") @db.Uuid
+  productName String   @map("product_name") @db.VarChar(200)
+  quantity    Int      @default(1)
+  unitPrice   Float    @default(0) @map("unit_price")
+  unitCost    Float    @default(0) @map("unit_cost")
+  observation String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([saleId])
+  @@map("grill_sale_items")
+}
+
+model GrillSaleCancellation {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  saleId           String?  @map("sale_id") @db.Uuid
+  cancelledBy      String?  @map("cancelled_by") @db.VarChar(255)
+  reason           String   @db.Text
+  amount           Float    @default(0)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_sale_cancellations")
+}
+
+// ── PDV: Caixa ────────────────────────────────────────────────────────────────
+model GrillCaixaMovement {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  caixaId          String   @map("caixa_id") @db.Uuid
+  movementType     String   @map("movement_type") @db.VarChar(50)
+  amount           Float
+  description      String?  @db.Text
+  saleId           String?  @map("sale_id") @db.Uuid
+  createdBy        String?  @map("created_by") @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([caixaId])
+  @@map("grill_caixa_movements")
+}
+
+model GrillAccountsReceivable {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationSlug String    @map("organization_slug") @db.VarChar(100)
+  customerId       String?   @map("customer_id") @db.Uuid
+  customerName     String?   @map("customer_name") @db.VarChar(200)
+  saleId           String?   @map("sale_id") @db.Uuid
+  amount           Float
+  amountPaid       Float     @default(0) @map("amount_paid")
+  dueDate          DateTime? @map("due_date") @db.Timestamptz
+  status           String    @default("open") @db.VarChar(50)
+  notes            String?   @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  paidAt           DateTime? @map("paid_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_accounts_receivable")
+}
+
+// ── PDV: Delivery ───────────────────────────────────────────────────────────────
+model GrillDeliveryOrder {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  customerId       String?  @map("customer_id") @db.Uuid
+  customerName     String?  @map("customer_name") @db.VarChar(200)
+  customerPhone    String?  @map("customer_phone") @db.VarChar(50)
+  address          String?  @db.Text
+  items            Json     @default("[]")
+  deliveryFee      Float    @default(0) @map("delivery_fee")
+  subtotal         Float    @default(0)
+  total            Float    @default(0)
+  status           String   @default("preparando") @db.VarChar(50)
+  driverName       String?  @map("driver_name") @db.VarChar(200)
+  notes            String?  @db.Text
+  saleId           String?  @map("sale_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_delivery_orders")
+}
+
+model GrillDeliveryIntegration {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  provider         String   @db.VarChar(50)
+  config           Json     @default("{}")
+  active           Boolean  @default(false)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_delivery_integrations")
+}
+
+model GrillStockMovement {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationSlug String   @map("organization_slug") @db.VarChar(100)
+  menuItemId       String   @map("menu_item_id") @db.Uuid
+  movementType     String   @map("movement_type") @db.VarChar(50)
+  quantity         Float
+  notes            String?  @db.Text
+  createdBy        String?  @map("created_by") @db.VarChar(255)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationSlug])
+  @@map("grill_stock_movements")
 }
 
 // ── ENUMs ─────────────────────────────────────────────────────────────────────

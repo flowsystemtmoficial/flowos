@@ -9,6 +9,24 @@ enum GrillOsPlan {
   allAccess,
 }
 
+/// Rotas liberadas no Plano Básico do GrillFlow.
+const kGrillBasicPlanRoutes = [
+  '/grillflow/mesas',
+  '/grillflow/comandas',
+  '/grillflow/balcao',
+  '/grillflow/delivery',
+  '/grillflow/cardapio',
+  '/grillflow/equipe',
+  '/grillflow/caixa',
+  '/grillflow/financeiro',
+  '/grillflow/relatorios',
+  '/grillflow/retaguarda',
+  '/grillflow/plans',
+];
+
+const kGrillDefaultBasicPrice = 70.0;
+const kGrillDefaultPremiumPrice = 99.90;
+
 class GrillOsPlanNotifier extends StateNotifier<GrillOsPlan> {
   final Ref _ref;
 
@@ -135,7 +153,8 @@ final grillInvoicesProvider =
 });
 
 class GrillOsPricingNotifier extends StateNotifier<Map<String, double>> {
-  GrillOsPricingNotifier() : super({'basic': 49.90, 'premium': 99.90}) {
+  GrillOsPricingNotifier()
+      : super({'basic': kGrillDefaultBasicPrice, 'premium': kGrillDefaultPremiumPrice}) {
     _loadPrices();
   }
 
@@ -145,8 +164,8 @@ class GrillOsPricingNotifier extends StateNotifier<Map<String, double>> {
   Future<void> _loadPrices() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final basicPrice = prefs.getDouble(kBasicPriceKey) ?? 49.90;
-      final premiumPrice = prefs.getDouble(kPremiumPriceKey) ?? 99.90;
+      final basicPrice = prefs.getDouble(kBasicPriceKey) ?? kGrillDefaultBasicPrice;
+      final premiumPrice = prefs.getDouble(kPremiumPriceKey) ?? kGrillDefaultPremiumPrice;
       state = {'basic': basicPrice, 'premium': premiumPrice};
     } catch (_) {}
   }

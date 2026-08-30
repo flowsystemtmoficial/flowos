@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/caixa_model.dart';
 import '../../../../core/network/convex_client.dart';
+import 'grill_pdv_provider.dart';
 
 final grillCaixaProvider = AutoDisposeAsyncNotifierProvider<GrillCaixaNotifier, CaixaModel?>(
   GrillCaixaNotifier.new,
@@ -12,7 +13,9 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
 
   @override
   Future<CaixaModel?> build() async {
-    // Configura o polling (se ainda não existir)
+    final orgSlug = await ref.watch(grillOrgSlugProvider.future);
+    if (orgSlug == null) return null;
+
     _timer ??= Timer.periodic(const Duration(seconds: 5), (_) {
       ref.invalidateSelf();
     });
@@ -61,4 +64,34 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
       rethrow;
     }
   }
+
+  Future<void> sangria(double amount, {String? description}) async {
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:caixa:sangria', {
+      'amount': amount,
+      if (description != null) 'description': description,
+    });
+    ref.invalidateSelf();
+  }
+
+  Future<void> suprimento(double amount, {String? description}) async {
+    final convex = ref.read(convexClientProvider);
+    await convex.mutation('grill:caixa:suprimento', {
+      'amount': amount,
+      if (description != null) 'description': description,
+    });
+    ref.invalidateSelf();
+  }
 }
+
+final grillCaixaMovementsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final convex = ref.read(convexClientProvider);
+  final result = await convex.query('grill:caixa:movements', <String, dynamic>{});
+  return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+});
+
+final grillCaixaHistoryProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final convex = ref.read(convexClientProvider);
+  final result = await convex.query('grill:caixa:history', <String, dynamic>{});
+  return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+});

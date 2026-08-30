@@ -8,6 +8,7 @@ import { fitflowPool } from './db_fitflow.js';
 
 // Import local route modules
 import { grillQueries, grillMutations, grillActions } from './routes/grill_routes.js';
+import { grillPdvQueries, grillPdvMutations } from './routes/grill_pdv_routes.js';
 import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
@@ -137,6 +138,7 @@ function getBaseUrl(req) {
 // Combine all queries, mutations, and actions
 const queryHandlers = {
   ...grillQueries,
+  ...grillPdvQueries,
   ...barberQueries,
   ...billingQueries,
   ...trackerQueries,
@@ -164,6 +166,7 @@ const queryHandlers = {
 
 const mutationHandlers = {
   ...grillMutations,
+  ...grillPdvMutations,
   ...barberMutations,
   ...billingMutations,
   ...trackerMutations,

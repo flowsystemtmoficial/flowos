@@ -128,6 +128,54 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
     }
   }
 
+  Future<void> _movimentoDialog({required bool isSangria, required String caixaId}) async {
+    final valorCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _kSurface,
+        title: Text(isSangria ? 'Sangria' : 'Suprimento', style: const TextStyle(color: Colors.white)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: valorCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(labelText: 'Valor (R\$)', labelStyle: TextStyle(color: _kTextSec)),
+            ),
+            TextField(
+              controller: descCtrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(labelText: 'Descrição', labelStyle: TextStyle(color: _kTextSec)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final amount = double.tryParse(valorCtrl.text.replaceAll(',', '.')) ?? 0;
+    if (amount <= 0) return;
+    try {
+      if (isSangria) {
+        await ref.read(grillCaixaProvider.notifier).sangria(amount, description: descCtrl.text);
+      } else {
+        await ref.read(grillCaixaProvider.notifier).suprimento(amount, description: descCtrl.text);
+      }
+      ref.invalidate(grillCaixaMovementsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${isSangria ? 'Sangria' : 'Suprimento'} registrado')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final caixaAsync = ref.watch(grillCaixaProvider);
@@ -298,7 +346,66 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
           ),
         ),
         
-        const Spacer(),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _movimentoDialog(isSangria: true, caixaId: caixa.id),
+                icon: const Icon(Icons.arrow_upward, color: Colors.orange),
+                label: const Text('Sangria', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _movimentoDialog(isSangria: false, caixaId: caixa.id),
+                icon: const Icon(Icons.arrow_downward, color: Colors.green),
+                label: const Text('Suprimento', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Consumer(
+          builder: (context, ref, _) {
+            final movAsync = ref.watch(grillCaixaMovementsProvider);
+            return movAsync.when(
+              data: (movs) => SizedBox(
+                height: 180,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Movimentos do dia', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: movs.isEmpty
+                          ? const Center(child: Text('Nenhum movimento', style: TextStyle(color: _kTextSec)))
+                          : ListView.builder(
+                              itemCount: movs.length,
+                              itemBuilder: (_, i) {
+                                final m = movs[i];
+                                final type = m['movementType'] ?? m['movement_type'] ?? '';
+                                final amt = (m['amount'] as num?)?.toDouble() ?? 0;
+                                return ListTile(
+                                  dense: true,
+                                  title: Text('$type', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                  subtitle: Text(m['description']?.toString() ?? '', style: const TextStyle(color: _kTextSec, fontSize: 11)),
+                                  trailing: Text(_currencyFormat.format(amt), style: TextStyle(color: grillPrimary(context))),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
+            );
+          },
+        ),
+        
+        const SizedBox(height: 12),
         
         // Botão de Fechar
         _isLoading

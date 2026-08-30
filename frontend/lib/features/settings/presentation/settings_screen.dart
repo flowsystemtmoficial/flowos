@@ -8,6 +8,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/theme/flow_background.dart';
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
+import '../../grillflow/presentation/grillflow_plans_provider.dart';
 
 
 class _ModuleInfo {
@@ -37,8 +38,11 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
     final isTracker = appConfig.flavor == Flavor.tracker;
+    final isGrill = appConfig.flavor == Flavor.grillflow;
     final isWeb = MediaQuery.of(context).size.width >= 800;
-    final activePlan = ref.watch(agendaOsPlanProvider);
+    final activePlan = ref.watch(
+      isGrill ? grillOsPlanProvider : agendaOsPlanProvider,
+    );
     
 
 
@@ -85,6 +89,51 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: 'Fale com nossa equipe técnica',
           eyebrow: 'AJUDA',
           coverPath: 'assets/capas/guardian/cover_support.jpg',
+          route: '/settings/support',
+          glowColor: const Color(0xFFEC4899),
+        ),
+      ];
+    } else if (isGrill) {
+      modules = [
+        _ModuleInfo(
+          title: 'Meu Perfil',
+          subtitle: 'Gerencie seus dados e senha',
+          eyebrow: 'CONTA',
+          coverPath: 'assets/capas/grillflow/equipe.png',
+          route: '/settings/profile',
+          glowColor: appConfig.primaryColor,
+        ),
+        _ModuleInfo(
+          title: 'Planos',
+          subtitle: activePlan == GrillOsPlan.pdvOnly
+              ? 'Upgrade para Premium'
+              : 'Assinatura e limites do app',
+          eyebrow: 'ASSINATURA',
+          coverPath: 'assets/capas/grillflow/comandas.jpg',
+          route: '/grillflow/plans',
+          glowColor: const Color(0xFFF59E0B),
+        ),
+        _ModuleInfo(
+          title: 'Retaguarda PDV',
+          subtitle: 'Pagamentos, taxas, setores e clientes',
+          eyebrow: 'OPERAÇÃO',
+          coverPath: 'assets/capas/grillflow/cardapio.png',
+          route: '/grillflow/retaguarda',
+          glowColor: const Color(0xFF6366F1),
+        ),
+        _ModuleInfo(
+          title: 'Preferências',
+          subtitle: 'Notificações e ajustes de app',
+          eyebrow: 'SISTEMA',
+          coverPath: 'assets/capas/grillflow/background-grillfolow.png',
+          route: '/settings/preferences',
+          glowColor: const Color(0xFF10B981),
+        ),
+        _ModuleInfo(
+          title: 'Suporte',
+          subtitle: 'Fale com nossa equipe técnica',
+          eyebrow: 'AJUDA',
+          coverPath: 'assets/capas/grillflow/mesas.png',
           route: '/settings/support',
           glowColor: const Color(0xFFEC4899),
         ),

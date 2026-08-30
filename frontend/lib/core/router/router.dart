@@ -58,6 +58,12 @@ import '../../features/grillflow/presentation/grill_add_employee_screen.dart';
 import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
 import '../../features/grillflow/data/models/funcionario_model.dart';
 import '../../features/grillflow/presentation/grill_comandas_screen.dart';
+import '../../features/grillflow/presentation/grill_counter_sale_screen.dart';
+import '../../features/grillflow/presentation/grill_delivery_screen.dart';
+import '../../features/grillflow/presentation/grill_backoffice_screen.dart';
+import '../../features/grillflow/presentation/grill_fiado_screen.dart';
+import '../../features/grillflow/presentation/grill_stock_screen.dart';
+import '../../features/grillflow/presentation/widgets/grill_payment_dialog.dart';
 import '../../features/grillflow/presentation/grill_caixa_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/preferences_screen.dart';
@@ -520,20 +526,46 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/mesas',
             name: 'grill_pdv',
-            pageBuilder: (context, state) => buildTransparentPage(
-              context: context,
-              state: state,
-              child: const GrillCashierDashboard(),
-            ),
+            builder: (context, state) => const GrillCashierDashboard(),
           ),
           GoRoute(
             path: '/grillflow/comandas',
             name: 'grill_comandas',
-            pageBuilder: (context, state) => buildTransparentPage(
-              context: context,
-              state: state,
-              child: const GrillComandasScreen(),
-            ),
+            builder: (context, state) => const GrillComandasScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/balcao',
+            name: 'grill_balcao',
+            builder: (context, state) => const GrillCounterSaleScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/delivery',
+            name: 'grill_delivery',
+            builder: (context, state) => const GrillDeliveryScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/retaguarda',
+            name: 'grill_retaguarda',
+            builder: (context, state) => const GrillBackofficeScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/fiado',
+            name: 'grill_fiado',
+            builder: (context, state) => const GrillFiadoScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/estoque',
+            name: 'grill_estoque',
+            builder: (context, state) => const GrillStockScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/relatorio/:type',
+            name: 'grill_report_detail',
+            builder: (context, state) {
+              final type = state.pathParameters['type']!;
+              final title = state.extra as String? ?? 'Relatório';
+              return GrillReportDetailScreen(reportType: type, title: title);
+            },
           ),
           GoRoute(
             path: '/grillflow/caixa',

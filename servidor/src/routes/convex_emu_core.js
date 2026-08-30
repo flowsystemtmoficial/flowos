@@ -155,21 +155,44 @@ export async function getGrillUserFromRequest(req) {
   }
 
   try {
+    const headerSlug = req.headers['x-org-slug'];
+    const resolvedHeaderSlug =
+      headerSlug && headerSlug !== 'grillflow' ? headerSlug : null;
+
     const authRes = await pool.query(
-      'SELECT organization_slug, role FROM auth_users WHERE email = $1 LIMIT 1',
+      'SELECT id, organization_slug, role FROM auth_users WHERE email = $1 LIMIT 1',
       [email]
     );
     const authRow = authRes.rows[0] || null;
+
+    let accessRow = null;
+    if (authRow?.id) {
+      const accessRes = await pool.query(
+        `SELECT organization_slug, role FROM user_app_access
+         WHERE user_id = $1 AND app = 'grillflow' LIMIT 1`,
+        [authRow.id]
+      );
+      accessRow = accessRes.rows[0] || null;
+    }
 
     const result = await grillPool.query(
       'SELECT organization_slug, role FROM grill_users WHERE email = $1 LIMIT 1',
       [email]
     );
 
-    const orgSlug = result.rows[0]?.organization_slug || authRow?.organization_slug || null;
-    const role = result.rows[0]?.role || authRow?.role || null;
+    const orgSlug =
+      result.rows[0]?.organization_slug ||
+      authRow?.organization_slug ||
+      accessRow?.organization_slug ||
+      resolvedHeaderSlug ||
+      null;
+    const role =
+      result.rows[0]?.role ||
+      authRow?.role ||
+      accessRow?.role ||
+      null;
 
-    if (result.rows.length === 0 && !authRow) {
+    if (result.rows.length === 0 && !authRow && !resolvedHeaderSlug) {
       return { email, orgSlug: null, role: null };
     }
     return { email, orgSlug, role };
