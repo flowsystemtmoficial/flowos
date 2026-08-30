@@ -42,8 +42,8 @@ import '../../features/settings/presentation/business_hours_screen.dart';
 import '../../features/settings/presentation/barber_commissions_screen.dart';
 import '../../features/settings/presentation/booking_site_screen.dart';
 import '../../core/notifications/notifications_screen.dart';
-import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
-import '../../features/grillflow/presentation/restaurant_dashboard_screen.dart';
+import '../../features/grillflow/presentation/grill_command_center_screen.dart';
+import '../../features/grillflow/presentation/grillflow_plans_screen.dart';
 import '../../features/grillflow/presentation/grill_menu_screen.dart';
 import '../../features/grillflow/presentation/grill_manage_categories_screen.dart';
 import '../../features/grillflow/presentation/grill_category_items_screen.dart';
@@ -62,7 +62,7 @@ import '../../features/grillflow/presentation/grill_caixa_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/preferences_screen.dart';
 
-import 'grillflow_shell.dart';
+import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/tracking/presentation/guardian_command_center_screen.dart';
 import '../../features/tracking/presentation/widgets/tracker_setup_gate.dart';
 import '../../features/tracking/presentation/guardian_test_command_center_screen.dart';
@@ -218,7 +218,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isGoingToContract ? null : '/contract-agreement';
       }
 
-      final needsWorkspace = config.flavor != Flavor.flowos && config.flavor != Flavor.tracker;
+      final needsWorkspace = config.flavor != Flavor.flowos &&
+          config.flavor != Flavor.tracker &&
+          config.flavor != Flavor.grillflow;
 
       // 4. Sem workspace configurado
       if (isAuth && !hasWorkspace && needsWorkspace) {
@@ -489,170 +491,161 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       // === ROTAS: GRILL FLOW ===
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return GrillflowShell(navigationShell: navigationShell);
-        },
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/grillflow/inicio',
-                name: 'grill_inicio',
-                builder: (context, state) => const GrillReportsScreen(),
-              ),
-            ],
+      ShellRoute(
+        builder: (context, state, child) => FlowBackground(child: child),
+        routes: [
+          GoRoute(
+            path: '/grillflow/command-center',
+            name: 'grill_command_center',
+            builder: (context, state) => const GrillCommandCenterScreen(),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/grillflow/gerenciar',
-                name: 'grill_gerenciar',
-                builder: (context, state) => const RestaurantDashboardScreen(),
-              ),
-              GoRoute(
-                path: '/grillflow/mesas',
-                name: 'grill_pdv',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillCashierDashboard(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/comandas',
-                name: 'grill_comandas',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillComandasScreen(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/caixa',
-                name: 'grillflow_caixa',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillCaixaScreen(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/cardapio',
-                name: 'grill_menu',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillMenuScreen(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/cardapio/itens',
-                name: 'grill_manage_items',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillCategoryItemsScreen(
-                    category: 'Todos',
-                  ),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/cardapio/categorias',
-                name: 'grill_manage_categories',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillManageCategoriesScreen(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/novo-item',
-                name: 'grill_novo_item',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillAddItemScreen(),
-                ),
-              ),
-              GoRoute(
-                path: '/grillflow/editar-item/:id',
-                name: 'grill_editar_item',
-                pageBuilder: (context, state) {
-                  final id = state.pathParameters['id']!;
-                  return buildTransparentPage(
-                    context: context,
-                    state: state,
-                    child: GrillEditItemScreen(productId: id),
-                  );
-                },
-              ),
-              GoRoute(
-                path: '/grillflow/produto/:id',
-                name: 'grill_product_details',
-                pageBuilder: (context, state) {
-                  final id = state.pathParameters['id']!;
-                  return buildTransparentPage(
-                    context: context,
-                    state: state,
-                    child: GrillProductDetailsScreen(productId: id),
-                  );
-                },
-              ),
-              GoRoute(
-                path: '/grillflow/equipe',
-                name: 'grill_equipe',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: const GrillEmployeesScreen(),
-                ),
-                routes: [
-                  GoRoute(
-                    path: 'novo',
-                    name: 'grill_novo_funcionario',
-                    builder: (context, state) => const GrillAddEmployeeScreen(),
-                  ),
-                  GoRoute(
-                    path: 'editar',
-                    name: 'grill_editar_funcionario',
-                    builder: (context, state) {
-                      final Funcionario func = state.extra as Funcionario;
-                      return GrillEditEmployeeScreen(funcionario: func);
-                    },
-                  ),
-                ],
-              ),
-              GoRoute(
-                path: '/grillflow/equipe/:role',
-                name: 'grill_category_employees',
-                pageBuilder: (context, state) => buildTransparentPage(
-                  context: context,
-                  state: state,
-                  child: GrillCategoryEmployeesScreen(
-                    role: state.pathParameters['role'] ?? 'Todos',
-                  ),
-                ),
-              ),
-            ],
+          GoRoute(
+            path: '/grillflow/plans',
+            name: 'grill_plans',
+            builder: (context, state) => const GrillflowPlansScreen(),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/grillflow/financeiro',
-                name: 'grill_financeiro',
-                builder: (context, state) => const GrillFinanceScreen(),
-              ),
-            ],
+          GoRoute(
+            path: '/grillflow/relatorios',
+            name: 'grill_relatorios',
+            builder: (context, state) => const GrillReportsScreen(),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/grillflow/configuracoes',
-                name: 'grill_configuracoes',
-                builder: (context, state) => const SettingsScreen(),
+          GoRoute(
+            path: '/grillflow/inicio',
+            redirect: (context, state) => '/grillflow/relatorios',
+          ),
+          GoRoute(
+            path: '/grillflow/gerenciar',
+            redirect: (context, state) => '/grillflow/command-center',
+          ),
+          GoRoute(
+            path: '/grillflow/mesas',
+            name: 'grill_pdv',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillCashierDashboard(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/comandas',
+            name: 'grill_comandas',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillComandasScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/caixa',
+            name: 'grillflow_caixa',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillCaixaScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/cardapio',
+            name: 'grill_menu',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillMenuScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/cardapio/itens',
+            name: 'grill_manage_items',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillCategoryItemsScreen(category: 'Todos'),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/cardapio/categorias',
+            name: 'grill_manage_categories',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillManageCategoriesScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/novo-item',
+            name: 'grill_novo_item',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillAddItemScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/editar-item/:id',
+            name: 'grill_editar_item',
+            pageBuilder: (context, state) {
+              final id = state.pathParameters['id']!;
+              return buildTransparentPage(
+                context: context,
+                state: state,
+                child: GrillEditItemScreen(productId: id),
+              );
+            },
+          ),
+          GoRoute(
+            path: '/grillflow/produto/:id',
+            name: 'grill_product_details',
+            pageBuilder: (context, state) {
+              final id = state.pathParameters['id']!;
+              return buildTransparentPage(
+                context: context,
+                state: state,
+                child: GrillProductDetailsScreen(productId: id),
+              );
+            },
+          ),
+          GoRoute(
+            path: '/grillflow/equipe/novo',
+            name: 'grill_novo_funcionario',
+            builder: (context, state) => const GrillAddEmployeeScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/equipe/editar',
+            name: 'grill_editar_funcionario',
+            builder: (context, state) {
+              final Funcionario func = state.extra as Funcionario;
+              return GrillEditEmployeeScreen(funcionario: func);
+            },
+          ),
+          GoRoute(
+            path: '/grillflow/equipe',
+            name: 'grill_equipe',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: const GrillEmployeesScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/equipe/:role',
+            name: 'grill_category_employees',
+            pageBuilder: (context, state) => buildTransparentPage(
+              context: context,
+              state: state,
+              child: GrillCategoryEmployeesScreen(
+                role: state.pathParameters['role'] ?? 'Todos',
               ),
-            ],
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/financeiro',
+            name: 'grill_financeiro',
+            builder: (context, state) => const GrillFinanceScreen(),
+          ),
+          GoRoute(
+            path: '/grillflow/configuracoes',
+            name: 'grill_configuracoes',
+            builder: (context, state) => const SettingsScreen(),
           ),
         ],
       ),

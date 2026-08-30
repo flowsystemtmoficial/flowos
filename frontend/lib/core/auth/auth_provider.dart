@@ -37,13 +37,24 @@ final userContextProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
 
   try {
     final convex = ref.watch(convexClientProvider);
-    final contextData = await convex.query("api:getUserContext", <String, dynamic>{});
+    final config = ref.watch(appConfigProvider);
+    final queryPath = config.flavor == Flavor.grillflow
+        ? 'grill:getUserContext'
+        : 'api:getUserContext';
+    final contextData = await convex.query(queryPath, <String, dynamic>{});
     final contextMap = contextData as Map<String, dynamic>?;
 
     if (contextMap != null) {
       final hasOrg = contextMap['organization'] != null;
       Future.microtask(() {
-        ref.read(hasWorkspaceProvider.notifier).state = hasOrg;
+        // GrillFlow não usa onboarding de workspace do Barber — só confirma quando há org
+        if (config.flavor == Flavor.grillflow) {
+          if (hasOrg) {
+            ref.read(hasWorkspaceProvider.notifier).state = true;
+          }
+        } else {
+          ref.read(hasWorkspaceProvider.notifier).state = hasOrg;
+        }
       });
     }
 

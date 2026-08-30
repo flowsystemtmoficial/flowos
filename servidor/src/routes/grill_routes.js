@@ -1,7 +1,57 @@
 import { grillPool } from '../db_grill.js';
 import { pool } from '../db.js';
-import { toConvex, getGrillUserFromRequest, JWT_SECRET } from './convex_emu_core.js';
+import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
+import { createPixPayment } from '../mercadopago.js';
 import jwt from 'jsonwebtoken';
+
+// ─── Helpers de billing para GrillFlow ────────────────────────────────────────
+
+async function upsertGrillGtClient(email, displayName) {
+  const existing = await pool.query(
+    'SELECT id, name FROM gt_clients WHERE email = $1 LIMIT 1',
+    [email]
+  );
+  if (existing.rows.length > 0) {
+    return existing.rows[0].id;
+  }
+  const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
+  const result = await pool.query(
+    `INSERT INTO gt_clients (id, name, document, email, phone, status, notes, created_at, updated_at)
+     VALUES (uuid_generate_v4(), $1, $2, $3, '', 'active', 'GrillFlow user', NOW(), NOW())
+     RETURNING id`,
+    [displayName || email.split('@')[0], tempDoc, email]
+  );
+  console.log(`[GrillBilling] gt_client criado automaticamente para ${email}`);
+  return result.rows[0].id;
+}
+
+const GRILL_PLAN_AMOUNT = {
+  basic: 49.90,
+  premium: 99.90,
+};
+
+const GRILL_PLAN_ENUM = {
+  basic: 'GrillOsPlan.pdvOnly',
+  premium: 'GrillOsPlan.allAccess',
+};
+
+async function fetchGrillAuthRow(email) {
+  if (!email) return null;
+  const result = await pool.query(
+    'SELECT id, username, photo_url, grill_os_plan, grill_os_paid_until, role FROM auth_users WHERE email = $1 LIMIT 1',
+    [email.toLowerCase().trim()]
+  );
+  return result.rows[0] || null;
+}
+
+function buildGrillPlanFields(authRow) {
+  const paidUntil = authRow?.grill_os_paid_until ? new Date(authRow.grill_os_paid_until).getTime() : null;
+  return {
+    grillOsPlan: authRow?.grill_os_plan || 'GrillOsPlan.pdvOnly',
+    grillOsPlanExpired: paidUntil != null ? paidUntil < Date.now() : false,
+    grillOsPaidUntil: paidUntil,
+  };
+}
 
 function mapGrillOrganizationRow(r) {
   return {
@@ -53,24 +103,118 @@ export const grillQueries = {
       throw new Error('Não autenticado');
     }
 
-    if (grillUser.role === 'admin' && !grillUser.orgSlug) {
+    const authRow = await fetchGrillAuthRow(grillUser.email);
+    const planFields = buildGrillPlanFields(authRow);
+
+    const isGlobalGrillAdmin =
+      (grillUser.role === 'admin' || grillUser.role === 'grill_admin') && !grillUser.orgSlug;
+
+    if (isGlobalGrillAdmin) {
       return {
-        user: { email: grillUser.email, role: 'admin' },
-        organization: null
-      };
-    } else if (!grillUser.orgSlug) {
-      return { user: { email: grillUser.email, role: null }, organization: null };
-    } else {
-      const orgRes = await grillPool.query(
-        'SELECT id, name, slug FROM organizations WHERE slug = $1 LIMIT 1',
-        [grillUser.orgSlug]
-      );
-      const org = orgRes.rows[0] || null;
-      return {
-        user: { email: grillUser.email, role: grillUser.role },
-        organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null
+        user: {
+          email: grillUser.email,
+          role: 'admin',
+          username: authRow?.username || null,
+          photoUrl: authRow?.photo_url || null,
+          ...planFields,
+        },
+        organization: null,
       };
     }
+    if (!grillUser.orgSlug) {
+      return {
+        user: {
+          email: grillUser.email,
+          role: null,
+          username: authRow?.username || null,
+          photoUrl: authRow?.photo_url || null,
+          ...planFields,
+        },
+        organization: null,
+      };
+    }
+
+    const orgRes = await grillPool.query(
+      'SELECT id, name, slug FROM organizations WHERE slug = $1 LIMIT 1',
+      [grillUser.orgSlug]
+    );
+    const org = orgRes.rows[0] || null;
+    return {
+      user: {
+        email: grillUser.email,
+        role: grillUser.role,
+        username: authRow?.username || null,
+        photoUrl: authRow?.photo_url || null,
+        ...planFields,
+      },
+      organization: org ? { _id: org.id, name: org.name, slug: org.slug } : null,
+    };
+  },
+
+  'grill_billing:getSubscription': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+
+    const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (clientRes.rows.length === 0) {
+      return { _id: null, status: 'inactive', isFirstAccess: true, hasPendingInvoice: false, daysOverdue: 0, hasInstallationInvoice: false, isBlocked: false };
+    }
+    const clientId = clientRes.rows[0].id;
+
+    const subRes = await pool.query(
+      "SELECT * FROM gt_subscriptions WHERE client_id = $1 AND status = 'active' ORDER BY expires_at DESC LIMIT 1",
+      [clientId]
+    );
+    const sub = subRes.rows.length > 0 ? toConvex(subRes.rows[0]) : null;
+
+    const overdueRes = await pool.query(
+      `SELECT due_date FROM gt_invoices WHERE client_id = $1 AND status = 'pending' ORDER BY due_date ASC LIMIT 1`,
+      [clientId]
+    );
+    let isBlocked = false;
+    let daysOverdue = 0;
+    const hasPendingInvoice = overdueRes.rows.length > 0;
+    let pendingDueDate = null;
+    if (hasPendingInvoice && overdueRes.rows[0].due_date) {
+      const dueDate = new Date(overdueRes.rows[0].due_date);
+      const diff = Math.floor((Date.now() - dueDate.getTime()) / 86400000);
+      daysOverdue = diff > 0 ? diff : 0;
+      isBlocked = diff >= 3;
+      pendingDueDate = dueDate.getTime();
+    }
+
+    const authRow = await fetchGrillAuthRow(email);
+    const planExpired = buildGrillPlanFields(authRow).grillOsPlanExpired;
+    if (planExpired) isBlocked = true;
+
+    const paidRes = await pool.query(
+      "SELECT id FROM gt_invoices WHERE client_id = $1 AND status = 'paid' LIMIT 1",
+      [clientId]
+    );
+    const isFirstAccess = paidRes.rows.length === 0;
+    const firstInvRes = await pool.query(
+      "SELECT id FROM gt_invoices WHERE client_id = $1 AND notes LIKE '%grillflow%' ORDER BY created_at DESC LIMIT 1",
+      [clientId]
+    );
+    const hasInstallationInvoice = firstInvRes.rows.length > 0 || hasPendingInvoice;
+    if (isFirstAccess && planExpired) isBlocked = true;
+
+    return sub
+      ? { ...sub, isBlocked, daysOverdue, hasPendingInvoice, pendingDueDate, isFirstAccess, hasInstallationInvoice }
+      : { _id: null, status: 'inactive', isBlocked, daysOverdue, hasPendingInvoice, pendingDueDate, isFirstAccess, hasInstallationInvoice };
+  },
+
+  'grill_billing:getInvoices': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+    const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+    if (clientRes.rows.length === 0) return [];
+    const clientId = clientRes.rows[0].id;
+    const invRes = await pool.query(
+      `SELECT * FROM gt_invoices WHERE client_id = $1 ORDER BY due_date DESC NULLS LAST, created_at DESC`,
+      [clientId]
+    );
+    return invRes.rows.map(row => toConvex(row));
   },
 
   'grill:getTables': async (req, args) => {
@@ -749,7 +893,118 @@ export const grillMutations = {
     const queryStr = `UPDATE organizations SET ${fields.join(', ')} WHERE id = $${idx}`;
     await grillPool.query(queryStr, values);
     return { success: true };
-  }
+  },
+
+  'grill_billing:createPayment': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado.');
+
+    const { plan, existingInvoiceId } = args;
+    if (!plan && !existingInvoiceId) throw new Error('Plano ou fatura existente é obrigatório.');
+
+    let displayName = email.split('@')[0];
+    try {
+      const authRes = await pool.query('SELECT username FROM auth_users WHERE email = $1 LIMIT 1', [email]);
+      if (authRes.rows[0]?.username) displayName = authRes.rows[0].username;
+    } catch (_) {}
+
+    const clientId = await upsertGrillGtClient(email, displayName);
+
+    if (existingInvoiceId) {
+      const invoiceRes = await pool.query(
+        "SELECT * FROM gt_invoices WHERE id = $1 AND client_id = $2 LIMIT 1",
+        [existingInvoiceId, clientId]
+      );
+      if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada.');
+      const invoice = invoiceRes.rows[0];
+      if (invoice.qr_code && invoice.qr_code_base64 && invoice.updated_at &&
+          (Date.now() - new Date(invoice.updated_at).getTime() < 30 * 60 * 1000)) {
+        return toConvex(invoice);
+      }
+      const amount = parseFloat(invoice.amount);
+      const planName = amount > 70 ? 'Plano Premium' : 'Plano Básico';
+      const description = `${planName} - GrillFlow`;
+      const paymentData = await createPixPayment(amount, description, email, displayName);
+      const updateRes = await pool.query(
+        `UPDATE gt_invoices SET payment_id = $1, qr_code = $2, qr_code_base64 = $3, mp_account_used = $4, updated_at = NOW()
+         WHERE id = $5 RETURNING *`,
+        [paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed, invoice.id]
+      );
+      return toConvex(updateRes.rows[0]);
+    }
+
+    const amount = GRILL_PLAN_AMOUNT[plan];
+    if (!amount) throw new Error(`Plano inválido: ${plan}`);
+    const planName = plan === 'premium' ? 'Plano Premium' : 'Plano Básico';
+    const description = `${planName} - GrillFlow`;
+
+    const existingRes = await pool.query(
+      `SELECT * FROM gt_invoices WHERE client_id = $1 AND status = 'pending'
+       AND notes = $2 AND created_at > NOW() - INTERVAL '30 minutes' LIMIT 1`,
+      [clientId, `grillflow:${plan}`]
+    );
+    if (existingRes.rows.length > 0) {
+      const existingInvoice = existingRes.rows[0];
+      if (!existingInvoice.qr_code) {
+        const paymentData = await createPixPayment(amount, description, email, displayName);
+        const updateRes = await pool.query(
+          `UPDATE gt_invoices SET payment_id = $1, qr_code = $2, qr_code_base64 = $3, mp_account_used = $4, updated_at = NOW()
+           WHERE id = $5 RETURNING *`,
+          [paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed, existingInvoice.id]
+        );
+        return toConvex(updateRes.rows[0]);
+      }
+      return toConvex(existingInvoice);
+    }
+
+    const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const paymentData = await createPixPayment(amount, description, email, displayName);
+    const insertRes = await pool.query(
+      `INSERT INTO gt_invoices (
+        id, client_id, amount, status, payment_method, payment_id, qr_code, qr_code_base64,
+        mp_account_used, invoice_type, is_first_invoice, due_date, notes, created_at, updated_at
+      ) VALUES (
+        uuid_generate_v4(), $1, $2, 'pending', 'pix', $3, $4, $5, $6, 'monthly', false, $7, $8, NOW(), NOW()
+      ) RETURNING *`,
+      [
+        clientId, amount,
+        paymentData.paymentId, paymentData.qrCode, paymentData.qrCodeBase64, paymentData.mpAccountUsed,
+        dueDate, `grillflow:${plan}`
+      ]
+    );
+    console.log(`[GrillBilling] Fatura PIX criada para ${email} — Plano: ${planName} — R$${amount}`);
+    return toConvex(insertRes.rows[0]);
+  },
+
+  'grill_billing:activatePlan': async (req, args) => {
+    const { invoiceId } = args;
+    if (!invoiceId) throw new Error('invoiceId é obrigatório.');
+
+    const invoiceRes = await pool.query(
+      `SELECT i.*, c.email as client_email FROM gt_invoices i
+       JOIN gt_clients c ON i.client_id = c.id
+       WHERE i.id = $1 LIMIT 1`,
+      [invoiceId]
+    );
+    if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada.');
+    const invoice = invoiceRes.rows[0];
+    const notes = invoice.notes || '';
+    const plan = notes.startsWith('grillflow:') ? notes.replace('grillflow:', '') : 'premium';
+    const planEnum = GRILL_PLAN_ENUM[plan] || 'GrillOsPlan.allAccess';
+
+    await pool.query(
+      `UPDATE auth_users
+       SET grill_os_plan = $1,
+           grill_os_paid_until = COALESCE(
+             GREATEST(grill_os_paid_until, NOW()),
+             NOW()
+           ) + INTERVAL '30 days'
+       WHERE email = $2`,
+      [planEnum, invoice.client_email]
+    );
+    console.log(`[GrillBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);
+    return { success: true, plan: planEnum };
+  },
 };
 
 export const grillActions = {

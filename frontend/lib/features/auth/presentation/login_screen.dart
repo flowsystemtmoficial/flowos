@@ -360,6 +360,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return 'sistema';
   }
 
+  String _formHeadline(AppConfig config) {
+    if (_isForgotPasswordMode) return 'RECUPERAÇÃO DE SENHA';
+    if (config.flavor == Flavor.grillflow && grill_config.ClientConfig.isCustomClient) {
+      return 'ENTRE NO SALÃO';
+    }
+    return 'ACESSE SUA CONTA';
+  }
+
+  String _formSubtitle(AppConfig config) {
+    if (_isForgotPasswordMode) {
+      return _step == 10
+          ? 'Informe seu e-mail para receber o código'
+          : 'Digite o código recebido e sua nova senha';
+    }
+    if (config.flavor == Flavor.grillflow) {
+      return grill_config.ClientConfig.isCustomClient
+          ? 'Use o usuário da equipe para continuar'
+          : 'Informe seu usuário para continuar';
+    }
+    if (config.flavor == Flavor.fitflow) {
+      return 'Informe suas credenciais para continuar';
+    }
+    return 'Informe seu email para continuar';
+  }
+
   Widget _buildLogo(AppConfig config, {double size = 80}) {
     final logoUrl = config.flavor == Flavor.fitflow
         ? ClientConfig.logoUrl
@@ -1066,9 +1091,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 24),
                       
                       Text(
-                        _isForgotPasswordMode
-                            ? 'RECUPERAÇÃO DE SENHA'
-                            : 'ACESSE SUA CONTA',
+                        _formHeadline(config),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,
@@ -1080,13 +1103,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const SizedBox(height: 8),
                       
                       Text(
-                        _isForgotPasswordMode
-                            ? (_step == 10
-                                ? 'Informe seu e-mail para receber o código'
-                                : 'Digite o código recebido e sua nova senha')
-                            : (config.flavor == Flavor.fitflow
-                                ? 'Informe suas credenciais para continuar'
-                                : 'Informe seu email para continuar'),
+                        _formSubtitle(config),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.grey,
@@ -1100,20 +1117,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                       const SizedBox(height: 24),
                       
-                      // Cadastre-se no site (Oculto para Sentinela GPS no fluxo A e FGA OS)
-                      if (!_isForgotPasswordMode && config.flavor != Flavor.tracker && config.flavor != Flavor.barber && config.flavor != Flavor.flowos)
+                      // Cadastro público: FitFlow. GrillFlow é PDV da equipe.
+                      if (!_isForgotPasswordMode && config.flavor == Flavor.fitflow)
                         GestureDetector(
-                          onTap: () {
-                            if (config.flavor == Flavor.fitflow) {
-                              context.push('/cadastro');
-                            } else {
-                              setState(() {
-                                _isLoginMode = !_isLoginMode;
-                                _step = 1;
-                                _errorMsg = null;
-                              });
-                            }
-                          },
+                          onTap: () => context.push('/cadastro'),
                           child: RichText(
                             text: TextSpan(
                               text: _isLoginMode ? 'Não tem conta? ' : 'Já tem conta? ',
@@ -1194,8 +1201,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
+    final grillWhiteLabel = config.flavor == Flavor.grillflow && grill_config.ClientConfig.isCustomClient;
     final title = config.flavor == Flavor.grillflow
-      ? (grill_config.ClientConfig.isCustomClient
+      ? (grillWhiteLabel
           ? grill_config.ClientConfig.appName.toUpperCase()
           : 'GRILL FLOW')
       : (config.flavor == Flavor.barber
@@ -1210,7 +1218,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ? (ClientConfig.appName.isNotEmpty ? ClientConfig.appName.toUpperCase() : 'FITFLOW') 
                   : 'AGENDA OS'))));
     final subtitle = config.flavor == Flavor.grillflow 
-      ? 'PDV DO SEU\n RESTAURANTE' 
+      ? (grillWhiteLabel ? 'O SALÃO NA\nPALMA DA MÃO' : 'PDV DA SUA\nCHURRASCARIA')
       : (config.flavor == Flavor.tracker 
           ? 'SISTEMA DE\nMONITORAMENTO' 
           : (config.flavor == Flavor.flowos 
@@ -1219,7 +1227,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ? 'ÁREA DO ALUNO\nE DO GESTOR' 
                   : 'ÁREA DO\nMEMBRO')));
     final desc = config.flavor == Flavor.grillflow 
-      ? 'Acesse e controle todo o\nfaturamento do seu restaurante.'
+      ? (grillWhiteLabel
+          ? 'Entre para gerir mesas, comandas e o movimento da casa.'
+          : 'Controle mesas, comandas e o faturamento da sua churrascaria.')
       : (config.flavor == Flavor.tracker 
           ? 'Monitore e proteja seu veículo\nem tempo real.'
           : (config.flavor == Flavor.flowos 
@@ -1243,13 +1253,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   _buildLogo(config, size: config.flavor == Flavor.flowos ? 80 : 28),
                   if (config.flavor != Flavor.flowos) ...[
                     const SizedBox(width: 12),
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 2,
-                        fontSize: 16,
+                    Flexible(
+                      child: Text(
+                        title,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 2,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
                   ],
@@ -1283,15 +1296,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 48),
-              Text(
-                'DESENVOLVIDO POR FGA GROUP',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
-                  fontSize: 10,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w700,
+              if (config.flavor == Flavor.grillflow)
+                Text(
+                  'TOQUE PARA ENTRAR',
+                  style: TextStyle(
+                    color: config.primaryColor.withValues(alpha: 0.95),
+                    fontSize: 12,
+                    letterSpacing: 2.4,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )
+              else
+                Text(
+                  'DESENVOLVIDO POR FGA GROUP',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.4),
+                    fontSize: 10,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
             ],
           ),
         ),

@@ -155,12 +155,24 @@ export async function getGrillUserFromRequest(req) {
   }
 
   try {
+    const authRes = await pool.query(
+      'SELECT organization_slug, role FROM auth_users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    const authRow = authRes.rows[0] || null;
+
     const result = await grillPool.query(
       'SELECT organization_slug, role FROM grill_users WHERE email = $1 LIMIT 1',
       [email]
     );
-    if (result.rows.length === 0) return { email, orgSlug: null, role: null };
-    return { email, orgSlug: result.rows[0].organization_slug, role: result.rows[0].role };
+
+    const orgSlug = result.rows[0]?.organization_slug || authRow?.organization_slug || null;
+    const role = result.rows[0]?.role || authRow?.role || null;
+
+    if (result.rows.length === 0 && !authRow) {
+      return { email, orgSlug: null, role: null };
+    }
+    return { email, orgSlug, role };
   } catch (err) {
     console.error('[Grill Emu] Erro ao buscar grill_user:', err.message);
     return null;

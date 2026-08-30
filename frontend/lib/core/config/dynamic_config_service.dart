@@ -26,6 +26,7 @@ final appLogoUrlProvider = StateProvider<String?>((ref) => null);
 final appEcosystemLogoUrlProvider = StateProvider<String?>((ref) => null);
 final appVideoUrlProvider = StateProvider<String?>((ref) => null);
 final agendaOsFeaturesProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
+final grillOsFeaturesProvider = StateProvider<Map<String, dynamic>?>((ref) => null);
 
 class DynamicConfigService {
   final Ref ref;
@@ -71,6 +72,7 @@ class DynamicConfigService {
         final video = result['videoUrl'] as String?;
         final primaryColorHex = result['primaryColor'] as String?;
         final agendaOsFeaturesStr = result['agendaOsFeatures'] as String?;
+        final grillOsFeaturesStr = result['grillOsFeatures'] as String?;
 
         if (agendaOsFeaturesStr != null) {
           try {
@@ -78,6 +80,15 @@ class DynamicConfigService {
             ref.read(agendaOsFeaturesProvider.notifier).state = featuresMap;
           } catch (e) {
             debugPrint('Erro ao decodificar agendaOsFeatures: $e');
+          }
+        }
+
+        if (grillOsFeaturesStr != null) {
+          try {
+            final Map<String, dynamic> featuresMap = jsonDecode(grillOsFeaturesStr) as Map<String, dynamic>;
+            ref.read(grillOsFeaturesProvider.notifier).state = featuresMap;
+          } catch (e) {
+            debugPrint('Erro ao decodificar grillOsFeatures: $e');
           }
         }
         

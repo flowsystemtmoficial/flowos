@@ -72,6 +72,7 @@ export const trackerQueries = {
       setupFee: row?.setup_fee != null ? parseFloat(row.setup_fee) : null,
       marginPercent: row?.margin_percent != null ? parseFloat(row.margin_percent) : null,
       agendaOsFeatures: row?.agenda_os_features ?? null,
+      grillOsFeatures: row?.grill_os_features ?? null,
       updatedAt: row?.updated_at ? row.updated_at.getTime() : Date.now(),
     });
 

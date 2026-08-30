@@ -417,7 +417,12 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
           const clientEmailRes = await pool.query('SELECT email FROM gt_clients WHERE id = $1 LIMIT 1', [invoice.client_id]);
           if (clientEmailRes.rows.length > 0) {
             const clientEmail = clientEmailRes.rows[0].email;
-            await pool.query('UPDATE auth_users SET agenda_os_plan = $1 WHERE email = $2', [planEnum, clientEmail]);
+            await pool.query(
+              `UPDATE auth_users SET agenda_os_plan = $1,
+               agenda_os_paid_until = COALESCE(GREATEST(agenda_os_paid_until, NOW()), NOW()) + INTERVAL '30 days'
+               WHERE email = $2`,
+              [planEnum, clientEmail]
+            );
             console.log(`[MercadoPago Webhook] Plano BarberFlow '${planEnum}' ativado para ${clientEmail}`);
           }
         } catch (planErr) {
@@ -425,8 +430,32 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
         }
       }
 
-      // Gera automaticamente a próxima fatura mensal (apenas para SentinelaGPS, não barberflow)
-      if (!notes.startsWith('barberflow:')) {
+      if (notes.startsWith('grillflow:')) {
+        const plan = notes.replace('grillflow:', '');
+        const GRILL_PLAN_ENUM = {
+          basic: 'GrillOsPlan.pdvOnly',
+          premium: 'GrillOsPlan.allAccess',
+        };
+        const planEnum = GRILL_PLAN_ENUM[plan] || 'GrillOsPlan.allAccess';
+        try {
+          const clientEmailRes = await pool.query('SELECT email FROM gt_clients WHERE id = $1 LIMIT 1', [invoice.client_id]);
+          if (clientEmailRes.rows.length > 0) {
+            const clientEmail = clientEmailRes.rows[0].email;
+            await pool.query(
+              `UPDATE auth_users SET grill_os_plan = $1,
+               grill_os_paid_until = COALESCE(GREATEST(grill_os_paid_until, NOW()), NOW()) + INTERVAL '30 days'
+               WHERE email = $2`,
+              [planEnum, clientEmail]
+            );
+            console.log(`[MercadoPago Webhook] Plano GrillFlow '${planEnum}' ativado para ${clientEmail}`);
+          }
+        } catch (planErr) {
+          console.error('[MercadoPago Webhook] Erro ao ativar plano GrillFlow:', planErr.message);
+        }
+      }
+
+      // Gera automaticamente a próxima fatura mensal (apenas SentinelaGPS)
+      if (!notes.startsWith('barberflow:') && !notes.startsWith('grillflow:')) {
         try {
           await generateNextMonthlyInvoice(invoice.client_id);
           console.log(`[MercadoPago Webhook] Próxima mensalidade gerada para cliente ${invoice.client_id}`);

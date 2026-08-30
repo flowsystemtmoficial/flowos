@@ -38,6 +38,7 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS setup_fee NUMERIC DEFAULT 0.0');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS margin_percent NUMERIC DEFAULT 0.0');
     await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS agenda_os_features TEXT');
+    await pool.query('ALTER TABLE ecosystem_configs ADD COLUMN IF NOT EXISTS grill_os_features TEXT');
     console.log('[MasterDB] Colunas de cor, finanças e features verificadas na tabela ecosystem_configs.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar colunas de personalização na tabela ecosystem_configs:', err.message);
@@ -63,6 +64,15 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
     console.log('[MasterDB] Coluna agenda_os_plan verificada na tabela auth_users.');
   } catch (err) {
     console.error('[MasterDB] Erro ao adicionar coluna agenda_os_plan na tabela auth_users:', err.message);
+  }
+
+  try {
+    await pool.query("ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS grill_os_plan VARCHAR(50) DEFAULT 'GrillOsPlan.pdvOnly'");
+    await pool.query("ALTER TABLE auth_users ALTER COLUMN grill_os_plan SET DEFAULT 'GrillOsPlan.pdvOnly'");
+    await pool.query("ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS grill_os_paid_until TIMESTAMP DEFAULT (NOW() + INTERVAL '7 days')");
+    console.log('[MasterDB] Colunas grill_os_plan e grill_os_paid_until verificadas na tabela auth_users.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao adicionar colunas grill_os_plan/grill_os_paid_until:', err.message);
   }
 
   try {
@@ -137,9 +147,11 @@ const queryHandlers = {
     const appFlavor = getAppFlavorFromRequest(req);
     if (appFlavor === 'fitflow') {
       return fitflowQueries['api:getUserContext'](req, args);
-    } else {
-      return barberQueries['api:getUserContext'](req, args);
     }
+    if (appFlavor === 'grillflow') {
+      return grillQueries['grill:getUserContext'](req, args);
+    }
+    return barberQueries['api:getUserContext'](req, args);
   },
 
   'files:getUrl': async (req, args) => {

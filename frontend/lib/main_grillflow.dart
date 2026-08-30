@@ -28,7 +28,7 @@ void main() {
       final grillConfig = AppConfig(
         flavor: Flavor.grillflow,
         appName: ClientConfig.appName,
-        initialRoute: '/grillflow/inicio',
+        initialRoute: '/grillflow/command-center',
         primaryColor: ClientConfig.primaryColor,
         isWhiteLabel: ClientConfig.isCustomClient,
       );
