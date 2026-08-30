@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/config/app_config.dart';
-import '../core/grill_print_service.dart';
-import 'grill_theme.dart';
-import 'providers/grill_comandas_provider.dart';
-import 'providers/grill_menu_provider.dart';
-import 'providers/grill_pdv_config_provider.dart';
-import 'widgets/grill_payment_dialog.dart';
+import '../../../../core/config/app_config.dart';
+import '../../core/grill_print_service.dart';
+import '../grill_theme.dart';
+import '../providers/grill_comandas_provider.dart';
+import '../providers/grill_menu_provider.dart';
+import '../providers/grill_pdv_config_provider.dart';
+import '../providers/grill_caixa_provider.dart';
+import 'grill_payment_dialog.dart';
+import 'grill_caixa_closed_banner.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -25,6 +27,8 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   String? _selectedId;
 
   Future<void> _novaComanda() async {
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final nameCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -54,6 +58,8 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   }
 
   Future<void> _addItems(ComandaModel comanda) async {
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final produtos = ref.read(grillMenuProvider).valueOrNull ?? [];
     if (produtos.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -78,6 +84,8 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   }
 
   Future<void> _fecharComanda(ComandaModel comanda) async {
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final config = await ref.read(grillPdvConfigProvider.future);
     final feeEnabled = config.serviceFeeEnabled;
     final feePct = config.serviceFeePercent;
@@ -115,10 +123,16 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   Widget build(BuildContext context) {
     final comandasAsync = ref.watch(grillComandasProvider);
     final primary = ref.watch(appConfigProvider).primaryColor;
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    ref.watch(grillCaixaProvider);
 
     return Stack(
       children: [
-        comandasAsync.when(
+        Column(
+          children: [
+            if (!caixaAberto) const GrillCaixaClosedBanner(compact: true),
+            Expanded(
+              child: comandasAsync.when(
           data: (comandas) {
             if (comandas.isEmpty) {
               return Center(
@@ -246,12 +260,15 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
           },
           loading: () => Center(child: CircularProgressIndicator(color: primary)),
           error: (e, _) => Center(child: Text('Erro: $e', style: const TextStyle(color: Colors.red))),
+              ),
+            ),
+          ],
         ),
         Positioned(
           right: 16,
           bottom: 16,
           child: FloatingActionButton.extended(
-            onPressed: _novaComanda,
+            onPressed: caixaAberto ? _novaComanda : () => showGrillCaixaFechadoSnackBar(context),
             backgroundColor: primary,
             icon: const Icon(Icons.add, color: Colors.white),
             label: const Text('Nova Comanda', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

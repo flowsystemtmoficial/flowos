@@ -50,6 +50,8 @@ import '../../features/grillflow/presentation/grill_category_items_screen.dart';
 import '../../features/grillflow/presentation/grill_reports_screen.dart';
 import '../../features/grillflow/presentation/grill_finance_screen.dart';
 import '../../features/grillflow/presentation/grill_add_item_screen.dart';
+import '../../features/grillflow/presentation/grill_item_library_screen.dart';
+import '../../features/grillflow/presentation/grill_add_library_item_screen.dart';
 import '../../features/grillflow/presentation/grill_edit_item_screen.dart';
 import '../../features/grillflow/presentation/grill_product_details_screen.dart';
 import '../../features/grillflow/presentation/grill_employees_screen.dart';
@@ -649,6 +651,25 @@ final routerProvider = Provider<GoRouter>((ref) {
               state: state,
               child: const GrillManageCategoriesScreen(),
             ),
+          ),
+          GoRoute(
+            path: '/grillflow/cardapio/biblioteca',
+            name: 'grill_item_library',
+            pageBuilder: (context, state) => buildGrillPage(
+              state: state,
+              child: const GrillItemLibraryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/cardapio/biblioteca/:itemId',
+            name: 'grill_add_library_item',
+            pageBuilder: (context, state) {
+              final itemId = state.pathParameters['itemId']!;
+              return buildGrillPage(
+                state: state,
+                child: GrillAddLibraryItemScreen(libraryItemId: itemId),
+              );
+            },
           ),
           GoRoute(
             path: '/grillflow/novo-item',

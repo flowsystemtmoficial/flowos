@@ -4,10 +4,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/config/app_config.dart';
-import '../providers/grill_caixa_provider.dart';
+import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_reports_provider.dart';
 import '../providers/grill_menu_provider.dart';
+import 'grill_caixa_carousel_card.dart';
 
 class GrillPromoCarousel extends ConsumerWidget {
   const GrillPromoCarousel({super.key});
@@ -16,11 +17,14 @@ class GrillPromoCarousel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(appConfigProvider);
     final primary = config.primaryColor;
+    final secondary = grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : const Color(0xFFFFB300);
     final reportsAsync = ref.watch(grillReportsProvider);
     final pdvAsync = ref.watch(grillPdvProvider);
-    final caixaAsync = ref.watch(grillCaixaProvider);
     final menuAsync = ref.watch(grillMenuProvider);
     final currency = NumberFormat.simpleCurrency(locale: 'pt_BR');
+    const wideSlideIndexes = {0, 1};
 
     final occupiedTables = pdvAsync.maybeWhen(
       data: (state) => state.mesasOcupadas,
@@ -39,6 +43,7 @@ class GrillPromoCarousel extends ConsumerWidget {
         totalTables: totalTables,
         currency: currency,
       ),
+      GrillCaixaCarouselCard(primary: primary, secondary: secondary),
       reportsAsync.when(
         loading: () => _slideShell(primary, 'Ticket Médio', '...', Icons.receipt_long_outlined),
         error: (_, __) => _slideShell(primary, 'Ticket Médio', '—', Icons.receipt_long_outlined),
@@ -47,19 +52,6 @@ class GrillPromoCarousel extends ConsumerWidget {
           'Ticket Médio',
           currency.format(data.ticketMedio),
           Icons.receipt_long_outlined,
-        ),
-      ),
-      caixaAsync.when(
-        loading: () => _slideShell(primary, 'Status do Caixa', '...', Icons.point_of_sale_outlined),
-        error: (_, __) => _slideShell(primary, 'Status do Caixa', 'Fechado', Icons.point_of_sale_outlined),
-        data: (caixa) => _slideShell(
-          primary,
-          'Status do Caixa',
-          caixa != null && caixa.status == 'aberto' ? 'Aberto' : 'Fechado',
-          Icons.point_of_sale_outlined,
-          subtitle: caixa != null && caixa.status == 'aberto'
-              ? currency.format(caixa.currentBalance)
-              : 'Toque em Caixa para abrir',
         ),
       ),
       reportsAsync.when(
@@ -94,7 +86,7 @@ class GrillPromoCarousel extends ConsumerWidget {
     ];
 
     return SizedBox(
-      height: 200,
+      height: 220,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         scrollDirection: Axis.horizontal,
@@ -102,7 +94,7 @@ class GrillPromoCarousel extends ConsumerWidget {
         itemCount: slides.length,
         separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (context, index) => SizedBox(
-          width: index == 0 ? 320 : 280,
+          width: wideSlideIndexes.contains(index) ? 320 : 280,
           child: slides[index],
         ),
       ),
@@ -208,6 +200,7 @@ class GrillPromoCarousel extends ConsumerWidget {
             fontWeight: FontWeight.w600,
             letterSpacing: 0.3,
           ),
+          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 6),
         Text(
@@ -218,12 +211,16 @@ class GrillPromoCarousel extends ConsumerWidget {
             fontWeight: FontWeight.bold,
             height: 1.1,
           ),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(
             subtitle,
             style: GoogleFonts.inter(color: Colors.white38, fontSize: 10),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
           ),
         ],
       ],

@@ -9,7 +9,9 @@ import '../providers/grill_pdv_config_provider.dart';
 import '../../../../core/providers/settings_provider.dart';
 import 'grill_add_order_sheet.dart';
 import '../providers/grill_employee_provider.dart';
+import 'grill_product_image.dart';
 import 'juntar_mesas_dialog.dart';
+import 'grill_caixa_closed_banner.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -19,7 +21,7 @@ const _kSurfaceHigh = Color(0xFF2A3644);
 final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
 /// Painel lateral da Comanda — mostra itens e botão de pagamento
-class GrillComandaPanel extends StatelessWidget {
+class GrillComandaPanel extends ConsumerWidget {
   final MesaModel? mesa;
   final VoidCallback? onFinalizar;
 
@@ -30,7 +32,9 @@ class GrillComandaPanel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+
     return ClipRRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
@@ -46,19 +50,20 @@ class GrillComandaPanel extends StatelessWidget {
         children: [
           // ── Header do Painel ──────────────────────────────────────────
           _PanelHeader(mesa: mesa),
+          if (!caixaAberto) const GrillCaixaClosedBanner(compact: true),
 
           // ── Lista de Itens ────────────────────────────────────────────
           Expanded(
             child: mesa == null
                 ? _EmptyComandaState()
                 : mesa!.status == StatusMesa.livre
-                    ? _MesaLivreState(numero: mesa!.numero)
+                    ? _MesaLivreState(numero: mesa!.numero, caixaAberto: caixaAberto)
                     : _ComandaItens(mesa: mesa!),
           ),
 
           // ── Footer: Totais + Botão ────────────────────────────────────
           if (mesa != null && mesa!.status != StatusMesa.livre)
-            _ComandaFooter(mesa: mesa!, onFinalizar: onFinalizar),
+            _ComandaFooter(mesa: mesa!, onFinalizar: onFinalizar, caixaAberto: caixaAberto),
         ],
       ),
         ),
@@ -186,7 +191,9 @@ class _EmptyComandaState extends StatelessWidget {
 
 class _MesaLivreState extends ConsumerWidget {
   final int numero;
-  const _MesaLivreState({required this.numero});
+  final bool caixaAberto;
+
+  const _MesaLivreState({required this.numero, required this.caixaAberto});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -241,13 +248,14 @@ class _MesaLivreState extends ConsumerWidget {
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Abrir Mesa',
                 style: TextStyle(fontWeight: FontWeight.w700)),
-            onPressed: () async {
+            onPressed: caixaAberto
+                ? () async {
               final garcomName = await showDialog<String>(
                 context: context,
                 builder: (context) => const _AbrirMesaDialog(),
               );
 
-              if (garcomName == null) return; // Cancelado
+              if (garcomName == null) return;
 
               try {
                 await ref.read(grillPdvProvider.notifier).abrirMesa(numero, nomeGarcom: garcomName);
@@ -263,7 +271,8 @@ class _MesaLivreState extends ConsumerWidget {
                   );
                 }
               }
-            },
+            }
+                : () => showGrillCaixaFechadoSnackBar(context),
           ),
         ],
       ),
@@ -348,11 +357,7 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
             child: item.imageUrl != null && item.imageUrl!.isNotEmpty
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      item.imageUrl!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec),
-                    ),
+                    child: GrillProductImage(imageUrl: item.imageUrl),
                   )
                 : const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec),
           ),
@@ -403,6 +408,10 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
               else
                 InkWell(
                   onTap: () async {
+                    if (!ref.read(grillCaixaIsOpenProvider)) {
+                      showGrillCaixaFechadoSnackBar(context);
+                      return;
+                    }
                     setState(() {
                       _isRemoving = true;
                     });
@@ -443,8 +452,15 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
 class _ComandaFooter extends ConsumerWidget {
   final MesaModel mesa;
   final VoidCallback? onFinalizar;
+  final bool caixaAberto;
 
-  const _ComandaFooter({required this.mesa, this.onFinalizar});
+  const _ComandaFooter({required this.mesa, this.onFinalizar, required this.caixaAberto});
+
+  VoidCallback? _guarded(VoidCallback? action, BuildContext context) {
+    if (action == null) return null;
+    if (!caixaAberto) return () => showGrillCaixaFechadoSnackBar(context);
+    return action;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -495,7 +511,8 @@ class _ComandaFooter extends ConsumerWidget {
             SizedBox(
               height: 44,
               child: OutlinedButton.icon(
-                onPressed: () async {
+                onPressed: caixaAberto
+                    ? () async {
                   try {
                     await ref.read(grillPdvProvider.notifier).pedirConta(mesa.numero);
                     if (context.mounted) {
@@ -508,7 +525,8 @@ class _ComandaFooter extends ConsumerWidget {
                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
                     }
                   }
-                },
+                }
+                    : () => showGrillCaixaFechadoSnackBar(context),
                 icon: const Icon(Icons.receipt_outlined, size: 18),
                 label: const Text('Pediu Conta'),
                 style: OutlinedButton.styleFrom(
@@ -536,14 +554,16 @@ class _ComandaFooter extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: () {
+                    onPressed: caixaAberto
+                        ? () {
                       showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
                         backgroundColor: Colors.transparent,
                         builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
                       );
-                    },
+                    }
+                        : () => showGrillCaixaFechadoSnackBar(context),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -575,7 +595,8 @@ class _ComandaFooter extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: () {
+                    onPressed: caixaAberto
+                        ? () {
                       final pdvState = ref.read(grillPdvProvider).value;
                       if (pdvState == null) return;
                       showDialog(
@@ -586,7 +607,8 @@ class _ComandaFooter extends ConsumerWidget {
                           todasMesas: pdvState.mesas,
                         ),
                       );
-                    },
+                    }
+                        : () => showGrillCaixaFechadoSnackBar(context),
                     child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -620,7 +642,7 @@ class _ComandaFooter extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: onFinalizar,
+                    onPressed: _guarded(onFinalizar, context),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

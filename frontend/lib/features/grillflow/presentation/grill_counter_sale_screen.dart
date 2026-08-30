@@ -9,7 +9,9 @@ import '../../../core/network/convex_client.dart';
 import 'grill_theme.dart';
 import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
+import 'providers/grill_caixa_provider.dart';
 import 'widgets/grill_payment_dialog.dart';
+import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_page_scaffold.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
@@ -38,6 +40,8 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
 
   Future<void> _finalizar() async {
     if (_cart.isEmpty) return;
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final config = await ref.read(grillPdvConfigProvider.future);
     final payment = await showDialog<PaymentSelection>(
       context: context,
@@ -78,6 +82,8 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
   Widget build(BuildContext context) {
     final produtosAsync = ref.watch(grillMenuProvider);
     final primary = grillPrimary(context);
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    ref.watch(grillCaixaProvider);
 
     return GrillPageScaffold(
       appBar: FlowHeader(
@@ -88,7 +94,11 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
           onPressed: () => grillPopOrHome(context),
         ),
       ),
-      body: produtosAsync.when(
+      body: Column(
+        children: [
+          if (!caixaAberto) const GrillCaixaClosedBanner(),
+          Expanded(
+            child: produtosAsync.when(
         data: (produtos) {
           final filtered = produtos.where((p) => p.nome.toLowerCase().contains(_search.toLowerCase())).toList();
           return Row(
@@ -204,7 +214,7 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
                               style: TextStyle(color: primary, fontSize: 24, fontWeight: FontWeight.w900)),
                           const SizedBox(height: 12),
                           ElevatedButton(
-                            onPressed: _cart.isEmpty ? null : _finalizar,
+                            onPressed: (_cart.isEmpty || !caixaAberto) ? null : _finalizar,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primary,
                               padding: const EdgeInsets.symmetric(vertical: 16),
@@ -222,6 +232,9 @@ class _GrillCounterSaleScreenState extends ConsumerState<GrillCounterSaleScreen>
         },
         loading: () => Center(child: CircularProgressIndicator(color: primary)),
         error: (e, _) => Center(child: Text('Erro: $e')),
+            ),
+          ),
+        ],
       ),
     );
   }

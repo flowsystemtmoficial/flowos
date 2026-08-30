@@ -5,6 +5,7 @@ import {
   ensureDefaultPaymentMethods,
   getOrgSettings,
   getOpenCaixa,
+  requireOpenCaixa,
   collectTableItems,
   recordSaleAndCaixa,
 } from './grill_pdv_schema.js';
@@ -394,6 +395,7 @@ export const grillPdvMutations = {
   'grill:requestBill': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug);
     const { tableNumber } = args;
     await grillPool.query(
       `UPDATE grill_tables SET status = 'fechando', updated_at = NOW()
@@ -407,6 +409,7 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
+    await requireOpenCaixa(orgSlug);
     const { customerName, customerId } = args;
 
     const maxRes = await grillPool.query(
@@ -426,6 +429,7 @@ export const grillPdvMutations = {
   'grill:comandas:addItems': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug);
     const { comandaId, items } = args;
 
     const comRes = await grillPool.query(
@@ -449,6 +453,7 @@ export const grillPdvMutations = {
   'grill:comandas:close': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug);
     const {
       comandaId, paymentMethodId, paymentMethodName, paymentType,
       serviceFee, discount, isOnCredit, customerId,
@@ -518,6 +523,7 @@ export const grillPdvMutations = {
   'grill:counterSale:create': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug);
     const {
       items, paymentMethodId, paymentMethodName, paymentType,
       discount, isOnCredit, customerId,
@@ -598,6 +604,7 @@ export const grillPdvMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
     await ensureGrillPdvSchema();
+    await requireOpenCaixa(orgSlug);
     const {
       customerId, customerName, customerPhone, address, items,
       deliveryFee, driverName, notes,
@@ -625,6 +632,7 @@ export const grillPdvMutations = {
     const { orderId, status, paymentMethodId, paymentMethodName, paymentType } = args;
 
     if (status === 'entregue') {
+      await requireOpenCaixa(orgSlug);
       const orderRes = await grillPool.query(
         'SELECT * FROM grill_delivery_orders WHERE id = $1 AND organization_slug = $2',
         [orderId, orgSlug]
@@ -675,6 +683,7 @@ export const grillPdvMutations = {
   'grill:accountsReceivable:pay': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     const orgSlug = requireOrg(grillUser);
+    await requireOpenCaixa(orgSlug);
     const { id, amount, paymentMethodName } = args;
 
     const row = await grillPool.query(
@@ -764,6 +773,7 @@ export const grillPdvMutations = {
 
 export async function closeTableWithSale(grillUser, args) {
   const orgSlug = requireOrg(grillUser);
+  await requireOpenCaixa(orgSlug);
   const {
     tableNumber, paymentMethodId, paymentMethodName, paymentType,
     serviceFee, discount, isOnCredit, customerId, notes,

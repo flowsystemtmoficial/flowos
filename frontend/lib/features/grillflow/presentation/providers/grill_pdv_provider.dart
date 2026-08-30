@@ -4,7 +4,17 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/utils/url_helper.dart';
+import '../../data/grill_item_library.dart';
 import '../../data/models/mesa_model.dart';
+
+String? _itemImageUrl(dynamic raw) {
+  if (raw == null) return null;
+  final value = raw.toString().trim();
+  if (value.isEmpty) return null;
+  if (value.startsWith('asset:')) return value;
+  final normalized = normalizeUrl(value);
+  return normalized.isEmpty ? null : normalized;
+}
 
 // ─── Provider do orgSlug dinâmico ─────────────────────────────────────────────
 // Busca a organização do usuário autenticado via grill:getUserContext
@@ -130,7 +140,7 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
           descricao: item['nome'],
           quantidade: (item['qtd'] as num).toInt(),
           valorUnitario: (item['preco'] as num).toDouble(),
-          imageUrl: normalizeUrl(item['imageUrl'] as String?),
+          imageUrl: _itemImageUrl(item['imageUrl']),
         ));
       }
 

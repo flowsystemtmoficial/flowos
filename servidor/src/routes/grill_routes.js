@@ -9,7 +9,7 @@ import {
   closeTableWithSale,
   closeCaixaWithSummary,
 } from './grill_pdv_routes.js';
-import { ensureGrillPdvSchema } from './grill_pdv_schema.js';
+import { ensureGrillPdvSchema, requireOpenCaixa } from './grill_pdv_schema.js';
 
 // ─── Helpers de billing para GrillFlow ────────────────────────────────────────
 
@@ -697,7 +697,7 @@ export const grillQueries = {
       [grillUser.orgSlug, 'aberto']
     );
 
-    return rows.length > 0 ? rows[0] : null;
+    return rows.length > 0 ? toConvex(rows[0]) : null;
   }
 };
 
@@ -705,6 +705,7 @@ export const grillMutations = {
   'grill:openTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, waiterName } = args;
     const result = await grillPool.query(
       `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, waiter_name, created_at, updated_at)
@@ -721,6 +722,7 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
+    await requireOpenCaixa(grillUser.orgSlug);
 
     const hasPaymentArgs = args.paymentMethodId || args.paymentMethodName || args.paymentType;
     if (hasPaymentArgs) {
@@ -750,6 +752,7 @@ export const grillMutations = {
   'grill:mergeTables': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await requireOpenCaixa(grillUser.orgSlug);
     const { sourceTableNumber, targetTableNumber } = args;
 
     const targetRes = await grillPool.query(
@@ -791,6 +794,7 @@ export const grillMutations = {
   'grill:placeOrder': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, items } = args;
     const tableRes = await grillPool.query(
       'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
@@ -816,6 +820,7 @@ export const grillMutations = {
   'grill:removeOrderItem': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await requireOpenCaixa(grillUser.orgSlug);
     const { tableNumber, itemName, itemPrice } = args;
     
     const tableRes = await grillPool.query(
@@ -865,6 +870,15 @@ export const grillMutations = {
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
     const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
+    if (categoria) {
+      await grillPool.query(
+        `INSERT INTO grill_menu_categories (organization_slug, nome)
+         SELECT $1, $2 WHERE NOT EXISTS (
+           SELECT 1 FROM grill_menu_categories WHERE organization_slug = $1 AND nome = $2
+         )`,
+        [grillUser.orgSlug, categoria]
+      );
+    }
     const result = await grillPool.query(
       `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, created_at, updated_at)
        VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, NOW(), NOW())
@@ -1020,7 +1034,7 @@ export const grillMutations = {
        RETURNING *`,
       [grillUser.orgSlug, openedBy, initialBalance || 0]
     );
-    return result.rows[0];
+    return toConvex(result.rows[0]);
   },
 
   'grill:fecharCaixa': async (req, args) => {

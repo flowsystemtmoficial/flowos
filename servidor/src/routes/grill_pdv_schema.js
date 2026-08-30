@@ -197,6 +197,17 @@ export async function getOpenCaixa(orgSlug) {
   return rows[0] || null;
 }
 
+export const CAIXA_FECHADO_MSG = 'Abra o caixa para iniciar as operações de venda.';
+
+export async function requireOpenCaixa(orgSlug) {
+  await ensureGrillPdvSchema();
+  const caixa = await getOpenCaixa(orgSlug);
+  if (!caixa) {
+    throw new Error(CAIXA_FECHADO_MSG);
+  }
+  return caixa;
+}
+
 export async function ensureDefaultPaymentMethods(orgSlug) {
   const existing = await grillPool.query(
     'SELECT id FROM grill_payment_methods WHERE organization_slug = $1 LIMIT 1',
@@ -288,7 +299,7 @@ export async function recordSaleAndCaixa({
   notes,
 }) {
   await ensureGrillPdvSchema();
-  const caixa = await getOpenCaixa(orgSlug);
+  const caixa = await requireOpenCaixa(orgSlug);
 
   const saleRes = await grillPool.query(
     `INSERT INTO grill_sales (

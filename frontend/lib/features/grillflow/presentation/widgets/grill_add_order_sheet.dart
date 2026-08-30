@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/grill_menu_provider.dart';
 import '../providers/grill_pdv_provider.dart';
+import 'grill_caixa_closed_banner.dart';
 import 'dart:ui';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -48,6 +49,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
   }
 
   Future<void> _confirmarPedido(List<Produto> produtos) async {
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final List<Map<String, dynamic>> itemsParaEnviar = [];
     
     for (var p in produtos) {

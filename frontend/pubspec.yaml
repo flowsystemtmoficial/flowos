@@ -113,6 +113,8 @@ flutter:
     - assets/capas/barberflow/
     - assets/capas/tattooflow/
     - assets/capas/grillflow/
+    - assets/grillflow/biblioteca/
+    - assets/cardapio/
     - assets/capas/guardian/
     - assets/capas/guardiantracker/
     - assets/imagens/

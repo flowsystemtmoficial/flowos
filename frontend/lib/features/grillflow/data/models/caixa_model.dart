@@ -1,3 +1,5 @@
+import '../../core/grill_date_utils.dart';
+
 class CaixaModel {
   final String id;
   final String organizationSlug;
@@ -19,16 +21,19 @@ class CaixaModel {
     this.currentBalance = 0,
   });
 
+  double get vendasTurno => currentBalance - initialBalance;
+
   factory CaixaModel.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] ?? json['_id'];
     return CaixaModel(
-      id: json['id'] as String,
-      organizationSlug: json['organization_slug'] as String,
-      status: json['status'] as String,
-      openedBy: json['opened_by'] as String?,
-      openedAt: json['opened_at'] != null ? DateTime.parse(json['opened_at'] as String) : null,
-      closedAt: json['closed_at'] != null ? DateTime.parse(json['closed_at'] as String) : null,
-      initialBalance: double.tryParse(json['initial_balance']?.toString() ?? '0') ?? 0,
-      currentBalance: double.tryParse(json['current_balance']?.toString() ?? '0') ?? 0,
+      id: id?.toString() ?? '',
+      organizationSlug: (json['organization_slug'] ?? json['organizationSlug'] ?? '') as String,
+      status: (json['status'] as String?) ?? 'fechado',
+      openedBy: (json['opened_by'] ?? json['openedBy'])?.toString(),
+      openedAt: parseGrillServerDate(json['opened_at'] ?? json['openedAt']),
+      closedAt: parseGrillServerDate(json['closed_at'] ?? json['closedAt']),
+      initialBalance: double.tryParse((json['initial_balance'] ?? json['initialBalance'])?.toString() ?? '0') ?? 0,
+      currentBalance: double.tryParse((json['current_balance'] ?? json['currentBalance'])?.toString() ?? '0') ?? 0,
     );
   }
 }

@@ -47,6 +47,7 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
         'openedBy': openedBy,
         'initialBalance': initialBalance,
       });
+      ref.invalidate(grillCaixaHistoryProvider);
       ref.invalidateSelf();
     } catch (e) {
       rethrow;
@@ -59,6 +60,7 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
       await convex.mutation('grill:fecharCaixa', {
         'id': caixaId,
       });
+      ref.invalidate(grillCaixaHistoryProvider);
       ref.invalidateSelf();
     } catch (e) {
       rethrow;
@@ -90,8 +92,10 @@ final grillCaixaMovementsProvider = FutureProvider<List<Map<String, dynamic>>>((
   return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
 });
 
-final grillCaixaHistoryProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+final grillCaixaHistoryProvider = FutureProvider<List<CaixaModel>>((ref) async {
   final convex = ref.read(convexClientProvider);
   final result = await convex.query('grill:caixa:history', <String, dynamic>{});
-  return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+  return (result as List<dynamic>? ?? [])
+      .map((row) => CaixaModel.fromJson(Map<String, dynamic>.from(row as Map)))
+      .toList();
 });

@@ -115,7 +115,6 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
 
     return GrillPageScaffold(
       withFlowBackground: false,
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -151,21 +150,23 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: SafeArea(
+        child: RefreshIndicator(
         onRefresh: _refresh,
         color: _primary,
         backgroundColor: const Color(0xFF09090B),
         child: detailAsync.when(
           loading: () => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
             children: [
-              SizedBox(height: MediaQuery.of(context).size.height * 0.35),
+              SizedBox(height: MediaQuery.of(context).size.height * 0.25),
               Center(child: CircularProgressIndicator(color: _primary)),
             ],
           ),
           error: (err, _) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
               _buildProfileHeader(employee, roleColor),
               const SizedBox(height: 24),
@@ -176,7 +177,7 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
           ),
           data: (detail) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
               _buildProfileHeader(employee, roleColor),
               const SizedBox(height: 20),
@@ -199,6 +200,7 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -207,7 +209,6 @@ class _GrillEmployeeDetailScreenState extends ConsumerState<GrillEmployeeDetailS
 
     return Column(
       children: [
-        const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
             shape: BoxShape.circle,

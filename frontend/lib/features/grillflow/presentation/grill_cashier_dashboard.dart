@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
+import 'providers/grill_caixa_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../core/grill_print_service.dart';
 import 'widgets/grill_payment_dialog.dart';
@@ -14,6 +15,7 @@ import 'widgets/grill_mesa_card.dart';
 import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_comandas_avulsas_view.dart';
 import 'widgets/grill_salao_header.dart';
+import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_page_scaffold.dart';
 import 'grill_mesa_details_screen.dart';
 
@@ -64,6 +66,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
   Widget build(BuildContext context) {
     final pdvAsync = ref.watch(grillPdvProvider);
     final pdvNotifier = ref.read(grillPdvProvider.notifier);
+    ref.watch(grillCaixaProvider);
 
     return GrillPageScaffold(
           body: pdvAsync.when(
@@ -104,6 +107,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                     section: _section,
                     onSectionChanged: _selectSection,
                   ),
+                  const GrillCaixaClosedBanner(compact: true),
                   Expanded(
                     child: _section == GrillMesasSection.comandas
                         ? const GrillComandasAvulsasView()
@@ -130,6 +134,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                   section: _section,
                   onSectionChanged: _selectSection,
                 ),
+                const GrillCaixaClosedBanner(compact: true),
                 Expanded(
                   child: _section == GrillMesasSection.comandas
                       ? const GrillComandasAvulsasView()

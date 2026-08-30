@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'providers/grill_menu_provider.dart';
+import 'widgets/grill_product_image.dart';
 
 const _kSurface = Color(0xFF1F2833);
 
@@ -173,7 +174,7 @@ class GrillProductDetailsScreen extends ConsumerWidget {
 
   Widget _buildProductImage(Produto produto) {
     if (produto.imageUrl != null && produto.imageUrl!.isNotEmpty) {
-      return Image.network(produto.imageUrl!, fit: BoxFit.cover);
+      return GrillProductImage(imageUrl: produto.imageUrl);
     }
     
     // Placeholder estilizado

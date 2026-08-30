@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,6 +105,12 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
   List<_SearchableScreen> _getSearchableScreens() {
     return const [
       _SearchableScreen(
+        title: 'Caixa',
+        description: 'Abertura e fechamento de caixa',
+        route: '/grillflow/caixa',
+        icon: Icons.point_of_sale_outlined,
+      ),
+      _SearchableScreen(
         title: 'Mesas (PDV)',
         description: 'Mapa de mesas e comandas avulsas',
         route: '/grillflow/mesas',
@@ -140,12 +145,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         description: 'Garçons, caixa e cozinha',
         route: '/grillflow/equipe',
         icon: Icons.groups_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Caixa',
-        description: 'Abertura e fechamento de caixa',
-        route: '/grillflow/caixa',
-        icon: Icons.point_of_sale_outlined,
       ),
       _SearchableScreen(
         title: 'Financeiro',
@@ -379,6 +378,14 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
 
     final modules = [
       _ModuleItem(
+        title: 'Caixa',
+        subtitle: 'Abra o turno antes das vendas',
+        eyebrow: 'CAIXA',
+        route: '/grillflow/caixa',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/caixa_equipe.jpg',
+      ),
+      _ModuleItem(
         title: 'Mesas',
         subtitle: 'PDV, mapa do salão e comandas',
         eyebrow: 'OPERAÇÃO',
@@ -417,14 +424,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         route: '/grillflow/cardapio',
         glowColor: const Color(0xFFFFB300),
         coverPath: 'assets/capas/grillflow/cardapio.png',
-      ),
-      _ModuleItem(
-        title: 'Caixa',
-        subtitle: 'Abertura e fechamento',
-        eyebrow: 'CAIXA',
-        route: '/grillflow/caixa',
-        glowColor: const Color(0xFF3B82F6),
-        coverPath: 'assets/capas/grillflow/caixa_equipe.jpg',
       ),
       _ModuleItem(
         title: 'Financeiro',
@@ -485,53 +484,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
               title: _appTitle(config),
               glowColor: primary,
               onPlusTap: () => _showQuickActions(context),
-              subtitleWidget: LayoutBuilder(
-                builder: (context, constraints) {
-                  return GestureDetector(
-                    onTap: () => context.go('/grillflow/plans'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: (activePlan == GrillOsPlan.pdvOnly ? primary : const Color(0xFF10B981))
-                            .withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: (activePlan == GrillOsPlan.pdvOnly ? primary : const Color(0xFF10B981))
-                              .withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            activePlan == GrillOsPlan.pdvOnly
-                                ? CupertinoIcons.lock
-                                : CupertinoIcons.checkmark_shield,
-                            size: 11,
-                            color: activePlan == GrillOsPlan.pdvOnly ? primary : const Color(0xFF10B981),
-                          ),
-                          const SizedBox(width: 6),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: (constraints.maxWidth - 24).clamp(0.0, double.infinity),
-                            ),
-                            child: Text(
-                              activePlan == GrillOsPlan.pdvOnly ? 'Plano Básico' : 'Plano Premium',
-                              style: GoogleFonts.inter(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
             ),
           ),
             const SliverToBoxAdapter(
@@ -623,7 +575,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                                   child: Align(
                                     alignment: Alignment.centerRight,
                                     child: FractionallySizedBox(
-                                      widthFactor: mod.route == '/grillflow/equipe' ? 0.72 : 0.65,
+                                      widthFactor: _usesOrgBranding(mod.route) ? 0.72 : 0.65,
                                       heightFactor: 1,
                                       child: ShaderMask(
                                         shaderCallback: (rect) => LinearGradient(
@@ -697,6 +649,9 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     );
   }
 
+  bool _usesOrgBranding(String route) =>
+      route == '/grillflow/caixa' || route == '/grillflow/equipe';
+
   Widget _buildModuleEyebrow({
     required _ModuleItem mod,
     required bool isLocked,
@@ -715,7 +670,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       return Text(label, style: style.copyWith(color: Colors.white38));
     }
 
-    if (mod.route == '/grillflow/equipe') {
+    if (_usesOrgBranding(mod.route)) {
       return ShaderMask(
         shaderCallback: (bounds) => LinearGradient(
           colors: [primary, secondary],

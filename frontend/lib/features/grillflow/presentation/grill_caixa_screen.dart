@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../core/grill_date_utils.dart';
+import '../data/models/caixa_model.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'providers/grill_caixa_provider.dart';
+import 'widgets/grill_caixa_dialogs.dart';
 import 'widgets/grill_page_scaffold.dart';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -23,158 +26,43 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
   final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
   bool _isLoading = false;
 
-  void _abrirCaixa() async {
-    final nomeController = TextEditingController();
-    final valorController = TextEditingController(text: '0.00');
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _kSurface,
-        title: const Text('Abrir Caixa', style: TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nomeController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Quem está abrindo o caixa?',
-                labelStyle: TextStyle(color: _kTextSec),
-                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kTextSec)),
-                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: grillPrimary(context))),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: valorController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Fundo de Caixa (R\$)',
-                labelStyle: TextStyle(color: _kTextSec),
-                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kTextSec)),
-                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: grillPrimary(context))),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar', style: TextStyle(color: _kTextSec)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirmar', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (result == true && nomeController.text.isNotEmpty) {
-      setState(() => _isLoading = true);
-      try {
-        final initialBalance = double.tryParse(valorController.text.replaceAll(',', '.')) ?? 0.0;
-        await ref.read(grillCaixaProvider.notifier).abrirCaixa(nomeController.text, initialBalance);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caixa aberto com sucesso!')));
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
-        }
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  void _fecharCaixa(String caixaId) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _kSurface,
-        title: const Text('Fechar Caixa', style: TextStyle(color: Colors.white)),
-        content: const Text('Tem certeza que deseja fechar o caixa atual?', style: TextStyle(color: _kTextSec)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar', style: TextStyle(color: _kTextSec)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Fechar Caixa', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (result == true) {
-      setState(() => _isLoading = true);
-      try {
-        await ref.read(grillCaixaProvider.notifier).fecharCaixa(caixaId);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Caixa fechado com sucesso!')));
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
-        }
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  Future<void> _movimentoDialog({required bool isSangria, required String caixaId}) async {
-    final valorCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _kSurface,
-        title: Text(isSangria ? 'Sangria' : 'Suprimento', style: const TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: valorCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(labelText: 'Valor (R\$)', labelStyle: TextStyle(color: _kTextSec)),
-            ),
-            TextField(
-              controller: descCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(labelText: 'Descrição', labelStyle: TextStyle(color: _kTextSec)),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final amount = double.tryParse(valorCtrl.text.replaceAll(',', '.')) ?? 0;
-    if (amount <= 0) return;
+  Future<void> _abrirCaixa() async {
+    setState(() => _isLoading = true);
     try {
-      if (isSangria) {
-        await ref.read(grillCaixaProvider.notifier).sangria(amount, description: descCtrl.text);
-      } else {
-        await ref.read(grillCaixaProvider.notifier).suprimento(amount, description: descCtrl.text);
-      }
-      ref.invalidate(grillCaixaMovementsProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${isSangria ? 'Sangria' : 'Suprimento'} registrado')));
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+      await handleGrillAbrirCaixa(
+        context,
+        ref,
+        primary: grillPrimary(context),
+        secondary: grillSecondary(context),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _fecharCaixa(String caixaId) async {
+    setState(() => _isLoading = true);
+    try {
+      await handleGrillFecharCaixa(
+        context,
+        ref,
+        caixaId,
+        primary: grillPrimary(context),
+        secondary: grillSecondary(context),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _movimentoDialog({required bool isSangria}) async {
+    await handleGrillCaixaMovimento(
+      context,
+      ref,
+      isSangria: isSangria,
+      primary: grillPrimary(context),
+      secondary: grillSecondary(context),
+    );
   }
 
   @override
@@ -208,51 +96,166 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
     );
   }
 
-  Widget _buildCaixaFechado() {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          color: _kSurface.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline, size: 80, color: _kTextSec),
-            const SizedBox(height: 24),
-            const Text(
-              'O Caixa está Fechado',
-              style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Abra o caixa para iniciar as operações de venda.',
-              style: TextStyle(color: _kTextSec, fontSize: 16),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 32),
-            _isLoading
-                ? CircularProgressIndicator(color: grillPrimary(context))
-                : ElevatedButton.icon(
-                    onPressed: _abrirCaixa,
-                    icon: const Icon(Icons.lock_open, color: Colors.white),
-                    label: const Text('ABRIR CAIXA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green.shade600,
-                      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget _buildHistoricoSection() {
+    final primary = grillPrimary(context);
+
+    return Consumer(
+      builder: (context, ref, _) {
+        final histAsync = ref.watch(grillCaixaHistoryProvider);
+        return histAsync.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
+          error: (_, __) => const SizedBox.shrink(),
+          data: (items) {
+            if (items.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _kSurface.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: const Text(
+                  'Nenhum caixa fechado registrado ainda.',
+                  style: TextStyle(color: _kTextSec, fontSize: 13),
+                ),
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.history_rounded, color: primary, size: 20),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Últimos caixas',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                     ),
-                  ),
-          ],
-        ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...items.map((item) => _historyTile(item, primary)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _historyTile(CaixaModel item, Color primary) {
+    final abertura = formatGrillDateTime(item.openedAt, pattern: 'dd/MM/yyyy HH:mm');
+    final fechamento = formatGrillDateTime(item.closedAt, pattern: 'dd/MM/yyyy HH:mm');
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _kSurface.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.openedBy ?? 'Operador',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Text(
+                _currencyFormat.format(item.vendasTurno),
+                style: TextStyle(color: primary, fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('Abertura: $abertura', style: const TextStyle(color: _kTextSec, fontSize: 12)),
+          Text('Fechamento: $fechamento', style: const TextStyle(color: _kTextSec, fontSize: 12)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(
+                'Fundo: ${_currencyFormat.format(item.initialBalance)}',
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Saldo final: ${_currencyFormat.format(item.currentBalance)}',
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCaixaFechado() {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: _kSurface.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline, size: 80, color: _kTextSec),
+                const SizedBox(height: 24),
+                const Text(
+                  'O Caixa está Fechado',
+                  style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Abra o caixa para iniciar as operações de venda.',
+                  style: TextStyle(color: _kTextSec, fontSize: 16),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 32),
+                _isLoading
+                    ? CircularProgressIndicator(color: grillPrimary(context))
+                    : ElevatedButton.icon(
+                        onPressed: _abrirCaixa,
+                        icon: const Icon(Icons.lock_open, color: Colors.white),
+                        label: const Text(
+                          'ABRIR CAIXA',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green.shade600,
+                          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                      ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          _buildHistoricoSection(),
+        ],
       ),
     );
   }
 
   Widget _buildCaixaAberto(dynamic caixa) {
-    return Column(
+    return SingleChildScrollView(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Card Principal
@@ -278,69 +281,97 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.check_circle, color: Colors.white, size: 28),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'CAIXA ABERTO',
-                        style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1.2),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.black26,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'ID: ${caixa.id.substring(0, 8).toUpperCase()}',
-                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                  const Icon(Icons.check_circle, color: Colors.white, size: 28),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'CAIXA ABERTO',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'ID: ${caixa.id.substring(0, 8).toUpperCase()}',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 32),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildInfoItem(
-                      'Aberto por',
-                      caixa.openedBy ?? 'Desconhecido',
-                      Icons.person_outline,
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildInfoItem(
-                      'Horário',
-                      caixa.openedAt != null ? DateFormat('HH:mm - dd/MM/yyyy').format(caixa.openedAt) : '--',
-                      Icons.access_time,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildInfoItem(
-                      'Fundo de Caixa',
-                      _currencyFormat.format(caixa.initialBalance),
-                      Icons.account_balance_wallet_outlined,
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildInfoItem(
-                      'Faturamento',
-                      _currencyFormat.format(caixa.currentBalance - caixa.initialBalance),
-                      Icons.trending_up,
-                      highlight: true,
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final stacked = constraints.maxWidth < 340;
+                  final abertoPor = _buildInfoItem(
+                    'Aberto por',
+                    caixa.openedBy ?? 'Desconhecido',
+                    Icons.person_outline,
+                  );
+                  final horario = _buildInfoItem(
+                    'Horário',
+                    formatGrillDateTime(caixa.openedAt),
+                    Icons.access_time,
+                  );
+                  final fundo = _buildInfoItem(
+                    'Fundo de Caixa',
+                    _currencyFormat.format(caixa.initialBalance),
+                    Icons.account_balance_wallet_outlined,
+                  );
+                  final faturamento = _buildInfoItem(
+                    'Faturamento',
+                    _currencyFormat.format(caixa.currentBalance - caixa.initialBalance),
+                    Icons.trending_up,
+                    highlight: true,
+                  );
+
+                  if (stacked) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        abertoPor,
+                        const SizedBox(height: 16),
+                        horario,
+                        const SizedBox(height: 24),
+                        fundo,
+                        const SizedBox(height: 16),
+                        faturamento,
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: abertoPor),
+                          const SizedBox(width: 12),
+                          Expanded(child: horario),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: fundo),
+                          const SizedBox(width: 12),
+                          Expanded(child: faturamento),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -351,7 +382,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => _movimentoDialog(isSangria: true, caixaId: caixa.id),
+                onPressed: () => _movimentoDialog(isSangria: true),
                 icon: const Icon(Icons.arrow_upward, color: Colors.orange),
                 label: const Text('Sangria', style: TextStyle(color: Colors.white)),
               ),
@@ -359,7 +390,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => _movimentoDialog(isSangria: false, caixaId: caixa.id),
+                onPressed: () => _movimentoDialog(isSangria: false),
                 icon: const Icon(Icons.arrow_downward, color: Colors.green),
                 label: const Text('Suprimento', style: TextStyle(color: Colors.white)),
               ),
@@ -405,6 +436,8 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
           },
         ),
         
+        const SizedBox(height: 24),
+        _buildHistoricoSection(),
         const SizedBox(height: 12),
         
         // Botão de Fechar
@@ -422,6 +455,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
                 ),
               ),
       ],
+    ),
     );
   }
 
@@ -438,23 +472,28 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
           child: Icon(icon, color: highlight ? Colors.white : Colors.white70, size: 20),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(color: highlight ? Colors.white : Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              value,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: highlight ? 18 : 15,
-                fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(color: highlight ? Colors.white : Colors.white70, fontSize: 13),
+                overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: highlight ? 18 : 15,
+                  fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+              ),
+            ],
+          ),
         ),
       ],
     );

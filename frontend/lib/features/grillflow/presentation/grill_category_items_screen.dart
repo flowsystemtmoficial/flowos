@@ -4,6 +4,7 @@ import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers/grill_menu_provider.dart';
+import 'widgets/grill_product_image.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
@@ -53,6 +54,11 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
           onPressed: () => context.pop(),
         ),
         actions: [
+          IconButton(
+            icon: Icon(Icons.menu_book_outlined, color: grillPrimary(context)),
+            tooltip: 'Biblioteca de itens',
+            onPressed: () => context.push('/grillflow/cardapio/biblioteca'),
+          ),
           IconButton(
             icon: Icon(Icons.add, color: grillPrimary(context)),
             onPressed: () => context.push('/grillflow/novo-item'),
@@ -154,16 +160,16 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                                       width: 1.0,
                                     ),
                                   ),
-                                  child: p.imageUrl != null && p.imageUrl!.isNotEmpty
-                                      ? ClipRRect(
-                                          borderRadius: BorderRadius.circular(11),
-                                          child: Image.network(
-                                            p.imageUrl!, 
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (context, error, stackTrace) => const Icon(Icons.fastfood, color: Colors.white54),
-                                          ),
-                                        )
-                                      : const Icon(Icons.fastfood, color: Colors.white54),
+                                  child: SizedBox(
+                                    width: 56,
+                                    height: 56,
+                                    child: p.imageUrl != null && p.imageUrl!.isNotEmpty
+                                        ? ClipRRect(
+                                            borderRadius: BorderRadius.circular(11),
+                                            child: GrillProductImage(imageUrl: p.imageUrl),
+                                          )
+                                        : const Icon(Icons.fastfood, color: Colors.white54),
+                                  ),
                                 ),
                               ),
                             ),

@@ -10,6 +10,8 @@ import 'widgets/grill_page_scaffold.dart';
 import 'providers/grill_delivery_provider.dart';
 import 'providers/grill_menu_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
+import 'providers/grill_caixa_provider.dart';
+import 'widgets/grill_caixa_closed_banner.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
@@ -24,6 +26,8 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
   final _currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 
   Future<void> _novoPedido() async {
+    if (!guardGrillCaixaOpen(ref, context)) return;
+
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
@@ -128,6 +132,8 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
   Widget build(BuildContext context) {
     final ordersAsync = ref.watch(grillDeliveryProvider);
     final primary = ref.watch(appConfigProvider).primaryColor;
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    ref.watch(grillCaixaProvider);
 
     return GrillPageScaffold(
       appBar: FlowHeader(
@@ -138,7 +144,11 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
           onPressed: () => grillPopOrHome(context),
         ),
       ),
-      body: ordersAsync.when(
+      body: Column(
+        children: [
+          if (!caixaAberto) const GrillCaixaClosedBanner(),
+          Expanded(
+            child: ordersAsync.when(
         data: (orders) {
           if (orders.isEmpty) {
             return const Center(child: Text('Nenhum pedido delivery ativo', style: TextStyle(color: _kTextSec)));
@@ -183,9 +193,12 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
         },
         loading: () => Center(child: CircularProgressIndicator(color: primary)),
         error: (e, _) => Center(child: Text('Erro: $e')),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _novoPedido,
+        onPressed: caixaAberto ? _novoPedido : () => showGrillCaixaFechadoSnackBar(context),
         backgroundColor: primary,
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text('Novo Pedido', style: TextStyle(color: Colors.white)),
@@ -210,6 +223,7 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
     if (next == null) return;
 
     if (next == 'entregue') {
+      if (!guardGrillCaixaOpen(ref, context)) return;
       final pm = config.paymentMethods.isNotEmpty ? config.paymentMethods.first : null;
       await ref.read(grillDeliveryProvider.notifier).updateStatus(
             orderId: order.id,

@@ -3,6 +3,15 @@ import '../../../../core/network/convex_client.dart';
 import '../../../../core/utils/url_helper.dart';
 import 'grill_pdv_provider.dart';
 
+String? _parseProductImageUrl(dynamic raw) {
+  if (raw == null) return null;
+  final value = raw.toString().trim();
+  if (value.isEmpty) return null;
+  if (value.startsWith('asset:')) return value;
+  final normalized = normalizeUrl(value);
+  return normalized.isEmpty ? null : normalized;
+}
+
 class Produto {
   final String id;
   final String nome;
@@ -33,7 +42,7 @@ class Produto {
       descricao: map['descricao'] as String? ?? '',
       preco: (map['preco'] as num?)?.toDouble() ?? 0.0,
       categoria: map['categoria'] as String? ?? '',
-      imageUrl: normalizeUrl(map['imageUrl'] as String?),
+      imageUrl: _parseProductImageUrl(map['imageUrl']),
       estoqueAtual: (map['estoqueAtual'] as num?)?.toDouble() ?? 0,
       estoqueMinimo: (map['estoqueMinimo'] as num?)?.toDouble() ?? 0,
       custo: (map['custo'] as num?)?.toDouble() ?? 0,
@@ -82,6 +91,7 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
         if (custo != null) 'custo': custo,
       });
       await recarregar();
+      ref.invalidate(grillMenuCategoriesProvider);
     } catch (e) {
       rethrow;
     }
