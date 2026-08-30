@@ -22,7 +22,6 @@ import '../../../core/theme/flow_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/utils/url_helper.dart';
 import '../../../core/widgets/glass_container.dart';
-import '../../../core/network/convex_client.dart';
 import '../data/tracking_sse_service.dart';
 import 'map/map_marker_animator.dart';
 import 'map/map_markers_controller.dart';
@@ -52,27 +51,6 @@ class MapScreen extends ConsumerStatefulWidget {
 
 // _MarkerAnimator movido para map/map_marker_animator.dart
 
-class _LoginScreenEntrance extends StatelessWidget {
-  final Widget child;
-  const _LoginScreenEntrance({super.key, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutCubic,
-      builder: (context, anim, child) {
-        return Transform.translate(
-          offset: Offset(0, 30 * (1 - anim)),
-          child: Opacity(opacity: anim, child: child),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
 class _MapScreenState extends ConsumerState<MapScreen>
     with TickerProviderStateMixin {
   GoogleMapController? _mapController;
@@ -81,7 +59,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _isFollowing = true;
   bool _isProgrammaticScroll = false;
   Timer? _programmaticScrollTimer;
-  bool _isSending = false;
 
   // ── Controle de movimento da câmera para a Web ─────────────────────────────
   final MapCameraController _cameraController = MapCameraController();
@@ -107,145 +84,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
   BitmapDescriptor? _stopMarkerIcon;
   MapType _mapType = MapType.hybrid;
   bool _trafficEnabled = true;
-  bool _isMinimized = false;
   static final Map<String, BitmapDescriptor> _customImageMarkers = {};
   static final Set<String> _loadingImages = {};
+  StateController<bool>? _pollNotifier;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(trackingPollFastProvider.notifier).state = true;
-      }
+      if (!mounted) return;
+      _pollNotifier = ref.read(trackingPollFastProvider.notifier);
+      _pollNotifier!.state = true;
     });
     _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
   }
 
-  Future<void> _sendCommand(TrackerModel tracker, {
-    required String type, 
-    required String label,
-  }) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: FlowTheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Confirmar $label', style: const TextStyle(color: Colors.white)),
-        content: Text(
-          'Deseja enviar o comando de $label para o veículo ${tracker.plate.isNotEmpty ? tracker.plate.toUpperCase() : 'sem placa'}?',
-          style: const TextStyle(color: FlowTheme.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar', style: TextStyle(color: FlowTheme.textSecondary)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: type == 'block_engine' ? FlowTheme.errorRed : const Color(0xFF00F0FF),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    if (!mounted) return;
-    setState(() => _isSending = true);
-
-    try {
-      final convex = ref.read(convexClientProvider);
-      
-      await convex.mutation('gt_commands:send', {
-        'trackerId': tracker.id,
-        'commandType': type,
-        'notes': 'Enviado via App Cliente (Painel do Mapa)',
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Comando $label enviado!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erro ao enviar comando: $e'), 
-            backgroundColor: FlowTheme.errorRed,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSending = false);
-      }
-    }
-  }
-
-  Widget _buildTelemetryCard({
-    required IconData icon,
-    required String label,
-    required Widget valueWidget,
-    required Color accentColor,
-  }) {
-    return GlassContainer(
-      borderRadius: BorderRadius.circular(14),
-      blurSigma: 5,
-      mobileWebBgColor: Colors.white.withValues(alpha: 0.02),
-      nativeBgColor: Colors.white.withValues(alpha: 0.02),
-      border: Border.all(
-        color: Colors.white.withValues(alpha: 0.05),
-        width: 1,
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 14, color: accentColor.withValues(alpha: 0.8)),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: valueWidget,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  void _openCommandsForTracker(String trackerId) {
+    ref.read(selectedTrackerIdProvider.notifier).state = trackerId;
+    context.push('/commands?trackerId=$trackerId');
   }
 
   @override
@@ -433,17 +291,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
       final hours = duration.inHours;
       final mins = duration.inMinutes % 60;
       return mins > 0 ? 'Parado ${hours}h ${mins}m' : 'Parado ${hours}h';
-    }
-  }
-
-  String _formatSleepingBanner(int lastSeenAtMs) {
-    final diff = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(lastSeenAtMs));
-    if (diff.inMinutes < 60) {
-      return 'Rastreador em descanso — última posição há ${diff.inMinutes} minutos';
-    } else if (diff.inHours < 24) {
-      return 'Rastreador em descanso — última posição há ${diff.inHours} horas';
-    } else {
-      return 'Rastreador em descanso — última posição há ${diff.inDays} dias';
     }
   }
 
@@ -788,8 +635,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
   @override
   void dispose() {
-    final pollNotifier = ref.read(trackingPollFastProvider.notifier);
-    Future.microtask(() => pollNotifier.state = false);
+    final notifier = _pollNotifier;
+    if (notifier != null) {
+      Future.microtask(() => notifier.state = false);
+    }
     _programmaticScrollTimer?.cancel();
     _cameraMoveTimer?.cancel();
     for (final anim in _animators.values) {
@@ -994,9 +843,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
           markerId: MarkerId(trackerId),
           position: newPos,
           icon: expectedIcon,
-          onTap: () {
-            ref.read(selectedTrackerIdProvider.notifier).state = trackerId;
-          },
+          onTap: () => _openCommandsForTracker(trackerId),
         );
         // Cria o animator para este rastreador
         _animators[trackerId] = MapMarkerAnimator(
@@ -1470,8 +1317,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
         ? LatLng(initialTracker.latitude, initialTracker.longitude)
         : const LatLng(0, 0);
 
-    final showCard = !widget.isGlobalMap || selectedTrackerId != null;
-
     return Scaffold(
       extendBodyBehindAppBar: true,
       body: Stack(
@@ -1596,7 +1441,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
             right: 16,
-            bottom: showCard ? 360 : 24,
+            bottom: 24,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1702,16 +1547,13 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       (nowMs - selectedTracker.lastSeenAt! > 180000) &&
                       selectedTracker.ignition;
 
-                  final showCard = !widget.isGlobalMap || currentSelectedId != null;
-
                   return Stack(
                     children: [
-                      // Banner: Sem coordenadas GPS
                       if (!selectedTracker.hasGpsSignal)
                         Positioned(
                           left: 16,
                           right: 16,
-                          bottom: showCard ? 230 : 32,
+                          bottom: 32,
                           child: GlassContainer(
                             borderRadius: BorderRadius.circular(14),
                             blurSigma: 10,
@@ -1741,12 +1583,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
                         ),
 
-                      // Banner: Rastreador sem sinal celular (isSignalLost)
                       if (isSignalLost && !selectedTracker.isSleeping && selectedTracker.hasGpsSignal)
                         Positioned(
                           left: 16,
                           right: 16,
-                          bottom: showCard ? 230 : 32,
+                          bottom: 32,
                           child: TweenAnimationBuilder<double>(
                             tween: Tween(begin: 0.0, end: 1.0),
                             duration: const Duration(milliseconds: 400),
@@ -1789,291 +1630,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
                         ),
 
-
-
-                      // Bottom Details Panel (Screenshot Style Card)
-                      if (showCard)
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: 32,
-                          child: _LoginScreenEntrance(
-                            key: ValueKey(selectedTracker.id),
-                            child: GlassContainer(
-                              borderRadius: BorderRadius.circular(20),
-                              blurSigma: 15,
-                              mobileWebBgColor: const Color(0xFF1E222B),
-                              nativeBgColor: const Color(0xFF1E222B).withValues(alpha: 0.55),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.4),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 8),
-                                )
-                              ],
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                              child: AnimatedSize(
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeInOut,
-                                child: GestureDetector(
-                                  onVerticalDragEnd: (details) {
-                                    if (details.primaryVelocity! > 50 && !_isMinimized) {
-                                      setState(() => _isMinimized = true);
-                                    } else if (details.primaryVelocity! < -50 && _isMinimized) {
-                                      setState(() => _isMinimized = false);
-                                    }
-                                  },
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      // Header
-                                      GestureDetector(
-                                        onTap: () {
-                                          setState(() {
-                                            _isMinimized = !_isMinimized;
-                                          });
-                                        },
-                                        behavior: HitTestBehavior.opaque,
-                                        child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            const SizedBox(width: 12),
-                                            Flexible(
-                                              child: Text(
-                                                '${selectedTracker.brand.isNotEmpty ? selectedTracker.brand : 'VW'} ${selectedTracker.vehicleModel.isNotEmpty ? selectedTracker.vehicleModel : 'Gol'} - ${selectedTracker.plate.isNotEmpty ? selectedTracker.plate.toUpperCase() : 'ABC-1234'}',
-                                                style: TextStyle(
-                                                  color: Colors.white.withValues(alpha: 0.5),
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w400,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                                maxLines: 1,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-
-                                      // Banner: Rastreador em modo descanso (sleeping) — dentro do card
-                                      if (selectedTracker.isSleeping) ...[
-                                        const SizedBox(height: 10),
-                                        Container(
-                                          width: double.infinity,
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
-                                              width: 1.0,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(Icons.bedtime_rounded, size: 14, color: Color(0xFFF59E0B)),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  selectedTracker.lastSeenAt != null
-                                                      ? _formatSleepingBanner(selectedTracker.lastSeenAt!)
-                                                      : 'Rastreador em descanso — última posição conhecida',
-                                                  style: const TextStyle(
-                                                    color: Color(0xFFF59E0B),
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-
-                                      if (!_isMinimized) ...[
-                                        // Separador horizontal
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 12),
-                                          child: Divider(
-                                            color: Colors.white.withValues(alpha: 0.1),
-                                            height: 1,
-                                            thickness: 1,
-                                          ),
-                                        ),
-                                        
-                                        // Grid de informações
-                                        SizedBox(
-                                          height: 90,
-                                          child: Row(
-                                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                                            children: [
-                                              // Coluna Velocidade
-                                              Expanded(
-                                                child: _buildTelemetryCard(
-                                                  icon: Icons.speed_rounded,
-                                                  label: 'VELOCIDADE',
-                                                  accentColor: const Color(0xFF2DE078),
-                                                  valueWidget: Text.rich(
-                                                    TextSpan(
-                                                      children: [
-                                                        TextSpan(
-                                                          text: isSignalLost ? '--' : '${selectedTracker.speed.toInt()}',
-                                                          style: TextStyle(
-                                                            fontSize: 20,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
-                                                            shadows: [
-                                                              Shadow(
-                                                                color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078)).withValues(alpha: 0.3),
-                                                                blurRadius: 8,
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                        TextSpan(
-                                                          text: ' km/h',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF2DE078),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              // Coluna Ignição
-                                              Expanded(
-                                                child: _buildTelemetryCard(
-                                                  icon: Icons.key_rounded,
-                                                  label: 'IGNIÇÃO',
-                                                  accentColor: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                  valueWidget: Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      Container(
-                                                        width: 6,
-                                                        height: 6,
-                                                        decoration: BoxDecoration(
-                                                          shape: BoxShape.circle,
-                                                          color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                          boxShadow: [
-                                                            BoxShadow(
-                                                              color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.6),
-                                                              blurRadius: 4,
-                                                              spreadRadius: 0.5,
-                                                            )
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        selectedTracker.ignition ? 'Ligado' : 'Desligado',
-                                                        style: TextStyle(
-                                                          fontSize: 14,
-                                                          fontWeight: FontWeight.bold,
-                                                          color: selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00),
-                                                          shadows: [
-                                                            Shadow(
-                                                              color: (selectedTracker.ignition ? const Color(0xFF2DE078) : const Color(0xFFFF6B00)).withValues(alpha: 0.3),
-                                                              blurRadius: 8,
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              // Coluna Sinal GPS
-                                              Expanded(
-                                                child: _buildTelemetryCard(
-                                                  icon: Icons.satellite_alt_rounded,
-                                                  label: 'SINAL GPS',
-                                                  accentColor: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
-                                                  valueWidget: Column(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
-                                                    children: [
-                                                      Text(
-                                                        isSignalLost ? 'Sem Sinal' : ((selectedTracker.signalStrength ?? 4) >= 3 ? 'Forte' : ((selectedTracker.signalStrength ?? 4) == 2 ? 'Regular' : ((selectedTracker.signalStrength ?? 4) == 1 ? 'Fraco' : 'Sem Sinal'))),
-                                                        style: TextStyle(
-                                                          fontSize: 13,
-                                                          fontWeight: FontWeight.bold,
-                                                          color: isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF),
-                                                          shadows: [
-                                                            Shadow(
-                                                              color: (isSignalLost ? const Color(0xFFEF4444) : const Color(0xFF00F0FF)).withValues(alpha: 0.3),
-                                                              blurRadius: 8,
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      const SizedBox(height: 4),
-                                                      SignalBars(signalStrength: isSignalLost ? 0 : (selectedTracker.signalStrength ?? 4)),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        // Botão de Bloqueio/Desbloqueio de Motor
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 48,
-                                          child: ElevatedButton.icon(
-                                            onPressed: _isSending ? null : () => _sendCommand(
-                                              selectedTracker,
-                                              type: selectedTracker.isBlocked ? 'unblock_engine' : 'block_engine',
-                                              label: selectedTracker.isBlocked ? 'Desbloqueio do Motor' : 'Bloqueio do Motor',
-                                            ),
-                                            icon: _isSending
-                                                ? const SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child: CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
-                                                    ),
-                                                  )
-                                                : Icon(
-                                                    selectedTracker.isBlocked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-                                                    color: Colors.black,
-                                                  ),
-                                            label: Text(
-                                              selectedTracker.isBlocked ? 'DESBLOQUEAR VEÍCULO' : 'BLOQUEAR VEÍCULO',
-                                              style: const TextStyle(
-                                                color: Colors.black,
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 14,
-                                                letterSpacing: 1.2,
-                                              ),
-                                            ),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: selectedTracker.isBlocked ? const Color(0xFF2DE078) : const Color(0xFFFF4C4C),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(12),
-                                              ),
-                                              elevation: 0,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
 
 
                     ],
@@ -2177,44 +1733,6 @@ class _LogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// SignalBars - Barras indicadoras de intensidade do sinal GPS
-// ─────────────────────────────────────────────────────────────────────────────
-class SignalBars extends StatelessWidget {
-  final int signalStrength;
-  const SignalBars({super.key, required this.signalStrength});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: List.generate(5, (index) {
-        final isLit = index < signalStrength;
-        final barHeight = 6.0 + (index * 4.0); // Alturas: 6, 10, 14, 18, 22
-        return Container(
-          width: 4.0,
-          height: barHeight,
-          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1.5),
-            color: isLit ? const Color(0xFF00F0FF) : Colors.white.withValues(alpha: 0.15),
-            boxShadow: isLit
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF00F0FF).withValues(alpha: 0.4),
-                      blurRadius: 4,
-                      spreadRadius: 0.5,
-                    )
-                  ]
-                : null,
-          ),
-        );
-      }),
-    );
-  }
 }
 
 

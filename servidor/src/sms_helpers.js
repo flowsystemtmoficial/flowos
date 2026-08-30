@@ -93,7 +93,7 @@ export async function processSmsFallbacks() {
        JOIN gt_trackers t ON t.id = c.tracker_id
        WHERE c.status = 'pending'
          AND c.sent_at IS NOT NULL
-         AND c.sent_at < NOW() - INTERVAL '30 seconds'
+         AND c.sent_at < NOW() - INTERVAL '90 seconds'
          AND (c.command_type = 'block_engine' OR c.command_type = 'unblock_engine')`
     );
 
@@ -105,7 +105,7 @@ export async function processSmsFallbacks() {
       await pool.query(
         `UPDATE gt_commands 
          SET status = 'failed', 
-             error_message = 'Timeout de GPRS (30s) - Fallback para SMS acionado automaticamente' 
+             error_message = 'Timeout de GPRS (90s) - Fallback para SMS acionado automaticamente' 
          WHERE id = $1`,
         [id]
       );

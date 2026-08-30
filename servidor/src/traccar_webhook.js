@@ -43,6 +43,13 @@ import {
 
 const router = express.Router();
 
+function inferBlockStateFromResult(resultText) {
+  const t = (resultText || '').toLowerCase();
+  if (t.includes('cut off') && (t.includes('success') || t.includes('already'))) return true;
+  if (t.includes('restore fuel') && t.includes('success')) return false;
+  return null;
+}
+
 // ── Cache IMEI → traccarDeviceId (evita consultas repetidas ao Traccar) ───────
 const imeiToTraccarId = new Map();
 
@@ -165,28 +172,40 @@ router.post('/', async (req, res) => {
       if (trackerRes.rows.length > 0) {
         const trackerId = trackerRes.rows[0].id;
         
-        // 2. Busca o comando mais recente pendente
+        // 2. Busca comando recente (pending ou failed por timeout/SMS antes da confirmação)
         const cmdRes = await pool.query(
           `SELECT id, command_type FROM gt_commands
-           WHERE tracker_id = $1 AND status = 'pending'
-           ORDER BY sent_at DESC, created_at DESC
+           WHERE tracker_id = $1
+             AND command_type IN ('block_engine', 'block_engine_force', 'unblock_engine')
+             AND (
+               status = 'pending'
+               OR (
+                 status = 'failed'
+                 AND created_at > NOW() - INTERVAL '5 minutes'
+                 AND (
+                   error_message LIKE '%Timeout de GPRS%'
+                   OR error_message LIKE '%Falha no SMS fallback%'
+                 )
+               )
+             )
+           ORDER BY created_at DESC
            LIMIT 1`,
           [trackerId]
         );
-        
+
+        const blockState = inferBlockStateFromResult(resultText);
+
         if (cmdRes.rows.length > 0) {
           const cmd = cmdRes.rows[0];
           console.log(`[Webhook] Encontrado comando correspondente: ID ${cmd.id}, Tipo ${cmd.command_type}`);
-          
-          // 3. Atualiza o status do comando para confirmed
+
           await pool.query(
             `UPDATE gt_commands
              SET status = 'confirmed', confirmed_at = NOW(), error_message = $1
              WHERE id = $2`,
             [`Confirmado via Webhook: ${resultText}`, cmd.id]
           );
-          
-          // 4. Se for bloqueio ou desbloqueio, atualiza o status no tracker
+
           if (cmd.command_type === 'block_engine' || cmd.command_type === 'block_engine_force') {
             await updateTrackerBlockStatusPg(imei, true);
             console.log(`[Webhook] Estado de bloqueio do motor atualizado para BLOQUEADO (true) para IMEI ${imei}`);
@@ -194,8 +213,11 @@ router.post('/', async (req, res) => {
             await updateTrackerBlockStatusPg(imei, false);
             console.log(`[Webhook] Estado de bloqueio do motor atualizado para DESBLOQUEADO (false) para IMEI ${imei}`);
           }
+        } else if (blockState !== null) {
+          await updateTrackerBlockStatusPg(imei, blockState);
+          console.log(`[Webhook] Estado de bloqueio inferido (${blockState}) para IMEI ${imei} a partir do resultText`);
         } else {
-          console.log(`[Webhook] Nenhum comando pendente encontrado para o tracker ${trackerId}`);
+          console.log(`[Webhook] Nenhum comando recente encontrado para o tracker ${trackerId}`);
         }
       }
     } catch (err) {

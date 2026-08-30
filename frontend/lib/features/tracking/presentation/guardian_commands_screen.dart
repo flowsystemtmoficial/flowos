@@ -12,6 +12,7 @@ import '../domain/tracking_provider.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import '../../../core/widgets/status_pulse_led.dart';
 import '../../../core/widgets/holographic_loader.dart';
+import '../../../core/utils/url_helper.dart';
 
 class GuardianCommandsScreen extends ConsumerStatefulWidget {
   final String? initialTrackerId;
@@ -388,7 +389,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
               int seconds = 0;
               bool finished = false;
 
-              while (seconds < 15 && !finished && dialogCtx.mounted) {
+              while (seconds < 45 && !finished && dialogCtx.mounted) {
                 await Future.delayed(const Duration(seconds: 1));
                 seconds++;
 
@@ -422,7 +423,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                     });
                   } else {
                     setModalState(() {
-                      logs.add('> PINGING VEHICLE... AGUARDANDO (${15 - seconds}s)');
+                      logs.add('> PINGING VEHICLE... AGUARDANDO (${45 - seconds}s)');
                     });
                   }
                 }
@@ -816,6 +817,55 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     return Icons.directions_car_rounded;
   }
 
+  Widget _buildVehicleAvatar(TrackerModel tracker) {
+    final imagePath = tracker.imageUrl;
+    final hasImage = imagePath != null && imagePath.isNotEmpty;
+    final accent = tracker.ignition ? const Color(0xFF00F0FF) : FlowTheme.textSecondary;
+
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: tracker.ignition
+            ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
+            : Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: tracker.ignition
+              ? const Color(0xFF00F0FF).withValues(alpha: 0.25)
+              : Colors.white.withValues(alpha: 0.05),
+          width: 1.5,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasImage
+          ? (imagePath!.startsWith('assets/')
+              ? Image.asset(
+                  imagePath,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Icon(
+                    _getVehicleIcon(tracker.brand, tracker.vehicleModel),
+                    color: accent,
+                    size: 24,
+                  ),
+                )
+              : Image.network(
+                  normalizeUrl(imagePath),
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Icon(
+                    _getVehicleIcon(tracker.brand, tracker.vehicleModel),
+                    color: accent,
+                    size: 24,
+                  ),
+                ))
+          : Icon(
+              _getVehicleIcon(tracker.brand, tracker.vehicleModel),
+              color: accent,
+              size: 24,
+            ),
+    );
+  }
+
   Widget _buildTelemetryMiniBadge({required IconData icon, required String text, required Color color}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1018,8 +1068,6 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
 
 
   Widget _buildVehiclePanel(TrackerModel tracker) {
-    final vehicleIcon = _getVehicleIcon(tracker.brand, tracker.vehicleModel);
-
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       child: ClipRRect(
@@ -1040,22 +1088,7 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                   padding: const EdgeInsets.all(20),
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: tracker.ignition ? const Color(0xFF00F0FF).withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: tracker.ignition ? const Color(0xFF00F0FF).withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.05),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Icon(
-                          vehicleIcon,
-                          color: tracker.ignition ? const Color(0xFF00F0FF) : FlowTheme.textSecondary,
-                          size: 24,
-                        ),
-                      ),
+                      _buildVehicleAvatar(tracker),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(

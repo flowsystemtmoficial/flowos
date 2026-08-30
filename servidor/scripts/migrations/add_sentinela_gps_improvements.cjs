@@ -5,8 +5,8 @@
  * - gt_geofences table (PostGIS)
  * - gt_geofence_state for enter/exit tracking
  */
-import pg from 'pg';
-import dotenv from 'dotenv';
+const pg = require('pg');
+const dotenv = require('dotenv');
 
 dotenv.config();
 

@@ -56,7 +56,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
       await Future.wait([
         precacheImage(const AssetImage('assets/capas/guardian/cover_map.jpg'), context),
         precacheImage(const AssetImage('assets/capas/guardian/cover_history.jpg'), context),
-        precacheImage(const AssetImage('assets/capas/guardian/cover_commands.jpg'), context),
         precacheImage(const NetworkImage('https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'), context),
       ]);
     } catch (e) {
@@ -145,23 +144,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         ? '${latestTrip.distance.toStringAsFixed(1)} km · ${DateFormat('dd/MM, HH:mm').format(DateTime.fromMillisecondsSinceEpoch(latestTrip.startTime))}'
         : 'Relatórios de rotas e posições';
 
-    CommandModel? lastCommand;
-    if (activeTracker?.vehicleId != null) {
-      final commands = ref.watch(vehicleCommandsProvider(activeTracker!.vehicleId!)).valueOrNull;
-      if (commands != null && commands.isNotEmpty) {
-        lastCommand = commands.first;
-      }
-    }
-
-    final isBlocked = activeTracker?.isBlocked ?? false;
-    final commandsSubtitle = activeTracker == null
-        ? 'Envio de comandos, bloqueios e áreas seguras'
-        : lastCommand != null
-            ? '${isBlocked ? 'Motor bloqueado' : 'Motor liberado'} · ${lastCommand.label}'
-            : isBlocked
-                ? 'Motor bloqueado · Toque para gerenciar'
-                : 'Motor liberado · Pronto para comandos';
-
     final modules = [
       _ModuleItem(
         title: 'Mapa',
@@ -182,22 +164,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         glowColor: const Color(0xFFA855F7), // Roxo Neon
         coverPath: 'assets/capas/guardian/cover_history.jpg',
         liveMapUrl: historyPreviewUrl.isNotEmpty ? historyPreviewUrl : null,
-      ),
-      _ModuleItem(
-        title: 'Comandos',
-        subtitle: commandsSubtitle,
-        eyebrow: 'CONTROLE REMOTO',
-        route: '/commands',
-        isPush: true,
-        glowColor: isBlocked ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-        coverPath: 'assets/capas/guardian/cover_commands.jpg',
-        liveCover: activeTracker != null
-            ? _CommandsModuleCover(
-                isBlocked: isBlocked,
-                ignition: activeTracker.ignition,
-                lastCommand: lastCommand,
-              )
-            : null,
       ),
     ];
 
@@ -477,199 +443,5 @@ class _ModuleItem {
     this.liveMapUrl,
     this.liveCover,
   });
-}
-
-class _CommandsModuleCover extends StatelessWidget {
-  final bool isBlocked;
-  final bool ignition;
-  final CommandModel? lastCommand;
-
-  const _CommandsModuleCover({
-    required this.isBlocked,
-    required this.ignition,
-    this.lastCommand,
-  });
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'confirmed':
-        return const Color(0xFF10B981);
-      case 'failed':
-        return const Color(0xFFEF4444);
-      case 'pending':
-        return const Color(0xFFF59E0B);
-      default:
-        return Colors.white38;
-    }
-  }
-
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'confirmed':
-        return 'OK';
-      case 'failed':
-        return 'Falhou';
-      case 'pending':
-        return 'Enviando';
-      default:
-        return status;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = isBlocked ? const Color(0xFFEF4444) : const Color(0xFF10B981);
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isBlocked
-              ? [
-                  const Color(0xFF0D1117),
-                  accent.withValues(alpha: 0.18),
-                  const Color(0xFF16161C),
-                ]
-              : [
-                  accent.withValues(alpha: 0.08),
-                  accent.withValues(alpha: 0.24),
-                  const Color(0xFF0D1117),
-                ],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            right: -30,
-            top: -10,
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    accent.withValues(alpha: 0.28),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 24,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 78,
-                    height: 78,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: accent.withValues(alpha: 0.35), width: 2),
-                      boxShadow: [
-                        BoxShadow(
-                          color: accent.withValues(alpha: 0.2),
-                          blurRadius: 18,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: accent.withValues(alpha: 0.14),
-                      border: Border.all(color: accent.withValues(alpha: 0.4)),
-                    ),
-                    child: Icon(
-                      isBlocked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                      color: accent,
-                      size: 28,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            right: 16,
-            bottom: 14,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _StatusChip(
-                  label: isBlocked ? 'BLOQUEADO' : 'LIBERADO',
-                  color: accent,
-                  icon: isBlocked ? Icons.lock : Icons.lock_open,
-                ),
-                const SizedBox(height: 6),
-                _StatusChip(
-                  label: ignition ? 'IGNIÇÃO ON' : 'IGNIÇÃO OFF',
-                  color: ignition ? const Color(0xFF00F0FF) : Colors.white38,
-                  icon: Icons.key_rounded,
-                ),
-                if (lastCommand != null) ...[
-                  const SizedBox(height: 6),
-                  _StatusChip(
-                    label: _statusLabel(lastCommand!.status),
-                    color: _statusColor(lastCommand!.status),
-                    icon: Icons.settings_remote,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  final String label;
-  final Color color;
-  final IconData icon;
-
-  const _StatusChip({
-    required this.label,
-    required this.color,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: GoogleFonts.jetBrainsMono(
-              color: color,
-              fontSize: 8,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
