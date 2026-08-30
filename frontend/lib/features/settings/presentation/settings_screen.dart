@@ -10,6 +10,7 @@ import '../../../../core/widgets/flow_module_grid_card.dart';
 import '../../../../core/theme/flow_background.dart';
 import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
+import '../../grillflow/core/grill_access.dart';
 import '../../grillflow/presentation/grillflow_plans_provider.dart';
 
 
@@ -39,6 +40,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appConfig = ref.watch(appConfigProvider);
+    final userRole = ref.watch(currentUserProvider)?.role;
     final isTracker = appConfig.flavor == Flavor.tracker;
     final isGrill = appConfig.flavor == Flavor.grillflow;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -197,6 +199,10 @@ class SettingsScreen extends ConsumerWidget {
         ? grill_config.ClientConfig.secondaryColor
         : const Color(0xFFFFB300);
 
+    final visibleModules = isGrill && userRole == 'grill_garcom'
+        ? modules.where((m) => m.route == '/settings/profile').toList()
+        : modules;
+
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -206,7 +212,12 @@ class SettingsScreen extends ConsumerWidget {
           automaticallyImplyLeading: true,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-            onPressed: () => flowPopOrHome(context, homeRoute: appConfig.initialRoute),
+            onPressed: () => flowPopOrHome(
+              context,
+              homeRoute: isGrill
+                  ? grillHomeRouteForRole(userRole)
+                  : appConfig.initialRoute,
+            ),
           ),
         ),
         body: CustomScrollView(
@@ -231,7 +242,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
-                    final mod = modules[index];
+                    final mod = visibleModules[index];
                     final useOrgBranding = isGrill;
                     return FlowModuleGridCard(
                       title: mod.title,
@@ -251,7 +262,7 @@ class SettingsScreen extends ConsumerWidget {
                       },
                     );
                   },
-                  childCount: modules.length,
+                  childCount: visibleModules.length,
                 ),
               ),
             ),
