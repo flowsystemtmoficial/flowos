@@ -13,7 +13,7 @@ interface QRCardProps {
   title?: string | null;
 }
 
-const QR_SIZE = 88;
+const QR_SIZE = 64;
 
 export function QRCard({
   url,
@@ -30,15 +30,15 @@ export function QRCard({
   const Icon = isApp ? Smartphone : Instagram;
 
   return (
-    <div className="flex items-center gap-4 rounded-lg border border-gold/20 bg-card/30 p-3">
-      <div className="flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-2 shadow-[0_0_30px_-8px_var(--gold-dim)]">
+    <div className="flex items-center gap-3 rounded-lg border border-gold/20 bg-card/30 p-2.5">
+      <div className="flex size-[76px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1.5 shadow-[0_0_30px_-8px_var(--gold-dim)]">
         <QRCodeCanvas
           value={url}
           size={QR_SIZE}
           level="M"
           bgColor="#ffffff"
           fgColor="#14121c"
-          className="size-[88px]"
+          className="size-[64px]"
         />
       </div>
       <div className="min-w-0">
@@ -46,7 +46,7 @@ export function QRCard({
           <Icon className="h-4 w-4" />
           {headline}
         </p>
-        <p className="font-display mt-1 truncate text-xl tracking-wider text-foreground">
+        <p className="font-display mt-0.5 truncate text-lg tracking-wider text-foreground">
           {subtitle}
         </p>
         <p className="mt-1 text-[10px] tracking-widest text-muted-foreground uppercase">
