@@ -71,6 +71,37 @@ function mapCargoToAuthRole(cargo) {
   return 'grill_garcom';
 }
 
+function generateUsernameFromName(fullName) {
+  const parts = (fullName || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  const normalize = (value) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+  let base = normalize(parts[0]);
+  if (parts.length > 1) {
+    base += `.${normalize(parts[parts.length - 1])}`;
+  }
+  return base.replace(/[^a-z0-9.]/g, '');
+}
+
+function isGarcomCargo(cargo) {
+  const normalized = (cargo || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return normalized.includes('garcom');
+}
+
+function isCaixaCargo(cargo) {
+  const normalized = (cargo || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return normalized.includes('caixa');
+}
+
 function mapGrillOrganizationRow(r) {
   return {
     _id: r.id,
@@ -433,6 +464,149 @@ export const grillQueries = {
       [grillUser.orgSlug]
     );
     return result.rows.map(r => toConvex(r));
+  },
+
+  'grill:getEmployeeDetail': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+
+    const { id } = args;
+    if (!id) throw new Error('ID do funcionário é obrigatório.');
+
+    const empRes = await grillPool.query(
+      'SELECT * FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+      [id, grillUser.orgSlug]
+    );
+    if (empRes.rows.length === 0) throw new Error('Funcionário não encontrado.');
+    const emp = empRes.rows[0];
+
+    const username = generateUsernameFromName(emp.nome);
+    const orgSlugLower = grillUser.orgSlug.toLowerCase();
+    const emailGuess = username ? `${username}@${orgSlugLower}.com` : null;
+
+    let authAccount = null;
+    if (username) {
+      const authRes = await pool.query(
+        `SELECT id, username, email, role, active, needs_password_change, created_at
+         FROM auth_users
+         WHERE organization_slug = $1 AND app = 'grillflow'
+           AND (email = $2 OR username = $3 OR email LIKE $4)
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [grillUser.orgSlug, emailGuess, username, `${username}%@${orgSlugLower}.com`]
+      );
+      if (authRes.rows.length > 0) {
+        const row = authRes.rows[0];
+        authAccount = {
+          id: row.id,
+          username: row.username,
+          email: row.email,
+          role: row.role,
+          active: row.active,
+          needsPasswordChange: row.needs_password_change,
+          createdAt: row.created_at ? new Date(row.created_at).getTime() : null,
+        };
+      }
+    }
+
+    const roleStats = {};
+
+    if (isGarcomCargo(emp.cargo)) {
+      const tablesRes = await grillPool.query(
+        `SELECT id, table_number, status, current_total, waiter_name, updated_at
+         FROM grill_tables
+         WHERE organization_slug = $1
+           AND waiter_name ILIKE $2
+           AND status::text NOT IN ('livre')
+         ORDER BY table_number ASC`,
+        [grillUser.orgSlug, emp.nome]
+      );
+
+      const tableIds = tablesRes.rows.map((r) => r.id);
+      let openOrders = [];
+      if (tableIds.length > 0) {
+        const ordersRes = await grillPool.query(
+          `SELECT o.id, o.table_id, o.items, o.status, o.created_at, t.table_number, t.waiter_name
+           FROM grill_orders o
+           JOIN grill_tables t ON t.id = o.table_id
+           WHERE o.table_id = ANY($1::uuid[])
+             AND o.status IN ('preparando', 'entregue')
+           ORDER BY o.created_at DESC
+           LIMIT 30`,
+          [tableIds]
+        );
+        openOrders = ordersRes.rows;
+      }
+
+      const settingsRes = await grillPool.query(
+        'SELECT service_fee_percent, service_fee_enabled FROM grill_org_settings WHERE organization_slug = $1 LIMIT 1',
+        [grillUser.orgSlug]
+      );
+      const settings = settingsRes.rows[0] || { service_fee_percent: 10, service_fee_enabled: true };
+      const feePct = Number(settings.service_fee_percent) || 10;
+      const feeEnabled = settings.service_fee_enabled !== false;
+
+      const totalEmAberto = tablesRes.rows.reduce((sum, row) => sum + Number(row.current_total || 0), 0);
+      const taxaEstimada = feeEnabled ? totalEmAberto * (feePct / 100) : 0;
+
+      roleStats.garcom = {
+        mesasAtivas: tablesRes.rows.length,
+        totalEmAberto,
+        taxaServicoEstimada: taxaEstimada,
+        pedidosPendentes: openOrders.filter((o) => o.status === 'preparando').length,
+        pedidosEntregues: openOrders.filter((o) => o.status === 'entregue').length,
+        mesas: tablesRes.rows.map((r) => ({
+          _id: r.id,
+          tableNumber: r.table_number,
+          status: r.status,
+          currentTotal: Number(r.current_total || 0),
+          waiterName: r.waiter_name,
+          updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : null,
+        })),
+        pedidos: openOrders.map((o) => ({
+          _id: o.id,
+          tableId: o.table_id,
+          tableNumber: o.table_number,
+          status: o.status,
+          items: o.items,
+          itemCount: Array.isArray(o.items) ? o.items.length : 0,
+          createdAt: o.created_at ? new Date(o.created_at).getTime() : null,
+        })),
+      };
+    }
+
+    if (isCaixaCargo(emp.cargo) && authAccount?.email) {
+      const salesRes = await grillPool.query(
+        `SELECT COUNT(*)::int AS sales_count,
+                COALESCE(SUM(total), 0)::float AS total,
+                COALESCE(SUM(service_fee), 0)::float AS service_fees
+         FROM grill_sales
+         WHERE organization_slug = $1
+           AND closed_by = $2
+           AND created_at >= NOW() - INTERVAL '30 days'`,
+        [grillUser.orgSlug, authAccount.email]
+      );
+      const caixaRes = await grillPool.query(
+        `SELECT COUNT(*)::int AS sessions
+         FROM grill_caixas
+         WHERE organization_slug = $1
+           AND closed_by = $2
+           AND closed_at >= NOW() - INTERVAL '30 days'`,
+        [grillUser.orgSlug, authAccount.email]
+      );
+      roleStats.caixa = {
+        salesCount: salesRes.rows[0]?.sales_count || 0,
+        total: Number(salesRes.rows[0]?.total || 0),
+        serviceFees: Number(salesRes.rows[0]?.service_fees || 0),
+        caixaSessions: caixaRes.rows[0]?.sessions || 0,
+      };
+    }
+
+    return {
+      employee: toConvex(emp),
+      authAccount,
+      roleStats,
+    };
   },
 
   'grill:getFinanceData': async (req, args) => {

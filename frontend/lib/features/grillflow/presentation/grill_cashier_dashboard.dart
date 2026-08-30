@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
@@ -11,6 +12,7 @@ import 'widgets/grill_payment_dialog.dart';
 import '../data/models/mesa_model.dart';
 import 'widgets/grill_mesa_card.dart';
 import 'widgets/grill_comanda_panel.dart';
+import 'widgets/grill_comandas_avulsas_view.dart';
 import 'widgets/grill_salao_header.dart';
 import 'widgets/grill_page_scaffold.dart';
 import 'grill_mesa_details_screen.dart';
@@ -20,13 +22,46 @@ import 'grill_mesa_details_screen.dart';
 const _kSurface = Color(0xFF1F2833);
 const _kTextSec = Color(0xFFC5C6C7);
 
-/// Tela principal do PDV GrillFlow — "Caixa Principal"
-/// Layout responsivo: Salão (70%) | Comanda (30%)
-class GrillCashierDashboard extends ConsumerWidget {
-  const GrillCashierDashboard({super.key});
+enum GrillMesasSection { mapa, comandas }
+
+/// Tela principal do PDV GrillFlow — mapa de mesas + comandas avulsas.
+class GrillCashierDashboard extends ConsumerStatefulWidget {
+  const GrillCashierDashboard({super.key, this.initialSection = GrillMesasSection.mapa});
+
+  final GrillMesasSection initialSection;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GrillCashierDashboard> createState() => _GrillCashierDashboardState();
+}
+
+class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
+  late GrillMesasSection _section;
+
+  @override
+  void initState() {
+    super.initState();
+    _section = widget.initialSection;
+  }
+
+  @override
+  void didUpdateWidget(covariant GrillCashierDashboard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialSection != widget.initialSection) {
+      _section = widget.initialSection;
+    }
+  }
+
+  void _selectSection(GrillMesasSection section) {
+    if (_section == section) return;
+    setState(() => _section = section);
+    final path = section == GrillMesasSection.comandas
+        ? '/grillflow/mesas?tab=comandas'
+        : '/grillflow/mesas';
+    context.go(path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final pdvAsync = ref.watch(grillPdvProvider);
     final pdvNotifier = ref.read(grillPdvProvider.notifier);
 
@@ -53,24 +88,52 @@ class GrillCashierDashboard extends ConsumerWidget {
             ),
           ),
           data: (pdvState) {
-            if (pdvState.mesas.isEmpty) {
-              return const Center(
-                child: Text('Nenhuma mesa encontrada.',
-                    style: TextStyle(color: _kTextSec, fontSize: 18)),
+            if (_section == GrillMesasSection.comandas || pdvState.mesas.isEmpty) {
+              return Column(
+                children: [
+                  if (pdvState.mesas.isNotEmpty)
+                    GrillSalaoHeader(
+                      faturamentoDia: pdvState.faturamentoDia,
+                      mesasOcupadas: pdvState.mesasOcupadas,
+                      mesasFechando: pdvState.mesasFechando,
+                      totalMesas: pdvState.mesas.length,
+                    )
+                  else
+                    const _MesasEmptyHeader(),
+                  _GrillMesasTabBar(
+                    section: _section,
+                    onSectionChanged: _selectSection,
+                  ),
+                  Expanded(
+                    child: _section == GrillMesasSection.comandas
+                        ? const GrillComandasAvulsasView()
+                        : const Center(
+                            child: Text(
+                              'Nenhuma mesa encontrada.',
+                              style: TextStyle(color: _kTextSec, fontSize: 18),
+                            ),
+                          ),
+                  ),
+                ],
               );
             }
 
             return Column(
               children: [
-                // Header com KPIs ocupando a largura total no topo
                 GrillSalaoHeader(
                   faturamentoDia: pdvState.faturamentoDia,
                   mesasOcupadas: pdvState.mesasOcupadas,
                   mesasFechando: pdvState.mesasFechando,
                   totalMesas: pdvState.mesas.length,
                 ),
+                _GrillMesasTabBar(
+                  section: _section,
+                  onSectionChanged: _selectSection,
+                ),
                 Expanded(
-                  child: LayoutBuilder(
+                  child: _section == GrillMesasSection.comandas
+                      ? const GrillComandasAvulsasView()
+                      : LayoutBuilder(
                     builder: (context, constraints) {
                       final isMobile = constraints.maxWidth < 800;
 
@@ -141,6 +204,123 @@ class GrillCashierDashboard extends ConsumerWidget {
           },
         ),
       );
+  }
+}
+
+class _GrillMesasTabBar extends StatelessWidget {
+  const _GrillMesasTabBar({
+    required this.section,
+    required this.onSectionChanged,
+  });
+
+  final GrillMesasSection section;
+  final ValueChanged<GrillMesasSection> onSectionChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = grillPrimary(context);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.15),
+        border: const Border(bottom: BorderSide(color: Colors.white10)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _tabChip(
+            label: 'Mapa do Salão',
+            icon: Icons.table_restaurant_outlined,
+            selected: section == GrillMesasSection.mapa,
+            color: primary,
+            onTap: () => onSectionChanged(GrillMesasSection.mapa),
+          ),
+          _tabChip(
+            label: 'Comandas Avulsas',
+            icon: Icons.receipt_long_outlined,
+            selected: section == GrillMesasSection.comandas,
+            color: grillSecondary(context),
+            onTap: () => onSectionChanged(GrillMesasSection.comandas),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabChip({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? color.withValues(alpha: 0.18) : const Color(0xFF09090B).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: selected ? color.withValues(alpha: 0.55) : const Color(0xFF1F2937)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: selected ? color : Colors.white54),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : Colors.white70,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MesasEmptyHeader extends StatelessWidget {
+  const _MesasEmptyHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.2),
+          border: const Border(bottom: BorderSide(color: Colors.white10, width: 1)),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white70),
+              onPressed: () => grillPopOrHome(context),
+              tooltip: 'Voltar ao Command Center',
+            ),
+            const SizedBox(width: 4),
+            const Text(
+              'Mesas — PDV',
+              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

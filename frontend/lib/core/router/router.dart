@@ -55,8 +55,9 @@ import '../../features/grillflow/presentation/grill_product_details_screen.dart'
 import '../../features/grillflow/presentation/grill_employees_screen.dart';
 import '../../features/grillflow/presentation/grill_add_employee_screen.dart';
 import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
+import '../../features/grillflow/presentation/grill_employee_detail_screen.dart';
 import '../../features/grillflow/data/models/funcionario_model.dart';
-import '../../features/grillflow/presentation/grill_comandas_screen.dart';
+import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/grillflow/presentation/grill_counter_sale_screen.dart';
 import '../../features/grillflow/presentation/grill_delivery_screen.dart';
 import '../../features/grillflow/presentation/grill_backoffice_screen.dart';
@@ -67,7 +68,6 @@ import '../../features/grillflow/presentation/grill_caixa_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/preferences_screen.dart';
 
-import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
 import '../../features/tracking/presentation/guardian_command_center_screen.dart';
 import '../../features/tracking/presentation/widgets/tracker_setup_gate.dart';
 import '../../features/tracking/presentation/guardian_test_command_center_screen.dart';
@@ -551,18 +551,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/mesas',
             name: 'grill_pdv',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillCashierDashboard(),
-            ),
+            pageBuilder: (context, state) {
+              final tab = state.uri.queryParameters['tab'];
+              final initialSection = tab == 'comandas'
+                  ? GrillMesasSection.comandas
+                  : GrillMesasSection.mapa;
+              return buildGrillPage(
+                state: state,
+                child: GrillCashierDashboard(initialSection: initialSection),
+              );
+            },
           ),
           GoRoute(
             path: '/grillflow/comandas',
-            name: 'grill_comandas',
-            pageBuilder: (context, state) => buildGrillPage(
-              state: state,
-              child: const GrillComandasScreen(),
-            ),
+            redirect: (context, state) => '/grillflow/mesas?tab=comandas',
           ),
           GoRoute(
             path: '/grillflow/balcao',
@@ -694,6 +696,17 @@ final routerProvider = Provider<GoRouter>((ref) {
               return buildGrillPage(
                 state: state,
                 child: GrillEditEmployeeScreen(funcionario: func),
+              );
+            },
+          ),
+          GoRoute(
+            path: '/grillflow/equipe/detalhe',
+            name: 'grill_detalhe_funcionario',
+            pageBuilder: (context, state) {
+              final Funcionario func = state.extra as Funcionario;
+              return buildGrillPage(
+                state: state,
+                child: GrillEmployeeDetailScreen(funcionario: func),
               );
             },
           ),

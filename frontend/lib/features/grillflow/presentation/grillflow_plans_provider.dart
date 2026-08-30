@@ -12,7 +12,6 @@ enum GrillOsPlan {
 /// Rotas liberadas no Plano Básico do GrillFlow.
 const kGrillBasicPlanRoutes = [
   '/grillflow/mesas',
-  '/grillflow/comandas',
   '/grillflow/balcao',
   '/grillflow/delivery',
   '/grillflow/cardapio',

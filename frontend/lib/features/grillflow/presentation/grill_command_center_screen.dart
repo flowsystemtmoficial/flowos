@@ -107,14 +107,14 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     return const [
       _SearchableScreen(
         title: 'Mesas (PDV)',
-        description: 'Mapa de mesas e comandas do salão',
+        description: 'Mapa de mesas e comandas avulsas',
         route: '/grillflow/mesas',
         icon: Icons.table_restaurant_outlined,
       ),
       _SearchableScreen(
-        title: 'Comandas',
-        description: 'Lista de comandas abertas',
-        route: '/grillflow/comandas',
+        title: 'Comandas Avulsas',
+        description: 'Pedidos sem mesa — dentro de Mesas',
+        route: '/grillflow/mesas?tab=comandas',
         icon: Icons.receipt_long_outlined,
       ),
       _SearchableScreen(
@@ -380,7 +380,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     final modules = [
       _ModuleItem(
         title: 'Mesas',
-        subtitle: 'PDV e mapa do salão',
+        subtitle: 'PDV, mapa do salão e comandas',
         eyebrow: 'OPERAÇÃO',
         route: '/grillflow/mesas',
         glowColor: primary,
@@ -393,14 +393,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
         route: '/grillflow/equipe',
         glowColor: primary,
         coverPath: 'assets/capas/grillflow/equipe.png',
-      ),
-      _ModuleItem(
-        title: 'Comandas',
-        subtitle: 'Pedidos em andamento',
-        eyebrow: 'FLUXO',
-        route: '/grillflow/comandas',
-        glowColor: const Color(0xFFFF6B35),
-        coverPath: 'assets/capas/grillflow/comandas.jpg',
       ),
       _ModuleItem(
         title: 'Balcão',

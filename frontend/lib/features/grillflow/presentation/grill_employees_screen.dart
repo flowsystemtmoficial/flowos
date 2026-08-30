@@ -343,7 +343,7 @@ class _GrillEmployeesScreenState extends ConsumerState<GrillEmployeesScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () async {
-            await context.pushNamed('grill_editar_funcionario', extra: employee);
+            await context.pushNamed('grill_detalhe_funcionario', extra: employee);
             await _refresh();
           },
           child: Container(
