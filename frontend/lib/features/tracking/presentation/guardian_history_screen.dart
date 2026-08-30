@@ -218,7 +218,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
                             children: [
                               _buildMiniBadge(Icons.timer_outlined, '${duration}min'),
                               const SizedBox(width: 16),
-                              _buildMiniBadge(Icons.straighten_rounded, '${(trip.distance / 1000).toStringAsFixed(1)} km'),
+                              _buildMiniBadge(Icons.straighten_rounded, '${trip.distanceKm.toStringAsFixed(1)} km'),
                             ],
                           ),
                         ],

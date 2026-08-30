@@ -141,7 +141,7 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
           )
         : '';
     final historySubtitle = latestTrip != null
-        ? '${latestTrip.distance.toStringAsFixed(1)} km · ${DateFormat('dd/MM, HH:mm').format(DateTime.fromMillisecondsSinceEpoch(latestTrip.startTime))}'
+        ? '${latestTrip.distanceKm.toStringAsFixed(1)} km · ${DateFormat('dd/MM, HH:mm').format(DateTime.fromMillisecondsSinceEpoch(latestTrip.startTime))}'
         : 'Relatórios de rotas e posições';
 
     final modules = [

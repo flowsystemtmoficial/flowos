@@ -187,13 +187,16 @@ class TripModel {
   final String trackerId;
   final int startTime;
   final int? endTime;
-  final double distance;
+  final double distance; // metros (Traccar / gt_trips)
   final double maxSpeed;
   final String status;
   final double? startLatitude;
   final double? startLongitude;
   final double? endLatitude;
   final double? endLongitude;
+
+  /// Distância em quilômetros para exibição na UI.
+  double get distanceKm => distance / 1000.0;
 
   TripModel({
     required this.id,
@@ -863,14 +866,14 @@ final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
 
       // 1. Velocidade Máxima e Distância
       double maxSpeed = 0.0;
-      double totalDistanceMeters = 0.0;
+      double totalDistanceKm = 0.0;
       double totalUsageMinutes = 0.0;
 
       for (final t in trips) {
         if (t.maxSpeed > maxSpeed) {
           maxSpeed = t.maxSpeed;
         }
-        totalDistanceMeters += t.distance;
+        totalDistanceKm += t.distanceKm;
         
         final durationMs = t.endTime != null 
             ? (t.endTime! - t.startTime)
@@ -880,7 +883,8 @@ final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
         }
       }
 
-      final totalDistanceKm = totalDistanceMeters / 1000.0;
+      final totalDistanceKmRounded =
+          double.parse(totalDistanceKm.toStringAsFixed(1));
 
       String usageString = '0m';
       if (totalUsageMinutes > 0) {
@@ -894,7 +898,7 @@ final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
       }
 
       return DailySummary(
-        distance: double.parse(totalDistanceKm.toStringAsFixed(1)),
+        distance: totalDistanceKmRounded,
         usageTime: usageString,
         maxSpeed: double.parse(maxSpeed.toStringAsFixed(0)),
       );

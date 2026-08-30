@@ -267,7 +267,7 @@ class _RouteDetailScreenState extends ConsumerState<RouteDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildStat('DISTÂNCIA', '${(widget.trip.distance / 1000).toStringAsFixed(1)}km'),
+              _buildStat('DISTÂNCIA', '${widget.trip.distanceKm.toStringAsFixed(1)}km'),
               _buildStat('VEL. MÁX', '${widget.trip.maxSpeed.toStringAsFixed(0)}km/h'),
               _buildStat('DURAÇÃO', '${((widget.trip.endTime ?? DateTime.now().millisecondsSinceEpoch) - widget.trip.startTime) ~/ 60000}min'),
             ],

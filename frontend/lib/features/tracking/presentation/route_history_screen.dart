@@ -886,7 +886,7 @@ class _RouteHistoryScreenState extends ConsumerState<RouteHistoryScreen>
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '${(trip.distance / 1000).toStringAsFixed(1)} km • ${duration}m',
+                        '${trip.distanceKm.toStringAsFixed(1)} km • ${duration}m',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 11,
