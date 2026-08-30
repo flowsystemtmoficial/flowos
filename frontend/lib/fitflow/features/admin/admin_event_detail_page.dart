@@ -7,6 +7,7 @@ import '../../core/auth/admin_access.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
+import 'widgets/admin_event_bracket_section.dart';
 
 class AdminEventDetailPage extends ConsumerStatefulWidget {
   final String eventId;
@@ -341,6 +342,10 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
               // Registrations
               _buildRegistrationsSection(),
+              if (_event?['type'] == 'tournament') ...[
+                const SizedBox(height: 24),
+                AdminEventBracketSection(eventId: widget.eventId, primary: _primary),
+              ],
             ]),
           ),
         ),

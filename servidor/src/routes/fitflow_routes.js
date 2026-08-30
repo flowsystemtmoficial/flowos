@@ -7,6 +7,18 @@ import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus, applyMemberMembershipStatus, memberPaymentStatusSql, buildMembersOrderBy, toMemberCreatedAtMs, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
 import { appErrorQueries, appErrorMutations } from './fitflow_error_logs.js';
+import {
+  listBracketDivisionsForEvent,
+  getBracketForDivision,
+  generateBracketForDivision,
+  generateAllBracketsForEvent,
+  setBracketMatchResult,
+  getPublicBracketsForEvent,
+  findAthleteBracket,
+  assertEventAccess,
+  enrichBracket,
+  fetchEventRegistrationsRaw,
+} from '../lib/bracket_service.js';
 
 // Garantir que as colunas necessárias existam
 fitflowPool.query(
@@ -2698,7 +2710,7 @@ export const fitflowQueries = {
       `SELECT r.id as reg_id, r.status as reg_status, r.belt, r.academy, r.weight, r.modality, r.notes, r.payment_id,
               r.price_lot_id, r.price_paid_cents,
               pl.name as lot_name, pl.price_cents as lot_price_cents,
-              m.id as member_id, m.name, m.email, m.phone, m.photo_url,
+              m.id as member_id, m.name, m.email, m.phone, m.photo_url, m.birth_date,
               p.mercadopago_qr_code, p.mercadopago_qr_code_base64, p.mercadopago_ticket_url, p.expected_amount, p.status as payment_status
        FROM fit_event_registrations r 
        JOIN members m ON r.student_id = m.id 
@@ -2739,6 +2751,13 @@ export const fitflowQueries = {
       ? parseInt(r.expected_amount)
       : (r.lot_price_cents || r.price_paid_cents || event.price_cents || 0);
 
+    let birthDate = '';
+    if (r.birth_date instanceof Date) {
+      birthDate = r.birth_date.toISOString().split('T')[0];
+    } else if (r.birth_date && typeof r.birth_date === 'string') {
+      birthDate = r.birth_date.split('T')[0];
+    }
+
     return {
       registered: true,
       registrationId: r.reg_id,
@@ -2748,6 +2767,7 @@ export const fitflowQueries = {
       weight: r.weight || '',
       modality: r.modality || '',
       notes: r.notes || '',
+      birthDate,
       member: {
         id: r.member_id,
         name: r.name,
@@ -2769,6 +2789,78 @@ export const fitflowQueries = {
         amount: paymentAmountCents / 100
       } : null
     };
+  },
+
+  // events:listBracketDivisions — divisões elegíveis e status de chaveamento
+  'events:listBracketDivisions': async (req, args) => {
+    const { eventId } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    await assertEventAccess(eventId, user.organization_id);
+    return listBracketDivisionsForEvent(eventId);
+  },
+
+  // events:getBracket — chaveamento de uma divisão (admin)
+  'events:getBracket': async (req, args) => {
+    const { eventId, divisionKey } = args;
+    if (!eventId || !divisionKey) throw new Error('Evento e divisão são obrigatórios.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    await assertEventAccess(eventId, user.organization_id);
+
+    const bracket = await getBracketForDivision(eventId, divisionKey);
+    if (!bracket) return null;
+
+    const rows = await fetchEventRegistrationsRaw(eventId);
+    const lookup = new Map(rows.map((r) => [r.reg_id, {
+      registrationId: r.reg_id,
+      name: r.name,
+      belt: r.belt || '',
+      academy: r.academy || '',
+      weight: r.weight || '',
+      modality: r.modality || '',
+      photoUrl: r.photo_url || null,
+    }]));
+
+    return {
+      ...bracket,
+      bracket: enrichBracket(bracket.bracket, lookup),
+    };
+  },
+
+  // events:getOpemPublicBrackets — chaves publicadas do OPEM (somente leitura)
+  'events:getOpemPublicBrackets': async () => {
+    const event = await resolveOpemEvent();
+    if (!event) return { event: null, brackets: [] };
+    const brackets = await getPublicBracketsForEvent(event.id);
+    return {
+      event: {
+        id: event.id,
+        title: event.title,
+        startsAt: event.starts_at ? new Date(event.starts_at).getTime() : null,
+      },
+      brackets,
+    };
+  },
+
+  // events:getMyBracket — chave do atleta logado no OPEM
+  'events:getMyBracket': async (req) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autorizado.');
+
+    const event = await resolveOpemEvent();
+    if (!event) return null;
+
+    const regRes = await fitflowPool.query(
+      `SELECT r.id FROM fit_event_registrations r
+       JOIN members m ON r.student_id = m.id
+       WHERE r.event_id = $1 AND m.email = $2 LIMIT 1`,
+      [event.id, email.toLowerCase().trim()]
+    );
+    if (regRes.rows.length === 0) return null;
+
+    return findAthleteBracket(event.id, regRes.rows[0].id);
   },
 
   ...appErrorQueries,
@@ -4950,7 +5042,7 @@ export const fitflowMutations = {
 
   // events:registerAthlete — inscrição pública de atletas vinda da landing page (Next.js)
   'events:registerAthlete': async (req, args) => {
-    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl } = args;
+    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl, dataNascimento } = args;
 
     if (!nome || !email) {
       throw new Error('Nome e E-mail são obrigatórios.');
@@ -5025,16 +5117,18 @@ export const fitflowMutations = {
 
     if (memberRes.rows.length === 0) {
       console.log(`[FitFlow Server] Criando novo aluno para o e-mail: ${email}`);
+      const birthDateValue = dataNascimento ? new Date(dataNascimento) : null;
       const newMemberRes = await fitflowPool.query(
         `INSERT INTO members 
-         (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, photo_url, created_at, updated_at)
-         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, $6, NOW(), NOW())
+         (id, organization_id, name, email, phone, whatsapp, enrollment_date, status, roles, modalities, payment_status, final_amount, photo_url, birth_date, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $4, NOW(), 'active', $5, '[]', 'paid', 0, $6, $7, NOW(), NOW())
          RETURNING id`,
-        [memberOrgId, nome, email, telefone || null, ['student'], photoUrl || null]
+        [memberOrgId, nome, email, telefone || null, ['student'], photoUrl || null, birthDateValue]
       );
       studentId = newMemberRes.rows[0].id;
     } else {
       studentId = memberRes.rows[0].id;
+      const birthDateValue = dataNascimento ? new Date(dataNascimento) : null;
       // Atualiza o nome, telefone e foto se houver alteração/fornecido
       await fitflowPool.query(
         `UPDATE members
@@ -5042,9 +5136,10 @@ export const fitflowMutations = {
              phone = COALESCE($2, phone),
              whatsapp = COALESCE($2, whatsapp),
              photo_url = CASE WHEN $3 IS NOT NULL AND $3 <> '' THEN $3 ELSE photo_url END,
+             birth_date = COALESCE($4, birth_date),
              updated_at = NOW()
-         WHERE id = $4`,
-        [nome, telefone || null, photoUrl || null, studentId]
+         WHERE id = $5`,
+        [nome, telefone || null, photoUrl || null, birthDateValue, studentId]
       );
     }
 
@@ -5241,6 +5336,50 @@ export const fitflowMutations = {
       mercadopagoQrCodeBase64: paymentData?.qrCodeBase64,
       mercadopagoTicketUrl: paymentData?.ticketUrl,
       pixCopiaECola: paymentData?.qrCode
+    };
+  },
+
+  // events:generateBracket — gera chaveamento single-elim de uma divisão (ou todas)
+  'events:generateBracket': async (req, args) => {
+    const { eventId, divisionKey, all } = args;
+    if (!eventId) throw new Error('ID do evento é obrigatório.');
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    await assertEventAccess(eventId, user.organization_id);
+
+    if (all) {
+      return generateAllBracketsForEvent(eventId);
+    }
+    if (!divisionKey) throw new Error('Informe divisionKey ou all=true.');
+    return generateBracketForDivision(eventId, divisionKey);
+  },
+
+  // events:setMatchResult — registra vencedor de uma luta
+  'events:setMatchResult': async (req, args) => {
+    const { eventId, divisionKey, matchId, winnerId } = args;
+    if (!eventId || !divisionKey || !matchId) {
+      throw new Error('Evento, divisão e luta são obrigatórios.');
+    }
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    await assertEventAccess(eventId, user.organization_id);
+
+    const updated = await setBracketMatchResult(eventId, divisionKey, matchId, winnerId || null);
+
+    const rows = await fetchEventRegistrationsRaw(eventId);
+    const lookup = new Map(rows.map((r) => [r.reg_id, {
+      registrationId: r.reg_id,
+      name: r.name,
+      belt: r.belt || '',
+      academy: r.academy || '',
+      weight: r.weight || '',
+      modality: r.modality || '',
+      photoUrl: r.photo_url || null,
+    }]));
+
+    return {
+      ...updated,
+      bracket: enrichBracket(updated.bracket, lookup),
     };
   },
 

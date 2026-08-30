@@ -69,3 +69,56 @@ export function formatLotPeriod(opensAt: number | null, closesAt: number | null)
 export function lotCanRegister(lot: PriceLot) {
   return lot.availability === "active";
 }
+
+export interface BracketCompetitor {
+  id: string;
+  name: string;
+  belt?: string;
+  academy?: string;
+  weight?: string;
+  modality?: string;
+  photoUrl?: string | null;
+}
+
+export interface BracketMatch {
+  matchId: string;
+  competitorA: BracketCompetitor | null;
+  competitorB: BracketCompetitor | null;
+  winnerId: string | null;
+}
+
+export interface BracketRound {
+  roundIndex: number;
+  matches: BracketMatch[];
+}
+
+export interface PublicBracket {
+  divisionKey: string;
+  divisionLabel: string;
+  generatedAt: number | null;
+  updatedAt: number | null;
+  bracket: {
+    rounds: BracketRound[];
+    generatedAt?: number;
+  };
+}
+
+export interface OpemPublicBracketsData {
+  event: {
+    id: string;
+    title: string;
+    startsAt: number | null;
+  } | null;
+  brackets: PublicBracket[];
+}
+
+export interface MyBracketData {
+  divisionKey: string;
+  divisionLabel: string;
+  myRegistrationId: string;
+  currentRoundIndex: number;
+  currentMatch: BracketMatch;
+  bracket: {
+    rounds: BracketRound[];
+  };
+}

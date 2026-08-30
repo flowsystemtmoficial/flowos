@@ -102,6 +102,19 @@ export const modalidadesInscricao = [
   "ABSOLUTO",
 ] as const;
 
+export const categoriasPeso = [
+  "Galo",
+  "Pluma",
+  "Pena",
+  "Leve",
+  "Médio",
+  "Meio-Pesado",
+  "Pesado",
+  "Super-Pesado",
+  "Pesadíssimo",
+  "Absoluto",
+] as const;
+
 export const patrocinadores = [
   { nome: "Kimono Nordeste", tipo: "Patrocinador master", sigla: "KN", url: "https://example.com", cor: "blood" as const },
   { nome: "Tatame Pro", tipo: "Estrutura oficial", sigla: "TP", url: "https://example.com", cor: "gold" as const },

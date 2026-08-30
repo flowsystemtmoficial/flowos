@@ -18,9 +18,11 @@ import {
 } from "lucide-react";
 import { SpotlightArea } from "@/components/on-itapipoca/motion-ui";
 import { useRouter } from "next/navigation";
-import { contato, evento, modalidadesInscricao } from "@/app/on-itapipoca/data/event";
+import { contato, evento, modalidadesInscricao, categoriasPeso } from "@/app/on-itapipoca/data/event";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import { formatLotPeriod, formatLotPrice } from "@/lib/opem-event";
+import { BracketBoard } from "@/components/on-itapipoca/bracket-view";
+import type { MyBracketData } from "@/lib/opem-event";
 
 interface UserType {
   _id: string;
@@ -40,6 +42,7 @@ interface RegistrationType {
   weight?: string;
   modality?: string;
   notes?: string;
+  birthDate?: string;
   member?: {
     id: string;
     name: string;
@@ -67,6 +70,7 @@ interface Campos {
   faixa: string;
   modalidade: string;
   peso: string;
+  dataNascimento: string;
   observacoes: string;
 }
 
@@ -79,6 +83,7 @@ const vazio: Campos = {
   faixa: "",
   modalidade: "",
   peso: "",
+  dataNascimento: "",
   observacoes: "",
 };
 
@@ -121,6 +126,8 @@ export function AthleteAreaPanel() {
   const [enviando, setEnviando] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [pollingPayment, setPollingPayment] = useState(false);
+  const [myBracket, setMyBracket] = useState<MyBracketData | null>(null);
+  const [loadingBracket, setLoadingBracket] = useState(false);
 
   // Verifica a sessão na montagem
   useEffect(() => {
@@ -150,6 +157,7 @@ export function AthleteAreaPanel() {
             faixa: data.registration.belt || "",
             modalidade: data.registration.modality || "",
             peso: data.registration.weight || "",
+            dataNascimento: data.registration.birthDate || "",
             observacoes: data.registration.notes || "",
           });
         } else if (data.registration.member) {
@@ -186,6 +194,29 @@ export function AthleteAreaPanel() {
       setPollingPayment(false);
     };
   }, [paymentPending, fetchRegistration]);
+
+  const isRegistrationActive =
+    registration?.registered &&
+    (registration.payment?.status === "paid" ||
+      registration.status === "confirmed" ||
+      registration.status === "checked_in" ||
+      registration.status === "paid");
+
+  useEffect(() => {
+    if (!isRegistrationActive) {
+      setMyBracket(null);
+      return;
+    }
+
+    setLoadingBracket(true);
+    fetch("/api/my-bracket", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) setMyBracket(data.bracket ?? null);
+      })
+      .catch(() => setMyBracket(null))
+      .finally(() => setLoadingBracket(false));
+  }, [isRegistrationActive, registration?.registrationId]);
 
   const checkAuth = async () => {
     try {
@@ -309,10 +340,11 @@ export function AthleteAreaPanel() {
         .max(100, { message: "Nome muito longo" }),
       faixa: z.string().min(1, { message: "Selecione sua faixa" }),
       modalidade: z.string().min(1, { message: "Selecione a modalidade" }),
-      peso: z
+      peso: z.string().min(1, { message: "Selecione a categoria de peso" }),
+      dataNascimento: z
         .string()
-        .trim()
-        .regex(/^\d{2,3}([.,]\d{1,2})?$/, { message: "Peso em kg. Ex: 76,5" }),
+        .min(1, { message: "Informe sua data de nascimento" })
+        .regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Use o formato AAAA-MM-DD" }),
       observacoes: z.string().trim().max(500, { message: "Máximo de 500 caracteres" }).optional(),
     });
 
@@ -343,6 +375,7 @@ export function AthleteAreaPanel() {
           faixa: parsed.data.faixa,
           modalidade: parsed.data.modalidade,
           peso: parsed.data.peso,
+          dataNascimento: parsed.data.dataNascimento,
           observacoes: parsed.data.observacoes || "",
           photoUrl: photoUrl,
         }),
@@ -506,13 +539,19 @@ export function AthleteAreaPanel() {
                         erro={erros.modalidade}
                         options={[...modalidadesInscricao]}
                       />
-                      <Campo
-                        label="Peso (kg)"
+                      <Select
+                        label="Categoria de peso"
                         value={dados.peso}
                         onChange={(v) => set("peso", v)}
                         erro={erros.peso}
-                        maxLength={6}
-                        placeholder="76,5"
+                        options={[...categoriasPeso]}
+                      />
+                      <Campo
+                        label="Data de nascimento"
+                        type="date"
+                        value={dados.dataNascimento}
+                        onChange={(v) => set("dataNascimento", v)}
+                        erro={erros.dataNascimento}
                       />
                       <div className="sm:col-span-2">
                         <Campo
@@ -741,8 +780,8 @@ export function AthleteAreaPanel() {
                         <span className="text-foreground font-medium">{registration.modality}</span>
                       </li>
                       <li className="flex justify-between border-b border-border/40 pb-2 sm:border-0 sm:pb-0">
-                        <span className="text-muted-foreground">Peso da Categoria:</span>
-                        <span className="text-foreground font-medium">{registration.weight} kg</span>
+                        <span className="text-muted-foreground">Categoria de peso:</span>
+                        <span className="text-foreground font-medium">{registration.weight}</span>
                       </li>
                       {registration.notes && (
                         <li className="sm:col-span-2 flex flex-col gap-1 mt-2">
@@ -754,6 +793,43 @@ export function AthleteAreaPanel() {
                       )}
                     </ul>
                   </div>
+
+                  {/* Minha Chave */}
+                  {isRegistrationActive && (
+                    <div className="mt-8 border border-gold/20 bg-gold/5 p-6 rounded-lg">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
+                        <div>
+                          <h4 className="font-display text-xl text-gold uppercase tracking-wider">Minha Chave</h4>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            Acompanhe sua divisão e próximas lutas.
+                          </p>
+                        </div>
+                        <a
+                          href="/on-itapipoca/chaves"
+                          className="text-xs font-semibold tracking-widest text-foreground uppercase underline hover:text-gold"
+                        >
+                          Ver todas as chaves
+                        </a>
+                      </div>
+                      {loadingBracket ? (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Loader2 className="size-4 animate-spin" /> Carregando chaveamento...
+                        </div>
+                      ) : myBracket ? (
+                        <div>
+                          <p className="mb-3 text-sm font-medium text-foreground">{myBracket.divisionLabel}</p>
+                          <BracketBoard
+                            bracket={myBracket.bracket}
+                            highlightRegistrationId={myBracket.myRegistrationId}
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Sua chave ainda não foi publicada. A organização divulgará após o fechamento das inscrições.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Ações Finais */}
                   <div className="mt-8 flex flex-col gap-3 sm:flex-row border-t border-border pt-6">

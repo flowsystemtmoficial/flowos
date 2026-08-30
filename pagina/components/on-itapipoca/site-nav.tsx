@@ -9,6 +9,7 @@ const links = [
   { href: "#categorias", label: "Categorias" },
   { href: "#programacao", label: "Programação" },
   { href: "#atletas", label: "Atletas" },
+  { href: "/on-itapipoca/chaves", label: "Chaves", external: true },
   { href: "#local", label: "Local" },
   { href: "#patrocinadores", label: "Patrocínio" },
   { href: "#faq", label: "FAQ" },

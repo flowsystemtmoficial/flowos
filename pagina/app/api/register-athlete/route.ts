@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 
 export async function POST(req: Request) {
   try {
-    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl } = await req.json();
+    const { nome, email, telefone, academia, faixa, modalidade, peso, observacoes, photoUrl, dataNascimento } = await req.json();
 
     if (!nome || !email) {
       return NextResponse.json(
@@ -36,7 +36,8 @@ export async function POST(req: Request) {
           modalidade,
           peso,
           observacoes,
-          photoUrl
+          photoUrl,
+          dataNascimento
         },
       }),
     });
