@@ -26,6 +26,7 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
   Map<String, dynamic> _metrics = {};
 
   bool _isLoadingLeads = true;
+  bool _isPickingRandom = false;
   String? _errorMsg;
 
   List<Map<String, dynamic>> get _products {
@@ -93,6 +94,92 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
       await _fetchLeads();
       await _fetchMetrics();
     }
+  }
+
+  Future<void> _pickRandomLead() async {
+    setState(() => _isPickingRandom = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('gt_leads:random', {});
+      if (!mounted || result == null) return;
+      final lead = Map<String, dynamic>.from(result as Map);
+      await _openLeadDetail(lead);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingRandom = false);
+    }
+  }
+
+  Widget _buildRandomLeadButton() {
+    final theme = Theme.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _isPickingRandom ? null : _pickRandomLead,
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                theme.primaryColor.withOpacity(0.25),
+                const Color(0xFF10B981).withOpacity(0.2),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.primaryColor.withOpacity(0.5)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.primaryColor.withOpacity(0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: _isPickingRandom
+                    ? SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.primaryColor,
+                        ),
+                      )
+                    : Icon(Icons.casino_outlined, color: theme.primaryColor, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isPickingRandom ? 'Sorteando...' : 'Sortear lead',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Escolhe aleatoriamente um lead do banco para você abordar agora.',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, color: theme.primaryColor.withOpacity(0.7), size: 16),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openLeadDetail(Map<String, dynamic> lead) async {
@@ -266,6 +353,8 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildMetricsRow(),
+            const SizedBox(height: 16),
+            _buildRandomLeadButton(),
             const SizedBox(height: 16),
             _buildFilters(),
             const SizedBox(height: 16),

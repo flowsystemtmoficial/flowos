@@ -192,6 +192,21 @@ export const leadsQueries = {
     }
     return metrics;
   },
+
+  'gt_leads:random': async (req, args) => {
+    const excludeStatuses = args.excludeStatuses || ['cliente', 'perdido'];
+    const result = await pool.query(
+      `SELECT * FROM gt_leads
+       WHERE status != ALL($1::varchar[])
+       ORDER BY RANDOM()
+       LIMIT 1`,
+      [excludeStatuses]
+    );
+    if (result.rows.length === 0) {
+      throw new Error('Nenhum lead disponível para sorteio.');
+    }
+    return toConvex(result.rows[0]);
+  },
 };
 
 export const leadsMutations = {
