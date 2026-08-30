@@ -8,14 +8,34 @@ import { sponsorImageUrl } from "@/lib/ct-patrocinios";
 
 const ROTATE_MS = 6000;
 
+function preloadImage(url: string) {
+  const img = new Image();
+  img.src = url;
+}
+
 export function SponsorSpotlight({ sponsors }: { sponsors: TvSponsor[] }) {
   const [index, setIndex] = useState(0);
+  const [imageLoaded, setImageLoaded] = useState(false);
 
   useEffect(() => {
     if (sponsors.length <= 1) return;
     const id = setInterval(() => setIndex((i) => (i + 1) % sponsors.length), ROTATE_MS);
     return () => clearInterval(id);
   }, [sponsors.length]);
+
+  const sponsor = sponsors[index % sponsors.length];
+  const imageUrl = sponsor ? sponsorImageUrl(sponsor) : null;
+
+  useEffect(() => {
+    setImageLoaded(false);
+  }, [imageUrl]);
+
+  useEffect(() => {
+    if (sponsors.length <= 1) return;
+    const nextSponsor = sponsors[(index + 1) % sponsors.length];
+    const nextUrl = nextSponsor ? sponsorImageUrl(nextSponsor) : null;
+    if (nextUrl) preloadImage(nextUrl);
+  }, [index, sponsors]);
 
   if (sponsors.length === 0) {
     return (
@@ -28,8 +48,7 @@ export function SponsorSpotlight({ sponsors }: { sponsors: TvSponsor[] }) {
     );
   }
 
-  const sponsor = sponsors[index % sponsors.length]!;
-  const imageUrl = sponsorImageUrl(sponsor);
+  if (!sponsor) return null;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -49,16 +68,26 @@ export function SponsorSpotlight({ sponsors }: { sponsors: TvSponsor[] }) {
 
           {imageUrl ? (
             <div className="relative mt-3 flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-gold/20 bg-black/20 shadow-[0_0_60px_-12px_var(--gold-dim)]">
-              <img
-                src={imageUrl}
-                alt=""
+              {!imageLoaded && (
+                <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-gold/10 via-card/40 to-background" />
+              )}
+              <div
                 aria-hidden
-                className="absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-3xl"
+                className={`absolute inset-0 scale-110 bg-cover bg-center opacity-20 blur-3xl transition-opacity duration-500 ${
+                  imageLoaded ? "opacity-20" : "opacity-0"
+                }`}
+                style={{ backgroundImage: `url(${imageUrl})` }}
               />
               <img
                 src={imageUrl}
                 alt={sponsor.name}
-                className="relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_20px_40px_rgba(0,0,0,0.55)]"
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
+                onLoad={() => setImageLoaded(true)}
+                className={`relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_20px_40px_rgba(0,0,0,0.55)] transition-opacity duration-500 ${
+                  imageLoaded ? "opacity-100" : "opacity-0"
+                }`}
               />
             </div>
           ) : (

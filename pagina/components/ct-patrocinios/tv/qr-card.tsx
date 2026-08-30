@@ -1,6 +1,6 @@
 "use client";
 
-import { QRCodeSVG } from "qrcode.react";
+import { QRCodeCanvas } from "qrcode.react";
 import { Instagram, Smartphone } from "lucide-react";
 import { formatInstagramHandle } from "@/lib/ct-patrocinios";
 
@@ -12,6 +12,8 @@ interface QRCardProps {
   variant?: QRCardVariant;
   title?: string | null;
 }
+
+const QR_SIZE = 88;
 
 export function QRCard({
   url,
@@ -29,8 +31,15 @@ export function QRCard({
 
   return (
     <div className="flex items-center gap-4 rounded-lg border border-gold/20 bg-card/30 p-3">
-      <div className="rounded-lg bg-white p-2 shadow-[0_0_30px_-8px_var(--gold-dim)]">
-        <QRCodeSVG value={url} size={88} bgColor="#ffffff" fgColor="#14121c" />
+      <div className="flex size-[104px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-2 shadow-[0_0_30px_-8px_var(--gold-dim)]">
+        <QRCodeCanvas
+          value={url}
+          size={QR_SIZE}
+          level="M"
+          bgColor="#ffffff"
+          fgColor="#14121c"
+          className="size-[88px]"
+        />
       </div>
       <div className="min-w-0">
         <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.25em] text-gold uppercase">

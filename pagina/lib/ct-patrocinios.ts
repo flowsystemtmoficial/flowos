@@ -1,5 +1,5 @@
 import { fitflowQuery } from "@/lib/fitflow-api";
-import { categoriesToTodaySessions, type ClassSession } from "@/lib/ct-schedule";
+import { categoriesToDisplaySessions, type ClassSession } from "@/lib/ct-schedule";
 
 export interface TvSponsor {
   _id: string;
@@ -38,7 +38,8 @@ export interface CtTvProfile {
 export interface CtPatrociniosPayload {
   ct: CtTvProfile;
   sponsors: TvSponsor[];
-  classesToday: ClassSession[];
+  displaySessions: ClassSession[];
+  scheduleLabel: string;
 }
 
 export const DEFAULT_CT_PATROCINIOS_SLUG =
@@ -123,7 +124,8 @@ export async function fetchCtPatrocinios(slug = DEFAULT_CT_PATROCINIOS_SLUG): Pr
     instructorPhotoUrl: normalizeMediaUrl(category.instructorPhotoUrl),
   }));
 
-  const classesToday = categoriesToTodaySessions(normalizedCategories);
+  const { sessions: displaySessions, periodLabel: scheduleLabel } =
+    categoriesToDisplaySessions(normalizedCategories);
   const instagramHandle = resolveCtInstagram(ct.instagram, slug);
 
   return {
@@ -137,6 +139,7 @@ export async function fetchCtPatrocinios(slug = DEFAULT_CT_PATROCINIOS_SLUG): Pr
       logoUrl: normalizeMediaUrl(s.logoUrl),
       tvLogoUrl: normalizeMediaUrl(s.tvLogoUrl),
     })),
-    classesToday,
+    displaySessions,
+    scheduleLabel,
   };
 }

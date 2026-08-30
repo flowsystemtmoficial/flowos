@@ -12,6 +12,14 @@ export interface ClassSession {
   modalities?: string[];
 }
 
+export interface DisplaySessionsResult {
+  sessions: ClassSession[];
+  periodLabel: string;
+}
+
+const DAY_NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const MAX_DISPLAY_SESSIONS = 6;
+
 function normalizeTime(value: string): string {
   const [h = "0", m = "0"] = value.trim().split(":");
   return `${h.padStart(2, "0")}:${m.padStart(2, "0")}`;
@@ -69,12 +77,12 @@ function toMinutes(hhmm: string) {
   return h * 60 + m;
 }
 
-export function categoriesToTodaySessions(categories: TvCategory[]): ClassSession[] {
-  const today = jsDayToCategoryDay(new Date().getDay());
+function sessionsForDay(categories: TvCategory[], referenceDate: Date): ClassSession[] {
+  const dayIndex = jsDayToCategoryDay(referenceDate.getDay());
   const sessions: ClassSession[] = [];
 
   for (const category of categories) {
-    if (!isCategoryOnDay(category, today)) continue;
+    if (!isCategoryOnDay(category, dayIndex)) continue;
     const times = resolveTimes(category);
     if (!times) continue;
 
@@ -93,4 +101,38 @@ export function categoriesToTodaySessions(categories: TvCategory[]): ClassSessio
   }
 
   return sessions.sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
+}
+
+export function categoriesToTodaySessions(
+  categories: TvCategory[],
+  referenceDate: Date = new Date(),
+): ClassSession[] {
+  return sessionsForDay(categories, referenceDate);
+}
+
+export function categoriesToDisplaySessions(
+  categories: TvCategory[],
+  now: Date = new Date(),
+  maxSessions = MAX_DISPLAY_SESSIONS,
+): DisplaySessionsResult {
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const upcomingToday = sessionsForDay(categories, now)
+    .filter((session) => toMinutes(session.end) > currentMinutes)
+    .slice(0, maxSessions);
+
+  if (upcomingToday.length > 0) {
+    return { sessions: upcomingToday, periodLabel: "Hoje" };
+  }
+
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const tomorrowSessions = sessionsForDay(categories, tomorrow).slice(0, maxSessions);
+  const dayName = DAY_NAMES[tomorrow.getDay()] ?? "Amanhã";
+
+  return {
+    sessions: tomorrowSessions,
+    periodLabel: `Amanhã · ${dayName}`,
+  };
 }

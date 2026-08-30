@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Lenis from "lenis";
 import { Flame, Loader2 } from "lucide-react";
 import { AnimatedBackground } from "@/components/ct-patrocinios/tv/animated-background";
 import { LiveClock } from "@/components/ct-patrocinios/tv/live-clock";
@@ -10,7 +9,7 @@ import { SponsorMarquee } from "@/components/ct-patrocinios/tv/sponsor-marquee";
 import { ClassSchedule } from "@/components/ct-patrocinios/tv/class-schedule";
 import { GYM_SUBTITLE, APP_DOWNLOAD_PATH } from "@/components/ct-patrocinios/sponsors-data";
 import { useCtPatrocinios } from "@/hooks/use-ct-patrocinios";
-import { ctLogoUrl, formatInstagramHandle, instagramUrl } from "@/lib/ct-patrocinios";
+import { ctLogoUrl, formatInstagramHandle, instagramUrl, sponsorImageUrl } from "@/lib/ct-patrocinios";
 import { getCtThemeStyle } from "@/lib/ct-theme";
 
 interface CtPatrociniosClientPageProps {
@@ -26,24 +25,19 @@ export default function CtPatrociniosClientPage({ slug }: CtPatrociniosClientPag
   }, []);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const lenis = new Lenis({ smoothWheel: true });
-    let raf = 0;
-    const loop = (time: number) => {
-      lenis.raf(time);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => {
-      cancelAnimationFrame(raf);
-      lenis.destroy();
-    };
-  }, []);
+    for (const sponsor of data?.sponsors ?? []) {
+      const url = sponsorImageUrl(sponsor);
+      if (url) {
+        const img = new Image();
+        img.src = url;
+      }
+    }
+  }, [data?.sponsors]);
 
   const ct = data?.ct;
   const sponsors = data?.sponsors ?? [];
-  const classesToday = data?.classesToday ?? [];
+  const displaySessions = data?.displaySessions ?? [];
+  const scheduleLabel = data?.scheduleLabel ?? "Hoje";
   const gymName = ct?.name?.toUpperCase() || "CENTRO DE TREINAMENTO";
   const gymSubtitle =
     ct?.modalities?.length ? ct.modalities.join(" · ") : GYM_SUBTITLE;
@@ -94,7 +88,8 @@ export default function CtPatrociniosClientPage({ slug }: CtPatrociniosClientPag
             </div>
           ) : (
             <ClassSchedule
-              classes={classesToday}
+              classes={displaySessions}
+              periodLabel={scheduleLabel}
               instagramUrl={qrUrl}
               instagramHandle={instagramHandle}
               downloadUrl={downloadUrl}

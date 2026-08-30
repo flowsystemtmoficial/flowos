@@ -25,6 +25,8 @@ export function SponsorMarquee({ sponsors }: { sponsors: TvSponsor[] }) {
                 <img
                   src={imageUrl}
                   alt={s.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-14 w-32 object-contain object-center opacity-90"
                 />
               ) : (

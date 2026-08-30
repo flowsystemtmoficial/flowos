@@ -30,6 +30,8 @@ function ModalityCover({ session, live }: { session: ClassSession; live: boolean
       <img
         src={session.coverUrl}
         alt={session.modalities?.[0] ?? session.name}
+        loading="lazy"
+        decoding="async"
         className="absolute inset-0 h-full w-full object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
@@ -45,12 +47,14 @@ function ModalityCover({ session, live }: { session: ClassSession; live: boolean
 
 export function ClassSchedule({
   classes,
+  periodLabel = "Hoje",
   instagramUrl,
   instagramHandle,
   downloadUrl,
   appName,
 }: {
   classes: ClassSession[];
+  periodLabel?: string;
   instagramUrl?: string | null;
   instagramHandle?: string | null;
   downloadUrl?: string | null;
@@ -68,21 +72,23 @@ export function ClassSchedule({
     return () => clearInterval(id);
   }, []);
 
+  const isToday = periodLabel === "Hoje";
+
   return (
-    <div className="flex h-full flex-col">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.3em] text-gold uppercase">
+    <div className="flex h-full min-h-0 flex-col">
+      <h3 className="flex shrink-0 items-center gap-1.5 text-xs font-semibold tracking-[0.3em] text-gold uppercase">
         <Swords className="h-3.5 w-3.5" />
-        Treinos de hoje
+        {isToday ? "Treinos de hoje" : `Treinos · ${periodLabel}`}
       </h3>
 
       {classes.length === 0 ? (
         <p className="mt-4 text-xs tracking-[0.15em] text-muted-foreground uppercase">
-          Nenhum treino agendado para hoje
+          Nenhum treino nos próximos dias
         </p>
       ) : (
-        <ul className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
+        <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
           {classes.map((c) => {
-            const live = current >= toMinutes(c.start) && current < toMinutes(c.end);
+            const live = isToday && current >= toMinutes(c.start) && current < toMinutes(c.end);
             return (
               <li
                 key={c.id}
@@ -104,6 +110,8 @@ export function ClassSchedule({
                       <img
                         src={c.instructorPhotoUrl}
                         alt={c.teacher ?? "Instrutor"}
+                        loading="lazy"
+                        decoding="async"
                         className="h-10 w-10 rounded-full border border-gold/30 object-cover"
                       />
                     </div>
