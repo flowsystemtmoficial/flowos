@@ -139,10 +139,10 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
                 )
               : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
           onUnknownRoute: (_) => MaterialPageRoute(
-            builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
+            builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Color(0xFF0B0C10),
+            backgroundColor: Colors.black,
             body: SizedBox.shrink(),
           ),
         );
@@ -178,10 +178,10 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           onUnknownRoute: (_) => MaterialPageRoute(
-            builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
+            builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Color(0xFF0B0C10),
+            backgroundColor: Colors.black,
             body: SizedBox.shrink(),
           ),
         );
@@ -192,10 +192,10 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           onUnknownRoute: (_) => MaterialPageRoute(
-            builder: (_) => const Scaffold(backgroundColor: Color(0xFF0B0C10)),
+            builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Color(0xFF0B0C10),
+            backgroundColor: Colors.black,
             body: SizedBox.shrink(),
           ),
         );
@@ -240,27 +240,26 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             config.flavor != Flavor.flowos;
         final bgColor = isDark ? FlowTheme.backgroundDark : FlowTheme.backgroundLight;
         
-        final showEcosystemBackground = config.flavor == Flavor.grillflow || 
-            config.flavor == Flavor.barber || 
+        final showEcosystemBackground = config.flavor == Flavor.barber ||
             config.flavor == Flavor.tracker;
 
         return Scaffold(
-          backgroundColor: config.flavor == Flavor.fitflow ? const Color(0xFF000000) : bgColor,
+          backgroundColor: config.flavor == Flavor.grillflow || config.flavor == Flavor.fitflow
+              ? Colors.black
+              : bgColor,
           body: Stack(
             children: [
               if (showEcosystemBackground)
                 Positioned.fill(
                   child: Image.asset(
-                    config.flavor == Flavor.grillflow
-                        ? 'assets/capas/grillflow/background-grillfolow.png'
-                        : 'assets/capas/barberflow/background.png',
+                    'assets/capas/barberflow/background.png',
                     fit: BoxFit.cover,
                   ),
                 ),
               if (showEcosystemBackground)
                 Positioned.fill(
                   child: ColoredBox(
-                    color: const Color(0xFF000000).withValues(alpha: 0.4),
+                    color: Colors.black.withValues(alpha: 0.4),
                   ),
                 ),
               ?child,

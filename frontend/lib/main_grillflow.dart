@@ -22,6 +22,12 @@ void main() {
     body: () async {
       await initializeDateFormatting('pt_BR', null);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+        statusBarColor: Colors.black,
+        systemNavigationBarColor: Colors.black,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ));
       await WhiteLabelSessionGuard.ensureCleanSessionForClient();
       await AppConfig.initEnv(Flavor.grillflow);
 
