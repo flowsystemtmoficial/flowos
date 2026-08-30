@@ -1,10 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
 
-const _kBrasa = Color(0xFFFF4500);
 
 class GrillMenuScreen extends StatelessWidget {
   const GrillMenuScreen({super.key});
@@ -55,7 +55,7 @@ class GrillMenuScreen extends StatelessWidget {
                     title: 'Itens',
                     subtitle: 'Gerenciar os produtos do cardápio',
                     icon: Icons.fastfood,
-                    color: _kBrasa,
+                    color: grillPrimary(context),
                     onTap: () => context.push('/grillflow/cardapio/itens'),
                     imagePath: 'assets/capas/grillflow/todos_cardapio.jpg',
                   ),

@@ -31,6 +31,8 @@ class TrackerModel {
   final bool isBlocked;
   final String? simCard;
   final String lifecycleStatus;
+  /// True quando há coordenadas GPS reais do rastreador (não fallback).
+  final bool hasGpsSignal;
 
   TrackerModel({
     required this.id,
@@ -55,6 +57,7 @@ class TrackerModel {
     this.isBlocked = false,
     this.simCard,
     this.lifecycleStatus = 'instalado',
+    this.hasGpsSignal = true,
   });
 
   // ── Getters de status semântico ──────────────────────────────────────────────
@@ -81,6 +84,7 @@ class TrackerModel {
     bool? isBlocked,
     String? simCard,
     String? lifecycleStatus,
+    bool? hasGpsSignal,
   }) {
     return TrackerModel(
       id: id,
@@ -105,6 +109,7 @@ class TrackerModel {
       isBlocked: isBlocked ?? this.isBlocked,
       simCard: simCard ?? this.simCard,
       lifecycleStatus: lifecycleStatus ?? this.lifecycleStatus,
+      hasGpsSignal: hasGpsSignal ?? this.hasGpsSignal,
     );
   }
 }
@@ -234,15 +239,9 @@ extension HistoryPeriodLabel on HistoryPeriod {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Mock locations (emulação caso telemetria esteja vazia)
+// Intervalo de polling: 5s em foreground (mapa aberto), 10s em background
 // ─────────────────────────────────────────────────────────────────────────────
-final Map<String, Map<String, dynamic>> mockLocations = {
-  "MZJ-4821": {"lat": -23.55052, "lng": -46.633308, "address": "Av. Paulista, 1000"},
-  "PKR-1103": {"lat": -23.55202, "lng": -46.635108, "address": "Rua Augusta, 450"},
-  "ABT-9944": {"lat": -23.54892, "lng": -46.631208, "address": "Rua Pamplona, 900"},
-  "NVX-7712": {"lat": -23.55522, "lng": -46.637508, "address": "Alameda Lorena, 1200"},
-  "TRS-5531": {"lat": -23.54602, "lng": -46.628008, "address": "Av. Nove de Julho, 2100"},
-};
+final trackingPollFastProvider = StateProvider<bool>((ref) => false);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // trackingStreamProvider — stream de rastreadores em tempo real
@@ -256,17 +255,14 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
     return;
   }
 
-  final currentUser = ref.watch(currentUserProvider);
-  final userEmail = currentUser?.email.toLowerCase().trim() ?? '';
-  final isAssis = userEmail == 'franciscoassis@gmail.com';
-
   final convex = ref.watch(convexClientProvider);
-  
-  // Debug para confirmar a URL no momento da consulta
-  print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}');
+  final pollFast = ref.watch(trackingPollFastProvider);
+  final pollInterval = pollFast ? const Duration(seconds: 5) : const Duration(seconds: 10);
+
+  print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}, intervalo: ${pollInterval.inSeconds}s');
   
   yield* convex
-      .watchQuery('gt_trackers:list', {}, interval: const Duration(seconds: 10))
+      .watchQuery('gt_trackers:list', {}, interval: pollInterval)
       .asyncMap((trackersData) async {
         print('[TrackingProvider] Recebeu ${trackersData?.length} rastreadores do Convex.');
         if (trackersData == null || trackersData is! List) return <TrackerModel>[];
@@ -279,33 +275,20 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
 
           final client = vehicle?['client'] as Map?;
           final clientEmail = client?['email'] as String? ?? '';
-          
-          if (isAssis && clientEmail.toLowerCase().trim() != userEmail) {
-            continue;
-          }
+
           final plate = vehicle?['plate'] as String? ?? 'Sem Veículo';
           final brand = vehicle?['brand'] as String? ?? 'Desconhecida';
           final vehicleModel = vehicle?['model'] as String? ?? 'Desconhecido';
           final vehicleId = vehicle?['_id'] as String?;
 
-          double lat = -23.55052; // Default (São Paulo)
-          double lng = -46.633308;
-
           final rawLat = t['lastLatitude'];
           final rawLng = t['lastLongitude'];
+          final hasGpsSignal = rawLat != null && rawLng != null;
+          final lat = hasGpsSignal ? (rawLat as num).toDouble() : 0.0;
+          final lng = hasGpsSignal ? (rawLng as num).toDouble() : 0.0;
 
-          if (rawLat != null && rawLng != null) {
-            lat = (rawLat as num).toDouble();
-            lng = (rawLng as num).toDouble();
-          } else {
-            // Tenta fallback do mock se houver
-            final mock = mockLocations[plate];
-            if (mock != null) {
-              lat = (mock['lat'] as num).toDouble();
-              lng = (mock['lng'] as num).toDouble();
-            } else {
-              print('[TrackingProvider] IMEI $trackerImei sem coordenadas e sem mock. Usando default.');
-            }
+          if (!hasGpsSignal) {
+            print('[TrackingProvider] IMEI $trackerImei sem coordenadas GPS.');
           }
 
           final speed = (t['lastSpeed'] as num?)?.toDouble() ?? 0.0;
@@ -343,6 +326,7 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
             isBlocked: t['isBlocked'] as bool? ?? false,
             simCard: t['simCard'] as String?,
             lifecycleStatus: t['lifecycleStatus'] as String? ?? t['lifecycle_status'] as String? ?? 'instalado',
+            hasGpsSignal: hasGpsSignal,
           ));
         }
 
@@ -603,15 +587,8 @@ final Map<String, String> _geocodeCache = {};
 
 // Provider para geocodificação reversa usando API do Nominatim com cache
 final geocodeProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
-  // 1. Verifica se a coordenada está muito próxima de algum mock
-  for (var entry in mockLocations.entries) {
-    final mockLat = entry.value['lat'] as double;
-    final mockLng = entry.value['lng'] as double;
-    final diffLat = (pos.latitude - mockLat).abs();
-    final diffLng = (pos.longitude - mockLng).abs();
-    if (diffLat < 0.0001 && diffLng < 0.0001) {
-      return entry.value['address'] as String;
-    }
+  if (pos.latitude == 0.0 && pos.longitude == 0.0) {
+    return 'Sem sinal GPS';
   }
 
   // Coordenadas arredondadas para 4 casas decimais (~11m de precisão) para chave do cache
@@ -668,29 +645,10 @@ final geocodeProvider = FutureProvider.family.autoDispose<String, ({double latit
 
 // Provider para obter a URL da imagem de fundo do local (Street View ou Static Map do Google)
 final streetViewImageProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
-  const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
-  
   if (pos.latitude == 0.0 && pos.longitude == 0.0) {
     return 'https://images.unsplash.com/photo-1494522855154-9297ac14b55f?q=80&w=600&auto=format&fit=crop';
   }
-
-  try {
-    // 1. Consulta metadados do Street View para ver se há imagem disponível
-    final metaUrl = Uri.parse('https://maps.googleapis.com/maps/api/streetview/metadata?location=${pos.latitude},${pos.longitude}&key=$apiKey');
-    final response = await http.get(metaUrl);
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data['status'] == 'OK') {
-        // Há Street View disponível! Retorna a imagem do Street View
-        return 'https://maps.googleapis.com/maps/api/streetview?size=600x400&location=${pos.latitude},${pos.longitude}&fov=90&key=$apiKey';
-      }
-    }
-  } catch (e) {
-    print('[StreetViewImageProvider] Erro ao buscar metadados: $e');
-  }
-
-  // 2. Fallback: Se não houver Street View, usa a API de mapa estático (Static Maps)
-  return 'https://maps.googleapis.com/maps/api/staticmap?center=${pos.latitude},${pos.longitude}&zoom=17&size=600x400&maptype=roadmap&markers=color:red%7C${pos.latitude},${pos.longitude}&key=$apiKey';
+  return 'https://images.unsplash.com/photo-1494522855154-9297ac14b55f?q=80&w=600&auto=format&fit=crop';
 });
 
 // Modelo para o resumo diário
@@ -762,4 +720,115 @@ final dailySummaryProvider = Provider.autoDispose<DailySummary>((ref) {
     loading: () => const DailySummary.empty(),
     error: (err, stack) => const DailySummary.empty(),
   );
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Comandos recentes por veículo
+// ─────────────────────────────────────────────────────────────────────────────
+class CommandModel {
+  final String id;
+  final String commandType;
+  final String status;
+  final String? errorMessage;
+  final int createdAt;
+
+  const CommandModel({
+    required this.id,
+    required this.commandType,
+    required this.status,
+    this.errorMessage,
+    required this.createdAt,
+  });
+
+  factory CommandModel.fromMap(Map<dynamic, dynamic> map) {
+    return CommandModel(
+      id: map['_id'] as String? ?? map['id'] as String? ?? '',
+      commandType: map['commandType'] as String? ?? map['command_type'] as String? ?? '',
+      status: map['status'] as String? ?? 'pending',
+      errorMessage: map['errorMessage'] as String? ?? map['error_message'] as String?,
+      createdAt: (map['createdAt'] as num?)?.toInt() ??
+          (map['created_at'] as DateTime?)?.millisecondsSinceEpoch ??
+          DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  String get label {
+    switch (commandType) {
+      case 'block_engine':
+        return 'Bloquear motor';
+      case 'unblock_engine':
+        return 'Desbloquear motor';
+      case 'request_location':
+        return 'Solicitar localização';
+      case 'set_interval':
+        return 'Intervalo de ping';
+      default:
+        return commandType;
+    }
+  }
+}
+
+final vehicleCommandsProvider =
+    StreamProvider.autoDispose.family<List<CommandModel>, String>((ref, vehicleId) async* {
+  final convex = ref.watch(convexClientProvider);
+
+  while (true) {
+    List<CommandModel> commands = [];
+    try {
+      final raw = await convex.query('gt_commands:listByVehicle', {
+        'vehicleId': vehicleId,
+        'limit': 5,
+      });
+      if (raw is List) {
+        commands = raw.map((e) => CommandModel.fromMap(e as Map)).toList();
+      }
+    } catch (e) {
+      print('[CommandsProvider] Erro: $e');
+    }
+    yield commands;
+    final hasPending = commands.any((c) => c.status == 'pending');
+    await Future.delayed(Duration(seconds: hasPending ? 15 : 60));
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Alertas recentes
+// ─────────────────────────────────────────────────────────────────────────────
+class AlertModel {
+  final String id;
+  final String alertType;
+  final String message;
+  final String severity;
+  final int createdAt;
+
+  const AlertModel({
+    required this.id,
+    required this.alertType,
+    required this.message,
+    required this.severity,
+    required this.createdAt,
+  });
+
+  factory AlertModel.fromMap(Map<dynamic, dynamic> map) {
+    return AlertModel(
+      id: map['_id'] as String? ?? '',
+      alertType: map['alertType'] as String? ?? map['alert_type'] as String? ?? '',
+      message: map['message'] as String? ?? '',
+      severity: map['severity'] as String? ?? 'info',
+      createdAt: (map['createdAt'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+}
+
+final recentAlertsProvider = FutureProvider.autoDispose<List<AlertModel>>((ref) async {
+  final convex = ref.watch(convexClientProvider);
+  try {
+    final raw = await convex.query('gt_alerts:list', {});
+    if (raw is! List) return [];
+    return raw.take(8).map((e) => AlertModel.fromMap(e as Map)).toList();
+  } catch (e) {
+    print('[AlertsProvider] Erro: $e');
+    return [];
+  }
 });

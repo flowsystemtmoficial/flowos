@@ -1,10 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_header.dart';
 
-const _kBrasa = Color(0xFFFF4500);
 
 class GrillEmployeesScreen extends StatelessWidget {
   const GrillEmployeesScreen({super.key});
@@ -65,7 +65,7 @@ class GrillEmployeesScreen extends StatelessWidget {
                     title: 'Churrasqueiro',
                     subtitle: 'Especialistas na grelha',
                     icon: Icons.local_fire_department,
-                    color: _kBrasa,
+                    color: grillPrimary(context),
                     onTap: () => context.push('/grillflow/equipe/Churrasqueiro'),
                     imagePath: 'assets/capas/grillflow/churrasqueiro_equipe.jpg',
                   ),

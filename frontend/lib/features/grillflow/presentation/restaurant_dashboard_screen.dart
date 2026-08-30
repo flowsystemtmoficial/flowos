@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,8 +8,6 @@ import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_header.dart';
 
 const _kBackground = Color(0xFF0B0C10);
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 
 class RestaurantDashboardScreen extends ConsumerStatefulWidget {
   const RestaurantDashboardScreen({super.key});
@@ -129,7 +128,7 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                     title: 'Mesas',
                     subtitle: 'Gerencie as mesas do salão',
                     icon: Icons.table_restaurant_outlined,
-                    color: _kBrasa,
+                    color: grillPrimary(context),
                     onTap: _navigateToMesas,
                     imagePath: 'assets/capas/grillflow/mesas.png',
                   ),
@@ -147,7 +146,7 @@ class _RestaurantDashboardScreenState extends ConsumerState<RestaurantDashboardS
                     title: 'Cardápio',
                     subtitle: 'Gerencie categorias, produtos e preços',
                     icon: Icons.menu_book_outlined,
-                    color: _kAmbar,
+                    color: grillSecondary(context),
                     onTap: _navigateToCardapio,
                     imagePath: 'assets/capas/grillflow/cardapio.png',
                   ),

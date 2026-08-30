@@ -20,6 +20,14 @@ model Organization {
   slug             String   @unique @db.VarChar(100)
   stripeCustomerId String?  @map("stripe_customer_id") @db.VarChar(100)
   ecosystem        String?  @default("grill_flow") @db.VarChar(50)
+  logoUrl          String?  @map("logo_url") @db.VarChar(512)
+  primaryColor     String?  @default("#FF4500") @map("primary_color") @db.VarChar(7)
+  secondaryColor   String?  @default("#FFB300") @map("secondary_color") @db.VarChar(7)
+  appName          String?  @map("app_name") @db.VarChar(100)
+  packageId        String?  @map("package_id") @db.VarChar(100)
+  versionName      String?  @default("1.0.0") @map("version_name") @db.VarChar(20)
+  versionCode      Int?     @default(1) @map("version_code")
+  loginVideoUrl    String?  @map("login_video_url") @db.VarChar(512)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   // Sem relação explícita: GrillTable usa slug como chave informal

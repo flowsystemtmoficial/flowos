@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
@@ -10,8 +11,6 @@ import 'juntar_mesas_dialog.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 const _kTextSec = Color(0xFFC5C6C7);
 const _kSurfaceHigh = Color(0xFF2A3644);
 
@@ -94,15 +93,15 @@ class _PanelHeader extends StatelessWidget {
                 width: 6,
                 height: 6,
                 decoration: BoxDecoration(
-                  color: _kBrasa,
+                  color: grillPrimary(context),
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'COMANDA ATIVA',
                 style: TextStyle(
-                  color: _kBrasa,
+                  color: grillPrimary(context),
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 2,
@@ -319,15 +318,15 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: _kBrasa.withValues(alpha: 0.15),
+              color: grillPrimary(context).withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _kBrasa.withValues(alpha: 0.3), width: 1),
+              border: Border.all(color: grillPrimary(context).withValues(alpha: 0.3), width: 1),
             ),
             child: Center(
               child: Text(
                 '${item.quantidade}x',
-                style: const TextStyle(
-                  color: _kBrasa,
+                style: TextStyle(
+                  color: grillPrimary(context),
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
@@ -394,10 +393,10 @@ class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
               ),
               const SizedBox(height: 8),
               if (_isRemoving)
-                const SizedBox(
+                SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: _kBrasa),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: grillPrimary(context)),
                 )
               else
                 InkWell(
@@ -509,10 +508,10 @@ class _ComandaFooter extends ConsumerWidget {
                         builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
                       );
                     },
-                    child: const Column(
+                    child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.add_shopping_cart, size: 20, color: _kBrasa),
+                        Icon(Icons.add_shopping_cart, size: 20, color: grillPrimary(context)),
                         SizedBox(height: 2),
                         Text(
                           'Add',
@@ -577,10 +576,10 @@ class _ComandaFooter extends ConsumerWidget {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor:
-                          isFechando ? _kBrasa : _kBrasa.withValues(alpha: 0.7),
+                          isFechando ? grillPrimary(context) : grillPrimary(context).withValues(alpha: 0.7),
                       foregroundColor: Colors.white,
                       elevation: isFechando ? 8 : 2,
-                      shadowColor: _kBrasa.withValues(alpha: 0.5),
+                      shadowColor: grillPrimary(context).withValues(alpha: 0.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -676,7 +675,7 @@ class _TotalRow extends StatelessWidget {
         Text(
           _currencyFormat.format(valor),
           style: TextStyle(
-            color: isMain ? _kBrasa : _kTextSec,
+            color: isMain ? grillPrimary(context) : _kTextSec,
             fontSize: isMain ? 20 : 13,
             fontWeight: isMain ? FontWeight.w800 : FontWeight.w400,
           ),
@@ -712,11 +711,11 @@ class _PaymentChipState extends State<_PaymentChip> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: _selected
-                ? _kBrasa.withValues(alpha: 0.2)
+                ? grillPrimary(context).withValues(alpha: 0.2)
                 : (_hover ? Colors.white.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.05)),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _selected ? _kBrasa.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.1),
+              color: _selected ? grillPrimary(context).withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -726,13 +725,13 @@ class _PaymentChipState extends State<_PaymentChip> {
               Icon(
                 widget.icon,
                 size: 13,
-                color: _selected ? _kBrasa : _kTextSec,
+                color: _selected ? grillPrimary(context) : _kTextSec,
               ),
               const SizedBox(width: 4),
               Text(
                 widget.label,
                 style: TextStyle(
-                  color: _selected ? _kBrasa : _kTextSec,
+                  color: _selected ? grillPrimary(context) : _kTextSec,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                 ),
@@ -808,10 +807,10 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 200),
                               decoration: BoxDecoration(
-                                color: isSelected ? _kBrasa.withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.05),
+                                color: isSelected ? grillPrimary(context).withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.05),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: isSelected ? _kBrasa : Colors.transparent,
+                                  color: isSelected ? grillPrimary(context) : Colors.transparent,
                                   width: 2,
                                 ),
                               ),
@@ -852,9 +851,9 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                       ),
                     );
                   },
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Center(child: CircularProgressIndicator(color: _kBrasa)),
+                  loading: () => Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Center(child: CircularProgressIndicator(color: grillPrimary(context))),
                   ),
                   error: (err, stack) => const Text('Erro ao carregar garçons', style: TextStyle(color: Colors.red)),
                 ),
@@ -870,7 +869,7 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                     const SizedBox(width: 8),
                     TextButton(
                       onPressed: () => Navigator.pop(context, _selectedWaiter ?? ''),
-                      child: const Text('Abrir', style: TextStyle(color: _kBrasa, fontWeight: FontWeight.bold)),
+                      child: Text('Abrir', style: TextStyle(color: grillPrimary(context), fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),

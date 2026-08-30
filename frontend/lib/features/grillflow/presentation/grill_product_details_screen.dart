@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,7 +8,6 @@ import '../../../core/theme/flow_background.dart';
 import 'providers/grill_menu_provider.dart';
 
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 
 class GrillProductDetailsScreen extends ConsumerWidget {
   final String productId;
@@ -109,14 +109,14 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: _kBrasa.withValues(alpha: 0.15),
+                                color: grillPrimary(context).withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: _kBrasa.withValues(alpha: 0.3)),
+                                border: Border.all(color: grillPrimary(context).withValues(alpha: 0.3)),
                               ),
                               child: Text(
                                 produto.categoria.toUpperCase(),
-                                style: const TextStyle(
-                                  color: _kBrasa,
+                                style: TextStyle(
+                                  color: grillPrimary(context),
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   letterSpacing: 1.0,
@@ -139,8 +139,8 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                       const SizedBox(width: 16),
                       Text(
                         'R\$ ${produto.preco.toStringAsFixed(2).replaceAll('.', ',')}',
-                        style: const TextStyle(
-                          color: _kBrasa,
+                        style: TextStyle(
+                          color: grillPrimary(context),
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
                         ),

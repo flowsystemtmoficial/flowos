@@ -22,7 +22,7 @@ void showAddTransactionModal(BuildContext context, WidgetRef ref, bool isIncome)
               controller: amountController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Valor (R\$)',
                 labelStyle: TextStyle(color: Colors.white70),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
@@ -32,7 +32,7 @@ void showAddTransactionModal(BuildContext context, WidgetRef ref, bool isIncome)
             TextField(
               controller: descriptionController,
               style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Descrição',
                 labelStyle: TextStyle(color: Colors.white70),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),

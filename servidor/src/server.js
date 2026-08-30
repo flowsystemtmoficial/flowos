@@ -25,7 +25,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import admin from 'firebase-admin';
 import fs from 'fs';
-import { pool, getPlanningDataPg, savePlanningDataPg } from './db.js';
+import { pool, getPlanningDataPg, savePlanningDataPg, runWatchdogAlertsPg } from './db.js';
 import authRouter from './auth.js';
 import marketingRouter from './marketing.js';
 import convexEmu from './convex_emu.js';
@@ -40,7 +40,10 @@ import {
 } from './traccar_commands.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { processSmsFallbacks } from './sms_helpers.js';
+import { subscribeTrackerSse } from './tracker_sse.js';
+import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
+import { grillPool } from './db_grill.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -115,6 +118,67 @@ app.use('/marketing', marketingRouter);
 // ── Emulador da API Convex no PostgreSQL local ────────────────────────────────
 app.use('/api', convexEmu);
 
+// ── SSE: stream de posições em tempo real ─────────────────────────────────────
+app.get('/api/tracker/stream', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Token ausente' });
+  }
+
+  const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
+  let email;
+  try {
+    const payload = jwt.verify(authHeader.substring(7), JWT_SECRET);
+    email = payload.email;
+  } catch {
+    return res.status(401).json({ error: 'Token inválido' });
+  }
+
+  const vehicleIdsParam = req.query.vehicleIds;
+  if (!vehicleIdsParam) {
+    return res.status(400).json({ error: 'vehicleIds query param required' });
+  }
+  const vehicleIds = String(vehicleIdsParam).split(',').filter(Boolean);
+
+  try {
+    const clientRes = await pool.query('SELECT id FROM gt_clients WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
+    if (clientRes.rows.length > 0) {
+      const clientId = clientRes.rows[0].id;
+      const allowedRes = await pool.query(
+        'SELECT id FROM gt_vehicles WHERE client_id = $1',
+        [clientId]
+      );
+      const allowedIds = new Set(allowedRes.rows.map(r => r.id));
+      for (const vid of vehicleIds) {
+        if (!allowedIds.has(vid) && email !== 'admin@flowos.com') {
+          return res.status(403).json({ error: 'Acesso negado ao veículo' });
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[SSE] Erro ao validar acesso:', err.message);
+    return res.status(500).json({ error: 'Erro interno' });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  res.write(': connected\n\n');
+  subscribeTrackerSse(res, vehicleIds);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': heartbeat\n\n');
+    } catch {
+      clearInterval(heartbeat);
+    }
+  }, 30000);
+
+  req.on('close', () => clearInterval(heartbeat));
+});
+
 // ── Configuração de White Label FitFlow (Compilação Dinâmica) ─────────────────
 app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   const { slug } = req.query;
@@ -150,6 +214,60 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   } catch (err) {
     console.error('[Whitelabel API] Erro ao buscar configuração:', err.message);
     res.status(500).json({ error: 'Erro interno ao processar a configuração.' });
+  }
+});
+
+app.get('/api/grillflow/whitelabel/config', async (req, res) => {
+  const { slug } = req.query;
+  if (!slug) {
+    return res.status(400).json({ error: 'Slug da organização é obrigatório.' });
+  }
+
+  try {
+    const cleanSlug = slug.toLowerCase().trim();
+    const { rows } = await grillPool.query(
+      'SELECT * FROM organizations WHERE slug = $1 LIMIT 1',
+      [cleanSlug]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: `Organização com slug '${slug}' não encontrada.` });
+    }
+
+    const org = rows[0];
+
+    res.json({
+      org_slug: org.slug || cleanSlug,
+      app_name: org.app_name || org.name,
+      package_id: org.package_id || `com.grillflow.${cleanSlug}_app`,
+      primary_color: (org.primary_color || 'FF4500').replace('#', ''),
+      secondary_color: (org.secondary_color || 'FFB300').replace('#', ''),
+      logo_url: org.logo_url || '',
+      server_url: 'http://167.172.136.42:4000',
+      version_name: org.version_name || '1.0.0',
+      version_code: String(org.version_code || 1),
+      login_video_url: org.login_video_url || ''
+    });
+  } catch (err) {
+    console.error('[GrillFlow Whitelabel API] Erro ao buscar configuração:', err.message);
+    res.status(500).json({ error: 'Erro interno ao processar a configuração.' });
+  }
+});
+
+app.get('/api/grillflow/organizations', async (req, res) => {
+  try {
+    const { rows } = await grillPool.query(
+      'SELECT slug, name FROM organizations ORDER BY name ASC'
+    );
+    res.json({
+      organizations: rows.map((row) => ({
+        slug: row.slug,
+        name: row.name,
+      })),
+    });
+  } catch (err) {
+    console.error('[GrillFlow API] Erro ao listar organizações:', err.message);
+    res.status(500).json({ error: 'Erro interno ao listar organizações.' });
   }
 });
 
@@ -550,6 +668,8 @@ app.listen(HTTP_PORT, () => {
       if (sleepingTimeoutResult.rowCount > 0) {
         console.log(`[Watchdog] 💤🐶 ${sleepingTimeoutResult.rowCount} rastreador(es) em descanso (sleeping) há mais de 12h reclassificado(s) para offline.`);
       }
+
+      await runWatchdogAlertsPg();
     } catch (err) {
       console.error('[Watchdog] Erro ao executar watchdog:', err.message);
     }

@@ -6,6 +6,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
+import 'grillflow/core/config/client_config.dart';
+import 'grillflow/core/config/white_label_session_guard.dart';
 import 'app.dart';
 
 void main() {
@@ -13,19 +15,22 @@ void main() {
   runWithErrorReporting(
     config: AppErrorReporterConfig(
       sourceApp: 'grillflow',
-      appName: 'GrillFlow',
+      appName: ClientConfig.appName,
+      orgSlug: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
       resolveBaseUrl: () => defaultErrorReporterBaseUrl(),
     ),
     body: () async {
       await initializeDateFormatting('pt_BR', null);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      await WhiteLabelSessionGuard.ensureCleanSessionForClient();
       await AppConfig.initEnv(Flavor.grillflow);
 
-      const grillConfig = AppConfig(
+      final grillConfig = AppConfig(
         flavor: Flavor.grillflow,
-        appName: 'GrillFlow',
+        appName: ClientConfig.appName,
         initialRoute: '/grillflow/inicio',
-        primaryColor: Color(0xFFFF4500),
+        primaryColor: ClientConfig.primaryColor,
+        isWhiteLabel: ClientConfig.isCustomClient,
       );
 
       runApp(

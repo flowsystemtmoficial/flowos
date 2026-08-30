@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,7 +11,6 @@ import 'grill_cashier_dashboard.dart'; // import para o showPaymentDialog
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 const _kTextSec = Color(0xFFC5C6C7);
 
 class GrillMesaDetailsScreen extends ConsumerWidget {
@@ -39,7 +39,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
             ),
           ),
           body: pdvAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator(color: _kBrasa)),
+            loading: () => Center(child: CircularProgressIndicator(color: grillPrimary(context))),
             error: (err, stack) => Center(child: Text('Erro: $err')),
             data: (pdvState) {
               // Find mesa in the state

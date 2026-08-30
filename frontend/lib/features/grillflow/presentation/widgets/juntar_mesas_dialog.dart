@@ -1,11 +1,11 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/grill_pdv_provider.dart';
 import '../../data/models/mesa_model.dart';
 
-const _kBrasa = Color(0xFFFF4500);
 const _kTextSec = Color(0xFF94A3B8);
 
 class JuntarMesasDialog extends ConsumerStatefulWidget {
@@ -87,11 +87,11 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: _kBrasa.withValues(alpha: 0.15),
+                              color: grillPrimary(context).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: const Icon(Icons.merge_type,
-                                color: _kBrasa, size: 24),
+                            child: Icon(Icons.merge_type,
+                                color: grillPrimary(context), size: 24),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
@@ -158,12 +158,12 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                                 duration: const Duration(milliseconds: 150),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? _kBrasa.withValues(alpha: 0.15)
+                                      ? grillPrimary(context).withValues(alpha: 0.15)
                                       : Colors.white.withValues(alpha: 0.04),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: isSelected
-                                        ? _kBrasa.withValues(alpha: 0.6)
+                                        ? grillPrimary(context).withValues(alpha: 0.6)
                                         : Colors.white.withValues(alpha: 0.08),
                                     width: isSelected ? 2 : 1,
                                   ),
@@ -174,7 +174,7 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                                     Text(
                                       m.numero.toString().padLeft(2, '0'),
                                       style: TextStyle(
-                                        color: isSelected ? _kBrasa : Colors.white,
+                                        color: isSelected ? grillPrimary(context) : Colors.white,
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -223,10 +223,10 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
                             flex: 2,
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: _kBrasa,
+                                backgroundColor: grillPrimary(context),
                                 foregroundColor: Colors.white,
                                 elevation: 8,
-                                shadowColor: _kBrasa.withValues(alpha: 0.5),
+                                shadowColor: grillPrimary(context).withValues(alpha: 0.5),
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),

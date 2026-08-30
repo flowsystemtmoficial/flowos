@@ -105,6 +105,7 @@ import '../../features/planning/presentation/planning_group_details_screen.dart'
 import '../../features/tracking/presentation/guardian_history_screen.dart';
 import '../../features/tracking/presentation/guardian_billing_screen.dart';
 import '../../features/tracking/presentation/guardian_commands_screen.dart';
+import '../../features/tracking/presentation/guardian_geofences_screen.dart';
 import '../../features/tracking/presentation/guardian_vehicles_screen.dart';
 import '../../features/tracking/presentation/guardian_edit_vehicle_screen.dart';
 import '../../features/tracking/presentation/about_app_screen.dart';
@@ -113,6 +114,7 @@ import '../../features/tracking/domain/tracking_provider.dart';
 import '../../features/marketing/presentation/fga_marketing_screen.dart';
 import '../../features/marketing/presentation/fga_marketing_images_screen.dart';
 import '../../features/leads/presentation/fga_leads_screen.dart';
+import '../../features/leads/presentation/fga_leads_search_screen.dart';
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
 
@@ -708,6 +710,11 @@ final routerProvider = Provider<GoRouter>((ref) {
               return GuardianCommandsScreen(initialTrackerId: initialTrackerId);
             },
           ),
+          GoRoute(
+            path: '/geofences',
+            name: 'tracker_geofences',
+            builder: (context, state) => const GuardianGeofencesScreen(),
+          ),
         ],
       ),
       GoRoute(
@@ -1045,6 +1052,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/leads',
             name: 'admin_leads',
             builder: (context, state) => const FgaLeadsScreen(),
+          ),
+          GoRoute(
+            path: '/admin/leads/search',
+            name: 'admin_leads_search',
+            builder: (context, state) => const FgaLeadsSearchScreen(),
           ),
           GoRoute(
             path: '/admin/planning/culture',

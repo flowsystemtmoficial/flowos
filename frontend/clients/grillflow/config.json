@@ -1,0 +1,10 @@
+{
+  "org_slug":        "grillflow",
+  "app_name":        "GrillFlow",
+  "package_id":      "com.example.flow_os.grillflow",
+  "primary_color":   "FF4500",
+  "secondary_color": "FFB300",
+  "server_url":      "https://api.fgaos.com.br",
+  "version_name":    "1.0.0",
+  "version_code":    "1"
+}

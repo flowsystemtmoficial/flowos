@@ -53,7 +53,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
       await Future.wait([
         precacheImage(const AssetImage('assets/capas/guardian/cover_map.jpg'), context),
         precacheImage(const AssetImage('assets/capas/guardian/cover_history.jpg'), context),
-        precacheImage(const AssetImage('assets/capas/guardian/cover_billing.jpg'), context),
         precacheImage(const AssetImage('assets/capas/guardian/cover_commands.jpg'), context),
         precacheImage(const NetworkImage('https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'), context),
       ]);
@@ -131,15 +130,6 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         coverPath: 'assets/capas/guardian/cover_history.jpg',
       ),
       _ModuleItem(
-        title: 'Planos',
-        subtitle: 'Controle de pagamentos e faturas',
-        eyebrow: 'FINANCEIRO',
-        route: '/billing',
-        isPush: true,
-        glowColor: const Color(0xFF10B981), // Verde Esmeralda
-        coverPath: 'assets/capas/guardian/cover_billing.jpg',
-      ),
-      _ModuleItem(
         title: 'Comandos',
         subtitle: 'Envio de comandos e bloqueios',
         eyebrow: 'CONTROLE REMOTO',
@@ -147,6 +137,15 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
         isPush: true,
         glowColor: const Color(0xFFEF4444), // Vermelho Neon
         coverPath: 'assets/capas/guardian/cover_commands.jpg',
+      ),
+      _ModuleItem(
+        title: 'Áreas Seguras',
+        subtitle: 'Cercas eletrônicas e alertas',
+        eyebrow: 'GEOFENCE',
+        route: '/geofences',
+        isPush: true,
+        glowColor: const Color(0xFFF59E0B),
+        coverPath: 'assets/capas/guardian/cover_map.jpg',
       ),
     ];
 
@@ -170,7 +169,7 @@ class _GuardianCommandCenterScreenState extends ConsumerState<GuardianCommandCen
                   child: const GuardianVehicleCarousel(),
                 ),
               ),
-              
+
               SliverPadding(
                 padding: EdgeInsets.only(
                   left: padding,
@@ -361,7 +360,4 @@ class _ModuleItem {
     required this.coverPath,
   });
 }
-
-
-
 

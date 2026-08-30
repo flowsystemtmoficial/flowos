@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/grill_menu_provider.dart';
@@ -7,7 +8,6 @@ import 'dart:ui';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 const _kTextSec = Color(0xFFC5C6C7);
 
 class GrillAddOrderSheet extends ConsumerStatefulWidget {
@@ -181,7 +181,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
                         initiallyExpanded: _searchQuery.isNotEmpty,
-                        iconColor: _kBrasa,
+                        iconColor: grillPrimary(context),
                         collapsedIconColor: _kTextSec,
                         title: Text(
                           categoria,
@@ -232,7 +232,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                     children: [
                                       IconButton(
                                         onPressed: () => _decrement(p.id),
-                                        icon: const Icon(Icons.remove_circle_outline, color: _kBrasa),
+                                        icon: Icon(Icons.remove_circle_outline, color: grillPrimary(context)),
                                       ),
                                       SizedBox(
                                         width: 32,
@@ -248,7 +248,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                       ),
                                       IconButton(
                                         onPressed: () => _increment(p.id),
-                                        icon: const Icon(Icons.add_circle_outline, color: _kBrasa),
+                                        icon: Icon(Icons.add_circle_outline, color: grillPrimary(context)),
                                       ),
                                     ],
                                   ),
@@ -296,8 +296,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                 ElevatedButton(
                   onPressed: total > 0 ? () => _confirmarPedido(produtos) : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _kBrasa,
-                    disabledBackgroundColor: _kBrasa.withValues(alpha: 0.3),
+                    backgroundColor: grillPrimary(context),
+                    disabledBackgroundColor: grillPrimary(context).withValues(alpha: 0.3),
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),

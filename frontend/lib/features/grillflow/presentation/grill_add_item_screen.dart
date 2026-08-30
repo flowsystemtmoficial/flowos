@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +14,6 @@ import 'providers/grill_menu_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 const _kTextSec = Color(0xFFC5C6C7);
 
 class GrillAddItemScreen extends ConsumerStatefulWidget {
@@ -145,7 +145,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                   border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
                 ),
                 child: _isUploading 
-                    ? const Center(child: CircularProgressIndicator(color: _kBrasa))
+                    ? Center(child: CircularProgressIndicator(color: grillPrimary(context)))
                     : _imageUrl != null && _imageUrl!.isNotEmpty
                         ? Image.network(normalizeUrl(_imageUrl), fit: BoxFit.cover)
                         : const Icon(Icons.add_a_photo_outlined, size: 40, color: Colors.white38),
@@ -154,8 +154,8 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
           ),
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-              color: _kBrasa,
+            decoration: BoxDecoration(
+              color: grillPrimary(context),
               shape: BoxShape.circle,
             ),
             child: const Icon(Icons.edit, size: 20, color: Colors.white),
@@ -206,7 +206,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: _kBrasa, width: 1.5),
+                  borderSide: BorderSide(color: grillPrimary(context), width: 1.5),
                 ),
               ),
             ),
@@ -259,7 +259,7 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
                     ),
                   );
                 },
-                loading: () => const Center(child: CircularProgressIndicator(color: _kBrasa)),
+                loading: () => Center(child: CircularProgressIndicator(color: grillPrimary(context))),
                 error: (e, st) => const Text('Erro ao carregar categorias', style: TextStyle(color: Colors.red)),
               ),
             ),
@@ -293,13 +293,13 @@ class _GrillAddItemScreenState extends ConsumerState<GrillAddItemScreen> {
         }
       },
       style: ElevatedButton.styleFrom(
-        backgroundColor: _kBrasa,
+        backgroundColor: grillPrimary(context),
         padding: const EdgeInsets.symmetric(vertical: 18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
         elevation: 8,
-        shadowColor: _kBrasa.withValues(alpha: 0.5),
+        shadowColor: grillPrimary(context).withValues(alpha: 0.5),
       ),
       child: const Text(
         'Salvar Novo Item',

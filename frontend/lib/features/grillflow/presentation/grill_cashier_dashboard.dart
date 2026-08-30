@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -14,7 +15,6 @@ import 'grill_mesa_details_screen.dart';
 // ─── Design Tokens GrillFlow ─────────────────────────────────────────────────
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 const _kTextSec = Color(0xFFC5C6C7);
 
 /// Tela principal do PDV GrillFlow — "Caixa Principal"
@@ -32,20 +32,20 @@ class GrillCashierDashboard extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
           body: pdvAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: _kBrasa),
+          loading: () => Center(
+            child: CircularProgressIndicator(color: grillPrimary(context)),
           ),
           error: (err, stack) => Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, color: _kBrasa, size: 48),
+                Icon(Icons.error_outline, color: grillPrimary(context), size: 48),
                 const SizedBox(height: 16),
                 Text('Erro ao carregar dados: $err',
                     style: const TextStyle(color: Colors.white)),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: _kBrasa),
+                  style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
                   onPressed: () => ref.invalidate(grillPdvProvider),
                   child: const Text('Tentar Novamente', style: TextStyle(color: Colors.white)),
                 )
@@ -224,7 +224,7 @@ class _StatusFilterBarState extends State<_StatusFilterBar> {
           _FilterChip(
             label: 'Pediu Conta ($fechando)',
             isActive: _filter == StatusMesa.fechando,
-            color: _kBrasa,
+            color: grillPrimary(context),
             onTap: () => setState(
                 () => _filter = _filter == StatusMesa.fechando ? null : StatusMesa.fechando),
           ),
@@ -236,7 +236,7 @@ class _StatusFilterBarState extends State<_StatusFilterBar> {
               const SizedBox(width: 12),
               _LegendaDot(cor: const Color(0xFFFFB300), label: 'Ocupada'),
               const SizedBox(width: 12),
-              _LegendaDot(cor: _kBrasa, label: 'Pediu Conta'),
+              _LegendaDot(cor: grillPrimary(context), label: 'Pediu Conta'),
             ],
           ),
         ],
@@ -462,11 +462,11 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: _kBrasa.withValues(alpha: 0.15),
+                        color: grillPrimary(context).withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.payment_outlined,
-                          color: _kBrasa, size: 24),
+                      child: Icon(Icons.payment_outlined,
+                          color: grillPrimary(context), size: 24),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -502,10 +502,10 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: _kBrasa.withValues(alpha: 0.08),
+                    color: grillPrimary(context).withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                        color: _kBrasa.withValues(alpha: 0.2), width: 1),
+                        color: grillPrimary(context).withValues(alpha: 0.2), width: 1),
                   ),
                   child: Row(
                     children: [
@@ -524,8 +524,8 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                       const SizedBox(width: 8),
                       Text(
                         'R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
-                        style: const TextStyle(
-                          color: _kBrasa,
+                        style: TextStyle(
+                          color: grillPrimary(context),
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                         ),
@@ -566,12 +566,12 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                         duration: const Duration(milliseconds: 150),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? _kBrasa.withValues(alpha: 0.15)
+                              ? grillPrimary(context).withValues(alpha: 0.15)
                               : Colors.white.withValues(alpha: 0.04),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: isSelected
-                                ? _kBrasa.withValues(alpha: 0.6)
+                                ? grillPrimary(context).withValues(alpha: 0.6)
                                 : Colors.white.withValues(alpha: 0.08),
                             width: isSelected ? 2 : 1,
                           ),
@@ -580,14 +580,14 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(icon,
-                                color: isSelected ? _kBrasa : _kTextSec,
+                                color: isSelected ? grillPrimary(context) : _kTextSec,
                                 size: 22),
                             const SizedBox(height: 4),
                             Text(
                               label,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: isSelected ? _kBrasa : _kTextSec,
+                                color: isSelected ? grillPrimary(context) : _kTextSec,
                                 fontSize: 10,
                                 fontWeight: isSelected
                                     ? FontWeight.w700
@@ -643,10 +643,10 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                       flex: 2,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _kBrasa,
+                          backgroundColor: grillPrimary(context),
                           foregroundColor: Colors.white,
                           elevation: 8,
-                          shadowColor: _kBrasa.withValues(alpha: 0.5),
+                          shadowColor: grillPrimary(context).withValues(alpha: 0.5),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),

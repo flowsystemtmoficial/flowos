@@ -30,7 +30,7 @@ class LeadsListView extends StatelessWidget {
     if (leads.isEmpty) {
       return const Center(
         child: Text(
-          'Nenhum lead encontrado.\nUse a aba Buscar para importar empresas.',
+          'Nenhum lead encontrado.\nToque na lupa no topo para buscar empresas no Google Maps.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.white54),
         ),

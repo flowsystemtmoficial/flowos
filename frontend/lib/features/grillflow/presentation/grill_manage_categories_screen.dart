@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'providers/grill_menu_provider.dart';
 
-const Color _kBrasa = Color(0xFFFF5A00);
 
 class GrillManageCategoriesScreen extends ConsumerWidget {
   const GrillManageCategoriesScreen({super.key});
@@ -40,7 +40,7 @@ class GrillManageCategoriesScreen extends ConsumerWidget {
                   if (context.mounted) Navigator.pop(context);
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: _kBrasa),
+              style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
               child: const Text('Salvar'),
             ),
           ],
@@ -81,7 +81,7 @@ class GrillManageCategoriesScreen extends ConsumerWidget {
                   if (context.mounted) Navigator.pop(context);
                 }
               },
-              style: ElevatedButton.styleFrom(backgroundColor: _kBrasa),
+              style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
               child: const Text('Salvar'),
             ),
           ],
@@ -136,7 +136,7 @@ class GrillManageCategoriesScreen extends ConsumerWidget {
         title: const Text('Gerenciar Categorias', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: _kBrasa,
+        backgroundColor: grillPrimary(context),
         onPressed: () => _showAddCategoryDialog(context, ref),
         child: const Icon(Icons.add, color: Colors.white),
       ),
@@ -183,7 +183,7 @@ class GrillManageCategoriesScreen extends ConsumerWidget {
             },
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator(color: _kBrasa)),
+        loading: () => Center(child: CircularProgressIndicator(color: grillPrimary(context))),
         error: (e, st) => Center(
           child: Text('Erro ao carregar categorias: $e', style: const TextStyle(color: Colors.red)),
         ),

@@ -22,6 +22,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/url_helper.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/network/convex_client.dart';
+import '../data/tracking_sse_service.dart';
+import 'map/map_marker_animator.dart';
+import 'map/map_markers_controller.dart';
+import 'map/map_camera_controller.dart';
 
 class MapScreen extends ConsumerStatefulWidget {
   final bool isGlobalMap;
@@ -45,77 +49,7 @@ class MapScreen extends ConsumerStatefulWidget {
   ConsumerState<MapScreen> createState() => _MapScreenState();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// _MarkerAnimator — anima suavemente o marcador entre a posição antiga e a nova
-// Inspirado na abordagem do Uber: interpola lat/lng frame a frame via Ticker.
-// ─────────────────────────────────────────────────────────────────────────────
-class _MarkerAnimator {
-  final String trackerId;
-  final TickerProvider vsync;
-  final void Function(String id, LatLng pos) onUpdate;
-
-  AnimationController? _controller;
-  LatLng _currentPos;
-  LatLng _targetPos;
-
-  _MarkerAnimator({
-    required this.trackerId,
-    required this.vsync,
-    required LatLng initialPos,
-    required this.onUpdate,
-  })  : _currentPos = initialPos,
-        _targetPos = initialPos;
-
-  /// Inicia animação da posição atual para [newPos].
-  /// Se uma animação estiver em curso, parte da posição interpolada atual.
-  void animateTo(LatLng newPos) {
-    if ((newPos.latitude - _targetPos.latitude).abs() < 1e-9 &&
-        (newPos.longitude - _targetPos.longitude).abs() < 1e-9) {
-      return; // sem mudança real
-    }
-
-    final LatLng from = _currentPos;
-    _targetPos = newPos;
-
-    _controller?.stop();
-    _controller?.dispose();
-
-    _controller = AnimationController(
-      vsync: vsync,
-      duration: const Duration(milliseconds: 800),
-    );
-
-    final Animation<double> anim = CurvedAnimation(
-      parent: _controller!,
-      curve: Curves.easeInOut,
-    );
-
-    _controller!.addListener(() {
-      final t = anim.value;
-      _currentPos = LatLng(
-        from.latitude + (newPos.latitude - from.latitude) * t,
-        from.longitude + (newPos.longitude - from.longitude) * t,
-      );
-      onUpdate(trackerId, _currentPos);
-    });
-
-    _controller!.forward();
-  }
-
-  LatLng get position => _currentPos;
-
-  void jumpTo(LatLng newPos) {
-    _controller?.stop();
-    _targetPos = newPos;
-    _currentPos = newPos;
-    onUpdate(trackerId, _currentPos);
-  }
-
-  void dispose() {
-    _controller?.stop();
-    _controller?.dispose();
-  }
-}
+// _MarkerAnimator movido para map/map_marker_animator.dart
 
 class _LoginScreenEntrance extends StatelessWidget {
   final Widget child;
@@ -149,9 +83,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   bool _isSending = false;
 
   // ── Controle de movimento da câmera para a Web ─────────────────────────────
-  bool _isCameraMoving = false;
-  bool _pendingMarkerUpdate = false;
-  Set<Marker> _frozenMarkers = {};
+  final MapCameraController _cameraController = MapCameraController();
 
   // ── Throttle de câmera ─────────────────────────────────────────────────────
   // Só recentra o mapa se o rastreador se moveu mais de 15 metros desde o
@@ -162,8 +94,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
   static const double _cameraFollowMinDistanceMeters = 15.0;
 
   // ── Animadores de marcador ────────────────────────────────────────────────
-  // Um _MarkerAnimator por rastreador: anima suavemente lat/lng entre updates.
-  final Map<String, _MarkerAnimator> _animators = {};
+  // Um MapMarkerAnimator por rastreador: anima suavemente lat/lng entre updates.
+  final Map<String, MapMarkerAnimator> _animators = {};
 
   // ── Debounce de câmera ────────────────────────────────────────────────────
   // Garante que animateCamera seja disparado uma única vez por burst de updates.
@@ -181,9 +113,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(trackingPollFastProvider.notifier).state = true;
+      }
+    });
     _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
+  }
+
+  @override
+  void deactivate() {
+    ref.read(trackingPollFastProvider.notifier).state = false;
+    super.deactivate();
   }
 
   Future<void> _sendCommand(TrackerModel tracker, {
@@ -361,8 +304,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   Future<void> _loadCustomMarkers() async {
-    final cyan = await _generateNeonMarker(const Color(0xFF00F0FF));
-    final orange = await _generateNeonMarker(const Color(0xFFFF6B00));
+    final cyan = await MapMarkersController.generateNeonMarker(const Color(0xFF00F0FF));
+    final orange = await MapMarkersController.generateNeonMarker(const Color(0xFFFF6B00));
     if (mounted) {
       setState(() {
         _neonCyanMarker = cyan;
@@ -375,7 +318,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       const defaultUrl = 'assets/MOTOS/broz2016.png';
       if (!_customImageMarkers.containsKey(defaultUrl)) {
         final img = await _loadAssetImage(defaultUrl);
-        final markerIcon = await _generateVehicleMarker(img, const Color(0xFF00F0FF));
+        final markerIcon = await MapMarkersController.generateVehicleMarker(img, const Color(0xFF00F0FF));
         if (mounted) {
           setState(() {
             _customImageMarkers[defaultUrl] = markerIcon;
@@ -635,7 +578,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         image = await _loadNetworkImage(normalizedUrl);
       }
       debugPrint('[CustomMarker] Imagem carregada com sucesso: ${image.width}x${image.height}');
-      final markerIcon = await _generateVehicleMarker(image, color, stoppedDuration: stoppedDuration);
+      final markerIcon = await MapMarkersController.generateVehicleMarker(image, color, stoppedDuration: stoppedDuration);
       image.dispose();
       debugPrint('[CustomMarker] Marcador tático gerado com sucesso.');
       if (mounted) {
@@ -856,7 +799,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       anim.dispose();
     }
     _animators.clear();
-    _frozenMarkers.clear();
+    _cameraController.frozenMarkers = {};
     _mapController?.dispose();
     super.dispose();
   }
@@ -1000,6 +943,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     for (var tracker in trackers) {
       final trackerId = tracker.id;
+
+      if (!tracker.hasGpsSignal) {
+        if (_markers.containsKey(trackerId)) {
+          _markers.remove(trackerId);
+          _animators[trackerId]?.dispose();
+          _animators.remove(trackerId);
+          hasChanges = true;
+        }
+        continue;
+      }
+
       final newPos = LatLng(tracker.latitude, tracker.longitude);
       final color = tracker.ignition ? const Color(0xFF00F0FF) : const Color(0xFFFF6B00);
       BitmapDescriptor expectedIcon;
@@ -1048,18 +1002,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
           },
         );
         // Cria o animator para este rastreador
-        _animators[trackerId] = _MarkerAnimator(
+        _animators[trackerId] = MapMarkerAnimator(
           trackerId: trackerId,
           vsync: this,
           initialPos: newPos,
           onUpdate: (id, pos) {
-            // Chamado a cada frame da animação: atualiza posição do marcador
             if (!mounted) return;
             final existing = _markers[id];
             if (existing == null) return;
             _markers[id] = existing.copyWith(positionParam: pos);
-            if (_isCameraMoving && kIsWeb) {
-              _pendingMarkerUpdate = true;
+            if (_cameraController.isCameraMoving && kIsWeb) {
+              _cameraController.pendingMarkerUpdate = true;
             } else {
               setState(() {});
             }
@@ -1320,7 +1273,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     // Seletor estável para as propriedades de carregamento, erro e vazio.
     // Isso evita rebuilds no widget pai (e no GoogleMap) a cada ping de novas coordenadas.
-    final trackingState = ref.watch(installedTrackingStreamProvider.select((asyncValue) => (
+    final trackingState = ref.watch(mergedTrackingStreamProvider.select((asyncValue) => (
       isLoading: asyncValue.isLoading,
       hasError: asyncValue.hasError,
       error: asyncValue.error,
@@ -1339,7 +1292,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
         });
       }
     } else {
-      final currentTrackers = ref.read(installedTrackingStreamProvider).valueOrNull ?? [];
+      final currentTrackers = ref.read(mergedTrackingStreamProvider).valueOrNull ?? [];
       if (_markers.isEmpty && currentTrackers.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -1352,7 +1305,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     // Flutter: garante que a lógica de side-effect rode pós-frame, de forma segura.
     ref.listen<AsyncValue<List<TrackerModel>>>(
-      installedTrackingStreamProvider,
+      mergedTrackingStreamProvider,
       (_, next) {
         if (widget.overrideTrackers != null) return;
         next.whenData((trackers) {
@@ -1370,7 +1323,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
       (_, next) {
         if (widget.overrideTrackers != null) return;
         next.whenData((stopsList) {
-          final trackers = ref.read(installedTrackingStreamProvider).valueOrNull ?? [];
+          final trackers = ref.read(mergedTrackingStreamProvider).valueOrNull ?? [];
           final currentSelectedId = ref.read(selectedTrackerIdProvider);
           _updateMarkers(trackers, currentSelectedId, stopsList);
         });
@@ -1512,7 +1465,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     }
 
     // Obter o veículo inicial para focar o GoogleMap no boot
-    final trackersList = widget.overrideTrackers ?? ref.read(installedTrackingStreamProvider).valueOrNull ?? [];
+    final trackersList = widget.overrideTrackers ?? ref.read(mergedTrackingStreamProvider).valueOrNull ?? [];
     final initialTracker = trackersList.isNotEmpty
         ? trackersList.firstWhere((t) => t.id == selectedTrackerId, orElse: () => trackersList.first)
         : null;
@@ -1546,9 +1499,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               zoomGesturesEnabled: true,
               rotateGesturesEnabled: true,
               tiltGesturesEnabled: true,
-              markers: (kIsWeb && _isCameraMoving) 
-                  ? _frozenMarkers 
-                  : _markers.values.toSet(),
+              markers: _cameraController.resolveMarkers(_markers.values.toSet()),
               polylines: widget.customPolylines ?? const {},
               zoomControlsEnabled: false,
               myLocationButtonEnabled: false,
@@ -1560,11 +1511,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
               onCameraMoveStarted: () {
                 if (kIsWeb) {
                   setState(() {
-                    _isCameraMoving = true;
-                    _frozenMarkers = _markers.values.toSet();
+                    _cameraController.onCameraMoveStarted(_markers.values.toSet());
                   });
                 } else {
-                  _isCameraMoving = true;
+                  _cameraController.isCameraMoving = true;
                 }
                 if (!_isProgrammaticScroll && _isFollowing) {
                   _isFollowing = false;
@@ -1573,16 +1523,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
               onCameraIdle: () {
                 if (kIsWeb) {
                   setState(() {
-                    _isCameraMoving = false;
-                    _frozenMarkers = {};
-                    if (_pendingMarkerUpdate) {
-                      _pendingMarkerUpdate = false;
-                    }
+                    _cameraController.onCameraIdle(() {
+                      if (mounted) setState(() {});
+                    });
                   });
                 } else {
-                  _isCameraMoving = false;
-                  if (_pendingMarkerUpdate) {
-                    _pendingMarkerUpdate = false;
+                  _cameraController.isCameraMoving = false;
+                  if (_cameraController.pendingMarkerUpdate) {
+                    _cameraController.pendingMarkerUpdate = false;
                     setState(() {});
                   }
                 }
@@ -1739,7 +1687,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
               final currentSelectedId = ref.watch(selectedTrackerIdProvider);
               final trackingVal = widget.overrideTrackers != null
                   ? AsyncValue.data(widget.overrideTrackers!)
-                  : ref.watch(installedTrackingStreamProvider);
+                  : ref.watch(mergedTrackingStreamProvider);
 
               return trackingVal.when(
                 skipError: true,
@@ -1762,8 +1710,43 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
                   return Stack(
                     children: [
+                      // Banner: Sem coordenadas GPS
+                      if (!selectedTracker.hasGpsSignal)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: showCard ? 230 : 32,
+                          child: GlassContainer(
+                            borderRadius: BorderRadius.circular(14),
+                            blurSigma: 10,
+                            mobileWebBgColor: const Color(0xFF1A1D24),
+                            nativeBgColor: const Color(0xFF6B7280).withValues(alpha: 0.95),
+                            border: Border.all(
+                              color: const Color(0xFF6B7280).withValues(alpha: 0.5),
+                              width: 1.0,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: const Row(
+                              children: [
+                                Icon(Icons.gps_off_rounded, size: 15, color: Color(0xFF9CA3AF)),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Sem sinal GPS — aguardando primeira posição do rastreador',
+                                    style: TextStyle(
+                                      color: Color(0xFF9CA3AF),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
                       // Banner: Rastreador sem sinal celular (isSignalLost)
-                      if (isSignalLost && !selectedTracker.isSleeping)
+                      if (isSignalLost && !selectedTracker.isSleeping && selectedTracker.hasGpsSignal)
                         Positioned(
                           left: 16,
                           right: 16,

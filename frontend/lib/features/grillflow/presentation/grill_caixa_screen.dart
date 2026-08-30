@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -6,7 +7,6 @@ import 'package:intl/intl.dart';
 import '../../../../core/widgets/flow_header.dart';
 import 'providers/grill_caixa_provider.dart';
 
-const _kBrasa = Color(0xFFFF4500);
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
 const _kTextSec = Color(0xFFC5C6C7);
@@ -37,11 +37,11 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
             TextField(
               controller: nomeController,
               style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Quem está abrindo o caixa?',
                 labelStyle: TextStyle(color: _kTextSec),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kTextSec)),
-                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kBrasa)),
+                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: grillPrimary(context))),
               ),
             ),
             const SizedBox(height: 16),
@@ -49,11 +49,11 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
               controller: valorController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Fundo de Caixa (R\$)',
                 labelStyle: TextStyle(color: _kTextSec),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kTextSec)),
-                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: _kBrasa)),
+                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: grillPrimary(context))),
               ),
             ),
           ],
@@ -64,7 +64,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
             child: const Text('Cancelar', style: TextStyle(color: _kTextSec)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: _kBrasa),
+            style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Confirmar', style: TextStyle(color: Colors.white)),
           ),
@@ -152,7 +152,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
               }
               return _buildCaixaAberto(caixa);
             },
-            loading: () => const Center(child: CircularProgressIndicator(color: _kBrasa)),
+            loading: () => Center(child: CircularProgressIndicator(color: grillPrimary(context))),
             error: (err, stack) => Center(child: Text('Erro: $err', style: const TextStyle(color: Colors.red))),
           ),
         ),
@@ -186,7 +186,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
             ),
             const SizedBox(height: 32),
             _isLoading
-                ? const CircularProgressIndicator(color: _kBrasa)
+                ? CircularProgressIndicator(color: grillPrimary(context))
                 : ElevatedButton.icon(
                     onPressed: _abrirCaixa,
                     icon: const Icon(Icons.lock_open, color: Colors.white),
@@ -302,7 +302,7 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
         
         // Botão de Fechar
         _isLoading
-            ? const Center(child: CircularProgressIndicator(color: _kBrasa))
+            ? Center(child: CircularProgressIndicator(color: grillPrimary(context)))
             : ElevatedButton.icon(
                 onPressed: () => _fecharCaixa(caixa.id),
                 icon: const Icon(Icons.lock, color: Colors.white),

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,8 +10,6 @@ import 'providers/grill_reports_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 
 class GrillReportsScreen extends ConsumerWidget {
   const GrillReportsScreen({super.key});
@@ -18,6 +17,8 @@ class GrillReportsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final reportsAsync = ref.watch(grillReportsProvider);
+    final primary = grillPrimary(context);
+    final secondary = grillSecondary(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const FlowHeader(
@@ -33,15 +34,15 @@ class GrillReportsScreen extends ConsumerWidget {
             children: [
               _buildKpiRow(data),
               const SizedBox(height: 24),
-              _buildSalesChart(data),
+              _buildSalesChart(data, primary, secondary),
               const SizedBox(height: 24),
-              _buildCategoryChart(data),
+              _buildCategoryChart(data, primary, secondary),
               const SizedBox(height: 120),
             ],
           ),
         ),
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: _kBrasa),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: primary),
         ),
         error: (err, stack) => Center(
           child: Text('Erro ao carregar dados: $err', style: const TextStyle(color: Colors.white)),
@@ -150,7 +151,7 @@ class GrillReportsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildSalesChart(StrategicData data) {
+  Widget _buildSalesChart(StrategicData data, Color primary, Color secondary) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -238,14 +239,14 @@ class GrillReportsScreen extends ConsumerWidget {
                             FlSpot(i.toDouble(), data.salesByHour[i]),
                         ],
                         isCurved: true,
-                        gradient: const LinearGradient(colors: [_kAmbar, _kBrasa]),
+                        gradient: LinearGradient(colors: [secondary, primary]),
                         barWidth: 4,
                         isStrokeCapRound: true,
                         dotData: const FlDotData(show: false),
                         belowBarData: BarAreaData(
                           show: true,
                           gradient: LinearGradient(
-                            colors: [_kAmbar.withValues(alpha: 0.3), _kBrasa.withValues(alpha: 0.0)],
+                            colors: [secondary.withValues(alpha: 0.3), primary.withValues(alpha: 0.0)],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ),
@@ -262,7 +263,7 @@ class GrillReportsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildCategoryChart(StrategicData data) {
+  Widget _buildCategoryChart(StrategicData data, Color primary, Color secondary) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -302,7 +303,7 @@ class GrillReportsScreen extends ConsumerWidget {
                                 sections: [
                                   if (data.categoryCarnes > 0)
                                     PieChartSectionData(
-                                      color: _kBrasa,
+                                      color: primary,
                                       value: data.categoryCarnes,
                                       title: '${(data.categoryCarnes / data.totalRevenue * 100).toStringAsFixed(0)}%',
                                       radius: 50,
@@ -310,7 +311,7 @@ class GrillReportsScreen extends ConsumerWidget {
                                     ),
                                   if (data.categoryBebidas > 0)
                                     PieChartSectionData(
-                                      color: _kAmbar,
+                                      color: secondary,
                                       value: data.categoryBebidas,
                                       title: '${(data.categoryBebidas / data.totalRevenue * 100).toStringAsFixed(0)}%',
                                       radius: 45,
@@ -328,17 +329,17 @@ class GrillReportsScreen extends ConsumerWidget {
                               ),
                             ),
                     ),
-                    const Expanded(
+                    Expanded(
                       flex: 1,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _Indicator(color: _kBrasa, text: 'Carnes'),
-                          SizedBox(height: 8),
-                          _Indicator(color: _kAmbar, text: 'Bebidas'),
-                          SizedBox(height: 8),
-                          _Indicator(color: Colors.blueAccent, text: 'Extras'),
+                          _Indicator(color: primary, text: 'Carnes'),
+                          const SizedBox(height: 8),
+                          _Indicator(color: secondary, text: 'Bebidas'),
+                          const SizedBox(height: 8),
+                          const _Indicator(color: Colors.blueAccent, text: 'Extras'),
                         ],
                       ),
                     ),

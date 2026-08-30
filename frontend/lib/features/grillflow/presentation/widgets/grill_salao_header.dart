@@ -1,10 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../grill_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 const _kTextSec = Color(0xFFC5C6C7);
 const _kSurface = Color(0xFF1F2833);
 const _kSurfaceHigh = Color(0xFF2A3644);
@@ -57,15 +56,15 @@ class GrillSalaoHeader extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [_kBrasa, Color(0xFFFF6B35)],
+                  gradient: LinearGradient(
+                    colors: [grillPrimary(context), Color(0xFFFF6B35)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: _kBrasa.withValues(alpha: 0.4),
+                      color: grillPrimary(context).withValues(alpha: 0.4),
                       blurRadius: 10,
                       spreadRadius: 0,
                     ),
@@ -110,14 +109,14 @@ class GrillSalaoHeader extends StatelessWidget {
                 _QuickKpi(
                   label: 'Faturamento do Dia',
                   value: _currencyFormat.format(faturamentoDia),
-                  valueColor: _kBrasa,
+                  valueColor: grillPrimary(context),
                   icon: Icons.trending_up,
                 ),
                 const SizedBox(width: 16),
                 _QuickKpi(
                   label: 'Mesas Ativas',
                   value: '$mesasOcupadas / $totalMesas',
-                  valueColor: _kAmbar,
+                  valueColor: grillSecondary(context),
                   icon: Icons.people_alt_outlined,
                 ),
                 const SizedBox(width: 16),
@@ -125,7 +124,7 @@ class GrillSalaoHeader extends StatelessWidget {
                   label: 'Aguard. Pagamento',
                   value: mesasFechando.toString(),
                   valueColor:
-                      mesasFechando > 0 ? _kBrasa : Colors.green.shade400,
+                      mesasFechando > 0 ? grillPrimary(context) : Colors.green.shade400,
                   icon: Icons.receipt_long_outlined,
                 ),
                 const SizedBox(width: 16),

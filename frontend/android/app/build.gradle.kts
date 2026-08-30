@@ -51,7 +51,7 @@ android {
     productFlavors {
         create("grillflow") {
             dimension = "product"
-            applicationIdSuffix = ".grillflow"
+            applicationId = System.getenv("PACKAGE_ID") ?: "com.example.flow_os.grillflow"
         }
         create("barberflow") {
             dimension = "product"

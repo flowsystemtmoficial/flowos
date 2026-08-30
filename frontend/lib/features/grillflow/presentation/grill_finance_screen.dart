@@ -1,5 +1,6 @@
 import 'dart:ui' as dart_ui;
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
@@ -11,8 +12,6 @@ import 'providers/grill_finance_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 const _kGreen = Color(0xFF00E676);
 
 class GrillFinanceScreen extends ConsumerStatefulWidget {

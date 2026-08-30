@@ -78,9 +78,9 @@ class _GuardianSupportScreenState
           'No plano atual, o histórico completo de rotas é armazenado por 30 dias. Você pode exportar relatórios em PDF na tela de Histórico a qualquer momento dentro desse período.',
     ),
     _FaqItem(
-      question: 'Recebi um alerta de cerca eletrônica. O que faço?',
+      question: 'O que são áreas seguras (cerca eletrônica)?',
       answer:
-          'O alerta de geofence indica que o veículo entrou ou saiu de uma área configurada. Acesse o Mapa para verificar a posição atual. Se for uma movimentação não autorizada, use o comando de bloqueio e entre em contato com nossa equipe.',
+          'Em breve você poderá configurar áreas seguras no mapa para receber alertas quando o veículo entrar ou sair de uma região. Acesse Mapa → Áreas Seguras para criar cercas personalizadas. Enquanto isso, use os alertas de ignição e velocidade no painel principal.',
     ),
     _FaqItem(
       question: 'Como adicionar um novo veículo à minha conta?',

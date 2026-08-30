@@ -34,6 +34,7 @@ model GtClient {
   contractVersion    String?   @map("contract_version") @db.VarChar(50)
   contractIpAddress  String?   @map("contract_ip_address") @db.VarChar(45)
   contractUserAgent  String?   @map("contract_user_agent") @db.Text
+  historyRetentionDays Int?    @default(7) @map("history_retention_days")
 
   vehicles      GtVehicle[]
   subscriptions GtSubscription[]
@@ -53,6 +54,8 @@ model GtVehicle {
   year            Int
   imageUrl        String?      @map("image_url") @db.VarChar(512)
   color           String?      @db.VarChar(50)
+  speedLimitKmh   Int?         @default(120) @map("speed_limit_kmh")
+  historyRetentionDays Int?    @default(7) @map("history_retention_days")
   chassisNumber   String?      @map("chassis_number") @db.VarChar(50)
   engineNumber    String?      @map("engine_number") @db.VarChar(50)
   vehicleType     VehicleType  @map("vehicle_type")
@@ -72,6 +75,7 @@ model GtVehicle {
   trips         GtTrip[]
   alerts        GtAlert[]
   subscriptions GtSubscription[]
+  geofences     GtGeofence[]
 
   @@index([clientId])
   @@index([status])
@@ -183,6 +187,24 @@ model GtCommand {
   @@index([trackerId, status])  // Query crítica: buscar pendentes por IMEI
   @@index([status])
   @@map("gt_commands")
+}
+
+// ── Geofences (Cercas eletrônicas) ────────────────────────────────────────────
+model GtGeofence {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  vehicleId    String   @map("vehicle_id") @db.Uuid
+  name         String   @db.VarChar(100)
+  active       Boolean  @default(true)
+  notifyEnter  Boolean  @default(true) @map("notify_enter")
+  notifyExit   Boolean  @default(true) @map("notify_exit")
+  lastState    String   @default("unknown") @map("last_state") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  vehicle GtVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId])
+  @@map("gt_geofences")
 }
 
 // ── Alertas ───────────────────────────────────────────────────────────────────

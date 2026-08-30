@@ -35,6 +35,8 @@ source "${ROOT_DIR}/scripts/lib/apk_downloads.sh"
 source "${ROOT_DIR}/scripts/lib/vercel.sh"
 # shellcheck source=scripts/lib/fitflow.sh
 source "${ROOT_DIR}/scripts/lib/fitflow.sh"
+# shellcheck source=scripts/lib/grillflow.sh
+source "${ROOT_DIR}/scripts/lib/grillflow.sh"
 # shellcheck source=scripts/lib/cli.sh
 source "${ROOT_DIR}/scripts/lib/cli.sh"
 

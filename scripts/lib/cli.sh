@@ -26,6 +26,10 @@ FitFlow white label:
   ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
   ./run.sh fitflow wl-apk -s <slug> [--backend local|vps]
 
+GrillFlow white label:
+  ./run.sh grillflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
+  ./run.sh grillflow wl-apk -s <slug> [--backend local|vps]
+
 Opções:
   -y, --yes              Modo não-interativo (confirmações padrão: não)
   -s, --slug <slug>      Slug da organização FitFlow
@@ -137,6 +141,16 @@ run_cli_mode() {
           build_app_aab tracker
           return $?
           ;;
+        emulate)
+          [ "$CLI_MODULE" = "grillflow" ] || { echo -e "${RED}emulate WL só disponível para grillflow via ./run.sh grillflow emulate${NC}"; return 1; }
+          long_running=true
+          grillflow_emulate_whitelabel
+          ;;
+        wl-apk)
+          [ "$CLI_MODULE" = "grillflow" ] || { echo -e "${RED}wl-apk só disponível para grillflow.${NC}"; return 1; }
+          grillflow_build_whitelabel_apk
+          return $?
+          ;;
         *) echo -e "${RED}Ação inválida: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
       ;;
@@ -214,6 +228,7 @@ run_module_menu() {
   local title=${APP_NAME[$module]}
   local max_opt=2
   [ "$module" = "tracker" ] && max_opt=3
+  [ "$module" = "grillflow" ] && max_opt=4
 
   clear
   echo -e "\n${BG_CYAN}${BOLD}           ${title}           ${NC}\n"
@@ -221,6 +236,10 @@ run_module_menu() {
   echo -e "  ${CYAN}[2]${NC} 📦 Build APK"
   if [ "$module" = "tracker" ]; then
     echo -e "  ${CYAN}[3]${NC} 📦 Build AAB"
+  fi
+  if [ "$module" = "grillflow" ]; then
+    echo -e "  ${CYAN}[3]${NC} 🏷️  Build APK white label"
+    echo -e "  ${CYAN}[4]${NC} ⚡ Emular white label"
   fi
   echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
 
@@ -231,8 +250,17 @@ run_module_menu() {
     1) run_app_module "$module"; break ;;
     2) build_app_apk "$module" ;;
     3)
-      [ "$module" = "tracker" ] && build_app_aab tracker
-      [ "$module" != "tracker" ] && { echo -e "${RED}Opção inválida.${NC}"; sleep 1; }
+      if [ "$module" = "tracker" ]; then
+        build_app_aab tracker
+      elif [ "$module" = "grillflow" ]; then
+        grillflow_build_whitelabel_apk
+      else
+        echo -e "${RED}Opção inválida.${NC}"; sleep 1
+      fi
+      ;;
+    4)
+      [ "$module" = "grillflow" ] && grillflow_emulate_whitelabel
+      [ "$module" != "grillflow" ] && { echo -e "${RED}Opção inválida.${NC}"; sleep 1; }
       ;;
     0) ;;
     *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;

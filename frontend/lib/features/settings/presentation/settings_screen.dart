@@ -65,6 +65,14 @@ class SettingsScreen extends ConsumerWidget {
           glowColor: const Color(0xFF00F0FF),
         ),
         _ModuleInfo(
+          title: 'Planos',
+          subtitle: 'Controle de pagamentos e faturas',
+          eyebrow: 'FINANCEIRO',
+          coverPath: 'assets/capas/guardian/cover_billing.jpg',
+          route: '/billing',
+          glowColor: const Color(0xFF10B981),
+        ),
+        _ModuleInfo(
           title: 'Preferências',
           subtitle: 'Notificações e ajustes de app',
           eyebrow: 'SISTEMA',

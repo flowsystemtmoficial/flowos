@@ -1066,6 +1066,8 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                 const SizedBox(height: 12),
                 _buildTelemetryHUD(tracker),
 
+                if (tracker.vehicleId != null) _buildCommandHistory(tracker.vehicleId!),
+
                 // SEÇÃO 1: SEGURANÇA (BLOQUEIO CENTRAL DE BOTÃO REDONDO)
                 _buildCentralBlockButton(tracker),
 
@@ -1085,6 +1087,83 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildCommandHistory(String vehicleId) {
+    final commandsAsync = ref.watch(vehicleCommandsProvider(vehicleId));
+
+    Color statusColor(String status) {
+      switch (status) {
+        case 'confirmed':
+          return const Color(0xFF10B981);
+        case 'failed':
+          return const Color(0xFFEF4444);
+        case 'pending':
+          return const Color(0xFFF59E0B);
+        default:
+          return Colors.white38;
+      }
+    }
+
+    String statusLabel(String status) {
+      switch (status) {
+        case 'confirmed':
+          return 'Confirmado';
+        case 'failed':
+          return 'Falhou';
+        case 'pending':
+          return 'Pendente';
+        case 'cancelled':
+          return 'Cancelado';
+        default:
+          return status;
+      }
+    }
+
+    return commandsAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (commands) {
+        if (commands.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ÚLTIMOS COMANDOS',
+                style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1),
+              ),
+              const SizedBox(height: 8),
+              ...commands.map((cmd) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(cmd.label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: statusColor(cmd.status).withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: statusColor(cmd.status).withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          statusLabel(cmd.status),
+                          style: TextStyle(color: statusColor(cmd.status), fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        );
+      },
     );
   }
 

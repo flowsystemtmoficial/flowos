@@ -5,6 +5,7 @@
 import pg from 'pg';
 import dotenv from 'dotenv';
 import admin from 'firebase-admin';
+import { emitTrackerUpdate } from './tracker_sse.js';
 
 dotenv.config();
 
@@ -86,6 +87,94 @@ export async function savePlanningDataPg(jsonData) {
 }
 
 // ── Funções de Alto Nível ─────────────────────────────────────────────────────
+
+async function insertAlert(client, { vehicleId, trackerId, alertType, severity, message, latitude, longitude, speed }) {
+  await client.query(
+    `INSERT INTO gt_alerts (
+      id, vehicle_id, tracker_id, alert_type, severity, message,
+      latitude, longitude, speed, acknowledged, created_at
+    ) VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, false, NOW())`,
+    [vehicleId, trackerId, alertType, severity, message, latitude, longitude, speed]
+  );
+  sendPushNotification(vehicleId, message, message);
+}
+
+async function checkSpeedAlert(client, vehicleId, trackerId, speed, latitude, longitude) {
+  if (!vehicleId || speed <= 0) return;
+  const limitRes = await client.query(
+    'SELECT speed_limit_kmh FROM gt_vehicles WHERE id = $1',
+    [vehicleId]
+  );
+  const speedLimit = limitRes.rows[0]?.speed_limit_kmh ?? 120;
+  if (speed <= speedLimit) return;
+
+  const recentRes = await client.query(
+    `SELECT id FROM gt_alerts
+     WHERE vehicle_id = $1 AND alert_type = 'speed_exceeded'
+       AND created_at > NOW() - INTERVAL '5 minutes'
+     LIMIT 1`,
+    [vehicleId]
+  );
+  if (recentRes.rows.length > 0) return;
+
+  const message = `Velocidade excessiva: ${Math.round(speed)} km/h (limite ${speedLimit} km/h)`;
+  await insertAlert(client, {
+    vehicleId, trackerId,
+    alertType: 'speed_exceeded',
+    severity: 'warning',
+    message, latitude, longitude, speed,
+  });
+  console.log(`[Alerts] ⚡ Alerta de velocidade para veículo ${vehicleId}: ${speed} km/h`);
+}
+
+async function checkGeofencesPg(client, vehicleId, trackerId, latitude, longitude, speed) {
+  if (!vehicleId) return;
+  const fencesRes = await client.query(
+    `SELECT id, name, notify_enter, notify_exit, last_state
+     FROM gt_geofences
+     WHERE vehicle_id = $1 AND active = true`,
+    [vehicleId]
+  );
+  if (fencesRes.rows.length === 0) return;
+
+  for (const fence of fencesRes.rows) {
+    const insideRes = await client.query(
+      `SELECT ST_Contains(geometry, ST_SetSRID(ST_MakePoint($1, $2), 4326)) AS inside
+       FROM gt_geofences WHERE id = $3`,
+      [longitude, latitude, fence.id]
+    );
+    const isInside = insideRes.rows[0]?.inside === true;
+    const prevState = fence.last_state || 'unknown';
+    const newState = isInside ? 'inside' : 'outside';
+
+    if (prevState !== 'unknown' && prevState !== newState) {
+      if (newState === 'inside' && fence.notify_enter) {
+        const msg = `Entrada na área "${fence.name}"`;
+        await insertAlert(client, {
+          vehicleId, trackerId,
+          alertType: 'geofence_enter',
+          severity: 'info',
+          message: msg, latitude, longitude, speed,
+        });
+      } else if (newState === 'outside' && fence.notify_exit) {
+        const msg = `Saída da área "${fence.name}"`;
+        await insertAlert(client, {
+          vehicleId, trackerId,
+          alertType: 'geofence_exit',
+          severity: 'warning',
+          message: msg, latitude, longitude, speed,
+        });
+      }
+    }
+
+    if (prevState !== newState) {
+      await client.query(
+        'UPDATE gt_geofences SET last_state = $1, updated_at = NOW() WHERE id = $2',
+        [newState, fence.id]
+      );
+    }
+  }
+}
 
 /**
  * Envia uma notificação push via FCM para o tópico do veículo.
@@ -214,9 +303,27 @@ export async function reportPositionPg(imei, latitude, longitude, speed, ignitio
 
       // 4. Lógica de Viagens/Rotas (migrada do Convex)
       await updateTripLogic(client, tracker, vehicleId, trackerId, latitude, longitude, speed, ignition, pingTime);
+
+      await checkSpeedAlert(client, vehicleId, trackerId, speed, latitude, longitude);
+      await checkGeofencesPg(client, vehicleId, trackerId, latitude, longitude, speed);
     }
 
     await client.query('COMMIT');
+
+    if (vehicleId) {
+      emitTrackerUpdate(vehicleId, {
+        vehicleId,
+        trackerId,
+        latitude,
+        longitude,
+        speed,
+        ignition,
+        batteryLevel,
+        signalStrength,
+        timestamp: now.getTime(),
+      });
+    }
+
     return { success: true, trackerId, vehicleId };
 
   } catch (err) {
@@ -250,6 +357,67 @@ export async function setTrackerOfflinePg(imei) {
   } catch (err) {
     console.error('[DB] setTrackerOfflinePg error:', err.message);
     throw err;
+  }
+}
+
+/**
+ * Alertas periódicos do watchdog: bateria baixa e sinal perdido prolongado.
+ */
+export async function runWatchdogAlertsPg() {
+  try {
+    const lowBatteryRes = await pool.query(
+      `SELECT t.id AS tracker_id, t.vehicle_id, t.battery_level,
+              t.last_latitude, t.last_longitude, t.last_speed
+       FROM gt_trackers t
+       WHERE t.vehicle_id IS NOT NULL
+         AND t.battery_level IS NOT NULL
+         AND t.battery_level < 20
+         AND NOT EXISTS (
+           SELECT 1 FROM gt_alerts a
+           WHERE a.tracker_id = t.id AND a.alert_type = 'low_battery'
+             AND a.created_at > NOW() - INTERVAL '1 hour'
+         )`
+    );
+    for (const row of lowBatteryRes.rows) {
+      await pool.query(
+        `INSERT INTO gt_alerts (id, vehicle_id, tracker_id, alert_type, severity, message, latitude, longitude, speed, acknowledged, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, 'low_battery', 'warning', $3, $4, $5, $6, false, NOW())`,
+        [
+          row.vehicle_id, row.tracker_id,
+          `Bateria baixa: ${row.battery_level}%`,
+          row.last_latitude, row.last_longitude, row.last_speed || 0,
+        ]
+      );
+      sendPushNotification(row.vehicle_id, 'Bateria baixa', `Bateria do rastreador em ${row.battery_level}%`);
+    }
+
+    const signalLostRes = await pool.query(
+      `SELECT t.id AS tracker_id, t.vehicle_id, t.last_latitude, t.last_longitude, t.last_speed
+       FROM gt_trackers t
+       WHERE t.vehicle_id IS NOT NULL
+         AND t.status = 'offline'
+         AND t.last_ignition = true
+         AND t.last_seen_at < NOW() - INTERVAL '30 minutes'
+         AND NOT EXISTS (
+           SELECT 1 FROM gt_alerts a
+           WHERE a.tracker_id = t.id AND a.alert_type = 'signal_lost'
+             AND a.created_at > NOW() - INTERVAL '1 hour'
+         )`
+    );
+    for (const row of signalLostRes.rows) {
+      await pool.query(
+        `INSERT INTO gt_alerts (id, vehicle_id, tracker_id, alert_type, severity, message, latitude, longitude, speed, acknowledged, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, 'signal_lost', 'critical', $3, $4, $5, $6, false, NOW())`,
+        [
+          row.vehicle_id, row.tracker_id,
+          'Sinal perdido — veículo com ignição ligada sem comunicação',
+          row.last_latitude, row.last_longitude, row.last_speed || 0,
+        ]
+      );
+      sendPushNotification(row.vehicle_id, 'Sinal perdido', 'Rastreador sem comunicação há mais de 30 minutos');
+    }
+  } catch (err) {
+    console.error('[DB] runWatchdogAlertsPg error:', err.message);
   }
 }
 

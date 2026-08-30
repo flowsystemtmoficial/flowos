@@ -12,6 +12,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/widgets/flow_logo.dart';
 import '../../../fitflow/core/config/client_config.dart';
+import '../../../grillflow/core/config/client_config.dart' as grill_config;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -232,9 +233,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (_emailExists == false) {
       setState(() {
-        final appName = config.flavor == Flavor.fitflow && ClientConfig.appName.isNotEmpty
-            ? ClientConfig.appName
-            : (config.flavor == Flavor.tracker ? 'Sentinela GPS' : 'sistema');
+        final appName = _resolveAppName(config);
         _errorMsg = 'Este e-mail não está cadastrado no $appName.';
       });
       return;
@@ -345,10 +344,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  String _resolveAppName(AppConfig config) {
+    if (config.flavor == Flavor.fitflow && ClientConfig.appName.isNotEmpty) {
+      return ClientConfig.appName;
+    }
+    if (config.flavor == Flavor.grillflow && grill_config.ClientConfig.isCustomClient) {
+      return grill_config.ClientConfig.appName;
+    }
+    if (config.flavor == Flavor.tracker) return 'Sentinela GPS';
+    if (config.flavor == Flavor.grillflow) return 'GrillFlow';
+    return 'sistema';
+  }
+
   Widget _buildLogo(AppConfig config, {double size = 80}) {
-    if (config.flavor == Flavor.fitflow && ClientConfig.logoUrl.isNotEmpty) {
+    final logoUrl = config.flavor == Flavor.fitflow
+        ? ClientConfig.logoUrl
+        : (config.flavor == Flavor.grillflow ? grill_config.ClientConfig.logoUrl : '');
+    if (logoUrl.isNotEmpty) {
       return Image.network(
-        ClientConfig.logoUrl,
+        logoUrl,
         width: size,
         height: size,
         fit: BoxFit.contain,
@@ -428,7 +442,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             if (_emailExists == false && !_emailChecking) ...[
               const SizedBox(height: 8),
               Text(
-                'E-mail não encontrado no ${config.flavor == Flavor.fitflow && ClientConfig.appName.isNotEmpty ? ClientConfig.appName : (config.flavor == Flavor.tracker ? "Sentinela GPS" : "sistema")}.',
+                'E-mail não encontrado no ${_resolveAppName(config)}.',
                 style: const TextStyle(color: Colors.redAccent, fontSize: 12),
                 textAlign: TextAlign.center,
               ),
@@ -1174,8 +1188,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Widget _buildPremiumOverlay(AppConfig config) {
-    final title = config.flavor == Flavor.grillflow 
-      ? 'GRILL FLOW' 
+    final title = config.flavor == Flavor.grillflow
+      ? (grill_config.ClientConfig.isCustomClient
+          ? grill_config.ClientConfig.appName.toUpperCase()
+          : 'GRILL FLOW')
       : (config.flavor == Flavor.tracker 
           ? 'SENTINELA GPS' 
           : (config.flavor == Flavor.flowos 

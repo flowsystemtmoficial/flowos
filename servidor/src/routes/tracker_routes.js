@@ -4,6 +4,43 @@ import { registerImeiInTraccar } from '../traccar_commands.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 import { sendSmsGateway } from '../sms_helpers.js';
 
+async function getHistoryRetentionDays(vehicleId) {
+  try {
+    const res = await pool.query(
+      `SELECT COALESCE(v.history_retention_days, c.history_retention_days, 7) AS days
+       FROM gt_vehicles v
+       LEFT JOIN gt_clients c ON v.client_id = c.id
+       WHERE v.id = $1`,
+      [vehicleId]
+    );
+    if (res.rows.length > 0) {
+      return Math.max(1, Math.min(365, parseInt(res.rows[0].days, 10) || 7));
+    }
+  } catch (e) {
+    console.warn('[Tracker] getHistoryRetentionDays fallback:', e.message);
+  }
+  return 7;
+}
+
+async function assertVehicleAccess(req, vehicleId) {
+  const email = await getUserEmailFromRequest(req);
+  if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
+  const isAdmin = await isTrackerAdmin(email);
+  if (isAdmin) return email;
+  const checkRes = await pool.query(
+    `SELECT v.id FROM gt_vehicles v
+     JOIN gt_clients c ON v.client_id = c.id
+     WHERE v.id = $1 AND LOWER(c.email) = LOWER($2)`,
+    [vehicleId, email]
+  );
+  if (checkRes.rows.length === 0) {
+    const err = new Error('Não autorizado.');
+    err.statusCode = 403;
+    throw err;
+  }
+  return email;
+}
+
 export const trackerQueries = {
   'system:getVpsMetrics': async (req, args) => {
     // Importado e retornado dinamicamente
@@ -16,6 +53,22 @@ export const trackerQueries = {
     const host = req.headers.host || '167.172.136.42:4000';
     const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const baseUrl = `${protocol}://${host}`;
+    const envMapsKey = process.env.GOOGLE_MAPS_API_KEY || null;
+
+    const buildConfig = (row) => ({
+      _id: row?.ecosystem ?? ecosystem,
+      ecosystem: row?.ecosystem ?? ecosystem,
+      convexUrl: row?.convex_url || baseUrl,
+      googleMapsKey: row?.google_maps_key || envMapsKey || null,
+      logoUrl: row?.logo_url ?? null,
+      videoUrl: row?.video_url ?? null,
+      primaryColor: row?.primary_color ?? null,
+      monthlyPrice: row?.monthly_price != null ? parseFloat(row.monthly_price) : null,
+      setupFee: row?.setup_fee != null ? parseFloat(row.setup_fee) : null,
+      marginPercent: row?.margin_percent != null ? parseFloat(row.margin_percent) : null,
+      agendaOsFeatures: row?.agenda_os_features ?? null,
+      updatedAt: row?.updated_at ? row.updated_at.getTime() : Date.now(),
+    });
 
     try {
       const result = await pool.query(
@@ -23,47 +76,20 @@ export const trackerQueries = {
         [ecosystem]
       );
       if (result.rows.length > 0) {
-        const row = result.rows[0];
-        return {
-          _id: row.ecosystem,
-          ecosystem: row.ecosystem,
-          convexUrl: row.convex_url || baseUrl,
-          googleMapsKey: row.google_maps_key || "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
-          logoUrl: row.logo_url,
-          videoUrl: row.video_url,
-          primaryColor: row.primary_color || null,
-          monthlyPrice: row.monthly_price != null ? parseFloat(row.monthly_price) : null,
-          setupFee: row.setup_fee != null ? parseFloat(row.setup_fee) : null,
-          marginPercent: row.margin_percent != null ? parseFloat(row.margin_percent) : null,
-          agendaOsFeatures: row.agenda_os_features || null,
-          updatedAt: row.updated_at.getTime()
-        };
-      } else {
-        return {
-          _id: ecosystem,
-          ecosystem: ecosystem,
-          convexUrl: baseUrl,
-          googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
-          logoUrl: null,
-          videoUrl: null,
-          primaryColor: null,
-          agendaOsFeatures: null,
-          updatedAt: Date.now()
-        };
+        const config = buildConfig(result.rows[0]);
+        if (!config.googleMapsKey) {
+          console.warn(`[Config] googleMapsKey ausente para ecosystem=${ecosystem}. Configure ecosystem_configs ou GOOGLE_MAPS_API_KEY.`);
+        }
+        return config;
       }
+      const fallback = buildConfig(null);
+      if (!fallback.googleMapsKey) {
+        console.warn(`[Config] googleMapsKey ausente para ecosystem=${ecosystem}. Configure ecosystem_configs ou GOOGLE_MAPS_API_KEY.`);
+      }
+      return fallback;
     } catch (e) {
       console.error('[Convex Emu] Erro ao buscar config:', e.message);
-      return {
-        _id: ecosystem,
-        ecosystem: ecosystem,
-        convexUrl: baseUrl,
-        googleMapsKey: "AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA",
-        logoUrl: null,
-        videoUrl: null,
-        primaryColor: null,
-        agendaOsFeatures: null,
-        updatedAt: Date.now()
-      };
+      return buildConfig(null);
     }
   },
 
@@ -146,6 +172,39 @@ export const trackerQueries = {
   'gt_commands:get': async (req, args) => {
     const result = await pool.query('SELECT * FROM gt_commands WHERE id = $1', [args.id]);
     return result.rows.length > 0 ? toConvex(result.rows[0]) : null;
+  },
+
+  'gt_commands:listByVehicle': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) { const err = new Error('Não autenticado.'); err.statusCode = 401; throw err; }
+
+    const { vehicleId, limit = 5 } = args;
+    if (!vehicleId) return [];
+
+    const isAdmin = await isTrackerAdmin(email);
+    if (!isAdmin) {
+      const checkRes = await pool.query(
+        `SELECT v.id FROM gt_vehicles v
+         JOIN gt_clients c ON v.client_id = c.id
+         WHERE v.id = $1 AND LOWER(c.email) = LOWER($2)`,
+        [vehicleId, email]
+      );
+      if (checkRes.rows.length === 0) {
+        const err = new Error('Não autorizado.');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
+    const result = await pool.query(
+      `SELECT c.* FROM gt_commands c
+       INNER JOIN gt_trackers t ON c.tracker_id = t.id
+       WHERE t.vehicle_id = $1
+       ORDER BY c.created_at DESC
+       LIMIT $2`,
+      [vehicleId, Math.min(limit, 20)]
+    );
+    return result.rows.map(row => toConvex(row));
   },
 
   'gt_vehicles:list': async (req, args) => {
@@ -253,8 +312,9 @@ export const trackerQueries = {
   },
 
   'gt_trips:listByVehicle': async (req, args) => {
+    const retentionDays = await getHistoryRetentionDays(args.vehicleId);
     const limitDate = new Date();
-    limitDate.setDate(limitDate.getDate() - 7);
+    limitDate.setDate(limitDate.getDate() - retentionDays);
     const result = await pool.query(
       'SELECT * FROM gt_trips WHERE vehicle_id = $1 AND start_time >= $2 ORDER BY start_time DESC',
       [args.vehicleId, limitDate]
@@ -290,8 +350,9 @@ export const trackerQueries = {
     if (!vehicleId || !timestampRange) {
       return [];
     } else {
+      const retentionDays = await getHistoryRetentionDays(vehicleId);
       const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 7);
+      limitDate.setDate(limitDate.getDate() - retentionDays);
       let start = new Date(timestampRange.start);
       if (start < limitDate) {
         start = limitDate;
@@ -313,8 +374,9 @@ export const trackerQueries = {
     if (!vehicleId || !timestampRange) {
       return [];
     } else {
+      const retentionDays = await getHistoryRetentionDays(vehicleId);
       const limitDate = new Date();
-      limitDate.setDate(limitDate.getDate() - 7);
+      limitDate.setDate(limitDate.getDate() - retentionDays);
       let start = new Date(timestampRange.start);
       if (start < limitDate) {
         start = limitDate;
@@ -338,7 +400,28 @@ export const trackerQueries = {
       
       return detectStops(points, Math.min(end.getTime(), Date.now()));
     }
-  }
+  },
+
+  'gt_geofences:listByVehicle': async (req, args) => {
+    const { vehicleId } = args;
+    if (!vehicleId) return [];
+    await assertVehicleAccess(req, vehicleId);
+    const result = await pool.query(
+      `SELECT id, vehicle_id, name, active, notify_enter, notify_exit, last_state, created_at, updated_at,
+              ST_AsGeoJSON(geometry) AS geometry_json
+       FROM gt_geofences
+       WHERE vehicle_id = $1
+       ORDER BY created_at DESC`,
+      [vehicleId]
+    );
+    return result.rows.map(row => {
+      const geo = row.geometry_json ? JSON.parse(row.geometry_json) : null;
+      return {
+        ...toConvex(row),
+        geometry: geo,
+      };
+    });
+  },
 };
 
 export const trackerMutations = {
@@ -665,6 +748,71 @@ export const trackerMutations = {
     }
 
     return commandId;
+  },
+
+  'gt_geofences:create': async (req, args) => {
+    const { vehicleId, name, coordinates, notifyEnter = true, notifyExit = true } = args;
+    if (!vehicleId || !name || !coordinates || coordinates.length < 3) {
+      throw new Error('vehicleId, name e coordinates (mín. 3 pontos) são obrigatórios.');
+    }
+    await assertVehicleAccess(req, vehicleId);
+
+    const ring = [...coordinates];
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) {
+      ring.push(first);
+    }
+    const wkt = `POLYGON((${ring.map(c => `${c[0]} ${c[1]}`).join(', ')}))`;
+
+    const result = await pool.query(
+      `INSERT INTO gt_geofences (id, vehicle_id, name, geometry, notify_enter, notify_exit, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, ST_SetSRID(ST_GeomFromText($3), 4326), $4, $5, NOW(), NOW())
+       RETURNING id`,
+      [vehicleId, name, wkt, notifyEnter, notifyExit]
+    );
+    return result.rows[0].id;
+  },
+
+  'gt_geofences:update': async (req, args) => {
+    const { id, name, active, notifyEnter, notifyExit } = args;
+    if (!id) throw new Error('id é obrigatório.');
+
+    const geoRes = await pool.query('SELECT vehicle_id FROM gt_geofences WHERE id = $1', [id]);
+    if (geoRes.rows.length === 0) throw new Error('Geofence não encontrada.');
+    await assertVehicleAccess(req, geoRes.rows[0].vehicle_id);
+
+    await pool.query(
+      `UPDATE gt_geofences SET
+        name = COALESCE($2, name),
+        active = COALESCE($3, active),
+        notify_enter = COALESCE($4, notify_enter),
+        notify_exit = COALESCE($5, notify_exit),
+        updated_at = NOW()
+       WHERE id = $1`,
+      [id, name ?? null, active ?? null, notifyEnter ?? null, notifyExit ?? null]
+    );
+    return true;
+  },
+
+  'gt_geofences:remove': async (req, args) => {
+    if (!args.id) throw new Error('id é obrigatório.');
+    const geoRes = await pool.query('SELECT vehicle_id FROM gt_geofences WHERE id = $1', [args.id]);
+    if (geoRes.rows.length === 0) return true;
+    await assertVehicleAccess(req, geoRes.rows[0].vehicle_id);
+    await pool.query('DELETE FROM gt_geofences WHERE id = $1', [args.id]);
+    return true;
+  },
+
+  'gt_vehicles:updateSpeedLimit': async (req, args) => {
+    const { vehicleId, speedLimitKmh } = args;
+    if (!vehicleId || speedLimitKmh == null) throw new Error('vehicleId e speedLimitKmh são obrigatórios.');
+    await assertVehicleAccess(req, vehicleId);
+    await pool.query(
+      'UPDATE gt_vehicles SET speed_limit_kmh = $1, updated_at = NOW() WHERE id = $2',
+      [Math.max(20, Math.min(300, parseInt(speedLimitKmh, 10))), vehicleId]
+    );
+    return true;
   },
 
   'system:updateEcosystemVisuals': async (req, args) => {

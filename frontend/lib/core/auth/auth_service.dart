@@ -24,7 +24,7 @@ const Map<String, List<String>> kAppRoles = {
   'flowos':     ['flowos_admin'],
   'barberflow': ['flowos_admin', 'barber_admin', 'barber', 'barber_receptionist'],
   'grillflow':  ['flowos_admin', 'grill_admin', 'grill_garcom', 'grill_cozinheiro', 'grill_caixa'],
-  'tracker':    ['flowos_admin', 'tracker_admin', 'tracker_user'],
+  'tracker':    ['flowos_admin', 'tracker_admin', 'tracker_user', 'tracker_client'],
   'fitflow':    ['flowos_admin', 'fitflow_admin', 'fitflow_manager', 'fitflow_instructor', 'fitflow_user'],
 };
 
@@ -54,6 +54,7 @@ class AuthUser {
   bool get isBarberAdmin  => role == 'barber_admin';
   bool get isGrillAdmin   => role == 'grill_admin';
   bool get isTrackerAdmin => role == 'tracker_admin';
+  bool get isTrackerClientOnly => role == 'tracker_client';
   bool get isFitflowAdmin => role == 'fitflow_admin';
 }
 

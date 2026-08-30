@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../grill_theme.dart';
 import '../../data/models/mesa_model.dart';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -7,8 +8,6 @@ import '../../data/models/mesa_model.dart';
 // ────────────────────────────────────────────────────────────────────────────
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
-const _kAmbar = Color(0xFFFFB300);
 const _kTextSec = Color(0xFFC5C6C7);
 const _kSurfaceHigh = Color(0xFF2A3644);
 
@@ -71,8 +70,8 @@ class _GrillMesaCardState extends State<GrillMesaCard>
   Color get _borderColor {
     return switch (widget.mesa.status) {
       StatusMesa.livre => Colors.white12,
-      StatusMesa.ocupada => _kAmbar,
-      StatusMesa.fechando => _kBrasa,
+      StatusMesa.ocupada => grillSecondary(context),
+      StatusMesa.fechando => grillPrimary(context),
       StatusMesa.agrupada => Colors.grey.shade700,
     };
   }
@@ -80,8 +79,8 @@ class _GrillMesaCardState extends State<GrillMesaCard>
   Color get _statusBadgeColor {
     return switch (widget.mesa.status) {
       StatusMesa.livre => Colors.green.shade400,
-      StatusMesa.ocupada => _kAmbar,
-      StatusMesa.fechando => _kBrasa,
+      StatusMesa.ocupada => grillSecondary(context),
+      StatusMesa.fechando => grillPrimary(context),
       StatusMesa.agrupada => Colors.grey.shade600,
     };
   }
@@ -179,14 +178,14 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: widget.isSelected
-                                  ? _kBrasa.withValues(alpha: borderOpacity)
+                                  ? grillPrimary(context).withValues(alpha: borderOpacity)
                                   : const Color(0xFF1F2937),
                               width: borderWidth,
                             ),
                             boxShadow: [
                               if (widget.isSelected)
                                 BoxShadow(
-                                  color: _kBrasa.withValues(alpha: 0.4),
+                                  color: grillPrimary(context).withValues(alpha: 0.4),
                                   blurRadius: 16,
                                   spreadRadius: 2,
                                 ),
@@ -208,7 +207,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                               if (widget.isSelected)
                                 Positioned.fill(
                                   child: Container(
-                                    color: _kBrasa.withValues(alpha: 0.08),
+                                    color: grillPrimary(context).withValues(alpha: 0.08),
                                   ),
                                 ),
 
@@ -311,7 +310,7 @@ class _GrillMesaCardState extends State<GrillMesaCard>
                                   'R\$ ${widget.mesa.valorAtual.toStringAsFixed(2)}',
                                   style: TextStyle(
                                     color: widget.mesa.status == StatusMesa.fechando
-                                        ? _kBrasa
+                                        ? grillPrimary(context)
                                         : Colors.white,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,

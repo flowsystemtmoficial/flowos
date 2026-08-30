@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/fga_permissions.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../data/leads_constants.dart';
 import 'lead_detail_sheet.dart';
-import 'leads_import_results.dart';
 import 'leads_list_view.dart';
-import 'leads_search_panel.dart';
 
 class FgaLeadsScreen extends ConsumerStatefulWidget {
   const FgaLeadsScreen({super.key});
@@ -17,27 +16,16 @@ class FgaLeadsScreen extends ConsumerStatefulWidget {
   ConsumerState<FgaLeadsScreen> createState() => _FgaLeadsScreenState();
 }
 
-class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  final _nicheController = TextEditingController();
-  final _cityController = TextEditingController();
+class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
   final _searchController = TextEditingController();
 
-  String _selectedProductId = 'barberflow';
   String? _filterStatus;
   String? _filterProductId;
-  String? _filterCity;
 
   List<Map<String, dynamic>> _leads = [];
-  List<Map<String, dynamic>> _searchResults = [];
-  Set<int> _selectedIndexes = {};
   Map<String, dynamic> _metrics = {};
 
   bool _isLoadingLeads = true;
-  bool _isSearching = false;
-  bool _isImporting = false;
   String? _errorMsg;
 
   List<Map<String, dynamic>> get _products {
@@ -51,22 +39,12 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final products = _products;
-      if (products.isNotEmpty) {
-        setState(() => _selectedProductId = products.first['id'] as String);
-      }
-      _fetchLeads();
-      _fetchMetrics();
-    });
+    _fetchLeads();
+    _fetchMetrics();
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
-    _nicheController.dispose();
-    _cityController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -81,7 +59,6 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
       final result = await convex.query('gt_leads:list', {
         if (_filterStatus != null) 'status': _filterStatus,
         if (_filterProductId != null) 'productId': _filterProductId,
-        if (_filterCity != null && _filterCity!.isNotEmpty) 'city': _filterCity,
         if (_searchController.text.trim().isNotEmpty) 'search': _searchController.text.trim(),
       });
       if (mounted) {
@@ -110,105 +87,12 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
     } catch (_) {}
   }
 
-  Future<void> _searchPlaces() async {
-    final niche = _nicheController.text.trim();
-    final city = _cityController.text.trim();
-    if (niche.isEmpty || city.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Informe o nicho e a cidade.')),
-      );
-      return;
+  Future<void> _openSearch() async {
+    final imported = await context.push<bool>('/admin/leads/search');
+    if (imported == true && mounted) {
+      await _fetchLeads();
+      await _fetchMetrics();
     }
-
-    setState(() {
-      _isSearching = true;
-      _searchResults = [];
-      _selectedIndexes = {};
-    });
-
-    try {
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.query('gt_leads:searchPlaces', {
-        'niche': niche,
-        'city': city,
-        'productId': _selectedProductId,
-      });
-      final list = (result as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
-      final selected = <int>{};
-      for (var i = 0; i < list.length; i++) {
-        if (list[i]['alreadyImported'] != true) selected.add(i);
-      }
-      if (mounted) {
-        setState(() {
-          _searchResults = list;
-          _selectedIndexes = selected;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro na busca: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSearching = false);
-    }
-  }
-
-  Future<void> _importSelected() async {
-    if (_selectedIndexes.isEmpty) return;
-    setState(() => _isImporting = true);
-    try {
-      final toImport = _selectedIndexes.map((i) => _searchResults[i]).toList();
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.mutation('gt_leads:importBatch', {'leads': toImport});
-      final imported = result?['imported'] ?? 0;
-      final skipped = result?['skipped'] ?? 0;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Importados: $imported | Ignorados: $skipped')),
-        );
-        setState(() {
-          _searchResults = [];
-          _selectedIndexes = {};
-        });
-        _tabController.animateTo(1);
-        await _fetchLeads();
-        await _fetchMetrics();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao importar: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isImporting = false);
-    }
-  }
-
-  void _toggleSelect(int index) {
-    setState(() {
-      if (_selectedIndexes.contains(index)) {
-        _selectedIndexes.remove(index);
-      } else {
-        _selectedIndexes.add(index);
-      }
-    });
-  }
-
-  void _toggleSelectAll() {
-    final importable = <int>[];
-    for (var i = 0; i < _searchResults.length; i++) {
-      if (_searchResults[i]['alreadyImported'] != true) importable.add(i);
-    }
-    setState(() {
-      if (importable.every(_selectedIndexes.contains)) {
-        _selectedIndexes.removeAll(importable);
-      } else {
-        _selectedIndexes.addAll(importable);
-      }
-    });
   }
 
   Future<void> _openLeadDetail(Map<String, dynamic> lead) async {
@@ -241,16 +125,16 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
     ];
 
     return SizedBox(
-      height: 72,
+      height: 84,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: cards.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, i) {
           final (label, count, color) = cards[i];
           return Container(
             width: 120,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: const Color(0xFF0e0f14).withOpacity(0.5),
               borderRadius: BorderRadius.circular(12),
@@ -259,11 +143,18 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 10),
+                ),
+                const SizedBox(height: 2),
                 Text(
                   count.toString(),
-                  style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.bold, height: 1.1),
                 ),
               ],
             ),
@@ -361,73 +252,31 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen>
       appBar: FlowHeader(
         title: 'Leads',
         icon: Icons.person_search,
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: _buildMetricsRow(),
-          ),
-          TabBar(
-            controller: _tabController,
-            labelColor: Theme.of(context).primaryColor,
-            unselectedLabelColor: Colors.white54,
-            indicatorColor: Theme.of(context).primaryColor,
-            tabs: const [
-              Tab(text: 'Buscar'),
-              Tab(text: 'Meus Leads'),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      LeadsSearchPanel(
-                        nicheController: _nicheController,
-                        cityController: _cityController,
-                        selectedProductId: _selectedProductId,
-                        products: _products,
-                        isSearching: _isSearching,
-                        onProductChanged: (v) => setState(() => _selectedProductId = v),
-                        onSearch: _searchPlaces,
-                      ),
-                      const SizedBox(height: 24),
-                      LeadsImportResults(
-                        results: _searchResults,
-                        selectedIndexes: _selectedIndexes,
-                        isImporting: _isImporting,
-                        onToggle: _toggleSelect,
-                        onToggleAll: _toggleSelectAll,
-                        onImport: _importSelected,
-                      ),
-                    ],
-                  ),
-                ),
-                SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildFilters(),
-                      const SizedBox(height: 16),
-                      LeadsListView(
-                        leads: _leads,
-                        isLoading: _isLoadingLeads,
-                        errorMsg: _errorMsg,
-                        onTapLead: _openLeadDetail,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search, color: Colors.white),
+            tooltip: 'Buscar no Google Maps',
+            onPressed: _openSearch,
           ),
         ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildMetricsRow(),
+            const SizedBox(height: 16),
+            _buildFilters(),
+            const SizedBox(height: 16),
+            LeadsListView(
+              leads: _leads,
+              isLoading: _isLoadingLeads,
+              errorMsg: _errorMsg,
+              onTapLead: _openLeadDetail,
+            ),
+          ],
+        ),
       ),
     );
   }

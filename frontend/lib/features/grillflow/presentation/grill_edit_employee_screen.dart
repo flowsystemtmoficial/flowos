@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +15,6 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/utils/url_helper.dart';
 
-const _kBrasa = Color(0xFFFF4500);
 
 class GrillEditEmployeeScreen extends ConsumerStatefulWidget {
   final Funcionario funcionario;
@@ -54,7 +54,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
       case 'Caixa':
         return Colors.blueAccent;
       case 'Churrasqueiro':
-        return _kBrasa;
+        return grillPrimary(context);
       case 'Garçom':
       default:
         return Colors.grey;
@@ -159,7 +159,7 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
                     border: Border.all(color: const Color(0xFF1F2937), width: 1.0),
                   ),
                   child: _isUploading 
-                      ? const Center(child: CircularProgressIndicator(color: _kBrasa))
+                      ? Center(child: CircularProgressIndicator(color: grillPrimary(context)))
                       : _imageUrl != null && _imageUrl!.isNotEmpty
                           ? Image.network(normalizeUrl(_imageUrl), fit: BoxFit.cover)
                           : const Icon(Icons.person_outline, size: 40, color: Colors.white38),
@@ -168,8 +168,8 @@ class _GrillEditEmployeeScreenState extends ConsumerState<GrillEditEmployeeScree
             ),
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                color: _kBrasa,
+              decoration: BoxDecoration(
+                color: grillPrimary(context),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.edit, size: 16, color: Colors.white),

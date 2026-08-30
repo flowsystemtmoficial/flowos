@@ -46,6 +46,29 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     return widget.productId == 'guardian' ? 'tracker' : widget.productId;
   }
 
+  bool get _supportsWhiteLabelBranding =>
+      widget.productId == 'fitflow' || widget.productId == 'grillflow';
+
+  String get _defaultPrimaryColor =>
+      widget.productId == 'grillflow' ? '#FF4500' : '#00F0FF';
+
+  String get _defaultSecondaryColor =>
+      widget.productId == 'grillflow' ? '#FFB300' : '#0B0C10';
+
+  String _defaultPackageIdForSlug(String slug) {
+    if (widget.productId == 'grillflow') {
+      return 'com.grillflow.${slug}_app';
+    }
+    return 'com.fightflow.fightflow_app';
+  }
+
+  String get _organizationsListQuery =>
+      widget.productId == 'grillflow' ? 'grill:listOrganizations' : 'organizations:list';
+
+  String get _organizationsUpdateMutation => widget.productId == 'grillflow'
+      ? 'grill:organizations:updateBranding'
+      : 'organizations:updateBranding';
+
   bool _userMatchesProduct(dynamic u, String filter) {
     final role = (u['role'] ?? '') as String;
     final extraApps = (u['extra_apps'] as List<dynamic>?) ?? [];
@@ -136,7 +159,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   void initState() {
     super.initState();
     _fetchUsers();
-    if (widget.productId == 'fitflow') {
+    if (_supportsWhiteLabelBranding) {
       _fetchOrganizations();
     }
   }
@@ -171,7 +194,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     });
     try {
       final convex = ref.read(convexClientProvider);
-      final orgs = await convex.query('organizations:list', {});
+      final orgs = await convex.query(_organizationsListQuery, {});
       setState(() {
         _organizations = orgs as List<dynamic>;
         _isLoadingOrgs = false;
@@ -217,13 +240,15 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   Future<void> _showEditBrandingDialog(Map<String, dynamic> org) async {
     final nameController = TextEditingController(text: org['name'] ?? '');
     final slugController = TextEditingController(text: org['slug'] ?? '');
-    final primaryColorController = TextEditingController(text: org['primaryColor'] ?? '#00F0FF');
-    final secondaryColorController = TextEditingController(text: org['secondaryColor'] ?? '#0B0C10');
+    final orgSlug = (org['slug'] ?? '') as String;
+    final primaryColorController = TextEditingController(text: org['primaryColor'] ?? _defaultPrimaryColor);
+    final secondaryColorController = TextEditingController(text: org['secondaryColor'] ?? _defaultSecondaryColor);
     final logoController = TextEditingController(text: org['logoUrl'] ?? '');
     
-    // Novos controladores de White Label
     final appNameController = TextEditingController(text: org['appName'] ?? org['name'] ?? '');
-    final packageIdController = TextEditingController(text: org['packageId'] ?? 'com.fightflow.fightflow_app');
+    final packageIdController = TextEditingController(
+      text: org['packageId'] ?? _defaultPackageIdForSlug(orgSlug),
+    );
     final versionNameController = TextEditingController(text: org['versionName'] ?? '1.0.0');
     final versionCodeController = TextEditingController(text: org['versionCode']?.toString() ?? '1');
     final serverUrlController = TextEditingController(text: 'http://167.172.136.42:4000');
@@ -232,16 +257,9 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     bool isUploadingLogo = false;
     bool isUploadingVideo = false;
 
-    final List<String> colorPresets = [
-      '#00F0FF', // Cyan
-      '#FF5722', // Neon Orange
-      '#8B5CF6', // Purple
-      '#10B981', // Emerald
-      '#EC4899', // Pink
-      '#3B82F6', // Blue
-      '#EAB308', // Yellow
-      '#EF4444', // Red
-    ];
+    final List<String> colorPresets = widget.productId == 'grillflow'
+        ? ['#FF4500', '#FFB300', '#FF5722', '#EC4899', '#10B981', '#3B82F6', '#EAB308', '#EF4444']
+        : ['#00F0FF', '#FF5722', '#8B5CF6', '#10B981', '#EC4899', '#3B82F6', '#EAB308', '#EF4444'];
 
     await showDialog(
       context: context,
@@ -271,8 +289,8 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Nome da Academia',
+                    Text(
+                      widget.productId == 'grillflow' ? 'Nome do Restaurante' : 'Nome da Academia',
                       style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 6),
@@ -672,7 +690,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                           });
                           try {
                             final convex = ref.read(convexClientProvider);
-                            await convex.mutation('organizations:updateBranding', {
+                            await convex.mutation(_organizationsUpdateMutation, {
                               'organizationId': org['_id']?.toString() ?? org['id']?.toString(),
                               'name': nameController.text.trim(),
                               'slug': slugController.text.trim(),
@@ -743,10 +761,10 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: FlowHeader(
-          title: widget.productId == 'fitflow'
+          title: _supportsWhiteLabelBranding
               ? (_activeTab == 0 ? 'Usuários' : 'Branding White Label')
               : 'Usuários',
-          icon: widget.productId == 'fitflow'
+          icon: _supportsWhiteLabelBranding
               ? (_activeTab == 0 ? Icons.people_alt_rounded : Icons.palette_rounded)
               : Icons.people_alt_rounded,
           automaticallyImplyLeading: true,
@@ -784,7 +802,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
           ],
         ),
         body: SafeArea(
-          child: _isLoading || (widget.productId == 'fitflow' && _isLoadingOrgs && _organizations.isEmpty)
+          child: _isLoading || (_supportsWhiteLabelBranding && _isLoadingOrgs && _organizations.isEmpty)
               ? const Center(child: CircularProgressIndicator(color: Colors.white))
               : _errorMessage != null
                   ? Center(
@@ -804,7 +822,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                             ElevatedButton(
                               onPressed: () {
                                 _fetchUsers();
-                                if (widget.productId == 'fitflow') {
+                                if (_supportsWhiteLabelBranding) {
                                   _fetchOrganizations();
                                 }
                               },
@@ -821,12 +839,12 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           // Abas (só para FitFlow)
-                          if (widget.productId == 'fitflow') ...[
+                          if (_supportsWhiteLabelBranding) ...[
                             _buildTabSwitcher(color),
                             const SizedBox(height: 20),
                           ],
 
-                          if (widget.productId != 'fitflow' || _activeTab == 0) ...[
+                          if (!_supportsWhiteLabelBranding || _activeTab == 0) ...[
                             _buildUsersTabContent(color, icon),
                           ] else ...[
                             _buildBrandingTabContent(color),
@@ -1192,7 +1210,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
               Icon(Icons.palette_outlined, size: 64, color: color.withValues(alpha: 0.4)),
               const SizedBox(height: 16),
               const Text(
-                'Nenhuma organização FitFlow encontrada.',
+                'Nenhuma organização encontrada.',
                 style: TextStyle(color: textSecondary, fontSize: 16),
               ),
             ],
@@ -1228,9 +1246,11 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Personalize as cores primárias, secundárias e nomes para os aplicativos gerados das academias parceiras.',
-            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+          Text(
+            widget.productId == 'grillflow'
+                ? 'Personalize cores, logo, package_id e vídeo de login para os APKs white label de cada restaurante.'
+                : 'Personalize as cores primárias, secundárias e nomes para os aplicativos gerados das academias parceiras.',
+            style: const TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 24),
 
@@ -1267,7 +1287,10 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                                 errorBuilder: (_, __, ___) => const Icon(Icons.fitness_center, color: Colors.white54),
                               ),
                             )
-                          : const Icon(Icons.fitness_center, color: Colors.white54),
+                          : Icon(
+                              widget.productId == 'grillflow' ? Icons.restaurant : Icons.fitness_center,
+                              color: Colors.white54,
+                            ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(

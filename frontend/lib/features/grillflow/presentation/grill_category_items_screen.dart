@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'grill_theme.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/flow_background.dart';
@@ -7,7 +8,6 @@ import 'providers/grill_menu_provider.dart';
 
 const _kBackground = Color(0xFF0B0C10);
 const _kSurface = Color(0xFF1F2833);
-const _kBrasa = Color(0xFFFF4500);
 
 class GrillCategoryItemsScreen extends ConsumerStatefulWidget {
   final String category;
@@ -56,7 +56,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add, color: _kBrasa),
+            icon: Icon(Icons.add, color: grillPrimary(context)),
             onPressed: () => context.push('/grillflow/novo-item'),
           ),
         ],
@@ -77,7 +77,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                 ),
               );
             },
-            loading: () => const SizedBox(height: 60, child: Center(child: CircularProgressIndicator(color: _kBrasa))),
+            loading: () => SizedBox(height: 60, child: Center(child: CircularProgressIndicator(color: grillPrimary(context)))),
             error: (e, st) => const SizedBox(height: 60),
           ),
           Expanded(
@@ -101,7 +101,7 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                       icon: const Icon(Icons.add, color: Colors.white),
                       label: const Text('Adicionar Novo Item', style: TextStyle(color: Colors.white)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _kBrasa,
+                        backgroundColor: grillPrimary(context),
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
@@ -187,12 +187,12 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: _kBrasa.withValues(alpha: 0.2),
+                                    color: grillPrimary(context).withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
                                     p.categoria,
-                                    style: const TextStyle(color: _kBrasa, fontSize: 12, fontWeight: FontWeight.bold),
+                                    style: TextStyle(color: grillPrimary(context), fontSize: 12, fontWeight: FontWeight.bold),
                                   ),
                                 ),
                               ],
@@ -229,14 +229,14 @@ class _GrillCategoryItemsScreenState extends ConsumerState<GrillCategoryItemsScr
             });
           }
         },
-        selectedColor: _kBrasa,
+        selectedColor: grillPrimary(context),
         backgroundColor: const Color(0xFF09090B).withValues(alpha: 0.8),
         labelStyle: TextStyle(
           color: isSelected ? Colors.white : Colors.white70,
           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
         ),
         side: BorderSide(
-          color: isSelected ? _kBrasa : const Color(0xFF1F2937),
+          color: isSelected ? grillPrimary(context) : const Color(0xFF1F2937),
         ),
       ),
     );
