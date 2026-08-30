@@ -58,6 +58,52 @@ async function checkPlanExpiry(email) {
   }
 }
 
+function mapBarberOrganizationRow(r) {
+  return {
+    _id: r.id,
+    name: r.name,
+    slug: r.slug,
+    created_at: r.created_at,
+    logoUrl: r.logo_url || '',
+    primaryColor: r.primary_color || '#00F0FF',
+    secondaryColor: r.secondary_color || '#0B0C10',
+    appName: r.app_name || r.name,
+    packageId: r.package_id || `com.barberflow.${r.slug}_app`,
+    versionName: r.version_name || '1.0.0',
+    versionCode: r.version_code ?? 1,
+    loginVideoUrl: r.login_video_url || '',
+  };
+}
+
+// Garantir colunas de whitelabel na tabela organizations
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS subdomain VARCHAR(100)').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna subdomain em organizations:', err.message);
+});
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS app_name VARCHAR(100)').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna app_name em organizations:', err.message);
+});
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS package_id VARCHAR(100)').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna package_id em organizations:', err.message);
+});
+barberPool.query("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS primary_color VARCHAR(7) DEFAULT '#00F0FF'").catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna primary_color em organizations:', err.message);
+});
+barberPool.query("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS secondary_color VARCHAR(7) DEFAULT '#0B0C10'").catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna secondary_color em organizations:', err.message);
+});
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url VARCHAR(512)').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna logo_url em organizations:', err.message);
+});
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS login_video_url VARCHAR(512)').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna login_video_url em organizations:', err.message);
+});
+barberPool.query("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_name VARCHAR(20) DEFAULT '1.0.0'").catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna version_name em organizations:', err.message);
+});
+barberPool.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS version_code INTEGER DEFAULT 1').catch(err => {
+  console.error('[BarberFlow Server] Erro ao garantir coluna version_code em organizations:', err.message);
+});
+
 export const barberQueries = {
   'api:getUserContext': async (req, args) => {
     const appFlavor = getAppFlavorFromRequest(req);
@@ -667,6 +713,11 @@ export const barberQueries = {
       name: r.name,
       createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
     }));
+  },
+
+  'barber:listOrganizations': async (req, args) => {
+    const { rows } = await barberPool.query('SELECT * FROM organizations ORDER BY created_at DESC');
+    return rows.map(mapBarberOrganizationRow);
   }
 };
 
@@ -1257,6 +1308,69 @@ export const barberMutations = {
     );
     console.log(`[BarberBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);
     return { success: true, plan: planEnum };
+  },
+
+  'barber:organizations:updateBranding': async (req, args) => {
+    const {
+      organizationId, name, slug, primaryColor, secondaryColor, logoUrl,
+      appName, packageId, versionName, versionCode, loginVideoUrl
+    } = args;
+    if (!organizationId) {
+      throw new Error('ID da organização é obrigatório.');
+    }
+
+    const fields = [];
+    const values = [];
+    let idx = 1;
+
+    if (name !== undefined) {
+      fields.push(`name = $${idx++}`);
+      values.push(name);
+    }
+    if (slug !== undefined) {
+      const cleanSlug = slug.toLowerCase().trim();
+      fields.push(`slug = $${idx++}`);
+      values.push(cleanSlug);
+    }
+    if (primaryColor !== undefined) {
+      fields.push(`primary_color = $${idx++}`);
+      values.push(primaryColor);
+    }
+    if (secondaryColor !== undefined) {
+      fields.push(`secondary_color = $${idx++}`);
+      values.push(secondaryColor);
+    }
+    if (logoUrl !== undefined) {
+      fields.push(`logo_url = $${idx++}`);
+      values.push(logoUrl);
+    }
+    if (appName !== undefined) {
+      fields.push(`app_name = $${idx++}`);
+      values.push(appName);
+    }
+    if (packageId !== undefined) {
+      fields.push(`package_id = $${idx++}`);
+      values.push(packageId);
+    }
+    if (versionName !== undefined) {
+      fields.push(`version_name = $${idx++}`);
+      values.push(versionName);
+    }
+    if (versionCode !== undefined) {
+      fields.push(`version_code = $${idx++}`);
+      values.push(versionCode);
+    }
+    if (loginVideoUrl !== undefined) {
+      fields.push(`login_video_url = $${idx++}`);
+      values.push(loginVideoUrl);
+    }
+
+    if (fields.length === 0) return { success: true };
+
+    values.push(organizationId);
+    const queryStr = `UPDATE organizations SET ${fields.join(', ')} WHERE id = $${idx}`;
+    await barberPool.query(queryStr, values);
+    return { success: true };
   }
 };
 

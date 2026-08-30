@@ -80,7 +80,7 @@ class _GuardianSupportScreenState
     _FaqItem(
       question: 'O que são áreas seguras (cerca eletrônica)?',
       answer:
-          'Em breve você poderá configurar áreas seguras no mapa para receber alertas quando o veículo entrar ou sair de uma região. Acesse Mapa → Áreas Seguras para criar cercas personalizadas. Enquanto isso, use os alertas de ignição e velocidade no painel principal.',
+          'Configure áreas seguras em Comandos → Áreas Seguras para receber alertas quando o veículo entrar ou sair de uma região. Enquanto isso, use os alertas de ignição e velocidade no painel principal.',
     ),
     _FaqItem(
       question: 'Como adicionar um novo veículo à minha conta?',

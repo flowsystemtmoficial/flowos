@@ -847,6 +847,71 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
     );
   }
 
+  Widget _buildGeofencesCard() {
+    const accent = Color(0xFFF59E0B);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: TouchScaleEffect(
+        onTap: () => context.push('/geofences'),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                accent.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.03),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accent.withValues(alpha: 0.28)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: accent.withValues(alpha: 0.3)),
+                ),
+                child: const Icon(Icons.fence_rounded, color: accent, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Áreas Seguras',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Cercas eletrônicas e alertas de entrada/saída',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: accent.withValues(alpha: 0.85), size: 22),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCentralBlockButton(TrackerModel tracker) {
     final isBlocked = tracker.isBlocked;
     final accentColor = isBlocked ? Colors.greenAccent : const Color(0xFFFF4C4C);
@@ -1065,6 +1130,8 @@ class _GuardianCommandsScreenState extends ConsumerState<GuardianCommandsScreen>
                 // Telemetria HUD (Ignição e Velocidade)
                 const SizedBox(height: 12),
                 _buildTelemetryHUD(tracker),
+
+                _buildGeofencesCard(),
 
                 if (tracker.vehicleId != null) _buildCommandHistory(tracker.vehicleId!),
 

@@ -55,7 +55,7 @@ android {
         }
         create("barberflow") {
             dimension = "product"
-            // Sem applicationIdSuffix, assume o ID base (com.example.flow_os)
+            applicationId = System.getenv("PACKAGE_ID") ?: "com.example.flow_os"
         }
         create("tracker") {
             dimension = "product"

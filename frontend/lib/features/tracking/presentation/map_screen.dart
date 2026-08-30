@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../domain/tracking_provider.dart';
 import '../../../core/theme/flow_theme.dart';
@@ -121,12 +122,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _loadMapTypePreference();
     _loadCustomMarkers();
     _generateStopMarker();
-  }
-
-  @override
-  void deactivate() {
-    ref.read(trackingPollFastProvider.notifier).state = false;
-    super.deactivate();
   }
 
   Future<void> _sendCommand(TrackerModel tracker, {
@@ -793,6 +788,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
   @override
   void dispose() {
+    final pollNotifier = ref.read(trackingPollFastProvider.notifier);
+    Future.microtask(() => pollNotifier.state = false);
     _programmaticScrollTimer?.cancel();
     _cameraMoveTimer?.cancel();
     for (final anim in _animators.values) {
@@ -1046,17 +1043,16 @@ class _MapScreenState extends ConsumerState<MapScreen>
     // ── Auto-center ───────────────────────────────────────────────────────────
     if (trackers.isNotEmpty) {
       if (selectedId == null && !widget.isGlobalMap) {
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          final prefs = await SharedPreferences.getInstance();
-          var email = ref.read(currentUserProvider)?.email ?? '';
-          if (email.isEmpty) {
-            email = prefs.getString('auth_user_email') ?? '';
-          }
-          final savedMainId = prefs.getString('tracker_${email}_main_tracker_id');
-          final targetId = (savedMainId != null && trackers.any((t) => t.id == savedMainId))
-              ? savedMainId
-              : trackers.first.id;
-          ref.read(selectedTrackerIdProvider.notifier).state = targetId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(applyPrimaryTrackerSelection(
+            trackers: trackers,
+            selectedId: ref.read(selectedTrackerIdProvider),
+            onSelect: (id) => ref.read(selectedTrackerIdProvider.notifier).state = id,
+            resolvePrimaryId: () => readPrimaryTrackerIdCore(
+              userEmail: ref.read(currentUserProvider)?.email,
+              fetchUserContext: () => ref.read(userContextProvider.future),
+            ),
+          ));
         });
       }
 

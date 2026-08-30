@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_provider.dart';
 import '../../../core/network/convex_client.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -246,6 +249,76 @@ final trackingPollFastProvider = StateProvider<bool>((ref) => false);
 // ─────────────────────────────────────────────────────────────────────────────
 // trackingStreamProvider — stream de rastreadores em tempo real
 // ─────────────────────────────────────────────────────────────────────────────
+List<TrackerModel> parseTrackersFromConvex(dynamic trackersData) {
+  if (trackersData == null || trackersData is! List) return <TrackerModel>[];
+
+  final List<TrackerModel> list = [];
+
+  for (var t in trackersData) {
+    final trackerImei = t['imei'] as String? ?? 'Sem IMEI';
+    final vehicle = t['vehicle'];
+
+    final client = vehicle?['client'] as Map?;
+    final clientEmail = client?['email'] as String? ?? '';
+
+    final plate = vehicle?['plate'] as String? ?? 'Sem Veículo';
+    final brand = vehicle?['brand'] as String? ?? 'Desconhecida';
+    final vehicleModel = vehicle?['model'] as String? ?? 'Desconhecido';
+    final vehicleId = vehicle?['_id'] as String?;
+
+    final rawLat = t['lastLatitude'];
+    final rawLng = t['lastLongitude'];
+    final hasGpsSignal = rawLat != null && rawLng != null;
+    final lat = hasGpsSignal ? (rawLat as num).toDouble() : 0.0;
+    final lng = hasGpsSignal ? (rawLng as num).toDouble() : 0.0;
+
+    if (!hasGpsSignal) {
+      print('[TrackingProvider] IMEI $trackerImei sem coordenadas GPS.');
+    }
+
+    final speed = (t['lastSpeed'] as num?)?.toDouble() ?? 0.0;
+
+    final bool ignition;
+    final rawIgnition = t['lastIgnition'];
+    if (rawIgnition != null) {
+      ignition = rawIgnition as bool;
+    } else {
+      ignition = t['status'] == 'online' && speed > 2;
+    }
+
+    print('[TrackingProvider] SUCESSO: Veículo adicionado à lista. Lat: $lat, Lng: $lng');
+
+    list.add(TrackerModel(
+      id: t['_id'] as String,
+      imei: t['imei'] as String? ?? '',
+      model: t['model'] as String? ?? 'Tracker',
+      status: t['status'] as String? ?? 'offline',
+      latitude: lat,
+      longitude: lng,
+      speed: speed,
+      batteryLevel: (t['batteryLevel'] as num?)?.toInt(),
+      signalStrength: (t['signalStrength'] as num?)?.toInt(),
+      lastSeenAt: (t['lastSeenAt'] as num?)?.toInt(),
+      plate: plate,
+      brand: brand,
+      vehicleModel: vehicleModel,
+      clientEmail: clientEmail,
+      ignition: ignition,
+      imageUrl: vehicle?['imageUrl'] as String?,
+      vehicleId: vehicleId ?? (t['vehicleId'] as String?),
+      year: vehicle?['year'] != null ? (vehicle?['year'] as num).toInt() : null,
+      color: vehicle?['color'] as String?,
+      isBlocked: t['isBlocked'] as bool? ?? false,
+      simCard: t['simCard'] as String?,
+      lifecycleStatus: t['lifecycleStatus'] as String? ?? t['lifecycle_status'] as String? ?? 'instalado',
+      hasGpsSignal: hasGpsSignal,
+    ));
+  }
+
+  print('[TrackingProvider] Concluído. Total filtrado para o mapa: ${list.length} veículos.');
+  return list;
+}
+
 final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((ref) async* {
   final isAuth = ref.watch(authStateProvider);
 
@@ -256,83 +329,24 @@ final trackingStreamProvider = StreamProvider.autoDispose<List<TrackerModel>>((r
   }
 
   final convex = ref.watch(convexClientProvider);
-  final pollFast = ref.watch(trackingPollFastProvider);
-  final pollInterval = pollFast ? const Duration(seconds: 5) : const Duration(seconds: 10);
+  print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}');
 
-  print('[TrackingProvider] Iniciando stream. Conectado ao banco: ${convex.url}, intervalo: ${pollInterval.inSeconds}s');
-  
-  yield* convex
-      .watchQuery('gt_trackers:list', {}, interval: pollInterval)
-      .asyncMap((trackersData) async {
-        print('[TrackingProvider] Recebeu ${trackersData?.length} rastreadores do Convex.');
-        if (trackersData == null || trackersData is! List) return <TrackerModel>[];
+  while (true) {
+    // ref.read evita reiniciar o stream ao alternar 5s/10s no mapa
+    final pollInterval = ref.read(trackingPollFastProvider)
+        ? const Duration(seconds: 5)
+        : const Duration(seconds: 10);
 
-        final List<TrackerModel> list = [];
+    try {
+      final trackersData = await convex.query('gt_trackers:list', {});
+      print('[TrackingProvider] Recebeu ${trackersData is List ? trackersData.length : 0} rastreadores do Convex.');
+      yield parseTrackersFromConvex(trackersData);
+    } catch (e) {
+      print('[TrackingProvider] Erro ao buscar rastreadores: $e');
+    }
 
-        for (var t in trackersData) {
-          final trackerImei = t['imei'] as String? ?? 'Sem IMEI';
-          final vehicle = t['vehicle'];
-
-          final client = vehicle?['client'] as Map?;
-          final clientEmail = client?['email'] as String? ?? '';
-
-          final plate = vehicle?['plate'] as String? ?? 'Sem Veículo';
-          final brand = vehicle?['brand'] as String? ?? 'Desconhecida';
-          final vehicleModel = vehicle?['model'] as String? ?? 'Desconhecido';
-          final vehicleId = vehicle?['_id'] as String?;
-
-          final rawLat = t['lastLatitude'];
-          final rawLng = t['lastLongitude'];
-          final hasGpsSignal = rawLat != null && rawLng != null;
-          final lat = hasGpsSignal ? (rawLat as num).toDouble() : 0.0;
-          final lng = hasGpsSignal ? (rawLng as num).toDouble() : 0.0;
-
-          if (!hasGpsSignal) {
-            print('[TrackingProvider] IMEI $trackerImei sem coordenadas GPS.');
-          }
-
-          final speed = (t['lastSpeed'] as num?)?.toDouble() ?? 0.0;
-          
-          final bool ignition;
-          final rawIgnition = t['lastIgnition'];
-          if (rawIgnition != null) {
-            ignition = rawIgnition as bool;
-          } else {
-            ignition = t['status'] == 'online' && speed > 2;
-          }
-
-          print('[TrackingProvider] SUCESSO: Veículo adicionado à lista. Lat: $lat, Lng: $lng');
-
-          list.add(TrackerModel(
-            id: t['_id'] as String,
-            imei: t['imei'] as String? ?? '',
-            model: t['model'] as String? ?? 'Tracker',
-            status: t['status'] as String? ?? 'offline',
-            latitude: lat,
-            longitude: lng,
-            speed: speed,
-            batteryLevel: (t['batteryLevel'] as num?)?.toInt(),
-            signalStrength: (t['signalStrength'] as num?)?.toInt(),
-            lastSeenAt: (t['lastSeenAt'] as num?)?.toInt(),
-            plate: plate,
-            brand: brand,
-            vehicleModel: vehicleModel,
-            clientEmail: clientEmail,
-            ignition: ignition,
-            imageUrl: vehicle?['imageUrl'] as String?,
-            vehicleId: vehicleId ?? (t['vehicleId'] as String?),
-            year: vehicle?['year'] != null ? (vehicle?['year'] as num).toInt() : null,
-            color: vehicle?['color'] as String?,
-            isBlocked: t['isBlocked'] as bool? ?? false,
-            simCard: t['simCard'] as String?,
-            lifecycleStatus: t['lifecycleStatus'] as String? ?? t['lifecycle_status'] as String? ?? 'instalado',
-            hasGpsSignal: hasGpsSignal,
-          ));
-        }
-
-        print('[TrackingProvider] Concluído. Total filtrado para o mapa: ${list.length} veículos.');
-        return list;
-      });
+    await Future.delayed(pollInterval);
+  }
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -348,6 +362,87 @@ final installedTrackingStreamProvider = Provider.autoDispose<AsyncValue<List<Tra
 // selectedTrackerIdProvider — ID do rastreador selecionado na UI
 // ─────────────────────────────────────────────────────────────────────────────
 final selectedTrackerIdProvider = StateProvider<String?>((ref) => null);
+
+Future<String?> readPrimaryTrackerIdCore({
+  String? userEmail,
+  Future<Map<String, dynamic>?> Function()? fetchUserContext,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  var email = userEmail ?? '';
+  if (email.isEmpty) {
+    email = prefs.getString('auth_user_email') ?? '';
+  }
+  if (email.isNotEmpty) {
+    final local = prefs.getString('tracker_${email}_main_tracker_id');
+    if (local != null && local.isNotEmpty) return local;
+  }
+
+  if (fetchUserContext != null) {
+    try {
+      final ctx = await fetchUserContext();
+      final serverId = ctx?['user']?['primaryTrackerId'] as String?;
+      if (serverId != null && serverId.isNotEmpty) {
+        if (email.isNotEmpty) {
+          await prefs.setString('tracker_${email}_main_tracker_id', serverId);
+        }
+        return serverId;
+      }
+    } catch (_) {}
+  }
+
+  return null;
+}
+
+Future<String?> readPrimaryTrackerId(Ref ref) => readPrimaryTrackerIdCore(
+  userEmail: ref.read(currentUserProvider)?.email,
+  fetchUserContext: () => ref.read(userContextProvider.future),
+);
+
+Future<void> applyPrimaryTrackerSelection({
+  required List<TrackerModel> trackers,
+  required String? selectedId,
+  required void Function(String id) onSelect,
+  required Future<String?> Function() resolvePrimaryId,
+}) async {
+  if (trackers.isEmpty) return;
+  if (selectedId != null && trackers.any((t) => t.id == selectedId)) return;
+
+  final primaryId = await resolvePrimaryId();
+  final targetId = (primaryId != null && trackers.any((t) => t.id == primaryId))
+      ? primaryId
+      : trackers.first.id;
+
+  if (selectedId != targetId) {
+    onSelect(targetId);
+  }
+}
+
+Future<void> applyPrimaryTrackerSelectionRef(Ref ref, List<TrackerModel> trackers) {
+  return applyPrimaryTrackerSelection(
+    trackers: trackers,
+    selectedId: ref.read(selectedTrackerIdProvider),
+    onSelect: (id) => ref.read(selectedTrackerIdProvider.notifier).state = id,
+    resolvePrimaryId: () => readPrimaryTrackerId(ref),
+  );
+}
+
+TrackerModel? pickActiveTracker(List<TrackerModel> trackers, String? selectedId) {
+  if (trackers.isEmpty) return null;
+  if (selectedId != null) {
+    return trackers.firstWhere(
+      (t) => t.id == selectedId,
+      orElse: () => trackers.first,
+    );
+  }
+  return trackers.first;
+}
+
+/// Veículo ativo considerando seleção manual ou veículo principal do perfil.
+final activeTrackerProvider = Provider.autoDispose<TrackerModel?>((ref) {
+  final trackers = ref.watch(installedTrackingStreamProvider).valueOrNull ?? [];
+  final selectedId = ref.watch(selectedTrackerIdProvider);
+  return pickActiveTracker(trackers, selectedId);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // historyPeriodProvider — Período selecionado no seletor de histórico
@@ -643,11 +738,98 @@ final geocodeProvider = FutureProvider.family.autoDispose<String, ({double latit
   return 'Endereço não disponível';
 });
 
-// Provider para obter a URL da imagem de fundo do local (Street View ou Static Map do Google)
-final streetViewImageProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
-  if (pos.latitude == 0.0 && pos.longitude == 0.0) {
-    return 'https://images.unsplash.com/photo-1494522855154-9297ac14b55f?q=80&w=600&auto=format&fit=crop';
+// Provider para obter a URL da imagem de fundo do local (Static Map do Google)
+String buildVehicleStaticMapUrl({
+  required double latitude,
+  required double longitude,
+  int width = 640,
+  int height = 320,
+  int zoom = 16,
+  String mapType = 'roadmap',
+}) {
+  if (latitude == 0.0 && longitude == 0.0) return '';
+
+  const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
+  final marker = 'markers=color:0x00f0ff%7C$latitude,$longitude';
+  return 'https://maps.googleapis.com/maps/api/staticmap'
+      '?size=${width}x$height'
+      '&maptype=$mapType'
+      '&zoom=$zoom'
+      '&$marker'
+      '&key=$apiKey';
+}
+
+String buildTripStaticMapUrl(
+  TripModel trip, {
+  int width = 640,
+  int height = 320,
+  String mapType = 'satellite',
+  String pathColor = '0x00f0ff',
+}) {
+  if (trip.startLatitude == null || trip.startLongitude == null) return '';
+
+  const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
+  final startMarker = 'markers=color:green%7Clabel:A%7C${trip.startLatitude},${trip.startLongitude}';
+  final endMarker = trip.endLatitude != null && trip.endLongitude != null
+      ? '&markers=color:red%7Clabel:B%7C${trip.endLatitude},${trip.endLongitude}'
+      : '';
+  final pathLine = trip.endLatitude != null && trip.endLongitude != null
+      ? '&path=color:$pathColor|weight:4|${trip.startLatitude},${trip.startLongitude}|${trip.endLatitude},${trip.endLongitude}'
+      : '';
+
+  return 'https://maps.googleapis.com/maps/api/staticmap'
+      '?size=${width}x$height'
+      '&maptype=$mapType'
+      '&$startMarker'
+      '$endMarker'
+      '$pathLine'
+      '&key=$apiKey';
+}
+
+final latestVehicleTripProvider = FutureProvider.autoDispose<TripModel?>((ref) async {
+  final convex = ref.watch(convexClientProvider);
+  final selectedId = ref.watch(selectedTrackerIdProvider);
+  final vehicleId = ref.watch(trackingStreamProvider.select((asyncTrackers) {
+    final trackers = asyncTrackers.valueOrNull ?? [];
+    if (trackers.isEmpty) return null;
+    final tracker = selectedId == null
+        ? trackers.first
+        : trackers.firstWhere(
+            (t) => t.id == selectedId,
+            orElse: () => trackers.first,
+          );
+    return tracker.vehicleId;
+  }));
+
+  if (vehicleId == null) return null;
+
+  try {
+    final raw = await convex.query('gt_trips:listByVehicle', {'vehicleId': vehicleId});
+    if (raw == null || raw is! List || raw.isEmpty) return null;
+
+    final trips = raw.map((e) => TripModel.fromMap(e as Map)).toList()
+      ..sort((a, b) => b.startTime.compareTo(a.startTime));
+
+    for (final trip in trips) {
+      if (trip.startLatitude != null && trip.startLongitude != null) {
+        return trip;
+      }
+    }
+    return trips.first;
+  } catch (e) {
+    print('[LatestTripProvider] Erro: $e');
+    return null;
   }
+});
+
+final streetViewImageProvider = FutureProvider.family.autoDispose<String, ({double latitude, double longitude})>((ref, pos) async {
+  final url = buildVehicleStaticMapUrl(
+    latitude: pos.latitude,
+    longitude: pos.longitude,
+    mapType: 'satellite',
+    zoom: 18,
+  );
+  if (url.isNotEmpty) return url;
   return 'https://images.unsplash.com/photo-1494522855154-9297ac14b55f?q=80&w=600&auto=format&fit=crop';
 });
 

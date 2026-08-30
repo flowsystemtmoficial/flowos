@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/auth/auth_service.dart';
+import '../../../../core/auth/auth_provider.dart';
 import '../../../../core/auth/fga_permissions.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/holographic_loader.dart';
@@ -23,21 +25,28 @@ class TrackerSetupGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(appConfigProvider);
 
-    // Esse gate só se aplica ao flavor do rastreador (Sentinela GPS)
     if (config.flavor != Flavor.tracker) {
       return child;
     }
 
+    return _PrimaryTrackerSync(child: _buildGateContent(ref, child));
+  }
+
+  Widget _buildGateContent(WidgetRef ref, Widget child) {
     final currentUser = ref.watch(currentUserProvider);
     final email = currentUser?.email;
 
-    // Se for administrador, ignora o bloqueio para permitir gerenciamento
     final isAdmin = email != null && getPermissions(email).hasFullAdmin;
     if (isAdmin) {
       return child;
     }
 
     final asyncTrackers = ref.watch(installedTrackingStreamProvider);
+    final cachedTrackers = asyncTrackers.valueOrNull;
+
+    if (cachedTrackers != null && cachedTrackers.isNotEmpty) {
+      return child;
+    }
 
     return asyncTrackers.when(
       loading: () => const Scaffold(
@@ -49,18 +58,69 @@ class TrackerSetupGate extends ConsumerWidget {
       ),
       error: (err, stack) {
         debugPrint('[TrackerSetupGate] Erro ao carregar rastreadores: $err');
-        return child; // Fallback seguro
+        return child;
       },
       data: (trackers) {
-        // Se possui pelo menos um rastreador vinculado, libera a tela
         if (trackers.isNotEmpty) {
           return child;
         }
 
-        // Se a lista estiver vazia, exibe a tela de configuração pendente
         return const _PendingSetupScreen();
       },
     );
+  }
+}
+
+class _PrimaryTrackerSync extends ConsumerStatefulWidget {
+  final Widget child;
+
+  const _PrimaryTrackerSync({required this.child});
+
+  @override
+  ConsumerState<_PrimaryTrackerSync> createState() => _PrimaryTrackerSyncState();
+}
+
+class _PrimaryTrackerSyncState extends ConsumerState<_PrimaryTrackerSync> {
+  String? _lastTrackerIdsKey;
+  bool _syncScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPrimaryTracker());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<List<TrackerModel>>>(
+      installedTrackingStreamProvider,
+      (_, next) => _syncPrimaryTracker(next.valueOrNull),
+    );
+    return widget.child;
+  }
+
+  void _syncPrimaryTracker([List<TrackerModel>? trackers]) {
+    final list = trackers ?? ref.read(installedTrackingStreamProvider).valueOrNull ?? [];
+    if (list.isEmpty) return;
+
+    final idsKey = list.map((t) => t.id).join(',');
+    if (idsKey == _lastTrackerIdsKey || _syncScheduled) return;
+    _lastTrackerIdsKey = idsKey;
+    _syncScheduled = true;
+
+    Future.microtask(() {
+      _syncScheduled = false;
+      if (!mounted) return;
+      unawaited(applyPrimaryTrackerSelection(
+        trackers: list,
+        selectedId: ref.read(selectedTrackerIdProvider),
+        onSelect: (id) => ref.read(selectedTrackerIdProvider.notifier).state = id,
+        resolvePrimaryId: () => readPrimaryTrackerIdCore(
+          userEmail: ref.read(currentUserProvider)?.email,
+          fetchUserContext: () => ref.read(userContextProvider.future),
+        ),
+      ));
+    });
   }
 }
 

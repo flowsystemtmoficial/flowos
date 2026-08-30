@@ -47,27 +47,42 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   }
 
   bool get _supportsWhiteLabelBranding =>
-      widget.productId == 'fitflow' || widget.productId == 'grillflow';
+      widget.productId == 'fitflow' ||
+      widget.productId == 'grillflow' ||
+      widget.productId == 'barberflow';
 
-  String get _defaultPrimaryColor =>
-      widget.productId == 'grillflow' ? '#FF4500' : '#00F0FF';
+  String get _defaultPrimaryColor {
+    if (widget.productId == 'grillflow') return '#FF4500';
+    if (widget.productId == 'barberflow') return '#00F0FF';
+    return '#00F0FF';
+  }
 
-  String get _defaultSecondaryColor =>
-      widget.productId == 'grillflow' ? '#FFB300' : '#0B0C10';
+  String get _defaultSecondaryColor {
+    if (widget.productId == 'grillflow') return '#FFB300';
+    return '#0B0C10';
+  }
 
   String _defaultPackageIdForSlug(String slug) {
     if (widget.productId == 'grillflow') {
       return 'com.grillflow.${slug}_app';
     }
+    if (widget.productId == 'barberflow') {
+      return 'com.barberflow.${slug}_app';
+    }
     return 'com.fightflow.fightflow_app';
   }
 
-  String get _organizationsListQuery =>
-      widget.productId == 'grillflow' ? 'grill:listOrganizations' : 'organizations:list';
+  String get _organizationsListQuery {
+    if (widget.productId == 'grillflow') return 'grill:listOrganizations';
+    if (widget.productId == 'barberflow') return 'barber:listOrganizations';
+    return 'organizations:list';
+  }
 
-  String get _organizationsUpdateMutation => widget.productId == 'grillflow'
-      ? 'grill:organizations:updateBranding'
-      : 'organizations:updateBranding';
+  String get _organizationsUpdateMutation {
+    if (widget.productId == 'grillflow') return 'grill:organizations:updateBranding';
+    if (widget.productId == 'barberflow') return 'barber:organizations:updateBranding';
+    return 'organizations:updateBranding';
+  }
 
   bool _userMatchesProduct(dynamic u, String filter) {
     final role = (u['role'] ?? '') as String;

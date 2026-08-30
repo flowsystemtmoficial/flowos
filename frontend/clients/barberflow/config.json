@@ -1,0 +1,10 @@
+{
+  "org_slug":        "barberflow",
+  "app_name":        "Agenda OS",
+  "package_id":      "com.example.flow_os",
+  "primary_color":   "00F0FF",
+  "secondary_color": "0B0C10",
+  "server_url":      "https://api.fgaos.com.br",
+  "version_name":    "1.0.0",
+  "version_code":    "1"
+}

@@ -13,6 +13,7 @@ import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/widgets/flow_logo.dart';
 import '../../../fitflow/core/config/client_config.dart';
 import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import '../../../barberflow/core/config/client_config.dart' as barber_config;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -351,6 +352,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (config.flavor == Flavor.grillflow && grill_config.ClientConfig.isCustomClient) {
       return grill_config.ClientConfig.appName;
     }
+    if (config.flavor == Flavor.barber && barber_config.ClientConfig.isCustomClient) {
+      return barber_config.ClientConfig.appName;
+    }
     if (config.flavor == Flavor.tracker) return 'Sentinela GPS';
     if (config.flavor == Flavor.grillflow) return 'GrillFlow';
     return 'sistema';
@@ -359,7 +363,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _buildLogo(AppConfig config, {double size = 80}) {
     final logoUrl = config.flavor == Flavor.fitflow
         ? ClientConfig.logoUrl
-        : (config.flavor == Flavor.grillflow ? grill_config.ClientConfig.logoUrl : '');
+        : (config.flavor == Flavor.grillflow
+            ? grill_config.ClientConfig.logoUrl
+            : (config.flavor == Flavor.barber ? barber_config.ClientConfig.logoUrl : ''));
     if (logoUrl.isNotEmpty) {
       return Image.network(
         logoUrl,
@@ -1192,13 +1198,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ? (grill_config.ClientConfig.isCustomClient
           ? grill_config.ClientConfig.appName.toUpperCase()
           : 'GRILL FLOW')
-      : (config.flavor == Flavor.tracker 
+      : (config.flavor == Flavor.barber
+          ? (barber_config.ClientConfig.isCustomClient
+              ? barber_config.ClientConfig.appName.toUpperCase()
+              : 'AGENDA OS')
+          : (config.flavor == Flavor.tracker 
           ? 'SENTINELA GPS' 
           : (config.flavor == Flavor.flowos 
               ? 'FGA OS' 
               : (config.flavor == Flavor.fitflow 
                   ? (ClientConfig.appName.isNotEmpty ? ClientConfig.appName.toUpperCase() : 'FITFLOW') 
-                  : 'AGENDA OS')));
+                  : 'AGENDA OS'))));
     final subtitle = config.flavor == Flavor.grillflow 
       ? 'PDV DO SEU\n RESTAURANTE' 
       : (config.flavor == Flavor.tracker 

@@ -120,18 +120,7 @@ class _GuardianHistoryScreenState extends ConsumerState<GuardianHistoryScreen> {
         : ((DateTime.now().millisecondsSinceEpoch - trip.startTime) / 60000).round();
 
     // Gerar URL do mapa estático
-    const apiKey = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
-    String mapUrl = '';
-    if (trip.startLatitude != null && trip.startLongitude != null) {
-      final startMarker = 'markers=color:green%7Clabel:A%7C${trip.startLatitude},${trip.startLongitude}';
-      final endMarker = trip.endLatitude != null && trip.endLongitude != null
-          ? '&markers=color:red%7Clabel:B%7C${trip.endLatitude},${trip.endLongitude}'
-          : '';
-      final pathLine = trip.endLatitude != null && trip.endLongitude != null
-          ? '&path=color:0x00f0ff|weight:4|${trip.startLatitude},${trip.startLongitude}|${trip.endLatitude},${trip.endLongitude}'
-          : '';
-      mapUrl = 'https://maps.googleapis.com/maps/api/staticmap?size=600x250&maptype=satellite&$startMarker$endMarker$pathLine&key=$apiKey';
-    }
+    final mapUrl = buildTripStaticMapUrl(trip);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),

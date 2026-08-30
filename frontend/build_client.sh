@@ -1,9 +1,9 @@
 #!/bin/bash
 # ==============================================================================
-# Script de Compilação White Label - FitFlow / GrillFlow
+# Script de Compilação White Label - FitFlow / GrillFlow / BarberFlow
 # ==============================================================================
 # Uso:
-#   ./build_client.sh <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow]
+#   ./build_client.sh <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow|barberflow]
 #
 # Exemplos:
 #   ./build_client.sh ctjhowntopteam apk
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
       WL_ECOSYSTEM="$2"
       shift 2
       ;;
-    fitflow|grillflow)
+    fitflow|grillflow|barberflow)
       WL_ECOSYSTEM="$1"
       shift
       ;;
@@ -33,7 +33,7 @@ done
 
 if [ -z "$CLIENT_NAME" ]; then
   echo "❌ Erro: Nome do cliente não especificado."
-  echo "Uso: $0 <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow]"
+  echo "Uso: $0 <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow|barberflow]"
   exit 1
 fi
 
@@ -54,8 +54,16 @@ case "$WL_ECOSYSTEM" in
     LOGIN_VIDEO_PATH="assets/videos/grillflow_login.mp4"
     LAUNCHER_ICONS_YAML="flutter_launcher_icons-grillflow.yaml"
     ;;
+  barberflow)
+    WL_API_PATH="/api/barberflow/whitelabel/config"
+    ENTRYPOINT="lib/main_barber.dart"
+    FLAVOR="barberflow"
+    DEFAULT_PACKAGE_ID="com.example.flow_os"
+    LOGIN_VIDEO_PATH="assets/videos/abertura-agendaOS.mp4"
+    LAUNCHER_ICONS_YAML="flutter_launcher_icons-barberflow.yaml"
+    ;;
   *)
-    echo "❌ Ecossistema inválido: $WL_ECOSYSTEM (use fitflow ou grillflow)"
+    echo "❌ Ecossistema inválido: $WL_ECOSYSTEM (use fitflow, grillflow ou barberflow)"
     exit 1
     ;;
 esac
@@ -122,10 +130,17 @@ LOGIN_VIDEO_URL_FIXED=$(fix_vps_url "$LOGIN_VIDEO_URL_ORIGINAL")
 if [ -z "$ORG_SLUG" ]; then ORG_SLUG="$CLIENT_NAME"; fi
 if [ -z "$PACKAGE_ID" ]; then PACKAGE_ID="$DEFAULT_PACKAGE_ID"; fi
 if [ -z "$PRIMARY_COLOR" ]; then
-  [ "$WL_ECOSYSTEM" = "grillflow" ] && PRIMARY_COLOR="FF4500" || PRIMARY_COLOR="00F0FF"
+  case "$WL_ECOSYSTEM" in
+    grillflow) PRIMARY_COLOR="FF4500" ;;
+    barberflow) PRIMARY_COLOR="00F0FF" ;;
+    *) PRIMARY_COLOR="00F0FF" ;;
+  esac
 fi
 if [ -z "$SECONDARY_COLOR" ]; then
-  [ "$WL_ECOSYSTEM" = "grillflow" ] && SECONDARY_COLOR="FFB300" || SECONDARY_COLOR="0B0C10"
+  case "$WL_ECOSYSTEM" in
+    grillflow) SECONDARY_COLOR="FFB300" ;;
+    *) SECONDARY_COLOR="0B0C10" ;;
+  esac
 fi
 
 LOGO_URL_ORIGINAL=$(read_config "logo_url")
