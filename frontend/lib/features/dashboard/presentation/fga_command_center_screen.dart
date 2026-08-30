@@ -153,6 +153,15 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
         glowColor: const Color(0xFF3B82F6), // Azul Elétrico
         coverPath: 'assets/imagens/fga_kanban_cover.jpg',
       ),
+      if (permissions.hasFullAdmin)
+        _FgaModuleItem(
+          title: 'Leads',
+          subtitle: 'Prospecção e funil comercial',
+          eyebrow: 'COMERCIAL',
+          route: '/admin/leads',
+          glowColor: const Color(0xFF10B981),
+          coverPath: 'assets/imagens/fga_clients_cover.jpg',
+        ),
       if (permissions.hasVpsMonitor)
         _FgaModuleItem(
           title: 'Monitor VPS',

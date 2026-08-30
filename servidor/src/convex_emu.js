@@ -11,6 +11,7 @@ import { grillQueries, grillMutations, grillActions } from './routes/grill_route
 import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
+import { leadsQueries, leadsMutations } from './routes/leads_routes.js';
 import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitflow_routes.js';
 import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
 
@@ -129,6 +130,7 @@ const queryHandlers = {
   ...barberQueries,
   ...billingQueries,
   ...trackerQueries,
+  ...leadsQueries,
   ...fitflowQueries,
 
   'api:getUserContext': async (req, args) => {
@@ -153,6 +155,7 @@ const mutationHandlers = {
   ...barberMutations,
   ...billingMutations,
   ...trackerMutations,
+  ...leadsMutations,
   ...fitflowMutations,
 
   'auth:generateUploadUrl': async (req, args) => {

@@ -112,6 +112,7 @@ import '../../features/tracking/presentation/guardian_support_screen.dart';
 import '../../features/tracking/domain/tracking_provider.dart';
 import '../../features/marketing/presentation/fga_marketing_screen.dart';
 import '../../features/marketing/presentation/fga_marketing_images_screen.dart';
+import '../../features/leads/presentation/fga_leads_screen.dart';
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
 
@@ -1039,6 +1040,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/marketing/images',
             name: 'admin_marketing_images',
             builder: (context, state) => const FgaMarketingImagesScreen(),
+          ),
+          GoRoute(
+            path: '/admin/leads',
+            name: 'admin_leads',
+            builder: (context, state) => const FgaLeadsScreen(),
           ),
           GoRoute(
             path: '/admin/planning/culture',

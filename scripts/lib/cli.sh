@@ -20,7 +20,7 @@ Módulos:
   barber, tracker, grillflow, admin, fitflow, pagina
 
 Ações comuns:
-  run, deploy, apk, aab, dev, simulate
+  run, deploy, apk, aab, dev
 
 FitFlow white label:
   ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
@@ -58,7 +58,7 @@ parse_cli_args() {
         CLI_MODULE=$1
         shift
         ;;
-      run|deploy|apk|aab|dev|simulate|emulate|wl-apk)
+      run|deploy|apk|aab|dev|emulate|wl-apk)
         CLI_ACTION=$1
         shift
         ;;
@@ -127,17 +127,15 @@ run_cli_mode() {
     barber|tracker|grillflow|admin)
       case "$CLI_ACTION" in
         run) long_running=true; run_app_module "$CLI_MODULE" ;;
-        deploy) deploy_vercel_flutter "$CLI_MODULE"; return $? ;;
+        deploy)
+          echo -e "${RED}Deploy Vercel não disponível aqui; use as GitHub Actions.${NC}"
+          return 1
+          ;;
         apk) build_app_apk "$CLI_MODULE"; return $? ;;
         aab)
           [ "$CLI_MODULE" = "tracker" ] || { echo -e "${RED}AAB só disponível para tracker.${NC}"; return 1; }
           build_app_aab tracker
           return $?
-          ;;
-        simulate)
-          [ "$CLI_MODULE" = "tracker" ] || { echo -e "${RED}Simulador só disponível para tracker.${NC}"; return 1; }
-          long_running=true
-          run_tracker_simulator
           ;;
         *) echo -e "${RED}Ação inválida: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
@@ -214,35 +212,27 @@ run_interactive_menu() {
 run_module_menu() {
   local module=$1
   local title=${APP_NAME[$module]}
-  local has_aab=false
-  [ "$module" = "tracker" ] && has_aab=true
+  local max_opt=2
+  [ "$module" = "tracker" ] && max_opt=3
 
   clear
   echo -e "\n${BG_CYAN}${BOLD}           ${title}           ${NC}\n"
   echo -e "  ${CYAN}[1]${NC} 📱 Iniciar frontend"
-  echo -e "  ${CYAN}[2]${NC} 🚀 Enviar para Vercel"
-  echo -e "  ${CYAN}[3]${NC} 📦 Build APK"
+  echo -e "  ${CYAN}[2]${NC} 📦 Build APK"
   if [ "$module" = "tracker" ]; then
-    echo -e "  ${CYAN}[4]${NC} 🏍️  Simulador J16"
-    echo -e "  ${CYAN}[5]${NC} 📦 Build AAB"
+    echo -e "  ${CYAN}[3]${NC} 📦 Build AAB"
   fi
   echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
 
-  local max=3
-  [ "$module" = "tracker" ] && max=5
   local cmd_option
-  cmd_option=$(read_menu_option "👉 Opção [0-${max}]: ")
+  cmd_option=$(read_menu_option "👉 Opção [0-${max_opt}]: ")
 
   case "$cmd_option" in
     1) run_app_module "$module"; break ;;
-    2) deploy_vercel_flutter "$module" ;;
-    3) build_app_apk "$module" ;;
-    4)
-      [ "$module" = "tracker" ] && { run_tracker_simulator; break; }
-      echo -e "${RED}Opção inválida.${NC}"; sleep 1
-      ;;
-    5)
+    2) build_app_apk "$module" ;;
+    3)
       [ "$module" = "tracker" ] && build_app_aab tracker
+      [ "$module" != "tracker" ] && { echo -e "${RED}Opção inválida.${NC}"; sleep 1; }
       ;;
     0) ;;
     *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
