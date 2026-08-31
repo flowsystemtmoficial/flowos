@@ -9,6 +9,7 @@ import '../providers/grill_pdv_config_provider.dart';
 import '../../../../core/providers/settings_provider.dart';
 import 'grill_add_order_sheet.dart';
 import '../providers/grill_employee_provider.dart';
+import '../../core/grill_access.dart';
 import 'grill_product_image.dart';
 import 'juntar_mesas_dialog.dart';
 import 'grill_caixa_closed_banner.dart';
@@ -24,16 +25,19 @@ final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
 class GrillComandaPanel extends ConsumerWidget {
   final MesaModel? mesa;
   final VoidCallback? onFinalizar;
+  final bool fullWidth;
 
   const GrillComandaPanel({
     super.key,
     required this.mesa,
     this.onFinalizar,
+    this.fullWidth = false,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    final garcomMode = ref.watch(grillGarcomModeProvider);
 
     return ClipRRect(
       child: BackdropFilter(
@@ -41,29 +45,41 @@ class GrillComandaPanel extends ConsumerWidget {
         child: Container(
           decoration: BoxDecoration(
             color: const Color(0xCC09090B),
-            border: Border(
-              left: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1),
-            ),
+            border: fullWidth
+                ? null
+                : Border(
+                    left: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1),
+                  ),
           ),
           child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── Header do Painel ──────────────────────────────────────────
           _PanelHeader(mesa: mesa),
-          if (!caixaAberto) const GrillCaixaClosedBanner(compact: true),
+          if (!caixaAberto && !garcomMode)
+            GrillCaixaClosedBanner(compact: true, showOpenAction: !garcomMode),
 
           // ── Lista de Itens ────────────────────────────────────────────
           Expanded(
             child: mesa == null
                 ? _EmptyComandaState()
                 : mesa!.status == StatusMesa.livre
-                    ? _MesaLivreState(numero: mesa!.numero, caixaAberto: caixaAberto)
+                    ? _MesaLivreState(
+                        numero: mesa!.numero,
+                        caixaAberto: caixaAberto,
+                        garcomMode: garcomMode,
+                      )
                     : _ComandaItens(mesa: mesa!),
           ),
 
           // ── Footer: Totais + Botão ────────────────────────────────────
           if (mesa != null && mesa!.status != StatusMesa.livre)
-            _ComandaFooter(mesa: mesa!, onFinalizar: onFinalizar, caixaAberto: caixaAberto),
+            _ComandaFooter(
+              mesa: mesa!,
+              onFinalizar: garcomMode ? null : onFinalizar,
+              caixaAberto: caixaAberto,
+              garcomMode: garcomMode,
+            ),
         ],
       ),
         ),
@@ -82,10 +98,18 @@ class _PanelHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = grillPrimary(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.2),
+        gradient: LinearGradient(
+          colors: [
+            primary.withValues(alpha: 0.14),
+            Colors.black.withValues(alpha: 0.2),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         border: const Border(
           bottom: BorderSide(color: Colors.white10, width: 1),
         ),
@@ -192,11 +216,53 @@ class _EmptyComandaState extends StatelessWidget {
 class _MesaLivreState extends ConsumerWidget {
   final int numero;
   final bool caixaAberto;
+  final bool garcomMode;
 
-  const _MesaLivreState({required this.numero, required this.caixaAberto});
+  const _MesaLivreState({
+    required this.numero,
+    required this.caixaAberto,
+    this.garcomMode = false,
+  });
+
+  Future<void> _abrirMesa(BuildContext context, WidgetRef ref) async {
+    if (!garcomMode) {
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (context) => const _AbrirMesaDialog(),
+      );
+      if (selected == null) return;
+      await _executarAbertura(context, ref, selected);
+      return;
+    }
+
+    await _executarAbertura(context, ref, grillWaiterDisplayName(ref));
+  }
+
+  Future<void> _executarAbertura(
+    BuildContext context,
+    WidgetRef ref,
+    String garcomName,
+  ) async {
+    try {
+      await ref.read(grillPdvProvider.notifier).abrirMesa(numero, nomeGarcom: garcomName);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Mesa $numero aberta em seu nome.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao abrir mesa: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final waiterName = garcomMode ? grillWaiterDisplayName(ref) : null;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -229,7 +295,10 @@ class _MesaLivreState extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Disponível para novos clientes',
+            garcomMode
+                ? 'Você será registrado como $waiterName'
+                : 'Disponível para novos clientes',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: _kTextSec.withValues(alpha: 0.6),
               fontSize: 13,
@@ -249,30 +318,8 @@ class _MesaLivreState extends ConsumerWidget {
             label: const Text('Abrir Mesa',
                 style: TextStyle(fontWeight: FontWeight.w700)),
             onPressed: caixaAberto
-                ? () async {
-              final garcomName = await showDialog<String>(
-                context: context,
-                builder: (context) => const _AbrirMesaDialog(),
-              );
-
-              if (garcomName == null) return;
-
-              try {
-                await ref.read(grillPdvProvider.notifier).abrirMesa(numero, nomeGarcom: garcomName);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Mesa aberta com sucesso!')),
-                  );
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Erro ao abrir mesa: $e')),
-                  );
-                }
-              }
-            }
-                : () => showGrillCaixaFechadoSnackBar(context),
+                ? () => _abrirMesa(context, ref)
+                : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
           ),
         ],
       ),
@@ -453,8 +500,14 @@ class _ComandaFooter extends ConsumerWidget {
   final MesaModel mesa;
   final VoidCallback? onFinalizar;
   final bool caixaAberto;
+  final bool garcomMode;
 
-  const _ComandaFooter({required this.mesa, this.onFinalizar, required this.caixaAberto});
+  const _ComandaFooter({
+    required this.mesa,
+    this.onFinalizar,
+    required this.caixaAberto,
+    this.garcomMode = false,
+  });
 
   VoidCallback? _guarded(VoidCallback? action, BuildContext context) {
     if (action == null) return null;
@@ -484,28 +537,35 @@ class _ComandaFooter extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Subtotais
-          _TotalRow(
-            label: 'Subtotal',
-            valor: total,
-            isMain: false,
-          ),
-          const SizedBox(height: 4),
-          _TotalRow(
-            label: 'Serviço (${feePct.toStringAsFixed(0)}%)',
-            valor: serviceFee,
-            isMain: false,
-          ),
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 10),
-            height: 1,
-            color: Colors.white.withValues(alpha: 0.1),
-          ),
-          _TotalRow(
-            label: 'TOTAL',
-            valor: grandTotal,
-            isMain: true,
-          ),
+          if (garcomMode) ...[
+            _TotalRow(
+              label: 'Total da mesa',
+              valor: grandTotal,
+              isMain: true,
+            ),
+          ] else ...[
+            _TotalRow(
+              label: 'Subtotal',
+              valor: total,
+              isMain: false,
+            ),
+            const SizedBox(height: 4),
+            _TotalRow(
+              label: 'Serviço (${feePct.toStringAsFixed(0)}%)',
+              valor: serviceFee,
+              isMain: false,
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              height: 1,
+              color: Colors.white.withValues(alpha: 0.1),
+            ),
+            _TotalRow(
+              label: 'TOTAL',
+              valor: grandTotal,
+              isMain: true,
+            ),
+          ],
           if (!isFechando) ...[
             const SizedBox(height: 10),
             SizedBox(
@@ -526,7 +586,7 @@ class _ComandaFooter extends ConsumerWidget {
                     }
                   }
                 }
-                    : () => showGrillCaixaFechadoSnackBar(context),
+                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                 icon: const Icon(Icons.receipt_outlined, size: 18),
                 label: const Text('Pediu Conta'),
                 style: OutlinedButton.styleFrom(
@@ -536,9 +596,68 @@ class _ComandaFooter extends ConsumerWidget {
               ),
             ),
           ],
+          if (isFechando && garcomMode) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: grillPrimary(context).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: grillPrimary(context).withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.hourglass_top, color: grillPrimary(context), size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Conta solicitada — aguardando o caixa.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
 
-          // Botões Adicionar Item e Finalizar Pagamento
+          // Botões de ação
+          if (garcomMode) ...[
+            if (!isFechando)
+            SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: caixaAberto
+                    ? () {
+                        showModalBottomSheet(
+                          context: context,
+                          isScrollControlled: true,
+                          backgroundColor: Colors.transparent,
+                          builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
+                        );
+                      }
+                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
+                icon: Icon(Icons.add_shopping_cart, color: grillPrimary(context)),
+                label: const Text(
+                  'Adicionar Item',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ] else
           Row(
             children: [
               Expanded(
@@ -563,7 +682,7 @@ class _ComandaFooter extends ConsumerWidget {
                         builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
                       );
                     }
-                        : () => showGrillCaixaFechadoSnackBar(context),
+                        : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -608,7 +727,7 @@ class _ComandaFooter extends ConsumerWidget {
                         ),
                       );
                     }
-                        : () => showGrillCaixaFechadoSnackBar(context),
+                        : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                     child: const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -685,7 +804,8 @@ class _ComandaFooter extends ConsumerWidget {
             ],
           ),
 
-          // Formas de pagamento
+          // Formas de pagamento (somente admin/caixa)
+          if (!garcomMode) ...[
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -699,6 +819,7 @@ class _ComandaFooter extends ConsumerWidget {
               _PaymentChip(icon: Icons.money, label: 'Dinheiro'),
             ],
           ),
+          ],
         ],
       ),
     );

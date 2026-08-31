@@ -8,6 +8,7 @@ import '../services/convex_service.dart';
 import '../utils/web_utils.dart';
 import '../utils/url_helper.dart';
 import 'app_config.dart';
+import '../../fitflow/core/config/runtime_ct_config.dart';
 
 class DynamicConfig {
   final String convexUrl;
@@ -39,6 +40,7 @@ class DynamicConfigService {
   /// Busca a configuração do banco mestre baseado no sabor atual do app
   Future<void> initialize() async {
     final config = ref.read(appConfigProvider);
+    final runtimeCt = ref.read(runtimeCtConfigProvider);
     
     // URL dinâmica do banco mestre baseada no ambiente de compilação (debug local vs release VPS)
     final String masterUrl = () {
@@ -127,13 +129,19 @@ class DynamicConfigService {
         final localLogo = prefs.getString('${prefix}business_logo_path');
         
         // Atualiza as mídias dinâmicas
+        final runtimeLogo = runtimeCt?.logoUrl;
         ref.read(appEcosystemLogoUrlProvider.notifier).state = logo;
-        ref.read(appLogoUrlProvider.notifier).state = localLogo ?? logo;
-        ref.read(appVideoUrlProvider.notifier).state = video;
+        ref.read(appLogoUrlProvider.notifier).state =
+            localLogo ?? (runtimeLogo?.isNotEmpty == true ? runtimeLogo : logo);
+        ref.read(appVideoUrlProvider.notifier).state =
+            runtimeCt?.loginVideoUrl?.isNotEmpty == true
+                ? runtimeCt!.loginVideoUrl
+                : video;
 
         // Atualiza o favicon da aba do navegador (somente na web)
-        if (logo != null && logo.isNotEmpty) {
-          setDynamicFavicon(normalizeUrl(logo));
+        final faviconLogo = runtimeLogo?.isNotEmpty == true ? runtimeLogo : logo;
+        if (faviconLogo != null && faviconLogo.isNotEmpty) {
+          setDynamicFavicon(normalizeUrl(faviconLogo));
         }
 
         // Atualiza a cor primária dinamicamente se configurada
@@ -151,6 +159,15 @@ class DynamicConfigService {
               isWhiteLabel: currentConfig.isWhiteLabel,
             );
           }
+        } else if (runtimeCt != null) {
+          final currentConfig = ref.read(appConfigProvider);
+          ref.read(appConfigProvider.notifier).state = AppConfig(
+            flavor: currentConfig.flavor,
+            appName: runtimeCt.appName,
+            initialRoute: currentConfig.initialRoute,
+            primaryColor: runtimeCt.primaryColor,
+            isWhiteLabel: true,
+          );
         }
         
         debugPrint('[DynamicConfig] Sistema configurado para $ecosystemName em $targetUrl');

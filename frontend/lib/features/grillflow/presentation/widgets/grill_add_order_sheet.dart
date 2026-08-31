@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import '../grill_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 import '../providers/grill_menu_provider.dart';
 import '../providers/grill_pdv_provider.dart';
 import 'grill_caixa_closed_banner.dart';
+import 'grill_product_image.dart';
 import 'dart:ui';
 
 const _kBackground = Color(0xFF0B0C10);
@@ -95,8 +98,21 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
     final produtosAsync = ref.watch(grillMenuProvider);
     final produtos = produtosAsync.valueOrNull ?? [];
     final total = _calcularTotal(produtos);
+    final config = ref.watch(appConfigProvider);
+    final primary = config.primaryColor;
+    final secondary = grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : kGrillAmbarFallback;
+    final selecionados = produtos.where((p) => (_quantidades[p.id] ?? 0) > 0).toList();
 
-    return ClipRRect(
+    return Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme: Theme.of(context).colorScheme.copyWith(
+          primary: primary,
+          secondary: secondary,
+        ),
+      ),
+      child: ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
@@ -112,8 +128,17 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.03),
-                  border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 1)),
+                  gradient: LinearGradient(
+                    colors: [
+                      primary.withValues(alpha: 0.18),
+                      Colors.white.withValues(alpha: 0.03),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  border: Border(
+                    bottom: BorderSide(color: primary.withValues(alpha: 0.35), width: 1),
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -198,12 +223,19 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                         ),
                         children: itens.map((p) {
                           final qtd = _quantidades[p.id] ?? 0;
+                          final selected = qtd > 0;
                           return Container(
                             margin: const EdgeInsets.only(bottom: 12),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.03),
+                              color: selected
+                                  ? primary.withValues(alpha: 0.08)
+                                  : Colors.white.withValues(alpha: 0.03),
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                              border: Border.all(
+                                color: selected
+                                    ? primary.withValues(alpha: 0.45)
+                                    : Colors.white.withValues(alpha: 0.06),
+                              ),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(12),
@@ -211,7 +243,20 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: SizedBox(
+                                      width: 64,
+                                      height: 64,
+                                      child: GrillProductImage(
+                                        imageUrl: p.imageUrl,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,8 +272,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                         const SizedBox(height: 4),
                                         Text(
                                           'R\$ ${p.preco.toStringAsFixed(2).replaceAll('.', ',')}',
-                                          style: const TextStyle(
-                                            color: Colors.greenAccent,
+                                          style: TextStyle(
+                                            color: secondary,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -240,15 +285,15 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                     children: [
                                       IconButton(
                                         onPressed: () => _decrement(p.id),
-                                        icon: Icon(Icons.remove_circle_outline, color: grillPrimary(context)),
+                                        icon: Icon(Icons.remove_circle_outline, color: primary),
                                       ),
                                       SizedBox(
                                         width: 32,
                                         child: Text(
                                           '$qtd',
                                           textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: selected ? primary : Colors.white,
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -256,7 +301,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                                       ),
                                       IconButton(
                                         onPressed: () => _increment(p.id),
-                                        icon: Icon(Icons.add_circle_outline, color: grillPrimary(context)),
+                                        icon: Icon(Icons.add_circle_outline, color: primary),
                                       ),
                                     ],
                                   ),
@@ -292,12 +337,89 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
             ),
           ),
           
+          if (selecionados.isNotEmpty)
+            Container(
+              height: 92,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.06),
+                border: Border(
+                  top: BorderSide(color: primary.withValues(alpha: 0.2)),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Itens selecionados',
+                    style: TextStyle(
+                      color: primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: selecionados.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final p = selecionados[index];
+                        final qtd = _quantidades[p.id] ?? 0;
+                        return Column(
+                          children: [
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: GrillProductImage(
+                                      imageUrl: p.imageUrl,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: -4,
+                                  top: -4,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      '$qtd',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // Footer / Checkout
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.03),
-              border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+              border: Border(top: BorderSide(color: primary.withValues(alpha: 0.25))),
             ),
             child: Row(
               children: [
@@ -311,8 +433,8 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                       ),
                       Text(
                         'R\$ ${total.toStringAsFixed(2).replaceAll('.', ',')}',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: primary,
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
                         ),
@@ -323,8 +445,9 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                 ElevatedButton(
                   onPressed: total > 0 ? () => _confirmarPedido(produtos) : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: grillPrimary(context),
-                    disabledBackgroundColor: grillPrimary(context).withValues(alpha: 0.3),
+                    backgroundColor: primary,
+                    disabledBackgroundColor: primary.withValues(alpha: 0.3),
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -333,7 +456,6 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
                   child: const Text(
                     'Confirmar',
                     style: TextStyle(
-                      color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -346,6 +468,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
       ),
     ),
   ),
-);
-}
+),
+    );
+  }
 }

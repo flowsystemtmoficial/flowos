@@ -45,6 +45,12 @@ import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
+import {
+  resolveCtSlugFromHost,
+  buildFightFlowManifest,
+  buildCtManifest,
+  resolveRequestOrigin,
+} from './fitflow/pwa_manifest.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
 dotenv.config();
@@ -181,6 +187,40 @@ app.get('/api/tracker/stream', async (req, res) => {
 });
 
 // ── Configuração de White Label FitFlow (Compilação Dinâmica) ─────────────────
+app.get('/api/fitflow/pwa-manifest', async (req, res) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const origin = resolveRequestOrigin(req);
+  const slug = resolveCtSlugFromHost(host);
+
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
+
+  if (!slug) {
+    res.setHeader('X-PWA-Manifest', 'fightflow');
+    return res.json(buildFightFlowManifest(origin));
+  }
+
+  try {
+    const cleanSlug = slug.toLowerCase().trim();
+    const { rows } = await fitflowPool.query(
+      'SELECT name, app_name, logo_url, primary_color FROM organizations WHERE slug = $1 OR subdomain = $1 LIMIT 1',
+      [cleanSlug],
+    );
+
+    if (rows.length === 0) {
+      res.setHeader('X-PWA-Manifest', 'fightflow');
+      return res.json(buildFightFlowManifest(origin));
+    }
+
+    res.setHeader('X-PWA-Manifest', 'ct');
+    return res.json(buildCtManifest(origin, rows[0]));
+  } catch (err) {
+    console.error('[PWA Manifest] Erro:', err.message);
+    res.setHeader('X-PWA-Manifest', 'fightflow');
+    return res.json(buildFightFlowManifest(origin));
+  }
+});
+
 app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   const { slug } = req.query;
   if (!slug) {

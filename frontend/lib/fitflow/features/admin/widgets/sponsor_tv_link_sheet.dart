@@ -13,7 +13,7 @@ class SponsorTvLinkSheet {
       return 'https://${customDomain.trim()}/telao-patrocinadores';
     }
     final sub = (subdomain != null && subdomain.trim().isNotEmpty) ? subdomain.trim() : 'academia';
-    return 'https://$sub.fightflow.com.br/telao-patrocinadores';
+    return 'https://$sub.fightflowtm.com.br/telao-patrocinadores';
   }
 
   static Future<void> show(
@@ -183,7 +183,7 @@ class SponsorTvLinkSheet {
                       ),
                       onPressed: () async {
                         sheetContext.pop();
-                        final appTvUrl = Uri.parse('https://app.fightflow.com.br/#/tv/$ctId');
+                        final appTvUrl = Uri.parse('https://app.fightflowtm.com.br/#/tv/$ctId');
                         try {
                           await launchUrl(
                             appTvUrl,

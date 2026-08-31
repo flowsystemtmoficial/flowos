@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/haptic_feedback_wrapper.dart';
 import '../../core/config/client_config.dart';
+import '../../core/config/runtime_ct_config.dart';
 import 'package:go_router/go_router.dart';
 import 'widgets/social_login_buttons.dart';
 
@@ -40,6 +41,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void initState() {
     super.initState();
     _initializeVideo();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyHostnameSubdomain());
+  }
+
+  void _applyHostnameSubdomain() {
+    final runtimeSlug = ref.read(runtimeCtConfigProvider)?.orgSlug;
+    if (runtimeSlug != null && runtimeSlug.isNotEmpty) {
+      _subdomainController.text = runtimeSlug;
+    }
+  }
+
+  String? get _effectiveSubdomain {
+    if (ClientConfig.isCustomClient) return ClientConfig.orgSlug;
+    final runtimeSlug = ref.read(runtimeCtConfigProvider)?.orgSlug;
+    if (runtimeSlug != null && runtimeSlug.isNotEmpty) return runtimeSlug;
+    final sub = _subdomainController.text.trim();
+    return sub.isEmpty ? null : sub;
   }
 
   void _initializeVideo() {
@@ -72,9 +89,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final result = await authProvider.login(
         email: _emailController.text.trim(),
         password: _passwordController.text,
-        subdomain: ClientConfig.isCustomClient
-            ? ClientConfig.orgSlug
-            : (_subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim()),
+        subdomain: _effectiveSubdomain,
       );
 
       if (result == 'needs_second_factor') {
@@ -94,9 +109,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final authProvider = ref.read(authNotifierProvider.notifier);
     try {
       final success = await authProvider.loginWithGoogle(
-        subdomain: ClientConfig.isCustomClient
-            ? ClientConfig.orgSlug
-            : (_subdomainController.text.trim().isEmpty ? null : _subdomainController.text.trim()),
+        subdomain: _effectiveSubdomain,
       );
 
       if (!success && mounted) {
@@ -471,7 +484,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       final emailVal = _emailController.text.trim();
                       final result = await ref.read(authNotifierProvider.notifier).checkLoginStatus(
                         email: emailVal,
-                        subdomain: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
+                        subdomain: _effectiveSubdomain,
                       );
                       if (!mounted) return;
                       

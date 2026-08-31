@@ -74,8 +74,8 @@ class _SharePortalPageState extends ConsumerState<SharePortalPage> {
     final subdomain = ct['subdomain'] as String?;
 
     final portalUrl = (customDomain != null && customDomain.isNotEmpty)
-        ? 'https://$customDomain/autoatendimento'
-        : 'https://${subdomain ?? 'unidade'}.fightflow.com.br/autoatendimento';
+        ? 'https://$customDomain'
+        : 'https://${subdomain ?? 'unidade'}.fightflowtm.com.br';
 
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
@@ -142,8 +142,8 @@ class _SharePortalPageState extends ConsumerState<SharePortalPage> {
     final subdomain = ct['subdomain'] as String?;
 
     final portalUrl = (customDomain != null && customDomain.isNotEmpty)
-        ? 'https://$customDomain/autoatendimento'
-        : 'https://${subdomain ?? 'unidade'}.fightflow.com.br/autoatendimento';
+        ? 'https://$customDomain'
+        : 'https://${subdomain ?? 'unidade'}.fightflowtm.com.br';
 
     await Clipboard.setData(ClipboardData(text: portalUrl));
     if (mounted) {

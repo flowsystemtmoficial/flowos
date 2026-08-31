@@ -8,6 +8,7 @@ import 'providers/grill_pdv_provider.dart';
 import 'providers/grill_pdv_config_provider.dart';
 import 'providers/grill_caixa_provider.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../core/grill_access.dart';
 import '../core/grill_print_service.dart';
 import 'widgets/grill_payment_dialog.dart';
 import '../data/models/mesa_model.dart';
@@ -67,6 +68,9 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
     final pdvAsync = ref.watch(grillPdvProvider);
     final pdvNotifier = ref.read(grillPdvProvider.notifier);
     ref.watch(grillCaixaProvider);
+    final garcomMode = ref.watch(grillGarcomModeProvider);
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    final section = garcomMode ? GrillMesasSection.mapa : _section;
 
     return GrillPageScaffold(
           body: pdvAsync.when(
@@ -91,7 +95,8 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
             ),
           ),
           data: (pdvState) {
-            if (_section == GrillMesasSection.comandas || pdvState.mesas.isEmpty) {
+            if (!garcomMode &&
+                (section == GrillMesasSection.comandas || pdvState.mesas.isEmpty)) {
               return Column(
                 children: [
                   if (pdvState.mesas.isNotEmpty)
@@ -104,12 +109,12 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                   else
                     const _MesasEmptyHeader(),
                   _GrillMesasTabBar(
-                    section: _section,
+                    section: section,
                     onSectionChanged: _selectSection,
                   ),
                   const GrillCaixaClosedBanner(compact: true),
                   Expanded(
-                    child: _section == GrillMesasSection.comandas
+                    child: section == GrillMesasSection.comandas
                         ? const GrillComandasAvulsasView()
                         : const Center(
                             child: Text(
@@ -122,23 +127,44 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
               );
             }
 
+            if (garcomMode && pdvState.mesas.isEmpty) {
+              return Column(
+                children: [
+                  if (!caixaAberto)
+                    const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
+                  const _MesasEmptyHeader(),
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'Nenhuma mesa configurada.',
+                        style: TextStyle(color: _kTextSec, fontSize: 18),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (garcomMode && !caixaAberto)
+                  const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
                 GrillSalaoHeader(
                   faturamentoDia: pdvState.faturamentoDia,
                   mesasOcupadas: pdvState.mesasOcupadas,
                   mesasFechando: pdvState.mesasFechando,
                   totalMesas: pdvState.mesas.length,
                 ),
-                _GrillMesasTabBar(
-                  section: _section,
-                  onSectionChanged: _selectSection,
-                ),
-                const GrillCaixaClosedBanner(compact: true),
+                if (!garcomMode)
+                  _GrillMesasTabBar(
+                    section: section,
+                    onSectionChanged: _selectSection,
+                  ),
+                if (!garcomMode && !caixaAberto)
+                  const GrillCaixaClosedBanner(compact: true),
                 Expanded(
-                  child: _section == GrillMesasSection.comandas
-                      ? const GrillComandasAvulsasView()
-                      : LayoutBuilder(
+                  child: LayoutBuilder(
                     builder: (context, constraints) {
                       final isMobile = constraints.maxWidth < 800;
 
@@ -188,10 +214,12 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                           flex: 3,
                           child: GrillComandaPanel(
                             mesa: pdvState.mesaSelecionada,
-                            onFinalizar: pdvState.mesaSelecionada != null && 
+                            onFinalizar: garcomMode
+                                ? null
+                                : pdvState.mesaSelecionada != null &&
                                          pdvState.mesaSelecionada!.status != StatusMesa.livre
-                                ? () => showPaymentDialog(context, pdvState.mesaSelecionada!)
-                                : null,
+                                    ? () => showPaymentDialog(context, pdvState.mesaSelecionada!)
+                                    : null,
                           ),
                         );
                         return Row(
@@ -362,7 +390,10 @@ class _StatusFilterBarState extends State<_StatusFilterBar> {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
+        vertical: 10,
+      ),
       child: Row(
         children: [
           const Text(

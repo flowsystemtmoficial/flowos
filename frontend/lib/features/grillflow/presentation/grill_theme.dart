@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import '../core/grill_access.dart';
 
 const kGrillBrasaFallback = Color(0xFFFF4500);
 const kGrillAmbarFallback = Color(0xFFFFB300);
@@ -22,8 +23,6 @@ Color grillSecondary(BuildContext context) {
   final secondary = Theme.of(context).colorScheme.secondary;
   return secondary.a > 0 ? secondary : kGrillAmbarFallback;
 }
-
-import '../core/grill_access.dart';
 
 void grillPopOrHome(BuildContext context, {String? homeRoute}) {
   if (context.canPop()) {

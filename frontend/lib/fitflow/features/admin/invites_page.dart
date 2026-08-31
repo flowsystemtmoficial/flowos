@@ -96,7 +96,7 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
 
       final inviteToken = result['inviteToken'];
       final subdomain = _ctInfo?['subdomain'] ?? 'ct';
-      final inviteUrl = 'https://$subdomain.fightflow.com.br/matricular?invite=$inviteToken';
+      final inviteUrl = 'https://$subdomain.fightflowtm.com.br/cadastro?invite=$inviteToken';
 
       _nameController.clear();
       _phoneController.clear();
@@ -377,7 +377,7 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
                 final inviteToken = invite['token'] ?? '';
                 final status = invite['status'] ?? 'pending';
                 final subdomain = _ctInfo?['subdomain'] ?? 'ct';
-                final inviteUrl = 'https://$subdomain.fightflow.com.br/matricular?invite=$inviteToken';
+                final inviteUrl = 'https://$subdomain.fightflowtm.com.br/cadastro?invite=$inviteToken';
 
                 return Card(
                   color: const Color(0xFF16162A),
@@ -419,7 +419,7 @@ class _InvitesPageState extends ConsumerState<InvitesPage> with SingleTickerProv
     final loc = ref.watch(fitflowLocalizationProvider);
     final subdomain = _ctInfo?['subdomain'] ?? '';
     final publicToken = _ctInfo?['publicInviteToken'] ?? '';
-    final publicUrl = 'https://$subdomain.fightflow.com.br/matricular?invite=$publicToken';
+    final publicUrl = 'https://$subdomain.fightflowtm.com.br/cadastro?invite=$publicToken';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20.0),

@@ -290,7 +290,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
       text:
           member['ct']?['subdomain'] != null &&
               member['ct']?['subdomain']?.toString().isNotEmpty == true
-          ? '${member['ct']?['subdomain']}.fightflow.com.br'
+          ? '${member['ct']?['subdomain']}.fightflowtm.com.br'
           : '—',
     );
 
@@ -1162,7 +1162,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                                       .toString()
                                       .isNotEmpty ==
                                       true
-                              ? '${member['ct']?['subdomain']}.fightflow.com.br'
+                              ? '${member['ct']?['subdomain']}.fightflowtm.com.br'
                               : 'Não informado',
                         ),
                       ],

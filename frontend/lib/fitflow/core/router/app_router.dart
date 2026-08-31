@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../auth/auth_provider.dart';
 import '../auth/admin_access.dart';
 import '../services/error_reporter.dart';
-import '../../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/register_page.dart';
+import '../../features/auth/login_page.dart';
 import '../../features/public/sponsores_telao_page.dart';
 import '../../features/error/not_found_page.dart';
 
@@ -164,7 +164,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: notifier,
     redirect: notifier.redirect,
     routes: [
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
         path: '/cadastro',
         builder: (context, state) => const RegisterPage(),

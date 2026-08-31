@@ -1,11 +1,11 @@
 {
-    "name": "Sentinela GPS",
-    "short_name": "Sentinela GPS",
+    "name": "FitFlow",
+    "short_name": "FitFlow",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0B0C10",
-    "theme_color": "#0B0C10",
-    "description": "A new Flutter project.",
+    "theme_color": "#FF6D00",
+    "description": "Gestão inteligente para academias de artes marciais.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

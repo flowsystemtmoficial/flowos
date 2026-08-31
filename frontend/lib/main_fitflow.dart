@@ -10,6 +10,7 @@ import 'fitflow/core/services/cache_service.dart';
 import 'fitflow/core/services/error_reporter.dart';
 import 'fitflow/core/config/client_config.dart';
 import 'fitflow/core/config/white_label_session_guard.dart';
+import 'fitflow/core/config/runtime_ct_config.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'app.dart';
@@ -23,8 +24,20 @@ void main() {
 
       if (kIsWeb) usePathUrlStrategy();
 
+      RuntimeCtConfig? runtimeCt;
+      if (kIsWeb) {
+        runtimeCt = await RuntimeCtBootstrap.loadFromHostname(Uri.base.host);
+        if (runtimeCt != null) {
+          RuntimeCtBootstrap.applyWebBranding(runtimeCt);
+          await WhiteLabelSessionGuard.ensureCleanSessionForSlug(runtimeCt.orgSlug);
+        } else {
+          await WhiteLabelSessionGuard.ensureCleanSessionForClient();
+        }
+      } else {
+        await WhiteLabelSessionGuard.ensureCleanSessionForClient();
+      }
+
       await CacheService.init();
-      await WhiteLabelSessionGuard.ensureCleanSessionForClient();
 
       if (!kIsWeb) {
         try {
@@ -36,18 +49,21 @@ void main() {
 
       await AppConfig.initEnv(Flavor.fitflow);
 
+      final isWhiteLabel = ClientConfig.isCustomClient || runtimeCt != null;
       final fitflowConfig = AppConfig(
         flavor: Flavor.fitflow,
-        appName: ClientConfig.appName,
+        appName: runtimeCt?.appName ?? ClientConfig.appName,
         initialRoute: '/',
-        primaryColor: ClientConfig.primaryColor,
-        isWhiteLabel: ClientConfig.isCustomClient,
+        primaryColor: runtimeCt?.primaryColor ?? ClientConfig.primaryColor,
+        isWhiteLabel: isWhiteLabel,
       );
 
       runApp(
         ProviderScope(
           overrides: [
             appConfigProvider.overrideWith((ref) => fitflowConfig),
+            if (runtimeCt != null)
+              runtimeCtConfigProvider.overrideWithValue(runtimeCt),
           ],
           child: const FlowOSApp(),
         ),

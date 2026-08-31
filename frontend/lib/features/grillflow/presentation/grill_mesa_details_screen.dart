@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
-import 'grill_theme.dart';
-import '../../../core/widgets/flow_app_bar_title.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'providers/grill_pdv_provider.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
+import '../../../grillflow/core/config/client_config.dart' as grill_config;
+import '../core/grill_access.dart';
 import '../data/models/mesa_model.dart';
+import 'grill_cashier_dashboard.dart';
+import 'grill_theme.dart';
+import 'providers/grill_pdv_provider.dart';
+import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_comanda_panel.dart';
-import 'grill_cashier_dashboard.dart'; // import para o showPaymentDialog
-
-const _kBackground = Color(0xFF0B0C10);
-const _kSurface = Color(0xFF1F2833);
-const _kTextSec = Color(0xFFC5C6C7);
+import 'widgets/grill_page_scaffold.dart';
 
 class GrillMesaDetailsScreen extends ConsumerWidget {
   final int mesaId;
@@ -21,50 +24,129 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pdvAsync = ref.watch(grillPdvProvider);
+    final garcomMode = ref.watch(grillGarcomModeProvider);
+    final caixaAberto = ref.watch(grillCaixaIsOpenProvider);
+    final config = ref.watch(appConfigProvider);
+    final primary = config.primaryColor;
+    final secondary = grill_config.ClientConfig.isCustomClient
+        ? grill_config.ClientConfig.secondaryColor
+        : kGrillAmbarFallback;
 
     return Theme(
       data: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: Colors.transparent,
+        colorScheme: ColorScheme.dark(
+          primary: primary,
+          secondary: secondary,
+          surface: kGrillSurface,
+        ),
         textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
+        progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
       ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            title: FlowAppBarTitle(title: 'Detalhes da Mesa', icon: Icons.table_restaurant, gradientColors: [Colors.orangeAccent, Colors.deepOrange]),
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.of(context).pop(),
+      child: GrillPageScaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          flexibleSpace: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  primary.withValues(alpha: 0.22),
+                  Colors.transparent,
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
             ),
           ),
-          body: pdvAsync.when(
-            loading: () => Center(child: CircularProgressIndicator(color: grillPrimary(context))),
-            error: (err, stack) => Center(child: Text('Erro: $err')),
+          title: pdvAsync.maybeWhen(
             data: (pdvState) {
-              // Find mesa in the state
               final mesa = pdvState.mesas.where((m) => m.id == mesaId).firstOrNull;
-
-              if (mesa == null) {
-                return const Center(child: Text('Mesa não encontrada'));
-              }
-
-              return SafeArea(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: GrillComandaPanel(
-                      mesa: mesa,
-                      onFinalizar: mesa.status != StatusMesa.livre
-                          ? () => showPaymentDialog(context, mesa)
-                          : null,
-                    ),
-                  ),
-                ),
+              final label = mesa != null ? 'Mesa ${mesa.numero}' : 'Mesa';
+              return FlowAppBarTitle(
+                title: label,
+                icon: Icons.table_restaurant,
+                gradientColors: [primary, secondary],
               );
             },
+            orElse: () => FlowAppBarTitle(
+              title: 'Mesa',
+              icon: Icons.table_restaurant,
+              gradientColors: [primary, secondary],
+            ),
           ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          actions: garcomMode
+              ? [
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert, color: Colors.white70),
+                    color: const Color(0xFF1A1D24),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    onSelected: (value) async {
+                      if (value == 'profile') {
+                        context.push('/settings/profile');
+                      } else if (value == 'logout') {
+                        await ref.read(authStateProvider.notifier).logout();
+                        if (context.mounted) context.go('/login');
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'profile',
+                        child: Row(
+                          children: [
+                            Icon(Icons.person_outline, color: Colors.white70, size: 18),
+                            SizedBox(width: 10),
+                            Text('Meu perfil', style: TextStyle(color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'logout',
+                        child: Row(
+                          children: [
+                            Icon(Icons.logout_rounded, color: Colors.redAccent, size: 18),
+                            SizedBox(width: 10),
+                            Text('Sair', style: TextStyle(color: Colors.redAccent)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ]
+              : null,
         ),
-      );
+        body: pdvAsync.when(
+          loading: () => Center(child: CircularProgressIndicator(color: primary)),
+          error: (err, stack) => Center(child: Text('Erro: $err', style: const TextStyle(color: Colors.white70))),
+          data: (pdvState) {
+            final mesa = pdvState.mesas.where((m) => m.id == mesaId).firstOrNull;
+
+            if (mesa == null) {
+              return const Center(child: Text('Mesa não encontrada', style: TextStyle(color: Colors.white70)));
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (garcomMode && !caixaAberto)
+                  const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
+                Expanded(
+                  child: GrillComandaPanel(
+                    mesa: mesa,
+                    fullWidth: true,
+                    onFinalizar: garcomMode || mesa.status == StatusMesa.livre
+                        ? null
+                        : () => showPaymentDialog(context, mesa),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 }

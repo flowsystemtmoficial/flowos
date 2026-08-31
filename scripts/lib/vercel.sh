@@ -55,11 +55,14 @@ deploy_vercel_flutter() {
   local app_title=${APP_WEB_TITLE[$module]:-FGA OS}
   local app_icon=${APP_WEB_ICON[$module]:-}
 
-  sed -i "s/<title>flow_os<\/title>/<title>${app_title}<\/title>/g" web/index.html
-  sed -i "s/content=\"flow_os\"/content=\"${app_title}\"/g" web/index.html
+  sed -i "s/<title>Sentinela GPS<\/title>/<title>${app_title}<\/title>/g" web/index.html
+  sed -i "s/content=\"Sentinela GPS\"/content=\"${app_title}\"/g" web/index.html
+  sed -i "s/<title>FitFlow<\/title>/<title>${app_title}<\/title>/g" web/index.html
   if [ -f "web/manifest.json" ]; then
-    sed -i "s/\"name\": \"flow_os\"/\"name\": \"${app_title}\"/g" web/manifest.json
-    sed -i "s/\"short_name\": \"flow_os\"/\"short_name\": \"${app_title}\"/g" web/manifest.json
+    sed -i "s/\"name\": \"Sentinela GPS\"/\"name\": \"${app_title}\"/g" web/manifest.json
+    sed -i "s/\"short_name\": \"Sentinela GPS\"/\"short_name\": \"${app_title}\"/g" web/manifest.json
+    sed -i "s/\"name\": \"FitFlow\"/\"name\": \"${app_title}\"/g" web/manifest.json
+    sed -i "s/\"short_name\": \"FitFlow\"/\"short_name\": \"${app_title}\"/g" web/manifest.json
   fi
   if [ -n "$app_icon" ] && [ -f "$app_icon" ]; then
     cp "$app_icon" web/favicon.png

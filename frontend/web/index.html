@@ -18,9 +18,9 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Gestão inteligente para academias de artes marciais.">
 
-  <meta name="theme-color" content="#0B0C10">
+  <meta name="theme-color" content="#FF6D00">
 
   <style>
     html, body {
@@ -34,8 +34,9 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Sentinela GPS">
+  <meta name="apple-mobile-web-app-title" content="FitFlow">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
@@ -60,16 +61,40 @@
         }
         // Atualiza também o apple-touch-icon
         var appleIcon = document.getElementById('dynamic-apple-touch-icon');
-        if (appleIcon) appleIcon.href = url;
+        if (appleIcon) appleIcon.href = url + '?v=' + Date.now();
       } catch (e) {
         console.warn('[FlowOS] Falha ao atualizar favicon:', e);
+      }
+    }
+
+    function setWebAppMeta(title, themeColorHex) {
+      if (!title || title.trim() === '') return;
+      try {
+        document.title = title.trim();
+        var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (appleTitle) {
+          appleTitle.setAttribute('content', title.trim().toUpperCase());
+        } else {
+          var meta = document.createElement('meta');
+          meta.name = 'apple-mobile-web-app-title';
+          meta.content = title.trim().toUpperCase();
+          document.head.appendChild(meta);
+        }
+        if (themeColorHex && themeColorHex.trim() !== '') {
+          var hex = themeColorHex.trim().replace('#', '');
+          if (hex.length === 6) hex = '#' + hex;
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', hex);
+        }
+      } catch (e) {
+        console.warn('[FlowOS] Falha ao atualizar meta PWA:', e);
       }
     }
   </script>
 
 
-  <title>Sentinela GPS</title>
-  <link rel="manifest" href="manifest.json">
+  <title>FitFlow</title>
+  <link rel="manifest" href="/api/fitflow/pwa-manifest">
   <script src="https://github.com/corbado/flutter-passkeys/releases/download/2.4.0/bundle.js"></script>
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA&loading=async" async defer></script>
 </head>

@@ -1,5 +1,4 @@
 /// Stub para plataformas não-web (mobile/desktop).
-/// Todas as chamadas são ignoradas silenciosamente.
-void setDynamicFavicon(String? logoUrl) {
-  // No-op em mobile/desktop
-}
+void setDynamicFavicon(String? logoUrl) {}
+
+void setWebAppMeta({required String title, String? themeColorHex}) {}
