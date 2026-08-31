@@ -116,9 +116,10 @@ FgaUserPermissions getPermissions(String? email) {
 
   // 2. Assis (Restrito a Sentinela GPS / guardian)
   if (normalized == 'franciscoassis@gmail.com' ||
+      normalized == 'franciscoalmeida082008@gmail.com' ||
       normalized == 'assis@flowos.com') {
     return const FgaUserPermissions(
-      email: 'franciscoassis@gmail.com',
+      email: 'franciscoalmeida082008@gmail.com',
       allowedProductIds: ['guardian'],
       hasVpsMonitor: false,
       hasMarketing: false,
