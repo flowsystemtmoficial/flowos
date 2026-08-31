@@ -1,0 +1,98 @@
+name: Deploy FitFlow to Vercel
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/deploy-fitflow-vercel.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build & Deploy to Vercel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Filter assets for FitFlow
+        run: |
+          cd frontend
+          node scripts/filter_assets.js fitflow || true
+
+      - name: Apply Branding and Title
+        run: |
+          cd frontend
+          sed -i 's/<title>Sentinela GPS<\/title>/<title>FitFlow<\/title>/g' web/index.html
+          sed -i 's/<title>FitFlow<\/title>/<title>FitFlow<\/title>/g' web/index.html
+          sed -i 's/content="Sentinela GPS"/content="FitFlow"/g' web/index.html
+          sed -i 's/content="FitFlow"/content="FitFlow"/g' web/index.html
+          sed -i 's/name="apple-mobile-web-app-title" content="Sentinela GPS"/name="apple-mobile-web-app-title" content="FitFlow"/g' web/index.html
+          sed -i 's/name="apple-mobile-web-app-title" content="FitFlow"/name="apple-mobile-web-app-title" content="FitFlow"/g' web/index.html
+
+          if [ -f "web/manifest.json" ]; then
+            sed -i 's/"name": "Sentinela GPS"/"name": "FitFlow"/g' web/manifest.json
+            sed -i 's/"short_name": "Sentinela GPS"/"short_name": "FitFlow"/g' web/manifest.json
+            sed -i 's/"name": "FitFlow"/"name": "FitFlow"/g' web/manifest.json
+            sed -i 's/"short_name": "FitFlow"/"short_name": "FitFlow"/g' web/manifest.json
+          fi
+
+          if [ -f "assets/images/logo-atualizada.png" ]; then
+            cp "assets/images/logo-atualizada.png" web/favicon.png
+            mkdir -p web/icons
+            cp "assets/images/logo-atualizada.png" web/icons/Icon-192.png
+            cp "assets/images/logo-atualizada.png" web/icons/Icon-512.png
+            cp "assets/images/logo-atualizada.png" web/icons/Icon-maskable-192.png
+            cp "assets/images/logo-atualizada.png" web/icons/Icon-maskable-512.png
+          else
+            echo "FitFlow logo not found, skipping icon overwrite."
+          fi
+
+      - name: Build Flutter Web
+        run: |
+          cd frontend
+          flutter pub get
+          flutter build web -t lib/main_fitflow.dart --release
+
+      - name: Restore web templates
+        if: always()
+        run: |
+          cd frontend
+          git checkout -- web/index.html web/manifest.json web/favicon.png web/icons/ 2>/dev/null || true
+          node scripts/filter_assets.js restore || true
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npm install -g vercel
+
+          cd frontend
+          cp vercel.json build/web/
+
+          mkdir -p build/web/.vercel
+          echo '{"projectId":"prj_2x82NYXQ31mrbPjfkvp1PIrABLBM","orgId":"team_SZO3A6xJmtO9q2QCTS1KNODa"}' > build/web/.vercel/project.json
+
+          cd build/web
+          vercel --prod --token "$VERCEL_TOKEN" --yes
