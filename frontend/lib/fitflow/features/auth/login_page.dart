@@ -3,12 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/auth_service.dart';
 import 'package:video_player/video_player.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/haptic_feedback_wrapper.dart';
 import '../../core/config/client_config.dart';
+import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
 import 'package:go_router/go_router.dart';
-import 'widgets/social_login_buttons.dart';
 
 /// Largura mínima para exibir o layout web (split-screen).
 const double _kWebBreakpoint = 800.0;
@@ -31,16 +30,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _obscurePassword = true;
   bool _rememberMe = false;
   bool _showLoginForm = false;
-  bool _isGoogleLoginPending = false;
-  int _loginStep = 1; // 1: Email, 2: CT Selection, 3: Password, 4: Forgot Password, 5: Reset Password
+  int _loginStep = 1;
   bool _isCheckingEmail = false;
   List<dynamic> _accounts = [];
   VideoPlayerController? _videoController;
+  String? _activeVideoUrl;
+
+  FitflowBranding get _branding => ref.watch(fitflowBrandingProvider);
+  Color get _primaryColor => _branding.primaryColor;
+
+  bool get _isCtContext {
+    if (ClientConfig.isCustomClient) return true;
+    final slug = ref.watch(runtimeCtConfigProvider)?.orgSlug;
+    return slug != null && slug.isNotEmpty;
+  }
+
+  bool _useCombinedLogin(BuildContext context) {
+    final isWide = MediaQuery.sizeOf(context).width >= _kWebBreakpoint;
+    return isWide || _isCtContext;
+  }
 
   @override
   void initState() {
     super.initState();
-    _initializeVideo();
+    _initializeVideo(ref.read(fitflowBrandingProvider).loginVideoUrl);
     WidgetsBinding.instance.addPostFrameCallback((_) => _applyHostnameSubdomain());
   }
 
@@ -59,16 +72,93 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return sub.isEmpty ? null : sub;
   }
 
-  void _initializeVideo() {
-    _videoController = VideoPlayerController.asset('assets/images/video_login.mp4')
-      ..initialize().then((_) {
-        _videoController!.setVolume(0.0);
-        _videoController!.setLooping(true);
-        _videoController!.play();
-        if (mounted) setState(() {});
-      }).catchError((error) {
-        debugPrint('Erro ao carregar o vídeo: $error');
-      });
+  void _initializeVideo(String? videoUrl) {
+    final normalized = videoUrl?.trim() ?? '';
+    if (_activeVideoUrl == normalized &&
+        _videoController != null &&
+        _videoController!.value.isInitialized) {
+      return;
+    }
+
+    _activeVideoUrl = normalized;
+    _videoController?.dispose();
+    _videoController = null;
+
+    if (normalized.isNotEmpty) {
+      _videoController = VideoPlayerController.networkUrl(Uri.parse(normalized));
+    } else {
+      _videoController =
+          VideoPlayerController.asset('assets/images/video_login.mp4');
+    }
+
+    _videoController!
+        .initialize()
+        .then((_) {
+          _videoController!.setVolume(0.0);
+          _videoController!.setLooping(true);
+          _videoController!.play();
+          if (mounted) setState(() {});
+        })
+        .catchError((error) {
+          debugPrint('Erro ao carregar o vídeo: $error');
+          if (normalized.isNotEmpty && mounted) {
+            _activeVideoUrl = null;
+            _initializeVideo(null);
+          }
+        });
+  }
+
+  Widget _buildBrandLogo({
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.contain,
+    bool nameFallback = false,
+    double nameFontSize = 36,
+    FontWeight nameWeight = FontWeight.w900,
+    double nameLetterSpacing = 4.0,
+  }) {
+    final branding = _branding;
+    if (branding.logoUrl.isNotEmpty) {
+      return Image.network(
+        branding.logoUrl,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) {
+          if (!nameFallback) {
+            return const SizedBox.shrink();
+          }
+          return Text(
+            branding.appName.toUpperCase(),
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: nameFontSize,
+              fontWeight: nameWeight,
+              letterSpacing: nameLetterSpacing,
+            ),
+          );
+        },
+      );
+    }
+
+    if (!nameFallback) {
+      return Image.asset(
+        'assets/images/logo-atualizada.png',
+        width: width,
+        height: height,
+        fit: fit,
+      );
+    }
+
+    return Text(
+      branding.appName.toUpperCase(),
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: nameFontSize,
+        fontWeight: nameWeight,
+        letterSpacing: nameLetterSpacing,
+      ),
+    );
   }
 
   @override
@@ -82,61 +172,78 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
-  void _handleLogin() async {
+  Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
-    if (_formKey.currentState!.validate()) {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final result = await authProvider.login(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        subdomain: _effectiveSubdomain,
-      );
+    if (!_formKey.currentState!.validate()) return;
 
-      if (result == 'needs_second_factor') {
-        if (mounted) {
-          setState(() {
-            _loginStep = 6; // step 6 is for 2FA
-            _codeController.clear();
-          });
-        }
-      } else if (result != 'success' && mounted) {
-        _showErrorSnackBar(authProvider.errorMessage ?? 'Erro de autenticação');
-      }
-    }
-  }
-
-  void _handleGoogleLogin() async {
     final authProvider = ref.read(authNotifierProvider.notifier);
-    try {
-      final success = await authProvider.loginWithGoogle(
-        subdomain: _effectiveSubdomain,
-      );
+    final result = await authProvider.login(
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+      subdomain: _effectiveSubdomain,
+    );
 
-      if (!success && mounted) {
-        _showErrorSnackBar(authProvider.errorMessage ?? 'Erro de autenticação com Google');
-      }
-    } on MultipleAccountsException catch (e) {
+    if (result == 'needs_second_factor') {
       if (mounted) {
         setState(() {
-          _accounts = e.accounts;
-          _showLoginForm = true;
-          _loginStep = 2; // Show CT picker!
-          _isGoogleLoginPending = true;
+          _loginStep = 6;
+          _codeController.clear();
         });
       }
-    } catch (e) {
-      if (mounted) {
-        _showErrorSnackBar('Erro ao autenticar com Google: $e');
-      }
+    } else if (result != 'success' && mounted) {
+      _showErrorSnackBar(authProvider.errorMessage ?? 'Erro de autenticação');
     }
   }
 
-  void _handleFinishGoogleLogin(String subdomain) async {
-    final authProvider = ref.read(authNotifierProvider.notifier);
-    final success = await authProvider.syncGoogleSession(subdomain);
-    if (!success && mounted) {
-      _showErrorSnackBar(authProvider.errorMessage ?? 'Erro ao concluir o login.');
+  Future<void> _handleCombinedLogin() async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
+    final identifier = _emailController.text.trim();
+    final subdomain = _effectiveSubdomain;
+
+    if (subdomain != null) {
+      await _handleLogin();
+      return;
     }
+
+    setState(() => _isCheckingEmail = true);
+    final result = await ref.read(authNotifierProvider.notifier).checkLoginStatus(
+      email: identifier,
+      subdomain: null,
+    );
+    if (!mounted) return;
+
+    setState(() => _isCheckingEmail = false);
+
+    if (result == null) {
+      final currentError = ref.read(authNotifierProvider).errorMessage;
+      if (currentError != null) {
+        _showErrorSnackBar(currentError);
+      }
+      return;
+    }
+
+    if (result['exists'] == false) {
+      _showErrorSnackBar('Usuário não cadastrado. Verifique os dados ou crie uma conta.');
+      return;
+    }
+
+    if (result['multiple'] == true && result['accounts'] != null) {
+      setState(() {
+        _accounts = List<dynamic>.from(result['accounts']);
+        _loginStep = 2;
+      });
+      return;
+    }
+
+    final singleAccount = (result['accounts'] as List?)?.isNotEmpty == true
+        ? result['accounts'][0]
+        : null;
+    if (singleAccount != null && singleAccount['subdomain'] != null) {
+      _subdomainController.text = singleAccount['subdomain'];
+    }
+    await _handleLogin();
   }
 
   void _handleSecondFactorLogin() async {
@@ -196,32 +303,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             padding: const EdgeInsets.only(top: 80.0),
             child: Column(
               children: [
-                ClientConfig.logoUrl.isNotEmpty
-                    ? Image.network(
-                        ClientConfig.logoUrl,
-                        height: 60,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) {
-                          return Text(
-                            ClientConfig.appName.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 36,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 4.0,
-                            ),
-                          );
-                        },
-                      )
-                    : Text(
-                        ClientConfig.appName.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 36,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 4.0,
-                        ),
-                      ),
+                _buildBrandLogo(
+                  height: 60,
+                  nameFallback: true,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'sua jornada começa aqui',
@@ -252,11 +337,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     type: HapticType.medium,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryColor,
+                        color: _primaryColor,
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                            color: _primaryColor.withValues(alpha: 0.3),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -385,6 +470,175 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
+  Widget _buildActiveLoginStep(AuthState authProvider) {
+    if (_loginStep == 2) {
+      return _buildCtSelectionStep();
+    }
+    if (_loginStep == 4) {
+      return _buildForgotPasswordStep(authProvider);
+    }
+    if (_loginStep == 5) {
+      return _buildResetPasswordStep(authProvider);
+    }
+    if (_loginStep == 6) {
+      return _build2FAStep(authProvider);
+    }
+    if (_useCombinedLogin(context)) {
+      return _buildCombinedCredentialsStep(authProvider);
+    }
+    if (_loginStep == 1) {
+      return _buildEmailStep(authProvider);
+    }
+    if (_loginStep == 3) {
+      return _buildPasswordStep(authProvider);
+    }
+    return _buildCombinedCredentialsStep(authProvider);
+  }
+
+  Widget _buildCombinedCredentialsStep(AuthState authProvider) {
+    final identifier = _emailController.text;
+    final password = _passwordController.text;
+    final canSubmit = identifier.trim().isNotEmpty &&
+        password.isNotEmpty &&
+        !authProvider.isLoading &&
+        !_isCheckingEmail;
+
+    return Column(
+      key: const ValueKey('CombinedCredentialsStep'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Acesse sua conta',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 24),
+        TextFormField(
+          controller: _emailController,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            hintText: 'E-mail ou usuário',
+            hintStyle: const TextStyle(color: Colors.white30),
+            filled: true,
+            fillColor: Colors.white.withValues(alpha: 0.05),
+            prefixIcon: const Icon(Icons.person_outline, color: Colors.white54, size: 22),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.transparent),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          ),
+          onChanged: (_) => setState(() {}),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Informe seu e-mail ou usuário';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _passwordController,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            hintText: 'Senha',
+            hintStyle: const TextStyle(color: Colors.white30),
+            filled: true,
+            fillColor: Colors.white.withValues(alpha: 0.05),
+            prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54, size: 22),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: Colors.transparent),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: Colors.white54,
+                size: 20,
+              ),
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+          onChanged: (_) => setState(() {}),
+          onFieldSubmitted: (_) {
+            if (canSubmit) {
+              _handleCombinedLogin();
+            }
+          },
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return 'Informe sua senha';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => setState(() => _loginStep = 4),
+            child: Text(
+              'Esqueci minha senha',
+              style: TextStyle(
+                color: _primaryColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 54,
+          child: ElevatedButton(
+            onPressed: canSubmit ? _handleCombinedLogin : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryColor,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
+              disabledForegroundColor: Colors.white38,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              elevation: 0,
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
+            ),
+            child: _isCheckingEmail || authProvider.isLoading
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  )
+                : const Text('Entrar'),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildEmailStep(AuthState authProvider) {
     final email = _emailController.text;
     final isEmailNotEmpty = email.trim().isNotEmpty;
@@ -421,7 +675,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -457,8 +711,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             Switch(
               value: _rememberMe,
-              activeThumbColor: AppTheme.primaryColor,
-              activeTrackColor: AppTheme.primaryColor.withValues(alpha: 0.3),
+              activeThumbColor: _primaryColor,
+              activeTrackColor: _primaryColor.withValues(alpha: 0.3),
               inactiveThumbColor: Colors.white54,
               inactiveTrackColor: Colors.white10,
               onChanged: (val) {
@@ -528,7 +782,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   }
                 : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
               disabledForegroundColor: Colors.white38,
@@ -553,12 +807,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   )
                 : const Text('Continuar'),
           ),
-        ),
-
-        const SizedBox(height: 24),
-        SocialLoginButtons(
-          isLoading: authProvider.isLoading,
-          onGoogleLogin: _handleGoogleLogin,
         ),
       ],
     );
@@ -616,13 +864,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               color: Colors.transparent,
               child: InkWell(
                 onTap: () {
-                  if (_isGoogleLoginPending) {
-                    _handleFinishGoogleLogin(subdomain);
+                  setState(() {
+                    _subdomainController.text = subdomain;
+                  });
+                  if (_useCombinedLogin(context)) {
+                    _handleLogin();
                   } else {
-                    setState(() {
-                      _subdomainController.text = subdomain;
-                      _loginStep = 3;
-                    });
+                    setState(() => _loginStep = 3);
                   }
                 },
                 borderRadius: BorderRadius.circular(14),
@@ -633,12 +881,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                          color: _primaryColor.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           iconData,
-                          color: AppTheme.primaryColor,
+                          color: _primaryColor,
                           size: 24,
                         ),
                       ),
@@ -718,7 +966,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -762,10 +1010,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 _loginStep = 4;
               });
             },
-            child: const Text(
+            child: Text(
               'Esqueci minha senha',
               style: TextStyle(
-                color: AppTheme.primaryColor,
+                color: _primaryColor,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -780,7 +1028,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ? _handleLogin
                 : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
               disabledForegroundColor: Colors.white38,
@@ -854,7 +1102,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     }
                   },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -920,7 +1168,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
           ),
@@ -944,7 +1192,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppTheme.primaryColor, width: 1.5),
+              borderSide: BorderSide(color: _primaryColor, width: 1.5),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
             suffixIcon: IconButton(
@@ -979,7 +1227,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   }
                 : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
               disabledForegroundColor: Colors.white38,
@@ -1052,7 +1300,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           child: ElevatedButton(
             onPressed: authProvider.isLoading ? null : _handleSecondFactorLogin,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
+              backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
               disabledForegroundColor: Colors.white38,
@@ -1106,17 +1354,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 AnimatedSize(
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeInOut,
-                  child: _loginStep == 1
-                      ? _buildEmailStep(authProvider)
-                      : _loginStep == 2
-                          ? _buildCtSelectionStep()
-                          : _loginStep == 3
-                              ? _buildPasswordStep(authProvider)
-                              : _loginStep == 4
-                                  ? _buildForgotPasswordStep(authProvider)
-                                  : _loginStep == 5 
-                                      ? _buildResetPasswordStep(authProvider)
-                                      : _build2FAStep(authProvider),
+                  child: _buildActiveLoginStep(authProvider),
                 ),
               ],
             ),
@@ -1177,23 +1415,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     SizedBox(
                       width: 60,
                       height: 60,
-                      child: ClientConfig.logoUrl.isNotEmpty
-                          ? Image.network(
-                              ClientConfig.logoUrl,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) => Image.asset(
-                                'assets/images/logo-atualizada.png',
-                                fit: BoxFit.contain,
-                              ),
-                            )
-                          : Image.asset(
-                              'assets/images/logo-atualizada.png',
-                              fit: BoxFit.contain,
-                            ),
+                      child: _buildBrandLogo(fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      ClientConfig.appName.toUpperCase(),
+                      _branding.appName.toUpperCase(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -1220,7 +1446,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   width: 60,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor,
+                    color: _primaryColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1236,7 +1462,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 const SizedBox(height: 48),
                 Text(
-                  'DESENVOLVIDO POR FLOW SYSTEM',
+                  'DESENVOLVIDO POR FGA',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.35),
                     fontSize: 11,
@@ -1278,19 +1504,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         child: SizedBox(
                           width: 130,
                           height: 130,
-                          child: ClientConfig.logoUrl.isNotEmpty
-                              ? Image.network(
-                                  ClientConfig.logoUrl,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) => Image.asset(
-                                    'assets/images/logo-atualizada.png',
-                                    fit: BoxFit.contain,
-                                  ),
-                                )
-                              : Image.asset(
-                                  'assets/images/logo-atualizada.png',
-                                  fit: BoxFit.contain,
-                                ),
+                          child: _buildBrandLogo(fit: BoxFit.contain),
                         ),
                       ),
                       const SizedBox(height: 32),
@@ -1307,7 +1521,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Informe seu e-mail para continuar',
+                        _useCombinedLogin(context)
+                            ? 'Informe seu e-mail ou usuário e senha'
+                            : 'Informe seu e-mail para continuar',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.5),
@@ -1319,18 +1535,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
                         curve: Curves.easeInOut,
-                          child: _loginStep == 1
-                              ? _buildEmailStep(authProvider)
-                              : _loginStep == 2
-                                  ? _buildCtSelectionStep()
-                                  : _loginStep == 3
-                                      ? _buildPasswordStep(authProvider)
-                                      : _loginStep == 4
-                                          ? _buildForgotPasswordStep(authProvider)
-                                          : _loginStep == 5
-                                              ? _buildResetPasswordStep(authProvider)
-                                              : _build2FAStep(authProvider),
-                        ),
+                        child: _buildActiveLoginStep(authProvider),
+                      ),
                       const SizedBox(height: 32),
                       // Back step button
                       if (_loginStep > 1)
@@ -1384,10 +1590,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                           GestureDetector(
                             onTap: _openRegisterPage,
-                            child: const Text(
+                            child: Text(
                               'Cadastre-se no site',
                               style: TextStyle(
-                                color: AppTheme.primaryColor,
+                                color: _primaryColor,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1496,6 +1702,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<FitflowBranding>(fitflowBrandingProvider, (previous, next) {
+      if (previous?.loginVideoUrl != next.loginVideoUrl) {
+        _initializeVideo(next.loginVideoUrl);
+      }
+    });
+
     final authProvider = ref.watch(authNotifierProvider);
     final size = MediaQuery.of(context).size;
     final isWebLayout = size.width >= _kWebBreakpoint;

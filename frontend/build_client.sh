@@ -3,7 +3,7 @@
 # Script de Compilação White Label - FitFlow / GrillFlow / BarberFlow
 # ==============================================================================
 # Uso:
-#   ./build_client.sh <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow|barberflow]
+#   ./build_client.sh <nome_do_cliente> [apk|appbundle|run|run-web|linux|windows] [--ecosystem fitflow|grillflow|barberflow]
 #
 # Exemplos:
 #   ./build_client.sh ctjhowntopteam apk
@@ -33,9 +33,18 @@ done
 
 if [ -z "$CLIENT_NAME" ]; then
   echo "❌ Erro: Nome do cliente não especificado."
-  echo "Uso: $0 <nome_do_cliente> [apk|appbundle|run|run-web] [--ecosystem fitflow|grillflow|barberflow]"
+  echo "Uso: $0 <nome_do_cliente> [apk|appbundle|run|run-web|linux|windows] [--ecosystem fitflow|grillflow|barberflow]"
   exit 1
 fi
+
+case "$BUILD_TYPE" in
+  apk|appbundle|run|run-web|linux|windows) ;;
+  *)
+    echo "❌ Tipo de build inválido: $BUILD_TYPE"
+    echo "Uso: $0 <nome_do_cliente> [apk|appbundle|run|run-web|linux|windows] [--ecosystem fitflow|grillflow|barberflow]"
+    exit 1
+    ;;
+esac
 
 case "$WL_ECOSYSTEM" in
   fitflow)
@@ -199,7 +208,15 @@ echo "=================================================="
 export PACKAGE_ID="$PACKAGE_ID"
 
 IS_WEB_RUN=false
+IS_DESKTOP_BUILD=false
 [ "$BUILD_TYPE" = "run-web" ] && IS_WEB_RUN=true
+if [ "$BUILD_TYPE" = "linux" ] || [ "$BUILD_TYPE" = "windows" ]; then
+  IS_DESKTOP_BUILD=true
+fi
+SKIP_ANDROID_SETUP=false
+if [ "$IS_WEB_RUN" = true ] || [ "$IS_DESKTOP_BUILD" = true ]; then
+  SKIP_ANDROID_SETUP=true
+fi
 
 CLIENT_GOOGLE_SERVICES="clients/$CLIENT_NAME/google-services.json"
 DEFAULT_GOOGLE_SERVICES="android/app/google-services.json"
@@ -238,7 +255,7 @@ restore_whitelabel_artifacts() {
 }
 
 ensure_google_services_package() {
-  if [ "$IS_WEB_RUN" = true ] || [ -z "$PACKAGE_ID" ]; then
+  if [ "$SKIP_ANDROID_SETUP" = true ] || [ -z "$PACKAGE_ID" ]; then
     return 0
   fi
   if [ ! -f "$DEFAULT_GOOGLE_SERVICES" ]; then
@@ -306,9 +323,11 @@ trap restore_whitelabel_artifacts EXIT INT TERM
 
 if [ "$IS_WEB_RUN" = true ]; then
   echo "🌐 Modo navegador: pulando configurações Android..."
+elif [ "$IS_DESKTOP_BUILD" = true ]; then
+  echo "💻 Modo desktop (${BUILD_TYPE}): pulando configurações Android..."
 fi
 
-if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
+if [ "$SKIP_ANDROID_SETUP" != true ] && [ -f "$CLIENT_GOOGLE_SERVICES" ]; then
   if [ -f "$DEFAULT_GOOGLE_SERVICES" ]; then
     cp "$DEFAULT_GOOGLE_SERVICES" "$BACKUP_GOOGLE_SERVICES"
   fi
@@ -318,12 +337,12 @@ fi
 
 ensure_google_services_package
 
-if [ "$IS_WEB_RUN" != true ] && [ -d "$FLAVOR_RES_DIR" ] && [ ! -d "$FLAVOR_RES_BACKUP" ]; then
+if [ "$SKIP_ANDROID_SETUP" != true ] && [ -d "$FLAVOR_RES_DIR" ] && [ ! -d "$FLAVOR_RES_BACKUP" ]; then
   cp -a "$FLAVOR_RES_DIR" "$FLAVOR_RES_BACKUP"
   HAS_CUSTOM_FLAVOR_RES=true
 fi
 
-if [ "$IS_WEB_RUN" != true ] && [ -n "$APP_NAME" ]; then
+if [ "$SKIP_ANDROID_SETUP" != true ] && [ -n "$APP_NAME" ]; then
   mkdir -p "$(dirname "$CLIENT_STRINGS_PATH")"
   cat <<EOT > "$CLIENT_STRINGS_PATH"
 <?xml version="1.0" encoding="utf-8"?>
@@ -333,7 +352,7 @@ if [ "$IS_WEB_RUN" != true ] && [ -n "$APP_NAME" ]; then
 EOT
 fi
 
-if [ "$IS_WEB_RUN" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
+if [ "$SKIP_ANDROID_SETUP" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
   cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
   if [ -f "$LAUNCHER_ICONS_YAML" ] && [ ! -f "$LAUNCHER_YAML_BACKUP" ]; then
     cp "$LAUNCHER_ICONS_YAML" "$LAUNCHER_YAML_BACKUP"
@@ -375,7 +394,7 @@ EOT
   fi
 fi
 
-if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ]; then
+if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ] || [ "$IS_DESKTOP_BUILD" = true ]; then
   flutter clean || exit 1
   flutter pub get || exit 1
 fi
@@ -401,6 +420,13 @@ elif [ "$BUILD_TYPE" = "run" ]; then
   fi
   flutter run --flavor "$FLAVOR" -t "$ENTRYPOINT" "${DART_DEFINES[@]}"
   BUILD_EXIT_CODE=$?
+elif [ "$BUILD_TYPE" = "linux" ] || [ "$BUILD_TYPE" = "windows" ]; then
+  flutter build "$BUILD_TYPE" --release \
+    -t "$ENTRYPOINT" \
+    --build-name="$VERSION_NAME" \
+    --build-number="$VERSION_CODE" \
+    "${DART_DEFINES[@]}"
+  BUILD_EXIT_CODE=$?
 else
   flutter build "$BUILD_TYPE" \
     --flavor "$FLAVOR" \
@@ -424,6 +450,10 @@ if [ "${BUILD_EXIT_CODE:-1}" -eq 0 ]; then
     featured="false"
     [ "$CLIENT_NAME" = "ctjhowntopteam" ] && featured="true"
     publish_apk_outputs "${SCRIPT_ROOT}/frontend/build/app/outputs/flutter-apk" "$CLIENT_NAME" "$APP_NAME" "$WL_ECOSYSTEM" "$VERSION_NAME" "$VERSION_CODE" "$featured" 2>/dev/null || true
+  elif [ "$BUILD_TYPE" = "linux" ]; then
+    echo "📂 Linux: build/linux/x64/release/bundle/flow_os"
+  elif [ "$BUILD_TYPE" = "windows" ]; then
+    echo "📂 Windows: build/windows/x64/runner/Release/flow_os.exe"
   fi
 else
   printf 'Build falhou com codigo %s.\n' "${BUILD_EXIT_CODE:-1}"

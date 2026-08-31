@@ -20,7 +20,7 @@ Módulos:
   barber, tracker, grillflow, admin, fitflow, pagina
 
 Ações comuns:
-  run, deploy, apk, aab, dev
+  run, deploy, deploy-only, apk, aab, linux, windows, dev
 
 FitFlow white label:
   ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
@@ -29,10 +29,18 @@ FitFlow white label:
 GrillFlow white label:
   ./run.sh grillflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
   ./run.sh grillflow wl-apk -s <slug> [--backend local|vps]
+  ./run.sh grillflow wl-linux -s <slug> [--backend local|vps]
+  ./run.sh grillflow wl-windows -s <slug> [--backend local|vps]
 
 Agenda OS white label:
   ./run.sh barber emulate -s <slug> [--web|--mobile] [--backend local|vps]
   ./run.sh barber wl-apk -s <slug> [--backend local|vps]
+  ./run.sh barber wl-linux -s <slug> [--backend local|vps]
+  ./run.sh barber wl-windows -s <slug> [--backend local|vps]
+
+FitFlow white label desktop:
+  ./run.sh fitflow wl-linux -s <slug> [--backend local|vps]
+  ./run.sh fitflow wl-windows -s <slug> [--backend local|vps]
 
 Opções:
   -y, --yes              Modo não-interativo (confirmações padrão: não)
@@ -42,9 +50,13 @@ Opções:
   --backend <local|vps>  Backend para FitFlow
 
 Exemplos:
-  ./run.sh fitflow emulate -s ctjhowntopteam --web --backend vps
+  ./run.sh fitflow deploy -y
+  ./run.sh fitflow deploy-only -y   # só republica build/web existente (~20s)
   ./run.sh fitflow apk
   ./run.sh fitflow aab
+  ./run.sh grillflow linux
+  ./run.sh grillflow windows
+  ./run.sh grillflow wl-linux -s bragas --backend vps
   ./run.sh barber run --web
   ./run.sh tracker apk
   ./run.sh pagina dev
@@ -66,7 +78,7 @@ parse_cli_args() {
         CLI_MODULE=$1
         shift
         ;;
-      run|deploy|apk|aab|dev|emulate|wl-apk)
+      run|deploy|deploy-only|apk|aab|linux|windows|dev|emulate|wl-apk|wl-linux|wl-windows)
         CLI_ACTION=$1
         shift
         ;;
@@ -80,6 +92,14 @@ parse_cli_args() {
         ;;
       --mobile|--usb)
         CLI_DEVICE=mobile
+        shift
+        ;;
+      --linux)
+        CLI_DEVICE=linux
+        shift
+        ;;
+      --windows)
+        CLI_DEVICE=windows
         shift
         ;;
       --backend)
@@ -124,11 +144,15 @@ run_cli_mode() {
     fitflow)
       case "$CLI_ACTION" in
         run) long_running=true; run_app_module fitflow ;;
-        deploy) deploy_vercel_flutter fitflow; return $? ;;
+        deploy|deploy-only) deploy_vercel_flutter fitflow; return $? ;;
         apk) build_app_apk fitflow; return $? ;;
         aab) build_app_aab fitflow; return $? ;;
+        linux) CLI_DEVICE=linux; build_app_desktop fitflow; return $? ;;
+        windows) CLI_DEVICE=windows; build_app_desktop fitflow; return $? ;;
         emulate) long_running=true; fitflow_emulate_whitelabel ;;
         wl-apk) fitflow_build_whitelabel_apk; return $? ;;
+        wl-linux) fitflow_build_whitelabel_desktop linux; return $? ;;
+        wl-windows) fitflow_build_whitelabel_desktop windows; return $? ;;
         *) echo -e "${RED}Ação inválida para fitflow: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
       ;;
@@ -145,6 +169,8 @@ run_cli_mode() {
           build_app_aab tracker
           return $?
           ;;
+        linux) CLI_DEVICE=linux; build_app_desktop "$CLI_MODULE"; return $? ;;
+        windows) CLI_DEVICE=windows; build_app_desktop "$CLI_MODULE"; return $? ;;
         emulate)
           if [ "$CLI_MODULE" = "grillflow" ]; then
             long_running=true
@@ -164,6 +190,28 @@ run_cli_mode() {
             barberflow_build_whitelabel_apk
           else
             echo -e "${RED}wl-apk só disponível para grillflow ou barber.${NC}"
+            return 1
+          fi
+          return $?
+          ;;
+        wl-linux)
+          if [ "$CLI_MODULE" = "grillflow" ]; then
+            grillflow_build_whitelabel_desktop linux
+          elif [ "$CLI_MODULE" = "barber" ]; then
+            barberflow_build_whitelabel_desktop linux
+          else
+            echo -e "${RED}wl-linux só disponível para grillflow ou barber.${NC}"
+            return 1
+          fi
+          return $?
+          ;;
+        wl-windows)
+          if [ "$CLI_MODULE" = "grillflow" ]; then
+            grillflow_build_whitelabel_desktop windows
+          elif [ "$CLI_MODULE" = "barber" ]; then
+            barberflow_build_whitelabel_desktop windows
+          else
+            echo -e "${RED}wl-windows só disponível para grillflow ou barber.${NC}"
             return 1
           fi
           return $?
@@ -243,10 +291,10 @@ run_interactive_menu() {
 run_module_menu() {
   local module=$1
   local title=${APP_NAME[$module]}
-  local max_opt=2
-  [ "$module" = "tracker" ] && max_opt=3
-  [ "$module" = "grillflow" ] && max_opt=4
-  [ "$module" = "barber" ] && max_opt=4
+  local max_opt=3
+  [ "$module" = "tracker" ] && max_opt=4
+  [ "$module" = "grillflow" ] && max_opt=6
+  [ "$module" = "barber" ] && max_opt=6
 
   clear
   echo -e "\n${BG_CYAN}${BOLD}           ${title}           ${NC}\n"
@@ -254,14 +302,14 @@ run_module_menu() {
   echo -e "  ${CYAN}[2]${NC} 📦 Build APK"
   if [ "$module" = "tracker" ]; then
     echo -e "  ${CYAN}[3]${NC} 📦 Build AAB"
-  fi
-  if [ "$module" = "grillflow" ]; then
+    echo -e "  ${CYAN}[4]${NC} 💻 Build executável (Linux/Windows)"
+  elif [ "$module" = "grillflow" ] || [ "$module" = "barber" ]; then
     echo -e "  ${CYAN}[3]${NC} 🏷️  Build APK white label"
     echo -e "  ${CYAN}[4]${NC} ⚡ Emular white label"
-  fi
-  if [ "$module" = "barber" ]; then
-    echo -e "  ${CYAN}[3]${NC} 🏷️  Build APK white label"
-    echo -e "  ${CYAN}[4]${NC} ⚡ Emular white label"
+    echo -e "  ${CYAN}[5]${NC} 💻 Build executável (Linux/Windows)"
+    echo -e "  ${CYAN}[6]${NC} 🏷️  Build executável white label (Linux/Windows)"
+  else
+    echo -e "  ${CYAN}[3]${NC} 💻 Build executável (Linux/Windows)"
   fi
   echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
 
@@ -279,14 +327,32 @@ run_module_menu() {
       elif [ "$module" = "barber" ]; then
         barberflow_build_whitelabel_apk
       else
-        echo -e "${RED}Opção inválida.${NC}"; sleep 1
+        build_app_desktop "$module"
       fi
       ;;
     4)
-      if [ "$module" = "grillflow" ]; then
+      if [ "$module" = "tracker" ]; then
+        build_app_desktop "$module"
+      elif [ "$module" = "grillflow" ]; then
         grillflow_emulate_whitelabel
       elif [ "$module" = "barber" ]; then
         barberflow_emulate_whitelabel
+      else
+        echo -e "${RED}Opção inválida.${NC}"; sleep 1
+      fi
+      ;;
+    5)
+      if [ "$module" = "grillflow" ] || [ "$module" = "barber" ]; then
+        build_app_desktop "$module"
+      else
+        echo -e "${RED}Opção inválida.${NC}"; sleep 1
+      fi
+      ;;
+    6)
+      if [ "$module" = "grillflow" ]; then
+        grillflow_build_whitelabel_desktop
+      elif [ "$module" = "barber" ]; then
+        barberflow_build_whitelabel_desktop
       else
         echo -e "${RED}Opção inválida.${NC}"; sleep 1
       fi
@@ -316,21 +382,27 @@ run_fitflow_menu() {
   clear
   echo -e "\n${BG_CYAN}${BOLD}           🏋️‍♂️ FitFlow           ${NC}\n"
   echo -e "  ${CYAN}[1]${NC} 📱 Iniciar frontend"
-  echo -e "  ${CYAN}[2]${NC} 🚀 Enviar para Vercel"
+  echo -e "  ${CYAN}[2]${NC} 🚀 Build + deploy Vercel"
+  echo -e "  ${CYAN}[9]${NC} ⚡ Deploy rápido (sem rebuild)"
   echo -e "  ${CYAN}[3]${NC} 📦 Build APK padrão"
   echo -e "  ${CYAN}[4]${NC} 🏷️  Build APK white label"
   echo -e "  ${CYAN}[5]${NC} ⚡ Emular white label"
   echo -e "  ${CYAN}[6]${NC} 📦 Build AAB (Play Store)"
+  echo -e "  ${CYAN}[7]${NC} 💻 Build executável (Linux/Windows)"
+  echo -e "  ${CYAN}[8]${NC} 🏷️  Build executável white label (Linux/Windows)"
   echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
   local cmd_option
-  cmd_option=$(read_menu_option "👉 Opção [0-6]: ")
+  cmd_option=$(read_menu_option "👉 Opção [0-9]: ")
   case "$cmd_option" in
     1) run_app_module fitflow; break ;;
     2) deploy_vercel_flutter fitflow ;;
+    9) CLI_ACTION=deploy-only; deploy_vercel_flutter fitflow ;;
     3) build_app_apk fitflow ;;
     4) fitflow_build_whitelabel_apk ;;
     5) fitflow_emulate_whitelabel ;;
     6) build_app_aab fitflow ;;
+    7) build_app_desktop fitflow ;;
+    8) fitflow_build_whitelabel_desktop ;;
     0) ;;
     *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
   esac

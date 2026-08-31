@@ -871,11 +871,29 @@ function pickCurrentLot(lots, now = Date.now()) {
   return lots.find((lot) => computeLotAvailability(lot, now) === 'active') || null;
 }
 
+async function resolveAuthEmailFromIdentifier(identifier) {
+  const trimmed = String(identifier || '').trim().toLowerCase();
+  if (!trimmed) return null;
+
+  if (trimmed.includes('@')) {
+    return trimmed;
+  }
+
+  const usernameRes = await pool.query(
+    'SELECT email FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
+    [trimmed],
+  );
+  return usernameRes.rows[0]?.email?.toLowerCase() || null;
+}
+
 export const fitflowQueries = {
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
   'auth:checkLoginStatus': async (req, args) => {
     const { email } = args;
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = await resolveAuthEmailFromIdentifier(email);
+    if (!normalizedEmail) {
+      return { exists: false, multiple: false, accounts: [] };
+    }
     const subdomain = args.subdomain || req.headers['x-org-slug'] || null;
     const isFitflowMain = !subdomain || subdomain === 'fitflow';
 
@@ -3248,10 +3266,13 @@ export const fitflowMutations = {
     return { success: true };
   },
 
-  // auth:login — autenticação por email + senha
+  // auth:login — autenticação por e-mail/usuário + senha
   'auth:login': async (req, args) => {
     const { email, password } = args;
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = await resolveAuthEmailFromIdentifier(email);
+    if (!normalizedEmail) {
+      throw new Error('Email ou senha incorretos.');
+    }
     const subdomain = args.subdomain || req.headers['x-org-slug'] || null;
     const isFitflowMain = !subdomain || subdomain === 'fitflow';
 

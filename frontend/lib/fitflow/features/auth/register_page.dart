@@ -7,6 +7,8 @@ import 'widgets/chat_bubble.dart';
 import 'widgets/chat_input_bar.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/config/client_config.dart';
+import '../../core/config/fitflow_branding_provider.dart';
+import '../../core/config/runtime_ct_config.dart';
 
 // ─── Data model ─────────────────────────────────────────────────────────────
 
@@ -74,6 +76,18 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   bool _isCorrectingEmail = false;
   String _password = '';
 
+  FitflowBranding get _branding => ref.watch(fitflowBrandingProvider);
+  Color get _primaryColor => _branding.primaryColor;
+
+  bool get _isCtBranded =>
+      ClientConfig.isCustomClient ||
+      (ref.watch(runtimeCtConfigProvider)?.orgSlug.isNotEmpty ?? false);
+
+  String? get _ctSlug =>
+      ClientConfig.isCustomClient
+          ? ClientConfig.orgSlug
+          : ref.watch(runtimeCtConfigProvider)?.orgSlug;
+
   // Input config for current step
   bool get _isObscure =>
       _step == _RegistrationStep.password ||
@@ -122,7 +136,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   List<QuickReply> get _quickRepliesForStep {
     if (_step == _RegistrationStep.roleSelection) {
-      if (ClientConfig.isCustomClient) {
+      if (_isCtBranded) {
         return const [
           QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
           QuickReply(label: 'Sou Instrutor', value: 'instructor'),
@@ -163,17 +177,16 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _step != _RegistrationStep.done &&
       _step != _RegistrationStep.error;
 
-  Future<void> _loadCustomClientCt() async {
-    if (!ClientConfig.isCustomClient) return;
-
+  Future<void> _loadCtBySlug(String slug) async {
     setState(() => _isLoadingCt = true);
     try {
       final authNotifier = ref.read(authNotifierProvider.notifier);
-      final ct = await authNotifier.authService.lookupCtBySlug(ClientConfig.orgSlug);
+      final ct = await authNotifier.authService.lookupCtBySlug(slug);
       if (ct != null && mounted) {
         setState(() {
+          _subdomain = slug;
           _ctCode = (ct['ctCode'] as String? ?? '').trim();
-          _ctName = (ct['name'] as String? ?? '').trim();
+          _ctName = (ct['name'] as String? ?? _branding.appName).trim();
           final rawModalities = ct['modalities'];
           if (rawModalities is List) {
             _ctModalities = rawModalities.map((e) => e.toString()).toList();
@@ -181,12 +194,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             _ctModalities = [];
           }
         });
-        debugPrint('RegisterPage: CT carregado com sucesso via White Label: $_ctName (Código: $_ctCode)');
-      } else {
-        debugPrint('RegisterPage: CT nao encontrado para o slug: ${ClientConfig.orgSlug}');
       }
     } catch (e) {
-      debugPrint('RegisterPage: Erro ao buscar CT via White Label: $e');
+      debugPrint('RegisterPage: Erro ao buscar CT: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoadingCt = false);
@@ -194,13 +204,16 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
   }
 
+  Future<void> _loadCustomClientCt() async {
+    final slug = _ctSlug;
+    if (slug == null || slug.isEmpty) return;
+    await _loadCtBySlug(slug);
+  }
+
   @override
   void initState() {
     super.initState();
-    if (ClientConfig.isCustomClient) {
-      _loadCustomClientCt();
-    }
-    // Send the first bot message after a short delay
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCustomClientCt());
     Future.delayed(const Duration(milliseconds: 600), _sendFirstMessage);
   }
 
@@ -269,9 +282,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return;
     }
 
-    if (ClientConfig.isCustomClient) {
+    if (_isCtBranded) {
       await _botSays(
-        'Olá! Seja bem-vindo(a) ao app da ${ClientConfig.appName}. \n\nComo você deseja se cadastrar na nossa academia?',
+        'Olá! Seja bem-vindo(a) ao app da ${_branding.appName}. \n\nComo você deseja se cadastrar na nossa academia?',
         delayMs: 400,
       );
     } else {
@@ -323,7 +336,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _handleRoleSelection(String choice) async {
-    if (ClientConfig.isCustomClient) {
+    if (_isCtBranded) {
       _isOwner = false;
       _isInstructor = choice == 'instructor';
       _userSaid(_isInstructor ? 'Sou Instrutor' : 'Sou Aluno');
@@ -594,14 +607,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         email: _email,
         birthDate: null,
         password: _password,
-        ctCode: ClientConfig.isCustomClient ? null : _ctCode,
-        subdomain: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
+        ctCode: _isCtBranded ? null : _ctCode,
+        subdomain: _ctSlug,
         categoryId: null,
         categoryIds: null,
         planId: null,
         whatsapp: _whatsapp,
         modalities: _selectedModalities,
-        isInstructor: ClientConfig.isCustomClient ? _isInstructor : null,
+        isInstructor: _isCtBranded ? _isInstructor : null,
       );
     }
 
@@ -609,7 +622,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
     if (success) {
       setState(() => _step = _RegistrationStep.done);
-      final appName = ClientConfig.isCustomClient ? ClientConfig.appName : 'Fit Flow';
+      final appName = _branding.appName;
       await _botSays(
         '✅ Conta criada com sucesso!\n\nBem-vindo(a) ao $appName, $_name! Sua jornada começa agora. 🥋',
         delayMs: 500,
@@ -641,6 +654,24 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
   }
 
+
+  Widget _buildBrandLogo({double size = 60, BoxFit fit = BoxFit.contain}) {
+    final logoUrl = _branding.logoUrl;
+    if (logoUrl.isNotEmpty) {
+      return Image.network(
+        logoUrl,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) => Image.asset(
+          'assets/images/logo-atualizada-padded.png',
+          fit: fit,
+        ),
+      );
+    }
+    return Image.asset(
+      'assets/images/logo-atualizada-padded.png',
+      fit: fit,
+    );
+  }
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
@@ -730,33 +761,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       height: 60,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: ClientConfig.isCustomClient && ClientConfig.logoUrl.isNotEmpty
-                            ? (ClientConfig.logoUrl.startsWith('http')
-                                ? Image.network(
-                                    ClientConfig.logoUrl,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (context, error, stackTrace) => Image.asset(
-                                      'assets/images/logo-atualizada-padded.png',
-                                      fit: BoxFit.contain,
-                                    ),
-                                  )
-                                : Image.asset(
-                                    ClientConfig.logoUrl,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (context, error, stackTrace) => Image.asset(
-                                      'assets/images/logo-atualizada-padded.png',
-                                      fit: BoxFit.contain,
-                                    ),
-                                  ))
-                            : Image.asset(
-                                'assets/images/logo-atualizada-padded.png',
-                                fit: BoxFit.contain,
-                              ),
+                        child: _buildBrandLogo(),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      ClientConfig.isCustomClient ? ClientConfig.appName.toUpperCase() : 'FIT FLOW',
+                      _branding.appName.toUpperCase(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
@@ -782,7 +792,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   width: 60,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: ClientConfig.primaryColor,
+                    color: _primaryColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -924,37 +934,27 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: ClientConfig.primaryColor,
+              color: _primaryColor,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: ClientConfig.primaryColor.withValues(alpha: 0.3),
+                  color: _primaryColor.withValues(alpha: 0.3),
                   blurRadius: 8,
                   spreadRadius: 1,
                 ),
               ],
             ),
             child: ClipOval(
-              child: ClientConfig.isCustomClient && ClientConfig.logoUrl.isNotEmpty
-                  ? (ClientConfig.logoUrl.startsWith('http')
-                      ? Image.network(
-                          ClientConfig.logoUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => const Icon(
-                            Icons.sports_martial_arts,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        )
-                      : Image.asset(
-                          ClientConfig.logoUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => const Icon(
-                            Icons.sports_martial_arts,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ))
+              child: _branding.logoUrl.isNotEmpty
+                  ? Image.network(
+                      _branding.logoUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.sports_martial_arts,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    )
                   : const Icon(
                       Icons.sports_martial_arts,
                       color: Colors.white,
@@ -968,7 +968,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                ClientConfig.isCustomClient ? ClientConfig.appName : 'Fit Flow',
+                _branding.appName,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -1018,7 +1018,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           ]
         : [
             _RegistrationStep.roleSelection,
-            if (!ClientConfig.isCustomClient) _RegistrationStep.ctCode,
+            if (!_isCtBranded) _RegistrationStep.ctCode,
             _RegistrationStep.name,
             _RegistrationStep.phone,
             _RegistrationStep.whatsapp,
@@ -1054,7 +1054,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             child: LinearProgressIndicator(
               value: _step == _RegistrationStep.done ? 1.0 : progress,
               backgroundColor: Colors.white.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
+              valueColor: AlwaysStoppedAnimation<Color>(_primaryColor),
               minHeight: 3,
             ),
           ),
@@ -1104,7 +1104,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           icon: const Icon(Icons.refresh_rounded),
           label: const Text('Tentar novamente'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: ClientConfig.primaryColor,
+            backgroundColor: _primaryColor,
             foregroundColor: Colors.white,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1128,7 +1128,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor:
-                  AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
+                  AlwaysStoppedAnimation<Color>(_primaryColor),
             ),
           ),
           const SizedBox(width: 10),

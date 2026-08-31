@@ -62,3 +62,9 @@ declare -A APP_WEB_ICON=(
   [admin]="assets/logos/FGA OS/Logo_slogan.png"
   [fitflow]="assets/images/logo-atualizada.png"
 )
+
+# Flags extras para flutter build web (ex.: --no-wasm-dry-run economiza ~30-60s)
+FLUTTER_WEB_BUILD_FLAGS="${FLUTTER_WEB_BUILD_FLAGS:---no-wasm-dry-run}"
+
+FITFLOW_VERCEL_PROJECT_ID="${FITFLOW_VERCEL_PROJECT_ID:-prj_2x82NYXQ31mrbPjfkvp1PIrABLBM}"
+FITFLOW_VERCEL_ORG_ID="${FITFLOW_VERCEL_ORG_ID:-team_SZO3A6xJmtO9q2QCTS1KNODa}"

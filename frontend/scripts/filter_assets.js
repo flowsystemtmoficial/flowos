@@ -72,13 +72,44 @@ const flavorPatterns = {
     'logos/FGA OS/',
     'imagens/'
   ],
-  // FitFlow
+  // FitFlow (web: sem vídeos de outros apps; capas/ ampla é expandida abaixo)
   fitflow: [
-    'capas/',
-    'imagens/',
+    'capas/fitflow/',
     'images/'
   ]
 };
+
+const FITFLOW_EXCLUDED_CAPAS_DIRS = new Set([
+  'guardian',
+  'guardiantracker',
+  'barberflow',
+  'tattooflow',
+  'grillflow',
+]);
+
+function expandFitflowCapasAssets() {
+  const capasDir = path.join(__dirname, '..', 'assets', 'capas');
+  const lines = [];
+
+  if (!fs.existsSync(capasDir)) {
+    return lines;
+  }
+
+  for (const entry of fs.readdirSync(capasDir)) {
+    if (FITFLOW_EXCLUDED_CAPAS_DIRS.has(entry)) {
+      continue;
+    }
+
+    const fullPath = path.join(capasDir, entry);
+    const stat = fs.statSync(fullPath);
+
+    if (stat.isFile()) {
+      lines.push(`    - assets/capas/${entry}`);
+    }
+  }
+
+  return lines;
+}
 
 // Aliases para compatibilidade de nomes
 let activeFlavor = flavor.toLowerCase();
@@ -127,14 +158,21 @@ for (let i = 0; i < lines.length; i++) {
     let shouldKeep = isCommon || isFlavorSpecific;
     
     if (activeFlavor === 'fitflow' && assetPath.includes('capas/')) {
-      // Exclui subpastas de outros flavors do fitflow
       const otherFlavorsCapas = ['capas/guardian/', 'capas/guardiantracker/', 'capas/barberflow/', 'capas/tattooflow/', 'capas/grillflow/'];
       const isOtherFlavorCapa = otherFlavorsCapas.some(p => assetPath.includes(p));
+      if (assetPath === 'assets/capas/' || assetPath === 'assets/capas') {
+        shouldKeep = false;
+        for (const expandedLine of expandFitflowCapasAssets()) {
+          filteredLines.push(expandedLine);
+          console.log(`  [Mantido] ${expandedLine.trim().replace(/^- /, '')}`);
+        }
+        continue;
+      }
       if (isOtherFlavorCapa) {
         shouldKeep = false;
       }
     }
-    
+
     if (shouldKeep) {
       filteredLines.push(line);
       console.log(`  [Mantido] ${assetPath}`);

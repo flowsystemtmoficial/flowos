@@ -193,8 +193,7 @@ configure_barberflow_backend() {
   fi
 }
 
-barberflow_build_whitelabel_apk() {
-  resolve_barber_organization_slug || return 1
+configure_barberflow_whitelabel_backend() {
   choose_barberflow_backend || return 1
   if [ "$BARBERFLOW_BACKEND" = "local" ]; then
     offer_start_local_server || return 1
@@ -204,6 +203,11 @@ barberflow_build_whitelabel_apk() {
     export FLOWOS_API_URL="$VPS_API_URL_LEGACY"
     unset FLOWOS_SERVER_URL
   fi
+}
+
+barberflow_build_whitelabel_apk() {
+  resolve_barber_organization_slug || return 1
+  configure_barberflow_whitelabel_backend || return 1
 
   echo -e "${GREEN}Gerando APK white label Agenda OS para '${WL_SLUG}'...${NC}"
   cd "${ROOT_DIR}/frontend" || return 1
@@ -225,10 +229,33 @@ barberflow_build_whitelabel_apk() {
     fi
 
     local wl_app_name wl_version wl_build
-    wl_app_name=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${WL_SLUG}/config.json','utf8')).app_name||'${WL_SLUG}')}catch(e){console.log('${WL_SLUG}')}")
+    wl_app_name=$(read_whitelabel_app_name "$WL_SLUG")
     wl_version=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${WL_SLUG}/config.json','utf8')).version_name||'')}catch(e){console.log('')}")
     wl_build=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${WL_SLUG}/config.json','utf8')).version_code||'')}catch(e){console.log('')}")
     publish_apk_outputs "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk" "$WL_SLUG" "$wl_app_name" "barberflow" "$wl_version" "$wl_build" "false"
+  fi
+  pause_menu
+}
+
+barberflow_build_whitelabel_desktop() {
+  local platform=$1
+  if [ -z "$platform" ]; then
+    platform=$(choose_desktop_platform) || return 1
+  fi
+  validate_desktop_platform "$platform" || return 1
+  resolve_barber_organization_slug || return 1
+  configure_barberflow_whitelabel_backend || return 1
+
+  echo -e "${GREEN}Gerando executável ${platform} white label Agenda OS para '${WL_SLUG}'...${NC}"
+  cd "${ROOT_DIR}/frontend" || return 1
+  ./build_client.sh "$WL_SLUG" "$platform" --ecosystem barberflow
+  local build_status=$?
+  cd "${ROOT_DIR}" || true
+
+  if [ $build_status -eq 0 ]; then
+    local wl_app_name
+    wl_app_name=$(read_whitelabel_app_name "$WL_SLUG")
+    move_whitelabel_desktop_bundle "$platform" "$WL_SLUG" "$wl_app_name"
   fi
   pause_menu
 }

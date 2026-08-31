@@ -19,11 +19,13 @@ Se usar Cloudflare: proxy **desligado** (DNS only) nos registros da Vercel.
    - `lobomauteam.fightflowtm.com.br` (teste)
 3. Aguardar status **Valid** + SSL
 
-## Deploy
+## Deploy local (sem GitHub Actions)
 
 ```bash
-./run.sh fitflow deploy
+./run.sh fitflow deploy -y
 ```
+
+Usa build Flutter local + `vercel deploy --prebuilt` (não consome créditos do GitHub).
 
 Backend (manifest PWA dinâmico): push em `servidor/**` na `main` → GitHub Actions.
 

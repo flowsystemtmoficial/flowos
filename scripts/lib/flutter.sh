@@ -234,3 +234,152 @@ build_app_aab() {
   local module=$1
   build_flutter_aab "${APP_FLAVOR[$module]}" "${APP_ENTRYPOINT[$module]}" "${APP_NAME[$module]}"
 }
+
+choose_desktop_platform() {
+  if [ -n "$CLI_DEVICE" ]; then
+    case "$CLI_DEVICE" in
+      linux) echo linux; return 0 ;;
+      windows) echo windows; return 0 ;;
+    esac
+  fi
+
+  echo -e "\n${BG_CYAN}${BOLD}     Plataforma Desktop     ${NC}\n"
+  echo -e "  ${CYAN}[1]${NC} 🐧 Linux (.AppImage bundle)"
+  echo -e "  ${CYAN}[2]${NC} 🪟 Windows (.exe)"
+  echo -e "  ${RED}[0]${NC} ❌ Cancelar\n"
+  local platform_opt
+  platform_opt=$(read_menu_option "👉 Opção [0-2]: ")
+
+  case "$platform_opt" in
+    1) echo linux ;;
+    2) echo windows ;;
+    0|"") return 1 ;;
+    *)
+      echo -e "${RED}Opção inválida.${NC}"
+      return 1
+      ;;
+  esac
+}
+
+validate_desktop_platform() {
+  local platform=$1
+  local os
+  os=$(uname -s)
+
+  case "$platform" in
+    linux)
+      if [ "$os" != "Linux" ]; then
+        echo -e "${YELLOW}Build Linux funciona melhor em um host Linux.${NC}"
+        confirm "Continuar mesmo assim?" "n" || return 1
+      fi
+      ;;
+    windows)
+      if [[ "$os" != MINGW* ]] && [[ "$os" != *NT* ]] && [[ "$os" != *Windows* ]]; then
+        echo -e "${YELLOW}Build Windows exige Visual Studio no Windows (ou toolchain cross-compile).${NC}"
+        confirm "Tentar build Windows mesmo assim?" "n" || return 1
+      fi
+      ;;
+    *)
+      echo -e "${RED}Plataforma inválida: ${platform}${NC}"
+      return 1
+      ;;
+  esac
+}
+
+move_desktop_bundle() {
+  local platform=$1
+  local app_name=$2
+  local safe_name
+  safe_name=$(echo "$app_name" | tr ' ' '_' | tr -cd '[:alnum:]._-')
+  local dest_dir="$HOME/Desktop/${safe_name}-${platform}"
+  local src_dir=""
+
+  case "$platform" in
+    linux)
+      src_dir="${ROOT_DIR}/frontend/build/linux/x64/release/bundle"
+      ;;
+    windows)
+      src_dir="${ROOT_DIR}/frontend/build/windows/x64/runner/Release"
+      ;;
+  esac
+
+  if [ ! -d "$src_dir" ]; then
+    echo -e "${RED}Erro: pasta de build não encontrada em ${src_dir}.${NC}"
+    return 1
+  fi
+
+  mkdir -p "$HOME/Desktop"
+  rm -rf "$dest_dir"
+  cp -a "$src_dir" "$dest_dir"
+
+  case "$platform" in
+    linux)
+      echo -e "${GREEN}App Linux copiado para: ${dest_dir}${NC}"
+      echo -e "${CYAN}Executável: ${dest_dir}/flow_os${NC}"
+      echo -e "${CYAN}Para instalar: copie a pasta para ~/Applications e crie um atalho .desktop.${NC}"
+      ;;
+    windows)
+      echo -e "${GREEN}App Windows copiado para: ${dest_dir}${NC}"
+      echo -e "${CYAN}Executável: ${dest_dir}/flow_os.exe${NC}"
+      echo -e "${CYAN}Distribua a pasta inteira (exe + DLLs).${NC}"
+      ;;
+  esac
+}
+
+build_flutter_desktop() {
+  local platform=$1
+  local target_file=$2
+  local app_name=$3
+  local flavor
+  flavor=$(get_flavor_arg "$target_file")
+
+  validate_desktop_platform "$platform" || return 1
+  check_prereqs flutter || return 1
+  echo -e "${GREEN}Gerando executável ${platform} do ${app_name}...${NC}"
+  cd "${ROOT_DIR}/frontend" || return 1
+
+  clean_flutter_project || return 1
+
+  [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+
+  local build_number
+  build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
+  local build_status=0
+
+  flutter build "$platform" --release \
+    -t "$target_file" \
+    --build-number="$build_number" || build_status=$?
+
+  node scripts/filter_assets.js restore 2>/dev/null || true
+  cd "${ROOT_DIR}" || true
+
+  if [ $build_status -ne 0 ]; then
+    echo -e "${RED}Erro: falha na compilação desktop (${platform}).${NC}"
+    pause_menu
+    return 1
+  fi
+
+  move_desktop_bundle "$platform" "$app_name"
+  pause_menu
+}
+
+move_whitelabel_desktop_bundle() {
+  local platform=$1
+  local slug=$2
+  local app_name=$3
+  local safe_name
+  safe_name=$(echo "${app_name:-$slug}" | tr ' ' '_' | tr -cd '[:alnum:]._-')
+  move_desktop_bundle "$platform" "${safe_name}-${slug}"
+}
+
+read_whitelabel_app_name() {
+  local slug=$1
+  node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${slug}/config.json','utf8')).app_name||'${slug}')}catch(e){console.log('${slug}')}"
+}
+
+build_app_desktop() {
+  local module=$1
+  local platform
+  platform=$(choose_desktop_platform) || return 1
+  build_flutter_desktop "$platform" "${APP_ENTRYPOINT[$module]}" "${APP_NAME[$module]}"
+}

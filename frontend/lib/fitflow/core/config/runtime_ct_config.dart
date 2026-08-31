@@ -81,23 +81,28 @@ class RuntimeCtBootstrap {
     final cleanSlug = slug.trim().toLowerCase();
     if (cleanSlug.isEmpty) return null;
 
-    try {
-      final uri = Uri.parse(
-        '/api/fitflow/whitelabel/config?slug=${Uri.encodeQueryComponent(cleanSlug)}',
-      );
-      final response = await http
-          .get(uri)
-          .timeout(const Duration(seconds: 8));
+    final endpoints = [
+      '/api/fitflow/whitelabel/config?slug=${Uri.encodeQueryComponent(cleanSlug)}',
+      'https://api.fgaos.com.br/api/fitflow/whitelabel/config?slug=${Uri.encodeQueryComponent(cleanSlug)}',
+    ];
 
-      if (response.statusCode != 200) return null;
+    for (final endpoint in endpoints) {
+      try {
+        final response = await http
+            .get(Uri.parse(endpoint))
+            .timeout(const Duration(seconds: 8));
 
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final config = RuntimeCtConfig.fromJson(json);
-      if (config.orgSlug.isEmpty) return null;
-      return config;
-    } catch (_) {
-      return null;
+        if (response.statusCode != 200) continue;
+
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final config = RuntimeCtConfig.fromJson(json);
+        if (config.orgSlug.isEmpty) continue;
+        return config;
+      } catch (_) {
+        continue;
+      }
     }
+    return null;
   }
 
   static void applyWebBranding(RuntimeCtConfig config) {

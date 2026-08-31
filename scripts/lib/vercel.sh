@@ -37,17 +37,96 @@ vercel_link_project() {
   return 0
 }
 
-deploy_vercel_flutter() {
+write_fitflow_prebuilt_config() {
+  cat > "${ROOT_DIR}/.vercel/output/config.json" <<'EOF'
+{
+  "version": 3,
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "http://167.172.136.42:4000/api/$1"
+    },
+    {
+      "src": "/auth/(.*)",
+      "dest": "http://167.172.136.42:4000/auth/$1"
+    },
+    {
+      "src": "/uploads/(.*)",
+      "dest": "http://167.172.136.42:4000/uploads/$1"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
+    }
+  ]
+}
+EOF
+}
+
+package_fitflow_prebuilt() {
+  local build_dir="${ROOT_DIR}/frontend/build/web"
+
+  if [ ! -f "${build_dir}/main.dart.js" ]; then
+    echo -e "${RED}Build web não encontrado em frontend/build/web.${NC}"
+    echo -e "${YELLOW}Rode primeiro: ./run.sh fitflow deploy -y${NC}"
+    return 1
+  fi
+
+  if [ ! -f "${build_dir}/index.html" ] || [ ! -f "${build_dir}/flutter_bootstrap.js" ]; then
+    echo -e "${RED}Build web incompleto (falta index.html ou flutter_bootstrap.js).${NC}"
+    echo -e "${YELLOW}Rode um build completo: ./run.sh fitflow deploy -y${NC}"
+    return 1
+  fi
+
+  cp "${ROOT_DIR}/frontend/vercel.json" "${build_dir}/"
+
+  cd "${ROOT_DIR}" || return 1
+  mkdir -p .vercel/output/static
+  rm -rf .vercel/output/static/*
+  rsync -a "${build_dir}/" .vercel/output/static/ --exclude='.vercel'
+  write_fitflow_prebuilt_config
+  printf '{"projectId":"%s","orgId":"%s"}\n' \
+    "$FITFLOW_VERCEL_PROJECT_ID" "$FITFLOW_VERCEL_ORG_ID" > .vercel/project.json
+  return 0
+}
+
+deploy_fitflow_prebuilt() {
+  local deploy_start
+  deploy_start=$(date +%s)
+
+  package_fitflow_prebuilt || return 1
+
+  echo -e "${CYAN}Enviando pacote prebuilt para Vercel...${NC}"
+  vercel deploy --prebuilt --prod --yes
+  local deploy_status=$?
+
+  local deploy_elapsed=$(( $(date +%s) - deploy_start ))
+  restore_git
+  cd "${ROOT_DIR}" || true
+
+  if [ $deploy_status -ne 0 ]; then
+    echo -e "${RED}Falha no deploy Vercel (FitFlow prebuilt).${NC}"
+    return 1
+  fi
+
+  echo -e "${GREEN}Deploy Vercel concluído em ${deploy_elapsed}s.${NC}"
+  echo -e "${CYAN}Produção: https://fitflow-mu-ten.vercel.app${NC}"
+  return 0
+}
+
+build_flutter_web_release() {
   local module=$1
   local target_file=${APP_ENTRYPOINT[$module]}
   local project_name=${APP_VERCEL_PROJECT[$module]}
-  local vercel_folder_name=${APP_VERCEL_FOLDER[$module]}
-  local vercel_folder="${ROOT_DIR}/${vercel_folder_name}"
+  local build_start
+  build_start=$(date +%s)
 
   check_prereqs flutter || return 1
-  check_prereqs vercel || return 1
 
-  echo -e "${GREEN}Build web + deploy Vercel: ${project_name}${NC}"
+  echo -e "${GREEN}Compilando Flutter Web: ${project_name}${NC}"
   cd "${ROOT_DIR}/frontend" || return 1
 
   node scripts/filter_assets.js "$project_name" 2>/dev/null || true
@@ -73,18 +152,58 @@ deploy_vercel_flutter() {
     cp "$app_icon" web/icons/Icon-maskable-512.png
   fi
 
-  flutter build web -t "$target_file" --release
+  # shellcheck disable=SC2086
+  flutter build web -t "$target_file" --release $FLUTTER_WEB_BUILD_FLAGS
   local build_status=$?
 
   git checkout -- web/index.html web/manifest.json web/favicon.png web/icons/ 2>/dev/null || true
   node scripts/filter_assets.js restore 2>/dev/null || true
 
+  local build_elapsed=$(( $(date +%s) - build_start ))
   if [ $build_status -ne 0 ]; then
-    echo -e "${RED}Falha no build Flutter Web.${NC}"
+    echo -e "${RED}Falha no build Flutter Web após ${build_elapsed}s.${NC}"
     cd "${ROOT_DIR}" || true
     return 1
   fi
 
+  local build_size
+  build_size=$(du -sh build/web 2>/dev/null | awk '{print $1}')
+  echo -e "${GREEN}Build concluído em ${build_elapsed}s (${build_size:-?}).${NC}"
+  cd "${ROOT_DIR}" || true
+  return 0
+}
+
+deploy_vercel_flutter() {
+  local module=$1
+  local deploy_only=false
+  local project_name=${APP_VERCEL_PROJECT[$module]}
+  local vercel_folder_name=${APP_VERCEL_FOLDER[$module]}
+  local vercel_folder="${ROOT_DIR}/${vercel_folder_name}"
+  local total_start
+  total_start=$(date +%s)
+
+  if [ "$CLI_ACTION" = "deploy-only" ]; then
+    deploy_only=true
+  fi
+
+  check_prereqs vercel || return 1
+
+  if [ "$deploy_only" = true ]; then
+    echo -e "${GREEN}Deploy rápido Vercel (sem rebuild): ${project_name}${NC}"
+  else
+    echo -e "${GREEN}Build web + deploy Vercel: ${project_name}${NC}"
+    build_flutter_web_release "$module" || return 1
+  fi
+
+  if [ "$module" = "fitflow" ]; then
+    deploy_fitflow_prebuilt || return 1
+    local total_elapsed=$(( $(date +%s) - total_start ))
+    echo -e "${CYAN}Tempo total: ${total_elapsed}s${NC}"
+    pause_menu
+    return 0
+  fi
+
+  cd "${ROOT_DIR}/frontend" || return 1
   cp vercel.json build/web/
   mkdir -p build/web/.vercel
 
@@ -108,7 +227,8 @@ deploy_vercel_flutter() {
   cp -a build/web/.vercel/. "$vercel_folder/" 2>/dev/null || true
 
   cd "${ROOT_DIR}" || true
-  echo -e "${GREEN}Deploy Vercel concluído.${NC}"
+  local total_elapsed=$(( $(date +%s) - total_start ))
+  echo -e "${GREEN}Deploy Vercel concluído em ${total_elapsed}s.${NC}"
   pause_menu
 }
 
