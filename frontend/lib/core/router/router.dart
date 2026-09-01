@@ -66,6 +66,7 @@ import '../../features/grillflow/presentation/grill_fiado_screen.dart';
 import '../../features/grillflow/presentation/grill_stock_screen.dart';
 import '../../features/grillflow/presentation/widgets/grill_payment_dialog.dart';
 import '../../features/grillflow/presentation/grill_caixa_screen.dart';
+import '../../features/grillflow/presentation/grill_sync_conflicts_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settings/presentation/preferences_screen.dart';
 
@@ -102,6 +103,7 @@ import '../../features/dashboard/presentation/flowos_product_user_edit_screen.da
 import '../../features/dashboard/presentation/flowos_product_test_environment_screen.dart';
 import '../../features/dashboard/presentation/flowos_fitflow_error_logs_screen.dart';
 import '../../features/dashboard/presentation/flowos_fitflow_error_log_detail_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_app_clients_screen.dart';
 import '../../features/dashboard/presentation/flowos_image_library_screen.dart';
 import '../../features/dashboard/presentation/flowos_pricing_calculator_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
@@ -626,6 +628,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
+            path: '/grillflow/sync-conflicts',
+            name: 'grill_sync_conflicts',
+            pageBuilder: (context, state) => buildGrillPage(
+              state: state,
+              child: const GrillSyncConflictsScreen(),
+            ),
+          ),
+          GoRoute(
             path: '/grillflow/caixa',
             name: 'grillflow_caixa',
             pageBuilder: (context, state) {
@@ -1022,6 +1032,18 @@ final routerProvider = Provider<GoRouter>((ref) {
               final productData = state.extra as Map<String, dynamic>?;
               final productId = state.pathParameters['id'] ?? '';
               return FlowOSFitflowErrorLogsScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/products/:id/app-clients',
+            name: 'admin_product_app_clients',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSFitflowAppClientsScreen(
                 productId: productId,
                 productData: productData,
               );

@@ -54,6 +54,23 @@ function clip(value, max) {
   return text.length > max ? text.slice(0, max) : text;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function asUuidOrNull(value) {
+  if (value == null) return null;
+  const text = String(value).trim();
+  return UUID_RE.test(text) ? text : null;
+}
+
+function jsonbOrNull(value) {
+  if (value == null) return null;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return null;
+  }
+}
+
 function mapErrorLog(row, { includeDetails = false } = {}) {
   if (!row) return null;
   const mapped = {
@@ -116,7 +133,7 @@ function requireFlowosAdmin(req) {
 
 async function resolveOrganization(args, req) {
   const slug = args.organizationSlug || req.headers['x-org-slug'] || null;
-  const orgId = args.organizationId || null;
+  const orgId = asUuidOrNull(args.organizationId);
   if (orgId) {
     const res = await fitflowPool.query(
       'SELECT id, name, slug, subdomain FROM organizations WHERE id = $1 LIMIT 1',
@@ -221,11 +238,12 @@ export const appErrorMutations = {
     const userEmail = clip(args.userEmail || emailFromToken, 255);
     const userId = clip(args.userId || token?.sub, 100);
     const userRole = clip(args.userRole || token?.role, 50);
-    const organizationId = org?.id || args.organizationId || null;
+    const organizationId = org?.id || asUuidOrNull(args.organizationId);
     const organizationName = clip(args.organizationName || org?.name, 255);
     const organizationSlug = clip(args.organizationSlug || org?.slug || org?.subdomain, 100);
 
-    const inserted = await fitflowPool.query(
+    try {
+      const inserted = await fitflowPool.query(
       `INSERT INTO app_error_logs (
          id, fingerprint, error_type, message, stack, source_app,
          user_email, user_id, user_role,
@@ -258,11 +276,15 @@ export const appErrorMutations = {
         clip(args.appName, 100),
         clip(args.appVersion, 50),
         clip(args.screenSize, 50),
-        normalizeBreadcrumbs(args.breadcrumbs),
-        args.extra && typeof args.extra === 'object' ? args.extra : null,
+        jsonbOrNull(normalizeBreadcrumbs(args.breadcrumbs)),
+        jsonbOrNull(args.extra && typeof args.extra === 'object' ? args.extra : null),
       ]
     );
-    return { ok: true, id: inserted.rows[0].id, grouped: false };
+      return { ok: true, id: inserted.rows[0].id, grouped: false };
+    } catch (err) {
+      console.error('[app_errors:report] insert failed:', err.message);
+      return { ok: false };
+    }
   },
 
   'app_errors:resolve': async (req, args) => {

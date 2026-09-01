@@ -50,6 +50,8 @@ import {
   buildFightFlowManifest,
   buildCtManifest,
   resolveRequestOrigin,
+  resolvePublicAssetUrl,
+  resolveCtIconTarget,
 } from './fitflow/pwa_manifest.js';
 
 // ── Carrega variáveis de ambiente ─────────────────────────────────────────────
@@ -221,6 +223,26 @@ app.get('/api/fitflow/pwa-manifest', async (req, res) => {
   }
 });
 
+// Ícone para "Adicionar à Tela de Início" no iOS Safari (ignora manifest, lê este link)
+app.get('/api/fitflow/apple-touch-icon', async (req, res) => {
+  try {
+    const target = await resolveCtIconTarget(req, fitflowPool);
+    const response = await fetch(target.url);
+    if (!response.ok) {
+      return res.status(404).send('Icon not found');
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    res.setHeader('Content-Type', target.mime);
+    res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+    res.setHeader('Content-Length', buffer.length);
+    return res.send(buffer);
+  } catch (err) {
+    console.error('[PWA Apple Touch Icon] Erro:', err.message);
+    return res.status(500).send('Icon error');
+  }
+});
+
 app.get('/api/fitflow/whitelabel/config', async (req, res) => {
   const { slug } = req.query;
   if (!slug) {
@@ -239,6 +261,10 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
     }
 
     const org = rows[0];
+    const origin = resolveRequestOrigin(req);
+    const logoUrl = resolvePublicAssetUrl(origin, org.logo_url || '') || org.logo_url || '';
+    const loginVideoUrl =
+      resolvePublicAssetUrl(origin, org.login_video_url || '') || org.login_video_url || '';
     
     res.json({
       org_slug: org.slug || org.subdomain || cleanSlug,
@@ -246,11 +272,11 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
       package_id: org.package_id || 'com.fightflow.fightflow_app',
       primary_color: (org.primary_color || '00F0FF').replace('#', ''),
       secondary_color: (org.secondary_color || '0B0C10').replace('#', ''),
-      logo_url: org.logo_url || '',
+      logo_url: logoUrl,
       server_url: 'http://167.172.136.42:4000',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
-      login_video_url: org.login_video_url || ''
+      login_video_url: loginVideoUrl,
     });
   } catch (err) {
     console.error('[Whitelabel API] Erro ao buscar configuração:', err.message);

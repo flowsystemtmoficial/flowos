@@ -6,13 +6,33 @@ import 'package:intl/intl.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/network/convex_client.dart';
+import '../core/offline/grill_connectivity_service.dart';
+import '../core/offline/grill_offline_providers.dart';
+import '../core/offline/grill_sync_engine.dart';
+import 'providers/grill_pdv_provider.dart';
 
 const _kTextSec = Color(0xFFC5C6C7);
 
 final grillFiadoProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final convex = ref.read(convexClientProvider);
-  final result = await convex.query('grill:accountsReceivable:list', <String, dynamic>{});
-  return (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+  ref.watch(grillOfflineOrgBootstrapProvider);
+  final orgSlug = await ref.read(grillOrgSlugProvider.future);
+  if (orgSlug == null) return [];
+  final db = await ref.read(grillLocalDatabaseProvider.future);
+  final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+  if (!isOnline) {
+    final cached = await db.getCache(orgSlug, 'fiado');
+    return (cached as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+  }
+  try {
+    final convex = ref.read(convexClientProvider);
+    final result = await convex.query('grill:accountsReceivable:list', <String, dynamic>{});
+    final list = (result as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+    await db.setCache(orgSlug, 'fiado', list);
+    return list;
+  } catch (_) {
+    final cached = await db.getCache(orgSlug, 'fiado');
+    return (cached as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+  }
 });
 
 class GrillFiadoScreen extends ConsumerWidget {

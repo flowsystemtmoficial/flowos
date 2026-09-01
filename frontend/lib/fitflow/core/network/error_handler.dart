@@ -10,7 +10,9 @@ class ErrorHandler {
         errorStr.contains('network') ||
         errorStr.contains('offline') ||
         errorStr.contains('connection closed') ||
-        errorStr.contains('connection abort');
+        errorStr.contains('connection abort') ||
+        errorStr.contains('timeoutexception') ||
+        errorStr.contains('timed out');
   }
 
   static String getFriendlyMessage(dynamic error) {

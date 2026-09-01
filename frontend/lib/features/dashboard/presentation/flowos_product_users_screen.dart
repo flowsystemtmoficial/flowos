@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,6 +42,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
   int _activeTab = 0; // 0 = Usuários, 1 = Branding
   List<dynamic> _organizations = [];
   bool _isLoadingOrgs = false;
+  final Map<String, Map<String, dynamic>> _orgInstallStats = {};
 
   String? get _backendApp {
     if (widget.productId == 'all') return null;
@@ -214,10 +217,36 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
         _organizations = orgs as List<dynamic>;
         _isLoadingOrgs = false;
       });
+      if (widget.productId == 'fitflow') {
+        unawaited(_loadOrgInstallStats());
+      }
     } catch (e) {
       debugPrint('Erro ao carregar organizações: $e');
       setState(() {
         _isLoadingOrgs = false;
+      });
+    }
+  }
+
+  Future<void> _loadOrgInstallStats() async {
+    if (widget.productId != 'fitflow') return;
+    final convex = ref.read(convexClientProvider);
+    final nextStats = <String, Map<String, dynamic>>{};
+    for (final org in _organizations) {
+      final orgId = org['_id']?.toString() ?? org['id']?.toString();
+      if (orgId == null || orgId.isEmpty) continue;
+      try {
+        final stats = await convex.query('app_clients:stats', {
+          'organizationId': orgId,
+        });
+        nextStats[orgId] = Map<String, dynamic>.from(stats as Map);
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _orgInstallStats
+          ..clear()
+          ..addAll(nextStats);
       });
     }
   }
@@ -1325,6 +1354,17 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                             'Slug: ${org['slug'] ?? 'sem-slug'}',
                             style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
                           ),
+                          if (widget.productId == 'fitflow') ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _formatOrgInstallSummary(org),
+                              style: TextStyle(
+                                color: color.withValues(alpha: 0.85),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           Row(
                             children: [
@@ -1359,6 +1399,18 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
         ],
       ),
     );
+  }
+
+  String _formatOrgInstallSummary(Map<String, dynamic> org) {
+    final orgId = org['_id']?.toString() ?? org['id']?.toString();
+    if (orgId == null) return 'Distribuição: —';
+    final stats = _orgInstallStats[orgId];
+    if (stats == null) return 'Distribuição: carregando…';
+    final totals = Map<String, dynamic>.from(stats['totals'] as Map? ?? {});
+    final apk = totals['apk'] as int? ?? 0;
+    final pwa = (totals['pwa_ios'] as int? ?? 0) + (totals['pwa_android'] as int? ?? 0);
+    final web = totals['web'] as int? ?? 0;
+    return 'APK: $apk · PWA: $pwa · Web: $web';
   }
 
   Widget _buildMiniColorIndicator(String label, String hex) {

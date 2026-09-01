@@ -5,6 +5,9 @@
 // --dart-define, permitindo gerar APKs distintos por cliente
 // sem alterar nenhuma linha de código.
 //
+// Em subdomínios web (*.fightflowtm.com.br), [applyRuntime]
+// sobrescreve nome, cores e logo após carregar a API whitelabel.
+//
 // Uso no build:
 //   flutter build appbundle --flavor fitflow \
 //     -t lib/main_fitflow.dart \
@@ -18,40 +21,74 @@
 import 'package:flutter/material.dart';
 
 class ClientConfig {
-  ClientConfig._(); // Classe utilitária — não instanciar
+  ClientConfig._();
 
-  // ── Identificação da organização ─────────────────────────
-  /// Slug único que identifica a academia no servidor.
-  /// O backend usa esse valor para isolar dados por organização.
-  static const String orgSlug = String.fromEnvironment(
+  static String? _runtimeOrgSlug;
+  static String? _runtimeAppName;
+  static String? _runtimeLogoUrl;
+  static String? _runtimePrimaryHex;
+  static String? _runtimeSecondaryHex;
+
+  /// Aplica branding do CT carregado em runtime (web por subdomínio).
+  static void applyRuntime({
+    required String orgSlug,
+    required String appName,
+    String? logoUrl,
+    required String primaryColorHex,
+    required String secondaryColorHex,
+  }) {
+    _runtimeOrgSlug = orgSlug.trim();
+    _runtimeAppName = appName.trim();
+    if (logoUrl != null && logoUrl.trim().isNotEmpty) {
+      _runtimeLogoUrl = logoUrl.trim();
+    }
+    _runtimePrimaryHex = primaryColorHex.replaceAll('#', '').trim();
+    _runtimeSecondaryHex = secondaryColorHex.replaceAll('#', '').trim();
+  }
+
+  static const String _defaultOrgSlug = String.fromEnvironment(
     'ORG_SLUG',
     defaultValue: 'fitflow',
   );
 
-  // ── Identidade visual ────────────────────────────────────
-  /// Nome do aplicativo exibido ao usuário e na Play Store.
-  static const String appName = String.fromEnvironment(
+  static const String _defaultAppName = String.fromEnvironment(
     'APP_NAME',
     defaultValue: 'FitFlow',
   );
 
-  /// Cor primária em hexadecimal sem o '#' (ex: 'FF6D00').
-  static const String primaryColorHex = String.fromEnvironment(
+  static const String _defaultPrimaryColorHex = String.fromEnvironment(
     'PRIMARY_COLOR',
     defaultValue: 'FF6D00',
   );
 
-  /// Cor secundária em hexadecimal sem o '#' (ex: 'FF8C00').
-  static const String secondaryColorHex = String.fromEnvironment(
+  static const String _defaultSecondaryColorHex = String.fromEnvironment(
     'SECONDARY_COLOR',
     defaultValue: 'FF8C00',
   );
 
-  /// URL da logo da academia na rede.
-  static const String logoUrl = String.fromEnvironment(
+  static const String _defaultLogoUrl = String.fromEnvironment(
     'LOGO_URL',
     defaultValue: '',
   );
+
+  // ── Identificação da organização ─────────────────────────
+  /// Slug único que identifica a academia no servidor.
+  static String get orgSlug => _runtimeOrgSlug ?? _defaultOrgSlug;
+
+  // ── Identidade visual ────────────────────────────────────
+  /// Nome do aplicativo exibido ao usuário e na Play Store.
+  static String get appName => _runtimeAppName ?? _defaultAppName;
+
+  /// Cor primária em hexadecimal sem o '#' (ex: 'FF6D00').
+  static String get primaryColorHex =>
+      _runtimePrimaryHex ?? _defaultPrimaryColorHex;
+
+  /// Cor secundária em hexadecimal sem o '#' (ex: 'FF8C00').
+  static String get secondaryColorHex =>
+      _runtimeSecondaryHex ?? _defaultSecondaryColorHex;
+
+  /// URL da logo da academia na rede.
+  static String get logoUrl => _runtimeLogoUrl ?? _defaultLogoUrl;
 
   // ── Rede ────────────────────────────────────────────────
   /// URL base do servidor de API. Permite apontar ambientes
@@ -68,21 +105,21 @@ class ClientConfig {
   );
 
   // ── Helpers de cor ──────────────────────────────────────
-  /// Converte `primaryColorHex` para um [Color] do Flutter.
+  /// Converte [primaryColorHex] para um [Color] do Flutter.
   static Color get primaryColor {
     try {
       return Color(int.parse('0xFF$primaryColorHex'));
     } catch (_) {
-      return const Color(0xFFFF6D00); // fallback laranja padrão
+      return const Color(0xFFFF6D00);
     }
   }
 
-  /// Converte `secondaryColorHex` para um [Color] do Flutter.
+  /// Converte [secondaryColorHex] para um [Color] do Flutter.
   static Color get secondaryColor {
     try {
       return Color(int.parse('0xFF$secondaryColorHex'));
     } catch (_) {
-      return const Color(0xFFFF8C00); // fallback âmbar padrão
+      return const Color(0xFFFF8C00);
     }
   }
 

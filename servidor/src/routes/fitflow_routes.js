@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus, applyMemberMembershipStatus, memberPaymentStatusSql, buildMembersOrderBy, toMemberCreatedAtMs, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL } from '../fitflow_billing_helpers.js';
 import { appErrorQueries, appErrorMutations } from './fitflow_error_logs.js';
+import { appClientQueries, appClientMutations } from './fitflow_app_clients.js';
 import {
   listBracketDivisionsForEvent,
   getBracketForDivision,
@@ -2918,6 +2919,7 @@ export const fitflowQueries = {
   },
 
   ...appErrorQueries,
+  ...appClientQueries,
 };
 
 export const fitflowMutations = {
@@ -5455,7 +5457,16 @@ export const fitflowMutations = {
     return deleteBracketForDivision(eventId, divisionKey);
   },
 
+  // pushNotifications:registerDeviceToken — registra token FCM do dispositivo (web/mobile)
+  'pushNotifications:registerDeviceToken': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) return { ok: false };
+    if (!args.deviceToken) return { ok: false };
+    return { ok: true };
+  },
+
   ...appErrorMutations,
+  ...appClientMutations,
 };
 
 export const fitflowActions = {

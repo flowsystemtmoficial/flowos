@@ -47,3 +47,37 @@ String defaultAdminHomeForUser(Map<String, dynamic>? user) {
   }
   return '/admin/painel';
 }
+
+bool isStudentPortalUser(Map<String, dynamic>? user, {bool viewingAsStudent = false}) {
+  if (viewingAsStudent) return true;
+  final role = user?['role']?.toString().toLowerCase();
+  return role == 'student' || role == 'member' || role == 'aluno';
+}
+
+String? resolveAuthenticatedHome(
+  Map<String, dynamic>? user, {
+  bool viewingAsStudent = false,
+}) {
+  if (user == null) return null;
+  if (isStudentPortalUser(user, viewingAsStudent: viewingAsStudent)) {
+    return '/aluno/painel';
+  }
+  return defaultAdminHomeForUser(user);
+}
+
+bool isBootstrapRoute(String location) {
+  final normalized = location.split('?').first;
+  return normalized == '/' ||
+      normalized == '/login' ||
+      normalized == '/cadastro' ||
+      normalized == '/index.html' ||
+      normalized.endsWith('/index.html');
+}
+
+String? normalizeRouterPath(String location) {
+  final normalized = location.split('?').first;
+  if (normalized == '/index.html' || normalized.endsWith('/index.html')) {
+    return '/';
+  }
+  return null;
+}

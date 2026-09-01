@@ -106,6 +106,13 @@ class RuntimeCtBootstrap {
   }
 
   static void applyWebBranding(RuntimeCtConfig config) {
+    ClientConfig.applyRuntime(
+      orgSlug: config.orgSlug,
+      appName: config.appName,
+      logoUrl: config.logoUrl,
+      primaryColorHex: config.primaryColorHex,
+      secondaryColorHex: config.secondaryColorHex,
+    );
     if (config.logoUrl.isNotEmpty) {
       setDynamicFavicon(normalizeUrl(config.logoUrl));
     }

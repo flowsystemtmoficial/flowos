@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class NotFoundPage extends StatelessWidget {
+import '../../core/auth/admin_access.dart';
+import '../../core/auth/auth_provider.dart';
+
+class NotFoundPage extends ConsumerWidget {
   const NotFoundPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: Center(
@@ -40,7 +44,14 @@ class NotFoundPage extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               ElevatedButton.icon(
-                onPressed: () => context.go('/'),
+                onPressed: () {
+                  final authState = ref.read(authNotifierProvider);
+                  final home = resolveAuthenticatedHome(
+                    authState.currentUser,
+                    viewingAsStudent: authState.isViewingAsStudent,
+                  );
+                  context.go(home ?? '/login');
+                },
                 icon: const Icon(Icons.home, color: Colors.white),
                 label: const Text(
                   'Voltar ao Início',

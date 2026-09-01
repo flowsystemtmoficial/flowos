@@ -66,6 +66,22 @@ write_fitflow_prebuilt_config() {
 EOF
 }
 
+patch_fitflow_pwa_index() {
+  local index="${ROOT_DIR}/frontend/build/web/index.html"
+  if [ ! -f "$index" ]; then
+    return 0
+  fi
+
+  sed -i \
+    -e 's|href="icons/Icon-192.png"|href="/api/fitflow/apple-touch-icon"|g' \
+    -e 's|href="icons/Icon-512.png"|href="/api/fitflow/apple-touch-icon"|g' \
+    "$index"
+
+  if ! grep -q '/api/fitflow/apple-touch-icon' "$index"; then
+    echo -e "${YELLOW}Aviso: apple-touch-icon do CT não aplicado em build/web/index.html${NC}"
+  fi
+}
+
 package_fitflow_prebuilt() {
   local build_dir="${ROOT_DIR}/frontend/build/web"
 
@@ -82,6 +98,8 @@ package_fitflow_prebuilt() {
   fi
 
   cp "${ROOT_DIR}/frontend/vercel.json" "${build_dir}/"
+
+  patch_fitflow_pwa_index
 
   cd "${ROOT_DIR}" || return 1
   mkdir -p .vercel/output/static
@@ -164,6 +182,10 @@ build_flutter_web_release() {
     echo -e "${RED}Falha no build Flutter Web após ${build_elapsed}s.${NC}"
     cd "${ROOT_DIR}" || true
     return 1
+  fi
+
+  if [ "$module" = "fitflow" ]; then
+    patch_fitflow_pwa_index
   fi
 
   local build_size

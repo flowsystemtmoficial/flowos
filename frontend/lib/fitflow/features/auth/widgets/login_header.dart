@@ -22,7 +22,7 @@ class LoginHeader extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFF6D00).withValues(alpha: 0.2),
+                  color: ClientConfig.primaryColor.withValues(alpha: 0.2),
                   blurRadius: 24,
                   spreadRadius: 2,
                 ),
@@ -46,8 +46,11 @@ class LoginHeader extends StatelessWidget {
         const SizedBox(height: 24),
         Center(
           child: ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
-              colors: [Color(0xFFFF6D00), Color(0xFFFF9E00)],
+            shaderCallback: (bounds) => LinearGradient(
+              colors: [
+                ClientConfig.primaryColor,
+                ClientConfig.secondaryColor,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ).createShader(bounds),

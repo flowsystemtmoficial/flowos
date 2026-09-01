@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/convex_client.dart';
+import '../../core/offline/grill_connectivity_service.dart';
+import '../../core/offline/grill_offline_providers.dart';
+import '../../core/offline/grill_sync_engine.dart';
+import 'grill_pdv_provider.dart';
 
 class PaymentMethodModel {
   final String id;
@@ -67,9 +71,9 @@ class GrillPdvConfig {
 }
 
 final grillPdvConfigProvider = FutureProvider<GrillPdvConfig>((ref) async {
-  final convex = ref.read(convexClientProvider);
-  final result = await convex.query('grill:config:get', <String, dynamic>{});
-  if (result == null) {
+  ref.watch(grillOfflineOrgBootstrapProvider);
+  final orgSlug = await ref.read(grillOrgSlugProvider.future);
+  if (orgSlug == null) {
     return const GrillPdvConfig(
       serviceFeePercent: 10,
       serviceFeeEnabled: true,
@@ -78,14 +82,63 @@ final grillPdvConfigProvider = FutureProvider<GrillPdvConfig>((ref) async {
       fees: [],
     );
   }
-  return GrillPdvConfig.fromMap(result as Map<String, dynamic>);
+  final db = await ref.read(grillLocalDatabaseProvider.future);
+  final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+  if (!isOnline) {
+    final cached = await db.getCache(orgSlug, 'config');
+    if (cached != null) return GrillPdvConfig.fromMap(Map<String, dynamic>.from(cached as Map));
+  }
+  try {
+    final convex = ref.read(convexClientProvider);
+    final result = await convex.query('grill:config:get', <String, dynamic>{});
+    if (result == null) {
+      return const GrillPdvConfig(
+        serviceFeePercent: 10,
+        serviceFeeEnabled: true,
+        paymentMethods: [],
+        sectors: [],
+        fees: [],
+      );
+    }
+    await db.setCache(orgSlug, 'config', result);
+    return GrillPdvConfig.fromMap(result as Map<String, dynamic>);
+  } catch (_) {
+    final cached = await db.getCache(orgSlug, 'config');
+    if (cached != null) return GrillPdvConfig.fromMap(Map<String, dynamic>.from(cached as Map));
+    return const GrillPdvConfig(
+      serviceFeePercent: 10,
+      serviceFeeEnabled: true,
+      paymentMethods: [],
+      sectors: [],
+      fees: [],
+    );
+  }
 });
 
 final grillCustomersProvider = FutureProvider<List<CustomerModel>>((ref) async {
-  final convex = ref.read(convexClientProvider);
-  final result = await convex.query('grill:customers:list', <String, dynamic>{});
-  final list = result as List<dynamic>? ?? [];
-  return list.map((e) => CustomerModel.fromMap(e as Map<String, dynamic>)).toList();
+  ref.watch(grillOfflineOrgBootstrapProvider);
+  final orgSlug = await ref.read(grillOrgSlugProvider.future);
+  if (orgSlug == null) return [];
+  final db = await ref.read(grillLocalDatabaseProvider.future);
+  final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+  if (!isOnline) {
+    final cached = await db.getCache(orgSlug, 'customers');
+    return (cached as List<dynamic>? ?? [])
+        .map((e) => CustomerModel.fromMap(e as Map<String, dynamic>))
+        .toList();
+  }
+  try {
+    final convex = ref.read(convexClientProvider);
+    final result = await convex.query('grill:customers:list', <String, dynamic>{});
+    final list = result as List<dynamic>? ?? [];
+    await db.setCache(orgSlug, 'customers', list);
+    return list.map((e) => CustomerModel.fromMap(e as Map<String, dynamic>)).toList();
+  } catch (_) {
+    final cached = await db.getCache(orgSlug, 'customers');
+    return (cached as List<dynamic>? ?? [])
+        .map((e) => CustomerModel.fromMap(e as Map<String, dynamic>))
+        .toList();
+  }
 });
 
 class GrillPdvConfigNotifier extends AutoDisposeAsyncNotifier<GrillPdvConfig> {

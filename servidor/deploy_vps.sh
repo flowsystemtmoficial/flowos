@@ -21,6 +21,8 @@ if [[ "$1" == "--traccar-setup" ]]; then
   TRACCAR_SETUP=true
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 echo "🚀 Iniciando deploy do FlowOS para a VPS ($VPS_IP)..."
 
 # ── Envia arquivos (rsync) ────────────────────────────────────────────────────
@@ -29,7 +31,7 @@ rsync -avz \
   --exclude '.env' \
   --exclude 'pnpm-lock.yaml' \
   --exclude 'traccar-data' \
-  /home/dass/Desktop/fgaos/servidor/ $VPS_USER@$VPS_IP:$VPS_PATH/
+  "$SCRIPT_DIR/" $VPS_USER@$VPS_IP:$VPS_PATH/
 
 if [ $? -ne 0 ]; then
   echo "❌ Ocorreu um erro ao enviar os arquivos. Verifique sua conexão SSH."

@@ -52,8 +52,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   XFile? _profilePhotoXFile;
 
 
-  // Face Registration State
-  late final FaceRecognitionEngine _faceEngine;
+  // Face Registration State (mobile only — WebView is unsupported on Flutter Web/PWA)
+  FaceRecognitionEngine? _faceEngine;
   CameraController? _faceCameraController;
   bool _isFaceCameraInitialized = false;
   int _currentFaceStep = 0; // 0: Consent, 1..5: Face Angles, 6: Review/Done
@@ -223,7 +223,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   @override
   void initState() {
     super.initState();
-    _faceEngine = FaceRecognitionEngine();
+    if (!kIsWeb) {
+      _faceEngine = FaceRecognitionEngine();
+    } else {
+      _faceSkipped = true;
+    }
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
@@ -237,7 +241,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   @override
   void dispose() {
     _faceCameraController?.dispose();
-    _faceEngine.dispose();
+    _faceEngine?.dispose();
     _pageController.dispose();
     _animationController.dispose();
     super.dispose();
@@ -310,7 +314,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         pages.add(5);
       }
 
-      pages.add(6); // Face registration
+      if (!kIsWeb) {
+        pages.add(6); // Face registration (mobile only)
+      } else {
+        _faceSkipped = true;
+      }
       pages.add(7); // Confirmation
 
       setState(() {
@@ -320,24 +328,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         _isLoadingData = false;
       });
     } catch (e) {
-      bool offline = false;
-      try {
-        final result = await InternetAddress.lookup('example.com')
-            .timeout(const Duration(seconds: 2));
-        if (result.isEmpty || result[0].rawAddress.isEmpty) {
-          offline = true;
-        }
-      } catch (_) {
-        offline = true;
-      }
-
       setState(() {
-        if (offline) {
-          _dataErrorMessage =
-              'Sem conexão com a internet. Verifique sua conexão e tente novamente.';
-        } else {
-          _dataErrorMessage = e.toString().replaceAll('Exception: ', '');
-        }
+        _dataErrorMessage = e.toString().replaceAll('Exception: ', '');
         _isLoadingData = false;
       });
     }
@@ -526,6 +518,9 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final isLastPage = _currentPage == _pageCount - 1;
+    final isFaceRegistrationPage = !widget.isReplay &&
+        _currentPage < _visiblePages.length &&
+        _visiblePages[_currentPage] == 6;
     final activeGradient = widget.isReplay
         ? _slides[_currentPage].gradientColors
         : const [Color(0xFFFF6D00), Color(0xFFFFAB40)];
@@ -534,12 +529,12 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
       backgroundColor: const Color(0xFF000000),
       body: Stack(
         children: [
-          // Invisible WebView for face recognition engine
-          SizedBox(
-            width: 1,
-            height: 1,
-            child: WebViewWidget(controller: _faceEngine.controller),
-          ),
+          if (_faceEngine != null)
+            SizedBox(
+              width: 1,
+              height: 1,
+              child: WebViewWidget(controller: _faceEngine!.controller),
+            ),
           // Background Glow Blobs
           Positioned(
             top: -size.height * 0.2,
@@ -709,8 +704,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                           ),
                         ),
 
-                        // Action Button
-                        if (_currentPage != 6)
+                        // Face step has its own capture UI; hide the wizard nav button only there.
+                        if (!isFaceRegistrationPage)
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 250),
                             width: isLastPage ? 180 : 60,
@@ -1941,7 +1936,11 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
       final bytes = await photo.readAsBytes();
       final base64Image = base64Encode(bytes);
 
-      final descriptor = await _faceEngine.extractDescriptor(base64Image);
+      final engine = _faceEngine;
+      if (engine == null) {
+        throw StateError('Reconhecimento facial indisponível nesta plataforma.');
+      }
+      final descriptor = await engine.extractDescriptor(base64Image);
 
       setState(() {
         _faceCapturedPaths.add(photo.path);
@@ -2104,8 +2103,9 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
             ),
           ),
           const SizedBox(height: 32),
-          ValueListenableBuilder<bool>(
-            valueListenable: _faceEngine.isModelLoaded,
+          if (_faceEngine != null)
+            ValueListenableBuilder<bool>(
+              valueListenable: _faceEngine!.isModelLoaded,
             builder: (context, loaded, child) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

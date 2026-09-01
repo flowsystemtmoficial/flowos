@@ -6,11 +6,13 @@ import 'package:video_player/video_player.dart';
 /// Exibe o vídeo em tela cheia e dispara [onFinished] ao terminar ou ao pular.
 class SplashVideoScreen extends StatefulWidget {
   final String videoPath;
+  final String? networkUrl;
   final VoidCallback onFinished;
 
   const SplashVideoScreen({
     super.key,
     required this.videoPath,
+    this.networkUrl,
     required this.onFinished,
   });
 
@@ -19,7 +21,7 @@ class SplashVideoScreen extends StatefulWidget {
 }
 
 class _SplashVideoScreenState extends State<SplashVideoScreen> {
-  late VideoPlayerController _controller;
+  VideoPlayerController? _controller;
   bool _isInitialized = false;
   bool _finishedCalled = false;
 
@@ -31,13 +33,18 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
 
   Future<void> _initializeVideo() async {
     try {
-      _controller = VideoPlayerController.asset(widget.videoPath);
-      await _controller.initialize();
+      final network = widget.networkUrl?.trim() ?? '';
+      if (network.isNotEmpty) {
+        _controller = VideoPlayerController.networkUrl(Uri.parse(network));
+      } else {
+        _controller = VideoPlayerController.asset(widget.videoPath);
+      }
+      await _controller!.initialize();
       if (!mounted) return;
 
-      _controller.addListener(_videoListener);
-      await _controller.setVolume(1.0);
-      await _controller.play();
+      _controller!.addListener(_videoListener);
+      await _controller!.setVolume(1.0);
+      await _controller!.play();
 
       if (mounted) {
         setState(() {
@@ -54,7 +61,7 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
   void _videoListener() {
     if (_finishedCalled) return;
 
-    final value = _controller.value;
+    final value = _controller!.value;
     final duration = value.duration;
     final position = value.position;
 
@@ -76,10 +83,8 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
 
   @override
   void dispose() {
-    if (_isInitialized) {
-      _controller.removeListener(_videoListener);
-    }
-    _controller.dispose();
+    _controller?.removeListener(_videoListener);
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -95,9 +100,9 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
               child: FittedBox(
                 fit: BoxFit.cover,
                 child: SizedBox(
-                  width: _controller.value.size.width,
-                  height: _controller.value.size.height,
-                  child: VideoPlayer(_controller),
+                  width: _controller!.value.size.width,
+                  height: _controller!.value.size.height,
+                  child: VideoPlayer(_controller!),
                 ),
               ),
             ),

@@ -3,22 +3,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/funcionario_model.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/utils/url_helper.dart';
+import '../../core/offline/grill_connectivity_service.dart';
+import '../../core/offline/grill_offline_providers.dart';
+import '../../core/offline/grill_sync_engine.dart';
 import 'grill_pdv_provider.dart';
 
 class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
   @override
   Future<List<Funcionario>> build() async {
-    return await _fetchFromVps();
+    ref.watch(grillOfflineOrgBootstrapProvider);
+    return _fetchEmployees();
   }
 
-  Future<List<Funcionario>> _fetchFromVps() async {
+  Future<List<Funcionario>> _fetchEmployees() async {
     try {
       final orgSlug = await ref.read(grillOrgSlugProvider.future);
       if (orgSlug == null) return [];
 
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.query('grill:getEmployees', <String, dynamic>{});
-      final List<dynamic> raw = result as List<dynamic>? ?? [];
+      final db = await ref.read(grillLocalDatabaseProvider.future);
+      final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+
+      List<dynamic> raw;
+      if (!isOnline) {
+        raw = (await db.getCache(orgSlug, 'employees') as List<dynamic>?) ?? [];
+      } else {
+        try {
+          final convex = ref.read(convexClientProvider);
+          final result = await convex.query('grill:getEmployees', <String, dynamic>{});
+          raw = result as List<dynamic>? ?? [];
+          await db.setCache(orgSlug, 'employees', raw);
+        } catch (_) {
+          raw = (await db.getCache(orgSlug, 'employees') as List<dynamic>?) ?? [];
+        }
+      }
 
       return raw.map((e) {
         final map = e as Map<String, dynamic>;
@@ -46,7 +63,7 @@ class GrillEmployeeNotifier extends AsyncNotifier<List<Funcionario>> {
 
   Future<void> recarregar() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _fetchFromVps());
+    state = await AsyncValue.guard(() => _fetchEmployees());
   }
 
   Future<void> adicionarFuncionario(Funcionario funcionario) async {

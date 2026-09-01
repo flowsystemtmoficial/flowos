@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/config/client_config.dart';
 import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
+import '../../core/pwa/pwa_utils.dart';
 
 // ─── Data model ─────────────────────────────────────────────────────────────
 
@@ -261,7 +262,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   // ─── Flow ─────────────────────────────────────────────────────────────────
 
   Future<bool> _isOffline() async {
-    if (kIsWeb) return false;
+    if (kIsWeb) return !isBrowserOnline();
     
     try {
       final result = await InternetAddress.lookup('example.com')
@@ -621,36 +622,30 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     if (!mounted) return;
 
     if (success) {
-      setState(() => _step = _RegistrationStep.done);
-      final appName = _branding.appName;
+      // Navegação feita exclusivamente pelo redirect do GoRouter
+      // (mesmo padrão do login — evita corrida de router.go + redirect no PWA).
+      return;
+    }
+
+    final errorMsg = authProvider.errorMessage ?? 'Erro desconhecido';
+    final isEmailError = errorMsg.toLowerCase().contains('e-mail') ||
+        errorMsg.toLowerCase().contains('email');
+
+    if (isEmailError) {
+      setState(() {
+        _isCorrectingEmail = true;
+        _step = _RegistrationStep.email;
+      });
       await _botSays(
-        '✅ Conta criada com sucesso!\n\nBem-vindo(a) ao $appName, $_name! Sua jornada começa agora. 🥋',
+        'Ops! Esse e-mail já está cadastrado. 😕\n\nPor favor, digite outro e-mail para continuarmos:',
         delayMs: 500,
       );
-      // Auto navigate after short pause
-      await Future.delayed(const Duration(seconds: 2));
-      if (mounted) context.pop();
     } else {
-      final errorMsg = authProvider.errorMessage ?? 'Erro desconhecido';
-      final isEmailError = errorMsg.toLowerCase().contains('e-mail') ||
-                           errorMsg.toLowerCase().contains('email');
-      
-      if (isEmailError) {
-        setState(() {
-          _isCorrectingEmail = true;
-          _step = _RegistrationStep.email;
-        });
-        await _botSays(
-          'Ops! Esse e-mail já está cadastrado. 😕\n\nPor favor, digite outro e-mail para continuarmos:',
-          delayMs: 500,
-        );
-      } else {
-        setState(() => _step = _RegistrationStep.error);
-        await _botSays(
-          'Ops! Não conseguimos criar sua conta. 😕\n\n$errorMsg\n\nQuer tentar novamente?',
-          delayMs: 300,
-        );
-      }
+      setState(() => _step = _RegistrationStep.error);
+      await _botSays(
+        'Ops! Não conseguimos criar sua conta. 😕\n\n$errorMsg\n\nQuer tentar novamente?',
+        delayMs: 300,
+      );
     }
   }
 

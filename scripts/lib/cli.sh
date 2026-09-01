@@ -17,10 +17,15 @@ FGA OS CLI — uso:
   ./run.sh <módulo> <ação> [opções]
 
 Módulos:
-  barber, tracker, grillflow, admin, fitflow, pagina
+  servidor, barber, tracker, grillflow, admin, fitflow, pagina
 
 Ações comuns:
   run, deploy, deploy-only, apk, aab, linux, windows, dev
+
+Backend (VPS):
+  ./run.sh servidor deploy -y
+  ./run.sh servidor deploy --full-setup    # primeira vez / setup completo
+  ./run.sh servidor deploy --traccar-setup   # instalar/reinstalar Traccar
 
 FitFlow white label:
   ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
@@ -74,7 +79,7 @@ parse_cli_args() {
         show_cli_help
         exit 0
         ;;
-      barber|tracker|grillflow|admin|fitflow|pagina)
+      barber|tracker|grillflow|admin|fitflow|pagina|servidor)
         CLI_MODULE=$1
         shift
         ;;
@@ -134,6 +139,12 @@ run_cli_mode() {
   local long_running=false
 
   case "$CLI_MODULE" in
+    servidor)
+      case "$CLI_ACTION" in
+        deploy) deploy_servidor_vps; return $? ;;
+        *) echo -e "${RED}Ação inválida para servidor: ${CLI_ACTION}${NC}"; return 1 ;;
+      esac
+      ;;
     pagina)
       case "$CLI_ACTION" in
         dev) long_running=true; run_pagina_dev ;;

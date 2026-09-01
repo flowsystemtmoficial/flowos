@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/network/convex_client.dart';
+
 const Color scaffoldBgColor = Color(0xFF0B0C10);
 const Color surfaceColor = Color(0xFF1F2833);
 const Color textPrimary = Colors.white;
@@ -19,9 +21,21 @@ class FlowOSProductDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetailsScreen> {
+  Map<String, dynamic>? _appClientStats;
+
   @override
   void initState() {
     super.initState();
+    if (widget.productData?['id'] == 'fitflow') {
+      _loadAppClientStats();
+    }
+  }
+
+  Future<void> _loadAppClientStats() async {
+    try {
+      final stats = await ref.read(convexClientProvider).query('app_clients:stats', {});
+      if (mounted) setState(() => _appClientStats = Map<String, dynamic>.from(stats as Map));
+    } catch (_) {}
   }
 
   @override
@@ -96,6 +110,8 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
               const SizedBox(height: 32),
               if (widget.productData!['id'] == 'fitflow') ...[
                 _buildErrorLogsCard(widget.productData!['id'], color),
+                const SizedBox(height: 32),
+                _buildAppClientsCard(widget.productData!['id'], color),
                 const SizedBox(height: 32),
               ],
               if (widget.productData!['id'] == 'guardian') ...[
@@ -1023,6 +1039,140 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                                 const SizedBox(height: 6),
                                 Text(
                                   'Crashes, falhas de API (4xx/5xx), erros tratados, offline e todos os apps do ecossistema.',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios,
+                            color: Colors.white.withValues(alpha: 0.3),
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppClientsCard(String productId, Color color) {
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isWeb = screenWidth >= 900;
+    final double cardHeight = isWeb ? 180.0 : 160.0;
+    const clientsColor = Color(0xFF10B981);
+    final totals = Map<String, dynamic>.from(_appClientStats?['totals'] as Map? ?? {});
+    final totalDevices = _appClientStats?['totalDevices'] as int? ?? 0;
+    final apk = totals['apk'] as int? ?? 0;
+    final pwa = (totals['pwa_ios'] as int? ?? 0) + (totals['pwa_android'] as int? ?? 0);
+
+    return Container(
+      height: cardHeight,
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161C).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.06),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: 0.7,
+                    child: ShaderMask(
+                      shaderCallback: (rect) {
+                        return LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.55),
+                            Colors.transparent,
+                          ],
+                        ).createShader(rect);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: Image.asset(
+                        'assets/imagens/fga_vps_cover.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: clientsColor.withValues(alpha: 0.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      context.push('/admin/products/$productId/app-clients', extra: widget.productData);
+                    },
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'DISTRIBUIÇÃO',
+                                  style: GoogleFonts.inter(
+                                    color: clientsColor,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Instalações do app',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: isWeb ? 22 : 20,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _appClientStats == null
+                                      ? 'APK, PWA iPhone/Android e acessos web por CT.'
+                                      : '$totalDevices dispositivos · APK $apk · PWA $pwa',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.inter(

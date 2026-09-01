@@ -9,6 +9,7 @@ import { fitflowPool } from './db_fitflow.js';
 // Import local route modules
 import { grillQueries, grillMutations, grillActions } from './routes/grill_routes.js';
 import { grillPdvQueries, grillPdvMutations } from './routes/grill_pdv_routes.js';
+import { grillSyncQueries, grillSyncMutations, ensureGrillSyncSchema } from './routes/grill_sync_routes.js';
 import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
@@ -124,6 +125,13 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
   } catch (err) {
     console.error('[FitFlowDB] Erro ao adicionar colunas de inscrição na tabela fit_event_registrations:', err.message);
   }
+
+  try {
+    await ensureGrillSyncSchema();
+    console.log('[GrillDB] Schema de sync offline verificado.');
+  } catch (err) {
+    console.error('[GrillDB] Erro ao verificar schema de sync offline:', err.message);
+  }
 })();
 
 const router = express.Router();
@@ -139,6 +147,7 @@ function getBaseUrl(req) {
 const queryHandlers = {
   ...grillQueries,
   ...grillPdvQueries,
+  ...grillSyncQueries,
   ...barberQueries,
   ...billingQueries,
   ...trackerQueries,
@@ -167,6 +176,7 @@ const queryHandlers = {
 const mutationHandlers = {
   ...grillMutations,
   ...grillPdvMutations,
+  ...grillSyncMutations,
   ...barberMutations,
   ...billingMutations,
   ...trackerMutations,

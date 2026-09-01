@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/utils/url_helper.dart';
+import '../../core/offline/grill_connectivity_service.dart';
+import '../../core/offline/grill_offline_providers.dart';
+import '../../core/offline/grill_sync_engine.dart';
 import 'grill_pdv_provider.dart';
 
 String? _parseProductImageUrl(dynamic raw) {
@@ -64,22 +67,39 @@ class Produto {
 class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
   @override
   Future<List<Produto>> build() async {
-    return await _fetchFromVps();
+    ref.watch(grillOfflineOrgBootstrapProvider);
+    return _fetchMenu();
   }
 
-  Future<List<Produto>> _fetchFromVps() async {
+  Future<List<Produto>> _fetchMenu() async {
     final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return [];
 
-    final convex = ref.read(convexClientProvider);
-    final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
-    final List<dynamic> raw = result as List<dynamic>? ?? [];
-    return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
+    final db = await ref.read(grillLocalDatabaseProvider.future);
+    final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+
+    if (!isOnline) {
+      final cached = await db.getCache(orgSlug, 'menu');
+      final list = cached as List<dynamic>? ?? [];
+      return list.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
+    }
+
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
+      final List<dynamic> raw = result as List<dynamic>? ?? [];
+      await db.setCache(orgSlug, 'menu', raw);
+      return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
+    } catch (_) {
+      final cached = await db.getCache(orgSlug, 'menu');
+      final list = cached as List<dynamic>? ?? [];
+      return list.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
+    }
   }
 
   Future<void> recarregar() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _fetchFromVps());
+    state = await AsyncValue.guard(() => _fetchMenu());
   }
 
   Future<void> adicionarProduto(Produto produto, {double? estoqueAtual, double? estoqueMinimo, double? custo}) async {

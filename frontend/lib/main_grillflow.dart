@@ -8,6 +8,7 @@ import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
 import 'grillflow/core/config/client_config.dart';
 import 'grillflow/core/config/white_label_session_guard.dart';
+import 'features/grillflow/core/offline/grill_local_database.dart';
 import 'app.dart';
 
 void main() {
@@ -30,6 +31,7 @@ void main() {
       ));
       await WhiteLabelSessionGuard.ensureCleanSessionForClient();
       await AppConfig.initEnv(Flavor.grillflow);
+      await GrillLocalDatabase.open();
 
       final grillConfig = AppConfig(
         flavor: Flavor.grillflow,

@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/network/convex_client.dart';
+import '../../core/offline/grill_device_id.dart';
+import '../../core/offline/grill_offline_providers.dart';
+import '../../core/offline/grill_sync_engine.dart';
+import '../providers/grill_pdv_provider.dart';
 import '../grill_theme.dart';
 import '../providers/grill_menu_provider.dart';
 import '../providers/grill_pdv_config_provider.dart';
@@ -68,14 +72,34 @@ class _GrillCounterSalePanelState extends ConsumerState<GrillCounterSalePanel> {
       };
     }).toList();
 
-    final convex = ref.read(convexClientProvider);
-    await convex.mutation('grill:counterSale:create', {
-      'items': items,
-      'paymentMethodId': payment.id,
-      'paymentMethodName': payment.name,
-      'paymentType': payment.type,
-      'isOnCredit': payment.type == 'credit_account',
-    });
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug != null) {
+      final db = await ref.read(grillLocalDatabaseProvider.future);
+      final deviceId = await ref.read(grillDeviceIdProvider.future);
+      final syncEngine = await ref.read(grillSyncEngineProvider.future);
+      final repo = GrillOfflineRepository(
+        db: db,
+        deviceId: deviceId,
+        orgSlug: orgSlug,
+        syncEngine: syncEngine,
+      );
+      await repo.enqueue('grill:counterSale:create', {
+        'items': items,
+        'paymentMethodId': payment.id,
+        'paymentMethodName': payment.name,
+        'paymentType': payment.type,
+        'isOnCredit': payment.type == 'credit_account',
+      });
+    } else {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:counterSale:create', {
+        'items': items,
+        'paymentMethodId': payment.id,
+        'paymentMethodName': payment.name,
+        'paymentType': payment.type,
+        'isOnCredit': payment.type == 'credit_account',
+      });
+    }
 
     ref.invalidate(grillCaixaProvider);
 

@@ -90,6 +90,74 @@
         console.warn('[FlowOS] Falha ao atualizar meta PWA:', e);
       }
     }
+
+    var __fitflowDeferredInstallPrompt = null;
+    window.__fitflowPwaInstalled = false;
+
+    function isStandalonePwa() {
+      try {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isMobileWeb() {
+      try {
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isIosWeb() {
+      try {
+        return /iPhone|iPad|iPod/i.test(navigator.userAgent || '') &&
+          !window.MSStream;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isBrowserOnline() {
+      try {
+        return navigator.onLine !== false;
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function isPwaInstallAvailable() {
+      return !!__fitflowDeferredInstallPrompt;
+    }
+
+    function wasFitflowPwaInstalled() {
+      return window.__fitflowPwaInstalled === true;
+    }
+
+    function promptPwaInstall() {
+      if (!__fitflowDeferredInstallPrompt) {
+        return Promise.resolve('unavailable');
+      }
+      return __fitflowDeferredInstallPrompt.prompt()
+        .then(function() { return __fitflowDeferredInstallPrompt.userChoice; })
+        .then(function(choice) {
+          __fitflowDeferredInstallPrompt = null;
+          return choice && choice.outcome ? choice.outcome : 'dismissed';
+        })
+        .catch(function() { return 'error'; });
+    }
+
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      __fitflowDeferredInstallPrompt = e;
+    });
+
+    window.addEventListener('appinstalled', function() {
+      window.__fitflowPwaInstalled = true;
+      __fitflowDeferredInstallPrompt = null;
+    });
   </script>
 
 

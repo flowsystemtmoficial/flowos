@@ -179,6 +179,17 @@ export async function ensureGrillPdvSchema() {
     `ALTER TABLE grill_caixas ADD COLUMN IF NOT EXISTS closed_by VARCHAR(255)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_org_date ON grill_sales(organization_slug, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_grill_sales_modality ON grill_sales(organization_slug, modality)`,
+    `CREATE TABLE IF NOT EXISTS grill_sync_log (
+      client_mutation_id UUID PRIMARY KEY,
+      organization_slug VARCHAR(100) NOT NULL,
+      device_id VARCHAR(100),
+      path VARCHAR(200) NOT NULL,
+      result_json JSONB DEFAULT '{}',
+      status VARCHAR(50) DEFAULT 'applied',
+      created_at TIMESTAMP DEFAULT NOW()
+    )`,
+    `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 0`,
+    `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`,
   ];
 
   for (const sql of statements) {

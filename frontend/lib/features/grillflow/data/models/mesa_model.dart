@@ -2,12 +2,14 @@
 enum StatusMesa { livre, ocupada, fechando, agrupada }
 
 class ItemComanda {
+  final String? lineId;
   final String descricao;
   final int quantidade;
   final double valorUnitario;
   final String? imageUrl;
 
   const ItemComanda({
+    this.lineId,
     required this.descricao,
     required this.quantidade,
     required this.valorUnitario,

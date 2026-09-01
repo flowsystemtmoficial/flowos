@@ -824,7 +824,7 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
-    const { tableNumber, itemName, itemPrice } = args;
+    const { tableNumber, itemName, itemPrice, lineId } = args;
     
     const tableRes = await grillPool.query(
       'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
@@ -841,7 +841,13 @@ export const grillMutations = {
     let itemRemoved = false;
     for (const row of ordersRes.rows) {
       let items = typeof row.items === 'string' ? JSON.parse(row.items) : row.items;
-      let foundIndex = items.findIndex(i => i.nome === itemName);
+      let foundIndex = -1;
+      if (lineId) {
+        foundIndex = items.findIndex((i) => i.lineId === lineId);
+      }
+      if (foundIndex === -1 && itemName) {
+        foundIndex = items.findIndex(i => i.nome === itemName);
+      }
       
       if (foundIndex !== -1) {
         if (items[foundIndex].qtd > 1) {
@@ -851,7 +857,7 @@ export const grillMutations = {
         }
         
         await grillPool.query(
-          'UPDATE grill_orders SET items = $1 WHERE id = $2',
+          'UPDATE grill_orders SET items = $1, updated_at = NOW() WHERE id = $2',
           [JSON.stringify(items), row.id]
         );
         itemRemoved = true;
@@ -861,7 +867,8 @@ export const grillMutations = {
 
     if (itemRemoved) {
       await grillPool.query(
-        `UPDATE grill_tables SET current_total = GREATEST(current_total - $1, 0), updated_at = NOW() WHERE id = $2`,
+        `UPDATE grill_tables SET current_total = GREATEST(current_total - $1, 0), updated_at = NOW(),
+         version = COALESCE(version, 0) + 1 WHERE id = $2`,
         [itemPrice, tableId]
       );
     }

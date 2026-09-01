@@ -128,28 +128,10 @@ class _StudentShellState extends ConsumerState<StudentShell> {
         authProvider.currentUser?['role'] == 'instructor';
     final isViewingAsStudent = authProvider.isViewingAsStudent;
 
-    debugPrint('StudentShell: building. isViewingAsStudent=$isViewingAsStudent, isLoadingOnboarding=$_isLoadingOnboarding');
-
-    if (_isLoadingOnboarding) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF000000),
-        body: Center(
-          child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
-          ),
-        ),
-      );
-    }
-
-    if (!_onboardingCompleted) {
-      return StudentOnboardingPage(
-        onCompleted: () {
-          setState(() {
-            _onboardingCompleted = true;
-          });
-        },
-      );
-    }
+    debugPrint(
+      'StudentShell: building. isViewingAsStudent=$isViewingAsStudent, '
+      'isLoadingOnboarding=$_isLoadingOnboarding, onboardingCompleted=$_onboardingCompleted',
+    );
 
     final adminBanner = (isActualAdmin && isViewingAsStudent)
         ? Container(
@@ -184,7 +166,9 @@ class _StudentShellState extends ConsumerState<StudentShell> {
                 ),
                 TextButton(
                   onPressed: () {
-                    ref.read(authNotifierProvider.notifier).setViewingAsStudent(false);
+                    ref
+                        .read(authNotifierProvider.notifier)
+                        .setViewingAsStudent(false);
                   },
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
@@ -212,12 +196,38 @@ class _StudentShellState extends ConsumerState<StudentShell> {
           )
         : null;
 
+    // O navigationShell PRECISA permanecer na árvore — removê-lo quebra o
+    // StatefulShellRoute do GoRouter (null check / tela cinza após cadastro).
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          ?adminBanner,
-          Expanded(child: widget.navigationShell),
+          Column(
+            children: [
+              ?adminBanner,
+              Expanded(child: widget.navigationShell),
+            ],
+          ),
+          if (_isLoadingOnboarding)
+            ColoredBox(
+              color: const Color(0xFF000000),
+              child: Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    ClientConfig.primaryColor,
+                  ),
+                ),
+              ),
+            ),
+          if (!_isLoadingOnboarding && !_onboardingCompleted)
+            Positioned.fill(
+              child: StudentOnboardingPage(
+                onCompleted: () {
+                  setState(() => _onboardingCompleted = true);
+                },
+              ),
+            ),
         ],
       ),
     );

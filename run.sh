@@ -39,6 +39,8 @@ source "${ROOT_DIR}/scripts/lib/fitflow.sh"
 source "${ROOT_DIR}/scripts/lib/grillflow.sh"
 # shellcheck source=scripts/lib/barberflow.sh
 source "${ROOT_DIR}/scripts/lib/barberflow.sh"
+# shellcheck source=scripts/lib/servidor.sh
+source "${ROOT_DIR}/scripts/lib/servidor.sh"
 # shellcheck source=scripts/lib/cli.sh
 source "${ROOT_DIR}/scripts/lib/cli.sh"
 

@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'admin_onboarding_page.dart';
 import 'marketing_tutorials_page.dart';
 import 'assisted_sale_bottom_sheet.dart';
+import '../../core/config/client_config.dart';
 
 class AdminShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -100,11 +101,11 @@ class _AdminShellState extends ConsumerState<AdminShell> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: Color(0xFF000000),
         body: Center(
           child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+            valueColor: AlwaysStoppedAnimation<Color>(ClientConfig.primaryColor),
           ),
         ),
       );
@@ -346,7 +347,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                 label: 'Novo Membro',
                 subtitle: 'Cadastrar membro',
                 icon: Icons.person_add_alt_1_outlined,
-                color: const Color(0xFFFF6D00),
+                color: ClientConfig.primaryColor,
                 onTap: () {
                   Navigator.pop(context);
                   context.push('/admin/academia/membros/formulario', extra: null);
@@ -429,7 +430,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                   label: 'Novo Evento',
                   subtitle: 'Criar graduação/torneio',
                   icon: Icons.event_outlined,
-                  color: const Color(0xFFFF6D00),
+                  color: ClientConfig.primaryColor,
                   onTap: () {
                     Navigator.pop(context);
                     context.push('/admin/academia/eventos/formulario', extra: null);
@@ -928,12 +929,12 @@ class _ClassSelectorBottomSheetState extends ConsumerState<_ClassSelectorBottomS
               ),
               const SizedBox(height: 20),
               if (_loading)
-                const Center(
+                Center(
                   child: Padding(
-                    padding: EdgeInsets.all(32.0),
+                    padding: const EdgeInsets.all(32.0),
                     child: CircularProgressIndicator(
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFFFF6D00),
+                        ClientConfig.primaryColor,
                       ),
                     ),
                   ),
@@ -987,14 +988,12 @@ class _ClassSelectorBottomSheetState extends ConsumerState<_ClassSelectorBottomS
                           leading: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFFF6D00,
-                              ).withValues(alpha: 0.1),
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.face_retouching_natural,
-                              color: Color(0xFFFF6D00),
+                              color: ClientConfig.primaryColor,
                             ),
                           ),
                           title: Text(

@@ -1,6 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
 import '../../../../core/network/convex_client.dart';
+import '../../core/offline/grill_connectivity_service.dart';
+import '../../core/offline/grill_device_id.dart';
+import '../../core/offline/grill_offline_providers.dart';
+import '../../core/offline/grill_sync_engine.dart';
+import 'grill_pdv_provider.dart';
 
 class DeliveryOrderModel {
   final String id;
@@ -24,7 +32,7 @@ class DeliveryOrderModel {
   });
 
   factory DeliveryOrderModel.fromMap(Map<String, dynamic> m) => DeliveryOrderModel(
-        id: m['_id'] as String? ?? '',
+        id: m['_id'] as String? ?? m['id'] as String? ?? '',
         customerName: m['customerName'] as String?,
         customerPhone: m['customerPhone'] as String?,
         address: m['address'] as String?,
@@ -40,6 +48,7 @@ class GrillDeliveryNotifier extends AutoDisposeAsyncNotifier<List<DeliveryOrderM
 
   @override
   Future<List<DeliveryOrderModel>> build() async {
+    ref.watch(grillOfflineOrgBootstrapProvider);
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => ref.invalidateSelf());
     ref.onDispose(() => _timer?.cancel());
@@ -47,10 +56,42 @@ class GrillDeliveryNotifier extends AutoDisposeAsyncNotifier<List<DeliveryOrderM
   }
 
   Future<List<DeliveryOrderModel>> _fetch() async {
-    final convex = ref.read(convexClientProvider);
-    final result = await convex.query('grill:delivery:list', <String, dynamic>{});
-    final list = result as List<dynamic>? ?? [];
-    return list.map((e) => DeliveryOrderModel.fromMap(e as Map<String, dynamic>)).toList();
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return [];
+    final db = await ref.read(grillLocalDatabaseProvider.future);
+    final isOnline = ref.read(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
+    if (!isOnline) {
+      final cached = await db.getCache(orgSlug, 'delivery');
+      return (cached as List<dynamic>? ?? [])
+          .map((e) => DeliveryOrderModel.fromMap(e as Map<String, dynamic>))
+          .toList();
+    }
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('grill:delivery:list', <String, dynamic>{});
+      final list = result as List<dynamic>? ?? [];
+      await db.setCache(orgSlug, 'delivery', list);
+      return list.map((e) => DeliveryOrderModel.fromMap(e as Map<String, dynamic>)).toList();
+    } catch (_) {
+      final cached = await db.getCache(orgSlug, 'delivery');
+      return (cached as List<dynamic>? ?? [])
+          .map((e) => DeliveryOrderModel.fromMap(e as Map<String, dynamic>))
+          .toList();
+    }
+  }
+
+  Future<GrillOfflineRepository?> _repo() async {
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return null;
+    final db = await ref.read(grillLocalDatabaseProvider.future);
+    final deviceId = await ref.read(grillDeviceIdProvider.future);
+    final syncEngine = await ref.read(grillSyncEngineProvider.future);
+    return GrillOfflineRepository(
+      db: db,
+      deviceId: deviceId,
+      orgSlug: orgSlug,
+      syncEngine: syncEngine,
+    );
   }
 
   Future<String> createOrder({
@@ -63,8 +104,29 @@ class GrillDeliveryNotifier extends AutoDisposeAsyncNotifier<List<DeliveryOrderM
     String? notes,
     String? customerId,
   }) async {
-    final convex = ref.read(convexClientProvider);
-    final id = await convex.mutation('grill:delivery:create', {
+    final id = const Uuid().v4();
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug != null) {
+      final db = await ref.read(grillLocalDatabaseProvider.future);
+      final cached = await db.getCache(orgSlug, 'delivery');
+      final list = List<Map<String, dynamic>>.from(
+        (cached as List<dynamic>? ?? []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      list.add({
+        '_id': id,
+        'customerName': customerName,
+        'customerPhone': customerPhone,
+        'address': address,
+        'items': items,
+        'total': items.fold<double>(0, (s, i) => s + (i['preco'] as num) * (i['qtd'] as num)) + deliveryFee,
+        'status': 'preparando',
+        'driverName': driverName,
+      });
+      await db.setCache(orgSlug, 'delivery', list);
+    }
+    final repo = await _repo();
+    await repo?.enqueue('grill:delivery:create', {
+      'localOrderId': id,
       'customerName': customerName,
       if (customerPhone != null) 'customerPhone': customerPhone,
       if (address != null) 'address': address,
@@ -75,7 +137,7 @@ class GrillDeliveryNotifier extends AutoDisposeAsyncNotifier<List<DeliveryOrderM
       if (customerId != null) 'customerId': customerId,
     });
     ref.invalidateSelf();
-    return id as String;
+    return id;
   }
 
   Future<void> updateStatus({
@@ -85,8 +147,8 @@ class GrillDeliveryNotifier extends AutoDisposeAsyncNotifier<List<DeliveryOrderM
     String? paymentMethodName,
     String? paymentType,
   }) async {
-    final convex = ref.read(convexClientProvider);
-    await convex.mutation('grill:delivery:updateStatus', {
+    final repo = await _repo();
+    await repo?.enqueue('grill:delivery:updateStatus', {
       'orderId': orderId,
       'status': status,
       if (paymentMethodId != null) 'paymentMethodId': paymentMethodId,

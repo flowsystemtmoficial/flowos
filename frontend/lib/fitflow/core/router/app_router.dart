@@ -103,13 +103,27 @@ class _RouterNotifier extends ChangeNotifier {
   String? redirect(BuildContext context, GoRouterState state) {
     final authState = _authState;
     final status = authState.status;
-    final isLoggingIn = state.matchedLocation == '/login';
-    final isRegistering = state.matchedLocation == '/cadastro';
+    final location = state.uri.path;
+    final isLoggingIn = location == '/login';
+    final isRegistering = location == '/cadastro';
+
+    final normalizedPath = normalizeRouterPath(location);
+    if (normalizedPath != null) return normalizedPath;
 
     // Rota pública do telão — nunca redireciona para login
-    if (state.matchedLocation.startsWith('/tv/')) return null;
+    if (location.startsWith('/tv/')) return null;
+
+    final home = resolveAuthenticatedHome(
+      authState.currentUser,
+      viewingAsStudent: authState.isViewingAsStudent,
+    );
 
     if (status == AuthStatus.uninitialized || status == AuthStatus.loading) {
+      if (home != null &&
+          (isBootstrapRoute(location) || location == '/login') &&
+          location != home) {
+        return home;
+      }
       return null;
     }
 
@@ -117,15 +131,21 @@ class _RouterNotifier extends ChangeNotifier {
       return (isLoggingIn || isRegistering) ? null : '/login';
     }
 
-    if (isLoggingIn || isRegistering) return '/';
+    if (isLoggingIn || isRegistering) {
+      if (status == AuthStatus.authenticated) {
+        return home ?? '/';
+      }
+      return null;
+    }
 
     final currentUser = authState.currentUser;
-    final role = currentUser?['role'] as String?;
-    final isViewingAsStudent = authState.isViewingAsStudent;
-    final isStudentPortal = isViewingAsStudent || role == 'student' || role == 'member';
+    final isStudentPortal = isStudentPortalUser(
+      currentUser,
+      viewingAsStudent: authState.isViewingAsStudent,
+    );
 
     // Se estiver na raiz, redireciona para o painel apropriado
-    if (state.matchedLocation == '/') {
+    if (location == '/') {
       if (isStudentPortal) {
         return '/aluno/painel';
       }
@@ -133,13 +153,13 @@ class _RouterNotifier extends ChangeNotifier {
     }
 
     // Impede que um aluno acesse rotas de admin
-    if (state.matchedLocation.startsWith('/admin')) {
+    if (location.startsWith('/admin')) {
       if (isStudentPortal) {
         return '/aluno/painel';
       }
 
       if (hasRestrictedAdminAccess(currentUser)) {
-        final module = resolveAdminRouteModule(state.matchedLocation);
+        final module = resolveAdminRouteModule(location);
         if (module != null && !canAccessAdminModule(currentUser, module)) {
           return defaultAdminHomeForUser(currentUser);
         }
@@ -161,6 +181,30 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/',
     observers: [FitflowRouteObserver.instance],
     errorBuilder: (context, state) => const NotFoundPage(),
+    onException: (context, state, router) {
+      final path = state.uri.path;
+      debugPrint('[FitFlow Router] onException path=$path error=${state.error}');
+
+      final normalized = normalizeRouterPath(path);
+      if (normalized != null) {
+        router.go(normalized);
+        return;
+      }
+
+      final authState = ref.read(authNotifierProvider);
+      final home = resolveAuthenticatedHome(
+        authState.currentUser,
+        viewingAsStudent: authState.isViewingAsStudent,
+      );
+      if (home != null &&
+          (authState.status == AuthStatus.authenticated ||
+              authState.currentUser != null)) {
+        router.go(home);
+        return;
+      }
+
+      router.go('/login');
+    },
     refreshListenable: notifier,
     redirect: notifier.redirect,
     routes: [
@@ -177,13 +221,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
 
-      // Rota dummy para a raiz (necessário para os redirecionamentos não quebrarem)
+      // Rota raiz — redirecionamento real ocorre no redirect global
       GoRoute(
         path: '/',
         builder: (context, state) => const Scaffold(
-          backgroundColor: Color(0xFF000000),
+          backgroundColor: Color(0xFF0B0C10),
           body: Center(
-            child: CircularProgressIndicator(color: Color(0xFFE50914)),
+            child: CircularProgressIndicator(),
           ),
         ),
       ),

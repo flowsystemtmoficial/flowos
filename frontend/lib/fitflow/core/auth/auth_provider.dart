@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_service.dart' show authStateProvider, authTokenProvider, currentUserProvider;
 import '../network/error_handler.dart';
 import 'auth_service.dart';
+import '../analytics/fitflow_client_tracker.dart';
+import 'fitflow_session_bootstrap.dart';
 import '../providers/providers.dart';
 
 enum AuthStatus { uninitialized, authenticated, unauthenticated, loading }
@@ -44,21 +48,225 @@ class AuthState {
 
 /// Notifier que gerencia o estado de autenticação.
 class AuthNotifier extends Notifier<AuthState> {
+  bool _restoreInFlight = false;
+  bool _establishingSession = false;
+
   @override
   AuthState build() {
-    // Escuta reativamente as credenciais unificadas globais do FlowOS
-    final globalAuthenticated = ref.watch(authStateProvider);
-    final globalToken = ref.watch(authTokenProvider);
+    ref.listen(authStateProvider, (previous, next) {
+      if (!next) {
+        state = const AuthState(status: AuthStatus.unauthenticated);
+        return;
+      }
+      if (_establishingSession) return;
+      if (state.status == AuthStatus.authenticated && state.currentUser != null) {
+        return;
+      }
+      final token = ref.read(authTokenProvider);
+      if (token != null && token.isNotEmpty) {
+        ref.read(convexClientProvider).setToken(token);
+        unawaited(restoreSessionIfNeeded());
+      }
+    });
 
-    if (globalAuthenticated && globalToken != null && globalToken.isNotEmpty) {
-      // Injeta reativamente o token no ConvexClient
+    ref.listen(authTokenProvider, (previous, next) {
+      unawaited(_handleGlobalTokenChange(next));
+    }, fireImmediately: true);
+
+    final globalToken = ref.read(authTokenProvider);
+    final cachedBootstrap = ref.read(fitflowCachedUserBootstrapProvider);
+
+    if (globalToken != null && globalToken.isNotEmpty) {
       ref.read(convexClientProvider).setToken(globalToken);
-      // Carrega os dados de perfil específicos da academia local (FitFlow) em background
-      Future.microtask(checkAuth);
+      if (cachedBootstrap != null) {
+        Future.microtask(() => _refreshCurrentUser());
+        return AuthState(
+          status: AuthStatus.authenticated,
+          currentUser: cachedBootstrap,
+        );
+      }
+      Future.microtask(restoreSessionIfNeeded);
+      if (state.status == AuthStatus.authenticated && state.currentUser != null) {
+        return state;
+      }
       return const AuthState(status: AuthStatus.loading);
-    } else {
-      // Se deslogou globalmente, desloga localmente também
-      return const AuthState(status: AuthStatus.unauthenticated);
+    }
+
+    return const AuthState(status: AuthStatus.unauthenticated);
+  }
+
+  Future<void> _handleGlobalTokenChange(String? token) async {
+    final hasToken = token != null && token.isNotEmpty;
+    if (!hasToken) {
+      if (ref.read(authStateProvider)) {
+        return;
+      }
+      if (state.status != AuthStatus.unauthenticated) {
+        state = const AuthState(status: AuthStatus.unauthenticated);
+      }
+      return;
+    }
+
+    ref.read(convexClientProvider).setToken(token);
+    if (_establishingSession) return;
+    await restoreSessionIfNeeded();
+  }
+
+  Future<void> _syncGlobalAuthSession({
+    required String token,
+    required String email,
+    String? role,
+  }) async {
+    await ref.read(authStateProvider.notifier).loginWithToken(
+      token,
+      email.toLowerCase().trim(),
+      role ?? 'fitflow_user',
+      'fitflow',
+    );
+  }
+
+  Future<bool> _finalizeSession({
+    required String token,
+    required String email,
+    required String globalRole,
+  }) async {
+    final managedEstablishing = !_establishingSession;
+    if (managedEstablishing) _establishingSession = true;
+    try {
+      await _syncGlobalAuthSession(
+        token: token,
+        email: email,
+        role: globalRole,
+      );
+
+      final user = await _authService
+          .getCurrentUser()
+          .timeout(const Duration(seconds: 20));
+      if (user != null) {
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          currentUser: user,
+        );
+        await _syncGlobalAuthSession(
+          token: token,
+          email: (user['email'] as String?) ?? email,
+          role: user['role'] as String?,
+        );
+        unawaited(
+          FitflowClientTracker.instance.sendHeartbeat(user: user),
+        );
+        return true;
+      }
+
+      final cached = await _authService.getCachedUser();
+      if (cached != null) {
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          currentUser: cached,
+        );
+        unawaited(
+          FitflowClientTracker.instance.sendHeartbeat(user: cached),
+        );
+        return true;
+      }
+
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        clearUser: true,
+        errorMessage: 'Não foi possível carregar seu perfil.',
+      );
+      return false;
+    } catch (e) {
+      debugPrint('AuthNotifier: finalize session error: $e');
+      final cached = await _authService.getCachedUser();
+      if (cached != null && ErrorHandler.isNetworkError(e)) {
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          currentUser: cached,
+          errorMessage: ErrorHandler.getFriendlyMessage(e),
+        );
+        return true;
+      }
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        clearUser: true,
+        errorMessage: ErrorHandler.getFriendlyMessage(e),
+      );
+      return false;
+    } finally {
+      if (managedEstablishing) _establishingSession = false;
+    }
+  }
+
+  /// Restaura sessão: cache imediato + refresh em background (PWA reopen).
+  Future<void> restoreSessionIfNeeded() async {
+    if (_establishingSession || _restoreInFlight) return;
+    _restoreInFlight = true;
+    try {
+      if (state.status == AuthStatus.authenticated && state.currentUser != null) {
+        unawaited(_refreshCurrentUser());
+        return;
+      }
+
+      final token = await _authService.getToken();
+      if (token == null || token.isEmpty) {
+        state = const AuthState(status: AuthStatus.unauthenticated);
+        return;
+      }
+
+      ref.read(convexClientProvider).setToken(token);
+      final cached = await _authService.getCachedUser();
+      if (cached != null) {
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          currentUser: cached,
+        );
+        unawaited(_refreshCurrentUser());
+      } else {
+        state = const AuthState(status: AuthStatus.loading);
+        await _refreshCurrentUser();
+      }
+    } finally {
+      _restoreInFlight = false;
+    }
+  }
+
+  Future<void> _refreshCurrentUser() async {
+    try {
+      final user = await _authService
+          .getCurrentUser()
+          .timeout(const Duration(seconds: 12));
+      if (user != null) {
+        state = state.copyWith(
+          status: AuthStatus.authenticated,
+          currentUser: user,
+          clearError: true,
+        );
+      } else if (state.currentUser == null) {
+        state = state.copyWith(
+          status: AuthStatus.unauthenticated,
+          clearUser: true,
+        );
+      }
+    } catch (e) {
+      debugPrint('AuthNotifier: refresh user error: $e');
+      final token = await _authService.getToken();
+      final cachedUser = await _authService.getCachedUser();
+      if (token != null &&
+          cachedUser != null &&
+          (ErrorHandler.isNetworkError(e) || state.currentUser != null)) {
+        state = state.copyWith(
+          status: AuthStatus.authenticated,
+          currentUser: state.currentUser ?? cachedUser,
+          errorMessage: ErrorHandler.getFriendlyMessage(e),
+        );
+      } else if (state.currentUser == null) {
+        state = state.copyWith(
+          status: AuthStatus.unauthenticated,
+          clearUser: true,
+          errorMessage: ErrorHandler.getFriendlyMessage(e),
+        );
+      }
     }
   }
 
@@ -78,12 +286,18 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> checkAuth() async {
     debugPrint('AuthNotifier: checkAuth starting...');
+    if (state.status == AuthStatus.authenticated && state.currentUser != null) {
+      debugPrint('AuthNotifier: already authenticated, skipping reload');
+      return;
+    }
     state = state.copyWith(
       status: AuthStatus.loading,
       isViewingAsStudent: false,
     );
     try {
-      final user = await _authService.getCurrentUser();
+      final user = await _authService
+          .getCurrentUser()
+          .timeout(const Duration(seconds: 20));
       if (user != null) {
         state = state.copyWith(
           status: AuthStatus.authenticated,
@@ -158,18 +372,17 @@ class AuthNotifier extends Notifier<AuthState> {
       isViewingAsStudent: false,
     );
     try {
-      final res = await _authService.login(
+      final token = await _authService.login(
         email: email,
         password: password,
         subdomain: subdomain,
       );
-      if (res == 'needs_second_factor') {
-        state = state.copyWith(status: AuthStatus.unauthenticated); // stop loading
-        return 'needs_second_factor';
-      }
-      
-      await checkAuth();
-      return state.status == AuthStatus.authenticated ? 'success' : 'error';
+      final ok = await _finalizeSession(
+        token: token,
+        email: email,
+        globalRole: 'fitflow_user',
+      );
+      return ok ? 'success' : 'error';
     } catch (e) {
       debugPrint('AuthNotifier: Login error: $e');
       state = state.copyWith(
@@ -301,12 +514,9 @@ class AuthNotifier extends Notifier<AuthState> {
     List<String>? modalities,
     bool? isInstructor,
   }) async {
-    state = state.copyWith(
-      status: AuthStatus.loading,
-      clearError: true,
-      isViewingAsStudent: false,
-    );
+    _establishingSession = true;
     try {
+      state = state.copyWith(clearError: true, isViewingAsStudent: false);
       final token = await _authService.register(
         name: name,
         phone: phone,
@@ -322,17 +532,12 @@ class AuthNotifier extends Notifier<AuthState> {
         modalities: modalities,
         isInstructor: isInstructor,
       );
-      
-      // Sincroniza o login no sistema global
-      await ref.read(authStateProvider.notifier).loginWithToken(
-        token,
-        email.toLowerCase().trim(),
-        'fitflow_user',
-        'fitflow',
-      );
 
-      await checkAuth();
-      return state.status == AuthStatus.authenticated;
+      return await _finalizeSession(
+        token: token,
+        email: email,
+        globalRole: 'fitflow_user',
+      );
     } catch (e) {
       debugPrint('AuthNotifier: Register error: $e');
       state = state.copyWith(
@@ -340,6 +545,8 @@ class AuthNotifier extends Notifier<AuthState> {
         errorMessage: ErrorHandler.getFriendlyMessage(e),
       );
       return false;
+    } finally {
+      _establishingSession = false;
     }
   }
 
@@ -351,12 +558,9 @@ class AuthNotifier extends Notifier<AuthState> {
     required String ctName,
     required String subdomain,
   }) async {
-    state = state.copyWith(
-      status: AuthStatus.loading,
-      clearError: true,
-      isViewingAsStudent: false,
-    );
+    _establishingSession = true;
     try {
+      state = state.copyWith(clearError: true, isViewingAsStudent: false);
       final token = await _authService.registerCtOwner(
         name: name,
         phone: phone,
@@ -366,16 +570,11 @@ class AuthNotifier extends Notifier<AuthState> {
         subdomain: subdomain,
       );
 
-      // Sincroniza o login no sistema global
-      await ref.read(authStateProvider.notifier).loginWithToken(
-        token,
-        email.toLowerCase().trim(),
-        'fitflow_admin',
-        'fitflow',
+      return await _finalizeSession(
+        token: token,
+        email: email,
+        globalRole: 'fitflow_admin',
       );
-
-      await checkAuth();
-      return state.status == AuthStatus.authenticated;
     } catch (e) {
       debugPrint('AuthNotifier: RegisterCtOwner error: $e');
       state = state.copyWith(
@@ -383,6 +582,8 @@ class AuthNotifier extends Notifier<AuthState> {
         errorMessage: ErrorHandler.getFriendlyMessage(e),
       );
       return false;
+    } finally {
+      _establishingSession = false;
     }
   }
 
@@ -411,11 +612,10 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<bool> completeStudentOnboardingBypass() async {
-    state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
       await _authService.completeStudentOnboardingBypass();
-      await checkAuth();
-      return true;
+      await _refreshCurrentUser();
+      return state.status == AuthStatus.authenticated;
     } catch (e) {
       debugPrint('AuthNotifier: completeStudentOnboardingBypass error: $e');
       state = state.copyWith(

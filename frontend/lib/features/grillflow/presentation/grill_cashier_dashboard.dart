@@ -17,6 +17,7 @@ import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_comandas_avulsas_view.dart';
 import 'widgets/grill_salao_header.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
+import 'widgets/grill_offline_banner.dart';
 import 'widgets/grill_page_scaffold.dart';
 import 'grill_mesa_details_screen.dart';
 
@@ -99,6 +100,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                 (section == GrillMesasSection.comandas || pdvState.mesas.isEmpty)) {
               return Column(
                 children: [
+                  const GrillOfflineBanner(compact: true),
                   if (pdvState.mesas.isNotEmpty)
                     GrillSalaoHeader(
                       faturamentoDia: pdvState.faturamentoDia,
@@ -130,6 +132,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
             if (garcomMode && pdvState.mesas.isEmpty) {
               return Column(
                 children: [
+                  const GrillOfflineBanner(compact: true),
                   if (!caixaAberto)
                     const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
                   const _MesasEmptyHeader(),
@@ -148,6 +151,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const GrillOfflineBanner(compact: true),
                 if (garcomMode && !caixaAberto)
                   const GrillCaixaClosedBanner(prominent: true, showOpenAction: false),
                 GrillSalaoHeader(

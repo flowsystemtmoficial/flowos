@@ -15,6 +15,8 @@ import 'core/auth/fga_permissions.dart';
 
 import 'fitflow/core/router/app_router.dart' as fitflow_router;
 import 'fitflow/core/theme/app_theme.dart' as fitflow_theme;
+import 'fitflow/core/pwa/pwa_utils.dart';
+import 'fitflow/core/config/runtime_ct_config.dart';
 
 /// Raiz da aplicação independente de Flavor.
 class FlowOSApp extends ConsumerStatefulWidget {
@@ -46,7 +48,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
               : 'tracker_splash_video_shown';
       final prefs = await SharedPreferences.getInstance();
       final hasShownVideo = prefs.getBool(prefsKey) ?? false;
-      if (hasShownVideo) {
+      final hasSavedSession =
+          (prefs.getString('auth_jwt_token') ?? '').isNotEmpty;
+      if (hasShownVideo || hasSavedSession) {
         _splashVideoFinished = true;
         _shouldShowSplashVideo = false;
       } else {
@@ -125,9 +129,14 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       ref.watch(ignitionListenerProvider);
     }
 
-    // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
-    // Pula o vídeo de splash na Web. Ele só deve rodar em dispositivos móveis (Android/iOS).
-    if ((config.flavor == Flavor.tracker || config.flavor == Flavor.barber || config.flavor == Flavor.fitflow) && !kIsWeb) {
+    // Splash de abertura: APK nativo e PWA mobile (navegador ou instalado).
+    final showNativeStyleSplash = config.flavor == Flavor.tracker ||
+        config.flavor == Flavor.barber ||
+        config.flavor == Flavor.fitflow;
+    final enableSplashVideo =
+        !kIsWeb || (kIsWeb && isMobileWebExperience());
+
+    if (showNativeStyleSplash && enableSplashVideo) {
       if (!_prefsLoaded) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -142,8 +151,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Colors.black,
-            body: SizedBox.shrink(),
+            backgroundColor: Color(0xFF0B0C10),
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Color(0x66FFFFFF),
+              ),
+            ),
           ),
         );
       }
@@ -168,6 +181,9 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
                 : config.flavor == Flavor.fitflow
                     ? 'assets/images/video_login.mp4'
                     : 'assets/videos/abertura-sentinelaGPS.mp4',
+            networkUrl: config.flavor == Flavor.fitflow
+                ? ref.read(runtimeCtConfigProvider)?.loginVideoUrl
+                : null,
             onFinished: _onSplashVideoFinished,
           ),
         );
@@ -181,8 +197,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Colors.black,
-            body: SizedBox.shrink(),
+            backgroundColor: Color(0xFF0B0C10),
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Color(0x66FFFFFF),
+              ),
+            ),
           ),
         );
       }
@@ -195,8 +215,12 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
             builder: (_) => const Scaffold(backgroundColor: Colors.black),
           ),
           home: const Scaffold(
-            backgroundColor: Colors.black,
-            body: SizedBox.shrink(),
+            backgroundColor: Color(0xFF0B0C10),
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Color(0x66FFFFFF),
+              ),
+            ),
           ),
         );
       }
@@ -262,7 +286,15 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
                     color: Colors.black.withValues(alpha: 0.4),
                   ),
                 ),
-              ?child,
+              ?child ??
+                  const ColoredBox(
+                    color: Color(0xFF0B0C10),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0x66FFFFFF),
+                      ),
+                    ),
+                  ),
             ],
           ),
         );

@@ -50,6 +50,43 @@ function isSvgUrl(value) {
   return normalized.endsWith('.svg');
 }
 
+const VPS_ASSET_HOSTS = new Set([
+  '167.172.136.42',
+  'api.fgaos.com.br',
+  'api.fitflow.com.br',
+]);
+
+/**
+ * Reescreve URLs de uploads da VPS para o mesmo host HTTPS do CT
+ * (ex.: https://lobomauteam.fightflowtm.com.br/uploads/...).
+ * Necessário para ícones PWA — browsers bloqueiam http:// em páginas https.
+ */
+function resolvePublicAssetUrl(origin, rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isHttpUrl(trimmed)) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    const base = origin.replace(/\/$/, '');
+
+    if (parsed.pathname.startsWith('/uploads/')) {
+      const requestHost = new URL(base).hostname;
+      if (VPS_ASSET_HOSTS.has(parsed.hostname) || parsed.hostname === requestHost) {
+        return `${base}${parsed.pathname}`;
+      }
+    }
+  } catch (_) {
+    return null;
+  }
+
+  if (trimmed.startsWith('http://')) {
+    return trimmed.replace('http://', 'https://');
+  }
+
+  return trimmed;
+}
+
 function guessImageMimeType(url) {
   const normalized = (url.split('?')[0] || '').toLowerCase();
   if (normalized.endsWith('.png')) return 'image/png';
@@ -80,28 +117,35 @@ function buildFightFlowIcons(origin) {
 }
 
 function buildCtIcons(origin, logoUrl) {
-  if (logoUrl && isHttpUrl(logoUrl) && !isSvgUrl(logoUrl)) {
-    const type = guessImageMimeType(logoUrl);
+  const resolved = resolvePublicAssetUrl(origin, logoUrl);
+  if (resolved && !isSvgUrl(resolved)) {
+    const type = guessImageMimeType(resolved);
     return [
-      { src: logoUrl, sizes: '512x512', type, purpose: 'any' },
-      { src: logoUrl, sizes: '192x192', type, purpose: 'any' },
+      { src: resolved, sizes: '192x192', type, purpose: 'any' },
+      { src: resolved, sizes: '512x512', type, purpose: 'any' },
+      { src: resolved, sizes: '512x512', type, purpose: 'maskable' },
     ];
   }
   return buildFightFlowIcons(origin);
 }
 
 function buildFightFlowManifest(origin) {
+  const base = origin.replace(/\/$/, '');
   return {
     name: FIGHTFLOW_NAME,
     short_name: FIGHTFLOW_NAME,
     description: FIGHTFLOW_DESCRIPTION,
+    id: '/',
     theme_color: FIGHTFLOW_BRAND_COLOR,
     background_color: FIGHTFLOW_SPLASH_BACKGROUND,
     display: 'standalone',
+    display_override: ['fullscreen', 'standalone', 'minimal-ui'],
     orientation: 'portrait',
     scope: '/',
     start_url: '/',
+    prefer_related_applications: false,
     icons: buildFightFlowIcons(origin),
+    apple_touch_icon: `${base}/api/fitflow/apple-touch-icon`,
   };
 }
 
@@ -112,24 +156,70 @@ function buildCtManifest(origin, org) {
   const themeColor = org.primary_color
     ? `#${String(org.primary_color).replace('#', '')}`
     : FIGHTFLOW_BRAND_COLOR;
+  const base = origin.replace(/\/$/, '');
 
   return {
     name,
     short_name: truncateShortName(name),
     description,
+    id: '/',
     theme_color: themeColor,
     background_color: FIGHTFLOW_SPLASH_BACKGROUND,
     display: 'standalone',
+    display_override: ['fullscreen', 'standalone', 'minimal-ui'],
     orientation: 'portrait',
     scope: '/',
     start_url: '/',
+    prefer_related_applications: false,
     icons: buildCtIcons(origin, org.logo_url || null),
+    apple_touch_icon: `${base}/api/fitflow/apple-touch-icon`,
   };
+}
+
+async function resolveCtIconTarget(req, fitflowPool) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+  const origin = resolveRequestOrigin(req);
+  const base = origin.replace(/\/$/, '');
+  const fallback = `${base}/icons/Icon-192.png`;
+  const slug = resolveCtSlugFromHost(host);
+
+  if (!slug) {
+    return { url: fallback, mime: 'image/png' };
+  }
+
+  try {
+    const cleanSlug = slug.toLowerCase().trim();
+    const { rows } = await fitflowPool.query(
+      'SELECT logo_url FROM organizations WHERE slug = $1 OR subdomain = $1 LIMIT 1',
+      [cleanSlug],
+    );
+    if (rows.length === 0) {
+      return { url: fallback, mime: 'image/png' };
+    }
+
+    const resolved = resolvePublicAssetUrl(origin, rows[0].logo_url || '');
+    if (!resolved || isSvgUrl(resolved)) {
+      return { url: fallback, mime: 'image/png' };
+    }
+
+    return { url: resolved, mime: guessImageMimeType(resolved) };
+  } catch (_) {
+    return { url: fallback, mime: 'image/png' };
+  }
 }
 
 function resolveRequestOrigin(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || '';
-  const proto = req.headers['x-forwarded-proto'] || 'https';
+  let proto = req.headers['x-forwarded-proto'] || 'https';
+  const hostname = (host || '').split(':')[0].toLowerCase();
+  if (
+    proto !== 'https' &&
+    hostname !== 'localhost' &&
+    hostname !== '127.0.0.1' &&
+    !hostname.endsWith('.localhost')
+  ) {
+    proto = 'https';
+  }
   return `${proto}://${host}`;
 }
 
@@ -138,4 +228,6 @@ export {
   buildFightFlowManifest,
   buildCtManifest,
   resolveRequestOrigin,
+  resolvePublicAssetUrl,
+  resolveCtIconTarget,
 };

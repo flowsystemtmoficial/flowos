@@ -10,6 +10,17 @@ class ConvexClient {
 
   ConvexClient({required this.baseUrl});
 
+  String get _effectiveBaseUrl {
+    if (baseUrl.isNotEmpty) {
+      return baseUrl.replaceAll(RegExp(r'/$'), '');
+    }
+    // PWA instalado: URL relativa pode falhar — usa origem absoluta do host.
+    if (kIsWeb) {
+      return Uri.base.origin;
+    }
+    return baseUrl;
+  }
+
   void setToken(String? token) {
     _sessionToken = token;
   }
@@ -21,7 +32,7 @@ class ConvexClient {
     bool skipToken = false,
     bool useClerkAuth = false,
   }) async {
-    final url = Uri.parse('$baseUrl/api/$type');
+    final url = Uri.parse('$_effectiveBaseUrl/api/$type');
     final Map<String, dynamic> finalArgs = Map.from(args);
 
     if (!skipToken && _sessionToken != null && !finalArgs.containsKey('token')) {

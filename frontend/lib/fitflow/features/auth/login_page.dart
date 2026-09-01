@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/auth/auth_service.dart';
-import 'package:video_player/video_player.dart';
 import '../../core/widgets/haptic_feedback_wrapper.dart';
+import '../../core/widgets/fitflow_background_video.dart';
 import '../../core/config/client_config.dart';
 import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
+import '../shared/widgets/pwa_install_banner.dart';
 import 'package:go_router/go_router.dart';
 
 /// Largura mínima para exibir o layout web (split-screen).
@@ -33,8 +34,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   int _loginStep = 1;
   bool _isCheckingEmail = false;
   List<dynamic> _accounts = [];
-  VideoPlayerController? _videoController;
-  String? _activeVideoUrl;
 
   FitflowBranding get _branding => ref.watch(fitflowBrandingProvider);
   Color get _primaryColor => _branding.primaryColor;
@@ -53,7 +52,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _initializeVideo(ref.read(fitflowBrandingProvider).loginVideoUrl);
     WidgetsBinding.instance.addPostFrameCallback((_) => _applyHostnameSubdomain());
   }
 
@@ -72,40 +70,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return sub.isEmpty ? null : sub;
   }
 
-  void _initializeVideo(String? videoUrl) {
-    final normalized = videoUrl?.trim() ?? '';
-    if (_activeVideoUrl == normalized &&
-        _videoController != null &&
-        _videoController!.value.isInitialized) {
-      return;
-    }
-
-    _activeVideoUrl = normalized;
-    _videoController?.dispose();
-    _videoController = null;
-
-    if (normalized.isNotEmpty) {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(normalized));
-    } else {
-      _videoController =
-          VideoPlayerController.asset('assets/images/video_login.mp4');
-    }
-
-    _videoController!
-        .initialize()
-        .then((_) {
-          _videoController!.setVolume(0.0);
-          _videoController!.setLooping(true);
-          _videoController!.play();
-          if (mounted) setState(() {});
-        })
-        .catchError((error) {
-          debugPrint('Erro ao carregar o vídeo: $error');
-          if (normalized.isNotEmpty && mounted) {
-            _activeVideoUrl = null;
-            _initializeVideo(null);
-          }
-        });
+  Widget _buildBackgroundVideo() {
+    return FitflowBackgroundVideo(
+      key: ValueKey(_branding.loginVideoUrl ?? 'default-login-video'),
+      networkUrl: _branding.loginVideoUrl,
+    );
   }
 
   Widget _buildBrandLogo({
@@ -168,7 +137,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _subdomainController.dispose();
     _codeController.dispose();
     _newPasswordController.dispose();
-    _videoController?.dispose();
     super.dispose();
   }
 
@@ -1375,20 +1343,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Imagem de fundo
-          if (_videoController != null && _videoController!.value.isInitialized)
-            SizedBox.expand(
-              child: FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: _videoController!.value.size.width,
-                  height: _videoController!.value.size.height,
-                  child: VideoPlayer(_videoController!),
-                ),
-              ),
-            )
-          else
-            Container(color: Colors.black),
+          // Vídeo de fundo
+          _buildBackgroundVideo(),
           // Overlay escuro gradiente
           Container(
             decoration: BoxDecoration(
@@ -1635,20 +1591,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: _videoController != null && _videoController!.value.isInitialized
-                ? SizedBox.expand(
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      child: SizedBox(
-                        width: _videoController!.value.size.width,
-                        height: _videoController!.value.size.height,
-                        child: VideoPlayer(_videoController!),
-                      ),
-                    ),
-                  )
-                : Container(color: Colors.black),
-          ),
+          Positioned.fill(child: _buildBackgroundVideo()),
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -1663,6 +1606,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
               ),
             ),
+          ),
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: PwaInstallBanner(),
           ),
           _buildWelcomeView(),
           IgnorePointer(
@@ -1702,12 +1651,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<FitflowBranding>(fitflowBrandingProvider, (previous, next) {
-      if (previous?.loginVideoUrl != next.loginVideoUrl) {
-        _initializeVideo(next.loginVideoUrl);
-      }
-    });
-
     final authProvider = ref.watch(authNotifierProvider);
     final size = MediaQuery.of(context).size;
     final isWebLayout = size.width >= _kWebBreakpoint;
