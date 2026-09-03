@@ -16,10 +16,10 @@ const _kPlans = [
     'highlighted': false,
     'features': [
       'App white-label com a marca do seu CT',
-      'Até 100 alunos ativos',
-      'Até 5 instrutores',
-      'Controle de Mensalidade',
-      'Suporte via WhatsApp',
+      'Até 50 alunos ativos',
+      'Até 3 instrutores',
+      'Análise Financeira',
+      'Publicação na Play Store e PWA',
     ],
   },
   {
@@ -31,7 +31,7 @@ const _kPlans = [
     'highlighted': false,
     'features': [
       'App white-label com a marca do seu CT',
-      'Até 200 alunos',
+      'Até 100 alunos',
       'Até 5 instrutores',
       'Gestão de mensalidades',
       'Chamada por foto (facial)',
@@ -48,7 +48,7 @@ const _kPlans = [
     'highlighted': true,
     'features': [
       'App white-label com a marca do seu CT',
-      'Até 500 alunos',
+      'Até 200 alunos',
       'Até 10 instrutores',
       'Gestão de mensalidades',
       'Chamada por foto (facial)',

@@ -383,6 +383,125 @@ function memberIsAdmin(roles) {
   return normalized.some((r) => ['admin', 'owner', 'dono'].includes(r));
 }
 
+function memberIsStudent(roles) {
+  const normalized = (Array.isArray(roles) ? roles : [roles || 'student']).map((r) => String(r).toLowerCase());
+  return normalized.some((r) => ['student', 'aluno'].includes(r));
+}
+
+const PLATFORM_PLAN_LIMITS = {
+  starter: { maxStudents: 50, maxInstructors: 3 },
+  basico: { maxStudents: 50, maxInstructors: 3 },
+  growth: { maxStudents: 100, maxInstructors: 5 },
+  pro: { maxStudents: 200, maxInstructors: 10 },
+  elite: { maxStudents: null, maxInstructors: null },
+  'white-label': { maxStudents: null, maxInstructors: null },
+};
+
+function normalizePlatformPlanName(planName) {
+  const plan = String(planName || 'basico').toLowerCase().trim();
+  if (plan === 'basico') return 'starter';
+  if (plan === 'white-label') return 'elite';
+  return plan;
+}
+
+function getPlatformPlanLimits(planName) {
+  const key = String(planName || 'basico').toLowerCase().trim();
+  return PLATFORM_PLAN_LIMITS[key] || PLATFORM_PLAN_LIMITS.basico;
+}
+
+async function getOrganizationPlatformPlan(organizationId) {
+  const orgRes = await fitflowPool.query(
+    'SELECT platform_plan FROM organizations WHERE id = $1 LIMIT 1',
+    [organizationId]
+  );
+  return orgRes.rows[0]?.platform_plan || 'basico';
+}
+
+async function countActiveStudentsForOrg(organizationId) {
+  const res = await fitflowPool.query(
+    `SELECT COUNT(*)::int AS count
+     FROM members
+     WHERE organization_id = $1
+       AND status = 'active'
+       AND (roles::text[] && ARRAY['student','aluno']::text[])`,
+    [organizationId]
+  );
+  return res.rows[0]?.count || 0;
+}
+
+async function countActiveInstructorsForOrg(organizationId) {
+  const res = await fitflowPool.query(
+    `SELECT COUNT(*)::int AS count
+     FROM members
+     WHERE organization_id = $1
+       AND status = 'active'
+       AND (roles::text[] && ARRAY['instructor','instrutor','professor']::text[])`,
+    [organizationId]
+  );
+  return res.rows[0]?.count || 0;
+}
+
+async function assertStudentQuotaAvailable(organizationId, { increment = 1 } = {}) {
+  const planName = await getOrganizationPlatformPlan(organizationId);
+  const limits = getPlatformPlanLimits(planName);
+  if (limits.maxStudents == null) return;
+  const current = await countActiveStudentsForOrg(organizationId);
+  if (current + increment > limits.maxStudents) {
+    throw new Error(
+      `Limite do plano atingido: até ${limits.maxStudents} alunos ativos. Faça upgrade em Planos e Assinatura.`
+    );
+  }
+}
+
+async function assertInstructorQuotaAvailable(organizationId, { increment = 1, excludeMemberId = null } = {}) {
+  const planName = await getOrganizationPlatformPlan(organizationId);
+  const limits = getPlatformPlanLimits(planName);
+  if (limits.maxInstructors == null) return;
+
+  let current = await countActiveInstructorsForOrg(organizationId);
+  if (excludeMemberId) {
+    const existing = await fitflowPool.query(
+      `SELECT roles, status FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1`,
+      [excludeMemberId, organizationId]
+    );
+    if (
+      existing.rows[0]?.status === 'active' &&
+      memberIsInstructor(existing.rows[0]?.roles)
+    ) {
+      // Já conta no total — promoção/edição sem mudar a cota
+      return;
+    }
+  }
+
+  if (current + increment > limits.maxInstructors) {
+    throw new Error(
+      `Limite do plano atingido: até ${limits.maxInstructors} instrutores. Faça upgrade em Planos e Assinatura.`
+    );
+  }
+}
+
+function mapFitInvoiceForClient(inv) {
+  const planName = inv.plan_name || 'pro';
+  let description = `Mensalidade Plano ${String(planName).toUpperCase()} - FitFlow`;
+  if (planName === 'site-addon') description = 'Ativação do add-on Site da Academia';
+  else if (planName === 'events-addon') description = 'Ativação do add-on Eventos & Graduações';
+  else if (planName === 'sponsors-addon') description = 'Ativação do add-on Patrocinadores';
+  else if (planName === 'store-addon') description = 'Ativação do add-on Loja Online';
+
+  return {
+    _id: inv.id,
+    amountCents: inv.amount_cents,
+    status: inv.status,
+    planName,
+    description,
+    paidAt: inv.paid_at ? new Date(inv.paid_at).getTime() : null,
+    createdAt: inv.created_at ? new Date(inv.created_at).getTime() : null,
+    dueDate: inv.due_date ? new Date(inv.due_date).getTime() : null,
+    mercadopagoQrCode: inv.qr_code || null,
+    mercadopagoQrCodeBase64: inv.qr_code_base64 || null,
+  };
+}
+
 function memberCanTeachClass(roles) {
   return memberIsInstructor(roles) || memberIsAdmin(roles);
 }
@@ -3266,7 +3385,6 @@ export const fitflowQueries = {
     const email = await getUserEmailFromRequest(req);
     if (!email) throw new Error('Não autenticado');
 
-    // Busca usuário e sua organização de forma resiliente
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) throw new Error('Não autorizado');
 
@@ -3276,37 +3394,45 @@ export const fitflowQueries = {
     );
     const org = orgRes.rows[0];
     const planName = org ? (org.platform_plan || 'basico') : 'basico';
+    const displayPlanId = normalizePlatformPlanName(planName);
+    const limits = getPlatformPlanLimits(planName);
 
     const renewalAt = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).getTime();
 
-    const planInfo = planName === 'basico' || planName === 'starter' ? {
+    const planInfo = displayPlanId === 'starter' ? {
       id: 'starter',
       name: 'Starter',
-      amountCents: 5000, // R$ 50
+      amountCents: 5000,
+      maxStudents: 50,
+      maxInstructors: 3,
+      features: [
+        'App white-label com a marca do seu CT',
+        'Até 50 alunos ativos',
+        'Até 3 instrutores',
+        'Análise Financeira',
+        'Publicação na Play Store e PWA',
+      ]
+    } : displayPlanId === 'growth' ? {
+      id: 'growth',
+      name: 'Growth',
+      amountCents: 9700,
+      maxStudents: 100,
+      maxInstructors: 5,
       features: [
         'App white-label com a marca do seu CT',
         'Até 100 alunos ativos',
-        'Até 5 instrutores',
-        'Controle de Mensalidade',
-        'Suporte via WhatsApp',
-      ]
-    } : planName === 'growth' ? {
-      id: 'growth',
-      name: 'Growth',
-      amountCents: 9700, // R$ 97
-      features: [
-        'App white-label com a marca do seu CT',
-        'Até 200 alunos ativos',
         'Até 5 instrutores de equipe',
         'Gestão de mensalidades completa',
         'Chamada facial por foto',
         'Aplicativo PWA personalizado',
         'Suporte via WhatsApp',
       ]
-    } : planName === 'elite' || planName === 'white-label' ? {
+    } : displayPlanId === 'elite' ? {
       id: 'elite',
       name: 'Elite',
-      amountCents: 24700, // R$ 247
+      amountCents: 24700,
+      maxStudents: null,
+      maxInstructors: null,
       features: [
         'App white-label com a marca do seu CT',
         'Alunos ativos ilimitados',
@@ -3319,10 +3445,12 @@ export const fitflowQueries = {
     } : {
       id: 'pro',
       name: 'Pro',
-      amountCents: 14700, // R$ 147
+      amountCents: 14700,
+      maxStudents: 200,
+      maxInstructors: 10,
       features: [
         'App white-label com a marca do seu CT',
-        'Até 500 alunos ativos',
+        'Até 200 alunos ativos',
         'Até 10 instrutores de equipe',
         'Gestão avançada de mensalidades',
         'Chamada facial por foto',
@@ -3332,34 +3460,32 @@ export const fitflowQueries = {
       ]
     };
 
-    // Busca faturas reais na tabela fit_invoices
-    const invoicesRes = await fitflowPool.query(
-      'SELECT * FROM fit_invoices WHERE organization_id = $1 ORDER BY created_at DESC',
-      [user.organization_id]
-    );
+    const [activeStudents, instructors, invoicesRes] = await Promise.all([
+      countActiveStudentsForOrg(user.organization_id),
+      countActiveInstructorsForOrg(user.organization_id),
+      fitflowPool.query(
+        'SELECT * FROM fit_invoices WHERE organization_id = $1 ORDER BY created_at DESC',
+        [user.organization_id]
+      ),
+    ]);
 
-    const paymentHistory = invoicesRes.rows.map(inv => ({
-      _id: inv.id,
-      amountCents: inv.amount_cents,
-      status: inv.status,
-      paidAt: inv.paid_at ? new Date(inv.paid_at).getTime() : null,
-      description: inv.plan_name === 'site-addon'
-        ? 'Ativação do add-on Site da Academia'
-        : inv.plan_name === 'events-addon'
-          ? 'Ativação do add-on Eventos & Graduações'
-          : inv.plan_name === 'sponsors-addon'
-            ? 'Ativação do add-on Patrocinadores'
-            : inv.plan_name === 'store-addon'
-              ? 'Ativação do add-on Loja Online'
-              : `Mensalidade Plano ${inv.plan_name.toUpperCase()} - FitFlow`
-    }));
+    const allInvoices = invoicesRes.rows.map(mapFitInvoiceForClient);
+    const pendingInvoices = allInvoices.filter((inv) => inv.status === 'pending');
+    const paymentHistory = allInvoices.filter((inv) => inv.status !== 'pending');
 
     return {
       planName,
       planStatus: 'active',
       renewalAt,
       planInfo,
-      paymentHistory
+      usage: {
+        activeStudents,
+        instructors,
+        maxStudents: limits.maxStudents,
+        maxInstructors: limits.maxInstructors,
+      },
+      pendingInvoices,
+      paymentHistory,
     };
   },
 
@@ -4968,6 +5094,14 @@ export const fitflowMutations = {
     const memberRoles = roles || ['student'];
     const shouldCreateAppAccess = createAppAccess !== false && Boolean(resolvedUsername);
     const memberDueDay = Math.min(Math.max(Number(dueDay) || 10, 1), 28);
+
+    if (memberIsStudent(memberRoles)) {
+      await assertStudentQuotaAvailable(organizationId);
+    }
+    if (memberIsInstructor(memberRoles)) {
+      await assertInstructorQuotaAvailable(organizationId);
+    }
+
     const { monthlyCents, discountCents, finalCents } = await resolveMemberBillingAmounts({
       planId,
       monthlyAmount,
@@ -5117,6 +5251,19 @@ export const fitflowMutations = {
     const finalStatus = status !== undefined ? status : existing.status;
     const finalRoles = roles !== undefined ? roles : existing.roles;
     const finalModalities = modalities !== undefined ? JSON.stringify(modalities || []) : existing.modalities;
+
+    const wasActiveStudent = existing.status === 'active' && memberIsStudent(existing.roles);
+    const willBeActiveStudent = finalStatus === 'active' && memberIsStudent(finalRoles);
+    if (willBeActiveStudent && !wasActiveStudent) {
+      await assertStudentQuotaAvailable(user.organization_id);
+    }
+
+    const wasActiveInstructor = existing.status === 'active' && memberIsInstructor(existing.roles);
+    const willBeActiveInstructor = finalStatus === 'active' && memberIsInstructor(finalRoles);
+    if (willBeActiveInstructor && !wasActiveInstructor) {
+      await assertInstructorQuotaAvailable(user.organization_id, { excludeMemberId: id });
+    }
+
     const billing = await resolveMemberBillingAmounts({
       planId: finalPlanId,
       monthlyAmount: monthlyAmount !== undefined ? monthlyAmount : (existing.monthly_amount || 0) / 100,

@@ -26,10 +26,8 @@ const List<Map<String, dynamic>> _allPlans = [
     'description': 'Ideal para academias iniciantes',
     'features': [
       'App white-label com a marca do seu CT',
-      'Até 100 alunos ativos',
-      'Até 5 instrutores',
-      'Controle de Alunos e Mensalidade',
-      'Suporte via WhatsApp',
+      'Até 50 alunos ativos',
+      'Até 3 instrutores',
       'Análise Financeira',
       'Publicação na Play Store e PWA',
     ],
@@ -42,8 +40,8 @@ const List<Map<String, dynamic>> _allPlans = [
     'features': [
       'Tudo do Plano Starter',
       'App white-label com a marca do seu CT',
-      'Até 200 alunos ativos',
-      'Até 10 instrutores de equipe',
+      'Até 100 alunos ativos',
+      'Até 5 instrutores de equipe',
     ],
   },
   {
@@ -54,8 +52,8 @@ const List<Map<String, dynamic>> _allPlans = [
     'features': [
       'Tudo do Plano Growth',
       'App white-label com a marca do seu CT',
-      'Até 500 alunos ativos',
-      'Até 20 instrutores de equipe',
+      'Até 200 alunos ativos',
+      'Até 10 instrutores de equipe',
       'Módulo de Marketing e tutoriais',
       'Suporte prioritário',
     ],
@@ -236,6 +234,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     final currentPlan = _planData?['planName'] as String? ?? 'basico';
     final renewalAt = (_planData?['renewalAt'] as num?)?.toInt();
     final history = (_planData?['paymentHistory'] as List<dynamic>?) ?? [];
+    final pending = (_planData?['pendingInvoices'] as List<dynamic>?) ?? [];
+    final usageRaw = _planData?['usage'];
+    final usage = usageRaw is Map
+        ? Map<String, dynamic>.from(usageRaw)
+        : <String, dynamic>{};
 
     return RefreshIndicator(
       onRefresh: _loadPlan,
@@ -244,7 +247,6 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       child: ListView(
         padding: const EdgeInsets.fromLTRB(0, 20, 0, 120),
         children: [
-          // 1. Fileira horizontal de planos lado a lado
           SizedBox(
             height: 440,
             child: ListView.builder(
@@ -274,7 +276,35 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ),
           ),
 
-          // 4. Adicionais Disponíveis
+          const SizedBox(height: 28),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildSectionTitle('Limites do Plano Atual'),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildUsageCard(usage),
+          ),
+
+          if (pending.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildSectionTitle('Faturas Pendentes'),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: pending.map((p) {
+                  if (p == null) return const SizedBox.shrink();
+                  return _buildHistoryItem(Map<String, dynamic>.from(p as Map));
+                }).toList(),
+              ),
+            ),
+          ],
+
           const SizedBox(height: 36),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -308,26 +338,125 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ),
           ),
 
-          // 5. Histórico de Pagamentos
-          if (history.isNotEmpty) ...[
-            const SizedBox(height: 36),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _buildSectionTitle('Histórico de Pagamentos'),
+          const SizedBox(height: 36),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildSectionTitle('Histórico de Faturas'),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: history.isEmpty
+                ? _glassCard(
+                    child: const Text(
+                      'Nenhuma fatura paga ou encerrada ainda.',
+                      style: TextStyle(color: Colors.white38, fontSize: 13),
+                    ),
+                  )
+                : Column(
+                    children: history.map((p) {
+                      if (p == null) return const SizedBox.shrink();
+                      return _buildHistoryItem(Map<String, dynamic>.from(p as Map));
+                    }).toList(),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUsageCard(Map<String, dynamic> usage) {
+    final students = (usage['activeStudents'] as num?)?.toInt() ?? 0;
+    final instructors = (usage['instructors'] as num?)?.toInt() ?? 0;
+    final maxStudents = usage['maxStudents'];
+    final maxInstructors = usage['maxInstructors'];
+
+    return _glassCard(
+      child: Column(
+        children: [
+          _buildUsageRow(
+            icon: Icons.groups_outlined,
+            label: 'Alunos ativos',
+            current: students,
+            max: maxStudents is num ? maxStudents.toInt() : null,
+          ),
+          const SizedBox(height: 18),
+          _buildUsageRow(
+            icon: Icons.sports_martial_arts_outlined,
+            label: 'Instrutores',
+            current: instructors,
+            max: maxInstructors is num ? maxInstructors.toInt() : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUsageRow({
+    required IconData icon,
+    required String label,
+    required int current,
+    required int? max,
+  }) {
+    final isUnlimited = max == null;
+    final ratio = isUnlimited ? 0.0 : (max <= 0 ? 1.0 : (current / max).clamp(0.0, 1.0));
+    final nearLimit = !isUnlimited && ratio >= 0.85;
+    final overLimit = !isUnlimited && current > max;
+    final barColor = overLimit
+        ? Colors.redAccent
+        : nearLimit
+            ? const Color(0xFFFF9100)
+            : const Color(0xFF10B981);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: Colors.white70, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
             ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: history.map((p) {
-                  if (p == null) return const SizedBox.shrink();
-                  return _buildHistoryItem(Map<String, dynamic>.from(p as Map));
-                }).toList(),
+            Text(
+              isUnlimited ? '$current / Ilimitado' : '$current / $max',
+              style: TextStyle(
+                color: overLimit ? Colors.redAccent : Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: isUnlimited ? 0.08 : ratio,
+            minHeight: 8,
+            backgroundColor: Colors.white.withValues(alpha: 0.08),
+            valueColor: AlwaysStoppedAnimation<Color>(
+              isUnlimited ? Colors.white24 : barColor,
+            ),
+          ),
+        ),
+        if (overLimit) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'Acima do limite do plano — upgrade necessário para novos cadastros.',
+            style: TextStyle(color: Colors.redAccent, fontSize: 11),
+          ),
+        ] else if (nearLimit) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'Perto do limite do plano.',
+            style: TextStyle(color: Color(0xFFFF9100), fontSize: 11),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -2182,10 +2311,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     final status = (p['status'] ?? 'pending').toString();
     final isPending = status == 'pending';
     final amountCents = (p['amountCents'] as num?)?.toInt() ?? 0;
-    final priceStr = 'R\$ ${(amountCents / 100).toStringAsFixed(2)}';
+    final priceStr = 'R\$ ${(amountCents / 100).toStringAsFixed(2).replaceAll('.', ',')}';
+    final title = (p['description'] ?? 'Plano ${(p['planName'] ?? 'pro').toString().toUpperCase()}').toString();
     final planName = (p['planName'] ?? 'pro').toString();
-    
-    final dateVal = p['createdAt'] ?? p['updatedAt'];
+
+    final dateVal = p['paidAt'] ?? p['createdAt'] ?? p['updatedAt'];
     final dateStr = dateVal != null ? _formatDate((dateVal as num).toInt()) : '';
 
     final statusColor = _statusColor(status);
@@ -2199,7 +2329,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             color: Colors.white.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.receipt_long, color: Colors.white70, size: 20),
+          child: Icon(
+            isPending ? Icons.schedule : Icons.receipt_long,
+            color: isPending ? const Color(0xFFFF9100) : Colors.white70,
+            size: 20,
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -2207,12 +2341,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Plano ${planName.toUpperCase()}',
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
-                '$dateStr • $priceStr',
+                dateStr.isEmpty ? priceStr : '$dateStr • $priceStr',
                 style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
             ],
