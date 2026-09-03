@@ -52,7 +52,6 @@ const List<Map<String, dynamic>> _allPlans = [
       'Tudo do Plano Growth',
       'Até 500 alunos ativos',
       'Até 20 instrutores de equipe',
-      'Loja online de produtos integrada',
       'Módulo de Marketing e tutoriais',
       'Suporte prioritário',
     ],
@@ -103,6 +102,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   bool _eventsLoading = false;
   bool _sponsorsEnabled = false;
   bool _sponsorsLoading = false;
+  bool _storeEnabled = false;
+  bool _storeLoading = false;
 
   @override
   void initState() {
@@ -133,6 +134,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
       final siteData = await client.action('platformAddon:getSiteStatus', {'token': token}, true);
       final eventsData = await client.action('platformAddon:getEventsStatus', {'token': token}, true);
       final sponsorsData = await client.action('platformAddon:getSponsorsStatus', {'token': token}, true);
+      final storeData = await client.action('platformAddon:getStoreStatus', {'token': token}, true);
 
       if (!mounted) return;
       final currentPlan = data != null ? ((data as Map)['planName'] ?? 'gratuito').toString() : 'gratuito';
@@ -147,6 +149,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
         _siteEnabled = (siteData as Map?)?['siteEnabled'] as bool? ?? false;
         _eventsEnabled = (eventsData as Map?)?['eventsEnabled'] as bool? ?? false;
         _sponsorsEnabled = (sponsorsData as Map?)?['sponsorsEnabled'] as bool? ?? false;
+        _storeEnabled = (storeData as Map?)?['storeEnabled'] as bool? ?? false;
       });
 
       _fadeController.forward(from: 0);
@@ -300,6 +303,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                 _buildEventsAddonCard(),
                 const SizedBox(height: 16),
                 _buildSponsorsAddonCard(),
+                const SizedBox(height: 16),
+                _buildStoreAddonCard(),
               ],
             ),
           ),
@@ -1308,6 +1313,271 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
+  Widget _buildStoreAddonCard() {
+    const addonColor = Color(0xFF10B981);
+    const double coverHeight = 130;
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: Colors.black.withValues(alpha: 0.35),
+        border: Border.all(
+          color: _storeEnabled
+              ? Colors.greenAccent.withValues(alpha: 0.35)
+              : addonColor.withValues(alpha: 0.35),
+          width: 1.5,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Image.asset(
+                'assets/capas/Loja.png',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  color: addonColor.withValues(alpha: 0.12),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.15),
+                      Colors.black.withValues(alpha: 0.55),
+                      Colors.black.withValues(alpha: 0.92),
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: coverHeight,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      addonColor.withValues(alpha: 0.22),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      _storeEnabled ? Colors.greenAccent.withValues(alpha: 0.8) : addonColor.withValues(alpha: 0.8),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, coverHeight + 14, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.4), width: 1),
+                        ),
+                        child: Text(
+                          'ADICIONAL',
+                          style: TextStyle(
+                            color: addonColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (_storeEnabled)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.greenAccent.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.greenAccent, width: 1.2),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.check_circle, color: Colors.greenAccent, size: 13),
+                              SizedBox(width: 5),
+                              Text(
+                                'ATIVO',
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: addonColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: addonColor.withValues(alpha: 0.3)),
+                        ),
+                        child: Icon(Icons.storefront_outlined, color: addonColor, size: 24),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Loja Online do CT',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Venda kimono, faixas e suplementos no app dos alunos com estoque e PIX automático.',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.6),
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _storeEnabled ? 'Contratado por' : 'Assinatura de',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              fontSize: 11,
+                            ),
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'R\$ 29,90',
+                                style: TextStyle(
+                                  color: _storeEnabled ? Colors.greenAccent : Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '/mês',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.4),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      if (!_storeEnabled)
+                        ElevatedButton(
+                          onPressed: _storeLoading ? null : _activateStoreAddon,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: addonColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            elevation: 0,
+                          ),
+                          child: _storeLoading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Text(
+                                  'Contratar',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: _storeLoading ? null : _deactivateStoreAddon,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white54,
+                            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('Cancelar', style: TextStyle(fontSize: 13)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _activateEventsAddon() async {
     setState(() => _eventsLoading = true);
     try {
@@ -1444,6 +1714,79 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     } catch (e) {
       if (mounted) {
         setState(() => _sponsorsLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _activateStoreAddon() async {
+    setState(() => _storeLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      final res = await client.action('platformAddon:activateStore', {'token': token}, true);
+
+      if (mounted) {
+        setState(() => _storeLoading = false);
+        final map = res as Map?;
+        if (map != null && map['success'] == true) {
+          final subscriptionPaymentId = map['subscriptionPaymentId'] as String?;
+          final pixData = {
+            'mercadopagoQrCode': map['mercadopagoQrCode'],
+            'mercadopagoQrCodeBase64': map['mercadopagoQrCodeBase64'],
+            'amountCents': map['amountCents'],
+          };
+
+          _openUpgradeSheet(
+            initialPixData: pixData,
+            initialSubscriptionPaymentId: subscriptionPaymentId,
+            initialSelectedPlanId: 'store-addon',
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _storeLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao iniciar ativação da loja: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _deactivateStoreAddon() async {
+    setState(() => _storeLoading = true);
+    try {
+      final auth = ref.read(authNotifierProvider.notifier);
+      final token = await auth.authService.getToken();
+      if (token == null) throw Exception('Sessão expirada.');
+      final client = auth.authService.client;
+      await client.action('platformAddon:deactivateStore', {'token': token}, true);
+      if (mounted) {
+        setState(() {
+          _storeEnabled = false;
+          _storeLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Módulo de Loja Online cancelado.'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _storeLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Erro: $e'),

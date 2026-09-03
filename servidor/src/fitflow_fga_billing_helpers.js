@@ -422,6 +422,13 @@ export async function processFitflowInvoicePaid(invoice) {
     );
     return;
   }
+  if (invoice.plan_name === 'store-addon') {
+    await fitflowPool.query(
+      'UPDATE organizations SET store_enabled = TRUE WHERE id = $1',
+      [invoice.organization_id]
+    );
+    return;
+  }
 
   if (type === 'upgrade' && invoice.plan_name) {
     await fitflowPool.query(

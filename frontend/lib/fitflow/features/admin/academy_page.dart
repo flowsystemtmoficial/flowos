@@ -160,6 +160,12 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
     }
   }
 
+  Future<void> _showStoreUpgradeDialog() async {
+    if (!mounted) return;
+    await context.push('/admin/perfil/assinatura');
+    _loadAllData();
+  }
+
   void _navigateToMembers() {
     final user = ref.read(authNotifierProvider).currentUser;
     context.go(membersListRouteForUser(user));
@@ -533,14 +539,26 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                           ? _navigateToSponsors
                                           : _showSponsorsUpgradeDialog,
                                     ),
-                                  if (_storeEnabled && canModule('store'))
+                                  if (canModule('store'))
                                     _buildLinkCard(
                                       title: 'Loja',
-                                      subtitle: 'Gerencie produtos, estoque e vendas',
-                                      icon: Icons.shopping_bag_outlined,
-                                      color: const Color(0xFF00F0FF),
+                                      subtitle: _storeEnabled
+                                          ? 'Gerencie produtos, estoque e vendas'
+                                          : 'Venda produtos no app dos alunos com PIX',
+                                      icon: _storeEnabled
+                                          ? Icons.shopping_bag_outlined
+                                          : Icons.lock_outline,
+                                      color: _storeEnabled
+                                          ? const Color(0xFF00F0FF)
+                                          : const Color(0xFF10B981),
+                                      badgeText: _storeEnabled ? 'Ativo' : 'Premium ⚡',
+                                      badgeColor: _storeEnabled
+                                          ? Colors.greenAccent
+                                          : const Color(0xFF10B981),
                                       imagePath: 'assets/capas/Loja.png',
-                                      onTap: _navigateToStore,
+                                      onTap: _storeEnabled
+                                          ? _navigateToStore
+                                          : _showStoreUpgradeDialog,
                                     ),
                                   if (canModule('whatsapp'))
                                   _buildLinkCard(

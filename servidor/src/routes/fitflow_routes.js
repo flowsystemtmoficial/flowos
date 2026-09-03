@@ -3337,8 +3337,6 @@ export const fitflowQueries = {
         'Chamada facial por foto',
         'Aplicativo PWA de marca própria',
         'Site de divulgação (Completo)',
-        'Loja online de produtos integrada',
-        'Eventos e graduações',
         'Módulo de Marketing e tutoriais',
         'Suporte prioritário',
       ]
@@ -3357,7 +3355,13 @@ export const fitflowQueries = {
       paidAt: inv.paid_at ? new Date(inv.paid_at).getTime() : null,
       description: inv.plan_name === 'site-addon'
         ? 'Ativação do add-on Site da Academia'
-        : `Mensalidade Plano ${inv.plan_name.toUpperCase()} - FitFlow`
+        : inv.plan_name === 'events-addon'
+          ? 'Ativação do add-on Eventos & Graduações'
+          : inv.plan_name === 'sponsors-addon'
+            ? 'Ativação do add-on Patrocinadores'
+            : inv.plan_name === 'store-addon'
+              ? 'Ativação do add-on Loja Online'
+              : `Mensalidade Plano ${inv.plan_name.toUpperCase()} - FitFlow`
     }));
 
     return {
@@ -7618,6 +7622,85 @@ export const fitflowActions = {
     );
 
     return { success: true, sponsorsEnabled: false };
+  },
+
+  // platformAddon:getStoreStatus — retorna se o add-on Loja está ativo
+  'platformAddon:getStoreStatus': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const orgRes = await fitflowPool.query(
+      'SELECT store_enabled FROM organizations WHERE id = $1',
+      [user.organization_id]
+    );
+    const storeEnabled = orgRes.rows[0]?.store_enabled ?? false;
+    return { storeEnabled };
+  },
+
+  // platformAddon:activateStore — ativa o add-on Loja gerando PIX Mercado Pago
+  'platformAddon:activateStore': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email) throw new Error('Não autenticado');
+
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado');
+
+    const amountCents = 2990;
+    const amount = 29.9;
+    const description = 'Ativação Add-on Loja Online - FitFlow';
+
+    let paymentData;
+    try {
+      paymentData = await createPixPayment(amount, description, user.email || email, user.name || 'Cliente FitFlow');
+    } catch (e) {
+      console.error('[FitFlow Billing] Erro ao criar PIX Mercado Pago para Add-on Loja:', e.message);
+      paymentData = {
+        paymentId: 'fake_store_addon_' + Date.now(),
+        qrCode: '00020101021226870014br.gov.bcb.pix2565qr.mercadopago.com/pix/v2/fallback-store-addon',
+        qrCodeBase64: 'fake_base64_data',
+        mpAccountUsed: 0
+      };
+    }
+
+    const insertRes = await fitflowPool.query(
+      `INSERT INTO fit_invoices (
+        id, organization_id, plan_name, amount_cents, status, payment_id, qr_code, qr_code_base64, mp_account_used
+      ) VALUES (
+        uuid_generate_v4(), $1, 'store-addon', $2, 'pending', $3, $4, $5, $6
+      ) RETURNING id`,
+      [
+        user.organization_id,
+        amountCents,
+        paymentData.paymentId,
+        paymentData.qrCode,
+        paymentData.qrCodeBase64,
+        paymentData.mpAccountUsed
+      ]
+    );
+
+    const invoiceId = insertRes.rows[0].id;
+
+    return {
+      success: true,
+      subscriptionPaymentId: invoiceId,
+      mercadopagoQrCode: paymentData.qrCode,
+      mercadopagoQrCodeBase64: paymentData.qrCodeBase64,
+      amountCents,
+      isPaid: false
+    };
+  },
+
+  // platformAddon:deactivateStore — desativa o add-on Loja
+  'platformAddon:deactivateStore': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    await fitflowPool.query(
+      'UPDATE organizations SET store_enabled = FALSE WHERE id = $1',
+      [user.organization_id]
+    );
+
+    return { success: true, storeEnabled: false };
   },
 
   // mercadopago:testConnection — testa se as credenciais do Mercado Pago informadas funcionam

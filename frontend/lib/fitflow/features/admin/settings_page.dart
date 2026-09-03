@@ -21,7 +21,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
   String? _error;
 
   bool _facialAttendance = false;
-  bool _storeEnabled = false;
   bool _couponsEnabled = false;
 
   String? _ctLogoUrl;
@@ -65,7 +64,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       if (ct != null) {
         setState(() {
           _facialAttendance = ct['facialAttendanceEnabled'] ?? false;
-          _storeEnabled = ct['storeEnabled'] ?? false;
           _couponsEnabled = ct['couponsEnabled'] ?? false;
           _ctLogoUrl = ct['logoUrl'];
           
@@ -97,7 +95,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
       await client.mutation('cts:updateCT', {
         'token': token,
         'facialAttendanceEnabled': _facialAttendance,
-        'storeEnabled': _storeEnabled,
         'couponsEnabled': _couponsEnabled,
         if (_foundedYearController.text.trim().isNotEmpty)
           'foundedYear': int.tryParse(_foundedYearController.text.trim()),
@@ -679,16 +676,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                                 _facialAttendance,
                                 (val) =>
                                     setState(() => _facialAttendance = val),
-                              ),
-                              Divider(
-                                color: Colors.white.withValues(alpha: 0.05),
-                                height: 1,
-                              ),
-                              _buildSwitchTile(
-                                'Lojinha do CT',
-                                'Ativa área de compras para alunos',
-                                _storeEnabled,
-                                (val) => setState(() => _storeEnabled = val),
                               ),
                               Divider(
                                 color: Colors.white.withValues(alpha: 0.05),
