@@ -9,6 +9,7 @@ import 'plan_upgrade_bottom_sheet.dart';
 import 'events_sales_page.dart';
 import 'sponsors_sales_page.dart';
 import 'site_sales_page.dart';
+import 'store_sales_page.dart';
 
 class SubscriptionPage extends ConsumerStatefulWidget {
   const SubscriptionPage({super.key});
@@ -24,12 +25,13 @@ const List<Map<String, dynamic>> _allPlans = [
     'priceLabel': 'R\$ 50/mês',
     'description': 'Ideal para academias iniciantes',
     'features': [
+      'App white-label com a marca do seu CT',
       'Até 100 alunos ativos',
       'Até 5 instrutores',
       'Controle de Alunos e Mensalidade',
       'Suporte via WhatsApp',
-      'Analise Financeira',
-      'Aplicativo na Play Store e PWA',
+      'Análise Financeira',
+      'Publicação na Play Store e PWA',
     ],
   },
   {
@@ -38,7 +40,8 @@ const List<Map<String, dynamic>> _allPlans = [
     'priceLabel': 'R\$ 97/mês',
     'description': 'Para academias em expansão rápida',
     'features': [
-      'Tudo do Plano Básico',
+      'Tudo do Plano Starter',
+      'App white-label com a marca do seu CT',
       'Até 200 alunos ativos',
       'Até 10 instrutores de equipe',
     ],
@@ -50,6 +53,7 @@ const List<Map<String, dynamic>> _allPlans = [
     'description': 'Para academias consolidadas',
     'features': [
       'Tudo do Plano Growth',
+      'App white-label com a marca do seu CT',
       'Até 500 alunos ativos',
       'Até 20 instrutores de equipe',
       'Módulo de Marketing e tutoriais',
@@ -62,28 +66,13 @@ const List<Map<String, dynamic>> _allPlans = [
     'priceLabel': 'R\$ 247/mês',
     'description': 'Para academias de alta performance',
     'features': [
+      'App white-label com a marca do seu CT',
       'Alunos ativos ilimitados',
       'Instrutores de equipe ilimitados',
       'Tudo incluído no plano Pro',
       'Relatórios financeiros consolidados',
       'Dashboards avançados',
       'Suporte prioritário VIP 24/7',
-    ],
-  },
-  {
-    'id': 'white-label',
-    'name': 'White-label',
-    'priceLabel': 'R\$ 447/mês',
-    'description': 'Identidade total da sua academia',
-    'features': [
-      'Tudo incluído no plano Elite',
-      'Domínio personalizado próprio',
-      'Sem nenhuma marca Fitflow',
-      'Launcher e splash screen exclusiva',
-      'Onboarding dedicado com gerente',
-      'Suporte VIP via Telefone e WhatsApp',
-      'Aplicativo na PlayStore com o nome da sua academia',
-      
     ],
   },
 ];
@@ -138,7 +127,9 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
 
       if (!mounted) return;
       final currentPlan = data != null ? ((data as Map)['planName'] ?? 'gratuito').toString() : 'gratuito';
-      final planIdToFind = (currentPlan == 'basico' || currentPlan == 'starter') ? 'starter' : currentPlan;
+      final planIdToFind = (currentPlan == 'basico' || currentPlan == 'starter')
+          ? 'starter'
+          : (currentPlan == 'white-label' ? 'elite' : currentPlan);
       final idx = _allPlans.indexWhere((p) => p['id'] == planIdToFind);
       final targetPage = idx >= 0 ? idx : 2;
 
@@ -181,6 +172,10 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     final currentPlan = _planData?['planName'] as String? ?? 'starter';
     if (currentPlan == 'basico' || currentPlan == 'starter') {
       return planId == 'starter' || planId == 'basico';
+    }
+    // White-label legado conta como Elite (todos os planos já são white-label)
+    if (currentPlan == 'white-label') {
+      return planId == 'elite';
     }
     return planId == currentPlan;
   }
@@ -294,17 +289,21 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             ),
           ),
           const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
+          SizedBox(
+            height: 460,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
-                _buildSiteAddonCard(),
-                const SizedBox(height: 16),
-                _buildEventsAddonCard(),
-                const SizedBox(height: 16),
-                _buildSponsorsAddonCard(),
-                const SizedBox(height: 16),
-                _buildStoreAddonCard(),
+                SizedBox(width: 300, child: _buildSiteAddonCard()),
+                const SizedBox(width: 14),
+                SizedBox(width: 300, child: _buildEventsAddonCard()),
+                const SizedBox(width: 14),
+                SizedBox(width: 300, child: _buildSponsorsAddonCard()),
+                const SizedBox(width: 14),
+                SizedBox(width: 300, child: _buildStoreAddonCard()),
+                const SizedBox(width: 8),
               ],
             ),
           ),
@@ -1536,25 +1535,51 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
                         ],
                       ),
                       if (!_storeEnabled)
-                        ElevatedButton(
-                          onPressed: _storeLoading ? null : _activateStoreAddon,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: addonColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            elevation: 0,
-                          ),
-                          child: _storeLoading
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                )
-                              : const Text(
-                                  'Contratar',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                final updated = await StoreSalesPage.show(context);
+                                if (updated == true) {
+                                  _loadPlan();
+                                }
+                              },
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              child: Text(
+                                'Saiba mais',
+                                style: TextStyle(
+                                  color: addonColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
                                 ),
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: _storeLoading ? null : _activateStoreAddon,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: addonColor,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 0,
+                              ),
+                              child: _storeLoading
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Text(
+                                      'Contratar',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                            ),
+                          ],
                         )
                       else
                         OutlinedButton(
@@ -2068,7 +2093,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
   }
 
   Widget _buildCardActionButton(Map<String, dynamic> plan, String planId, Color planColor, bool isActive, String currentPlan, int? renewalAt) {
-    final order = ['gratuito', 'starter', 'growth', 'pro', 'elite', 'white-label'];
+    final order = ['gratuito', 'starter', 'growth', 'pro', 'elite'];
     final currentIdx = order.indexOf(currentPlan);
     final thisIdx = order.indexOf(planId);
     final isUpgrade = thisIdx > currentIdx;

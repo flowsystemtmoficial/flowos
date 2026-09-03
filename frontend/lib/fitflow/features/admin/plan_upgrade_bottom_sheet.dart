@@ -15,6 +15,7 @@ const _kPlans = [
     'description': 'Ideal para academias iniciantes',
     'highlighted': false,
     'features': [
+      'App white-label com a marca do seu CT',
       'Até 100 alunos ativos',
       'Até 5 instrutores',
       'Controle de Mensalidade',
@@ -29,12 +30,12 @@ const _kPlans = [
     'description': 'Para academias em expansão rápida',
     'highlighted': false,
     'features': [
+      'App white-label com a marca do seu CT',
       'Até 200 alunos',
       'Até 5 instrutores',
       'Gestão de mensalidades',
       'Chamada por foto (facial)',
-      'App personalizado',
-      'Site de divulgação (Básico)',
+      'PWA personalizado',
       'Suporte por WhatsApp',
     ],
   },
@@ -46,12 +47,11 @@ const _kPlans = [
     'description': 'Para academias consolidadas',
     'highlighted': true,
     'features': [
+      'App white-label com a marca do seu CT',
       'Até 500 alunos',
       'Até 10 instrutores',
       'Gestão de mensalidades',
       'Chamada por foto (facial)',
-      'App personalizado',
-      'Site de divulgação (Completo)',
       'Marketing e tutoriais',
       'Suporte prioritário',
     ],
@@ -64,27 +64,12 @@ const _kPlans = [
     'description': 'Para academias que buscam alta performance',
     'highlighted': false,
     'features': [
+      'App white-label com a marca do seu CT',
       'Alunos ilimitados',
       'Instrutores ilimitados',
       'Tudo do plano Pro',
       'Relatórios e dashboards avançados',
       'Suporte prioritário VIP',
-    ],
-  },
-  {
-    'id': 'white-label',
-    'name': 'White-label',
-    'amountCents': 44700,
-    'priceLabel': 'R\$ 447/mês',
-    'description': 'Identidade total da sua academia',
-    'highlighted': false,
-    'features': [
-      'Tudo do plano Elite',
-      'Domínio personalizado',
-      'Sem marca FightFlow',
-      'Launcher personalizado',
-      'Onboarding dedicado',
-      'Suporte VIP',
     ],
   },
 ];
@@ -121,7 +106,7 @@ class _PlanUpgradeBottomSheetState extends ConsumerState<PlanUpgradeBottomSheet>
   @override
   void initState() {
     super.initState();
-    final order = ['gratuito', 'starter', 'growth', 'pro', 'elite', 'white-label'];
+    final order = ['gratuito', 'starter', 'growth', 'pro', 'elite'];
     final currentIdx = order.indexOf(widget.currentPlanName);
     // Mostra todos os planos diferentes do atual (permite upgrade e downgrade)
     _upgradePlans = _kPlans.where((p) {

@@ -3284,6 +3284,7 @@ export const fitflowQueries = {
       name: 'Starter',
       amountCents: 5000, // R$ 50
       features: [
+        'App white-label com a marca do seu CT',
         'Até 100 alunos ativos',
         'Até 5 instrutores',
         'Controle de Mensalidade',
@@ -3294,19 +3295,20 @@ export const fitflowQueries = {
       name: 'Growth',
       amountCents: 9700, // R$ 97
       features: [
+        'App white-label com a marca do seu CT',
         'Até 200 alunos ativos',
         'Até 5 instrutores de equipe',
         'Gestão de mensalidades completa',
         'Chamada facial por foto',
         'Aplicativo PWA personalizado',
-        'Site de divulgação (Básico)',
         'Suporte via WhatsApp',
       ]
-    } : planName === 'elite' ? {
+    } : planName === 'elite' || planName === 'white-label' ? {
       id: 'elite',
       name: 'Elite',
       amountCents: 24700, // R$ 247
       features: [
+        'App white-label com a marca do seu CT',
         'Alunos ativos ilimitados',
         'Instrutores de equipe ilimitados',
         'Tudo incluído no plano Pro',
@@ -3314,29 +3316,17 @@ export const fitflowQueries = {
         'Dashboards avançados de BI',
         'Suporte prioritário VIP 24/7',
       ]
-    } : planName === 'white-label' ? {
-      id: 'white-label',
-      name: 'White-label',
-      amountCents: 44700, // R$ 447
-      features: [
-        'Tudo incluído no plano Elite',
-        'Domínio personalizado próprio',
-        'Sem nenhuma marca FightFlow',
-        'Launcher e splash screen exclusiva',
-        'Onboarding dedicado com gerente',
-        'Suporte VIP via Telefone e WhatsApp',
-      ]
     } : {
       id: 'pro',
       name: 'Pro',
       amountCents: 14700, // R$ 147
       features: [
+        'App white-label com a marca do seu CT',
         'Até 500 alunos ativos',
         'Até 10 instrutores de equipe',
         'Gestão avançada de mensalidades',
         'Chamada facial por foto',
         'Aplicativo PWA de marca própria',
-        'Site de divulgação (Completo)',
         'Módulo de Marketing e tutoriais',
         'Suporte prioritário',
       ]
@@ -7317,7 +7307,6 @@ export const fitflowActions = {
       growth: 9700,
       pro: 14700,
       elite: 24700,
-      'white-label': 44700
     };
 
     const amountCents = planPrices[targetPlanName] || 14700;

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import 'events_sales_page.dart';
 import 'sponsors_sales_page.dart';
+import 'store_sales_page.dart';
 
 class AcademyPage extends ConsumerStatefulWidget {
   const AcademyPage({super.key});
@@ -161,9 +162,10 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
   }
 
   Future<void> _showStoreUpgradeDialog() async {
-    if (!mounted) return;
-    await context.push('/admin/perfil/assinatura');
-    _loadAllData();
+    final updated = await StoreSalesPage.show(context);
+    if (updated == true) {
+      _loadAllData();
+    }
   }
 
   void _navigateToMembers() {
