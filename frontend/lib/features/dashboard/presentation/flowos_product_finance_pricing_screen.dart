@@ -38,6 +38,8 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
   String? _pricingSuccessMessage;
   List<dynamic> _payments = [];
   bool _isLoadingPayments = false;
+  Map<String, dynamic>? _fitflowDashboard;
+  bool _isLoadingDashboard = false;
 
   bool _basicPlanAllowServices = true;
   bool _basicPlanAllowMembers = true;
@@ -66,6 +68,9 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
 
     if (widget.productId == 'guardian' || widget.productId == 'fitflow') {
       _fetchPayments();
+      if (widget.productId == 'fitflow') {
+        _fetchFitflowDashboard();
+      }
     }
   }
 
@@ -86,6 +91,8 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
         return 'barber_flow';
       case 'grillflow':
         return 'grill_flow';
+      case 'fitflow':
+        return 'fit_flow';
       default:
         return productId;
     }
@@ -152,6 +159,39 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
       setState(() {
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _fetchFitflowDashboard() async {
+    setState(() => _isLoadingDashboard = true);
+    try {
+      final masterClient = ref.read(convexClientProvider);
+      final result = await masterClient.query('fit_billing:getDashboard', {});
+      if (result != null && mounted) {
+        setState(() => _fitflowDashboard = Map<String, dynamic>.from(result as Map));
+      }
+    } catch (e) {
+      debugPrint('Erro ao buscar dashboard FitFlow: $e');
+    } finally {
+      if (mounted) setState(() => _isLoadingDashboard = false);
+    }
+  }
+
+  Future<void> _generateMonthlyInvoices() async {
+    try {
+      final masterClient = ref.read(convexClientProvider);
+      final result = await masterClient.mutation('fit_billing:generateMonthlyInvoices', {});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${result?['created'] ?? 0} mensalidade(s) gerada(s).')),
+      );
+      await _fetchPayments();
+      await _fetchFitflowDashboard();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro: $e')),
+      );
     }
   }
 
@@ -539,6 +579,10 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
                     _buildPricingSection(color),
                     const SizedBox(height: 32),
                     _buildFinanceSection(widget.productId, color),
+                    if (widget.productId == 'fitflow') ...[
+                      const SizedBox(height: 32),
+                      _buildFitflowDashboardSection(color),
+                    ],
                     if (widget.productId == 'guardian' || widget.productId == 'fitflow') ...[
                       const SizedBox(height: 32),
                       _buildPaymentsSection(color),
@@ -870,6 +914,87 @@ class _FlowOSProductFinancePricingScreenState extends ConsumerState<FlowOSProduc
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildFitflowDashboardSection(Color color) {
+    final dash = _fitflowDashboard;
+    final lifecycle = Map<String, dynamic>.from(dash?['lifecycleCounts'] as Map? ?? {});
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.insights_outlined, color: color),
+              const SizedBox(width: 10),
+              const Text(
+                'MRR e CTs FitFlow',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const Spacer(),
+              if (_isLoadingDashboard)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (dash != null) ...[
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _dashChip('MRR', 'R\$ ${(dash['mrr'] as num?)?.toStringAsFixed(2) ?? '0.00'}', color),
+                _dashChip('Ativos', '${lifecycle['active'] ?? 0}', Colors.greenAccent),
+                _dashChip('Pilotos', '${lifecycle['pilot'] ?? 0}', Colors.amberAccent),
+                _dashChip('Parcerias', '${lifecycle['partnership'] ?? 0}', Colors.purpleAccent),
+                _dashChip('Encerrados', '${lifecycle['closed'] ?? 0}', Colors.white38),
+                _dashChip('Inadimplentes', '${dash['overdueCount'] ?? 0}', Colors.redAccent),
+                _dashChip(
+                  'Receita mês',
+                  'R\$ ${(((dash['revenueThisMonth']?['setup'] as num?) ?? 0) + ((dash['revenueThisMonth']?['monthly'] as num?) ?? 0)).toStringAsFixed(2)}',
+                  Colors.tealAccent,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _generateMonthlyInvoices,
+              icon: const Icon(Icons.calendar_month),
+              label: const Text('Gerar mensalidades do dia'),
+              style: ElevatedButton.styleFrom(backgroundColor: color),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _dashChip(String label, String value, Color chipColor) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: chipColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: chipColor.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: chipColor, fontSize: 10, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ],
+      ),
     );
   }
 

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { pool } from './db.js';
 import { fitflowPool } from './db_fitflow.js';
+import { processFitflowInvoicePaid } from './fitflow_fga_billing_helpers.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from './fitflow_billing_helpers.js';
 // Importa helper de geração automática de faturas
 import { generateNextMonthlyInvoice } from './billing_helpers.js';
@@ -297,31 +298,8 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
         "UPDATE fit_invoices SET status = 'paid', paid_at = NOW(), updated_at = NOW() WHERE id = $1",
         [invoice.id]
       );
-      if (invoice.plan_name === 'site-addon') {
-        await fitflowPool.query(
-          "UPDATE organizations SET site_enabled = TRUE WHERE id = $1",
-          [invoice.organization_id]
-        );
-        console.log(`[MercadoPago Webhook] Add-on Site ativado para organização ${invoice.organization_id}`);
-      } else if (invoice.plan_name === 'events-addon') {
-        await fitflowPool.query(
-          "UPDATE organizations SET events_enabled = TRUE WHERE id = $1",
-          [invoice.organization_id]
-        );
-        console.log(`[MercadoPago Webhook] Add-on Eventos ativado para organização ${invoice.organization_id}`);
-      } else if (invoice.plan_name === 'sponsors-addon') {
-        await fitflowPool.query(
-          "UPDATE organizations SET sponsors_enabled = TRUE WHERE id = $1",
-          [invoice.organization_id]
-        );
-        console.log(`[MercadoPago Webhook] Add-on Patrocinadores ativado para organização ${invoice.organization_id}`);
-      } else {
-        await fitflowPool.query(
-          "UPDATE organizations SET platform_plan = $1 WHERE id = $2",
-          [invoice.plan_name, invoice.organization_id]
-        );
-        console.log(`[MercadoPago Webhook] Plano '${invoice.plan_name}' ativado para organização ${invoice.organization_id}`);
-      }
+      await processFitflowInvoicePaid(invoice);
+      console.log(`[MercadoPago Webhook] Fatura FitFlow ${invoice.id} paga (${invoice.invoice_type || invoice.plan_name})`);
     } else if (status === 'cancelled' || status === 'rejected') {
       await fitflowPool.query(
         "UPDATE fit_invoices SET status = 'failed', updated_at = NOW() WHERE id = $1",

@@ -10,8 +10,13 @@ import '../../core/config/client_config.dart';
 
 class ClassDetailPage extends ConsumerStatefulWidget {
   final Map<String, dynamic> category;
+  final bool readOnly;
 
-  const ClassDetailPage({super.key, required this.category});
+  const ClassDetailPage({
+    super.key,
+    required this.category,
+    this.readOnly = false,
+  });
 
   @override
   ConsumerState<ClassDetailPage> createState() => _ClassDetailPageState();
@@ -242,16 +247,18 @@ class _ClassDetailPageState extends ConsumerState<ClassDetailPage> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined, color: Colors.white70),
-            tooltip: 'Editar Turma',
-            onPressed: _navigateToEditForm,
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            tooltip: 'Excluir Turma',
-            onPressed: _deleteCategory,
-          ),
+          if (!widget.readOnly) ...[
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+              tooltip: 'Editar Turma',
+              onPressed: _navigateToEditForm,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              tooltip: 'Excluir Turma',
+              onPressed: _deleteCategory,
+            ),
+          ],
         ],
       ),
       body: AnimatedBackground(

@@ -31,24 +31,47 @@ function useCountdown(targetISO: string) {
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [user, setUser] = useState<any>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const imgY = useTransform(scrollYProgress, [0, 1], ["0%", "22%"]);
-  const imgScale = useTransform(scrollYProgress, [0, 1], [1.05, 1.25]);
   const contentY = useTransform(scrollYProgress, [0, 1], ["0%", "-30%"]);
   const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
   const countdown = useCountdown(evento.dataISO);
   const { currentLot } = useOpemEvent();
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.muted = true;
-      videoRef.current.play().catch((err) => {
-        console.warn("Autoplay blocked by browser:", err);
-        setVideoFailed(true);
-      });
-    }
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("webkit-playsinline", "true");
+
+    const tryPlay = () => {
+      const playAttempt = video.play();
+      if (playAttempt) playAttempt.catch(() => {});
+    };
+
+    const onPlaying = () => setIsVideoPlaying(true);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("canplay", tryPlay);
+    document.addEventListener("touchstart", tryPlay, { once: true, passive: true });
+    document.addEventListener("click", tryPlay, { once: true });
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tryPlay();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    tryPlay();
+
+    return () => {
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("canplay", tryPlay);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -64,53 +87,47 @@ export function Hero() {
 
   return (
     <section ref={ref} id="topo" className="relative h-[100svh] overflow-hidden bg-ink">
-      <motion.div style={{ y: imgY, scale: imgScale }} className="absolute inset-0">
-        {videoFailed ? (
+      <div className="absolute inset-0">
+        <video
+          ref={videoRef}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          poster="/assets/on-itapipoca/hero-tatame.jpg"
+          className="h-full w-full object-cover object-[center_30%] opacity-70"
+        >
+          <source src="/opemitapipoca.mp4?v=baseline" type="video/mp4" />
+        </video>
+        {!isVideoPlaying && (
           <img
             src="/assets/on-itapipoca/hero-tatame.jpg"
-            alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
+            alt=""
             width={1920}
             height={1088}
-            className="h-full w-full object-cover opacity-70"
+            aria-hidden
+            className="absolute inset-0 h-full w-full object-cover object-[center_30%] opacity-70"
           />
-        ) : (
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            loop
-            playsInline
-            poster="/assets/on-itapipoca/hero-tatame.jpg"
-            className="h-full w-full object-cover opacity-70"
-          >
-            <source src="/opemitapipoca.mp4" type="video/mp4" />
-            <img
-              src="/assets/on-itapipoca/hero-tatame.jpg"
-              alt="Tatame de competição de jiu-jitsu iluminado por um refletor"
-              width={1920}
-              height={1088}
-              className="h-full w-full object-cover opacity-70"
-            />
-          </video>
         )}
-      </motion.div>
+      </div>
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,transparent,var(--ink)_75%)]" />
       <div className="grain-overlay pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-overlay" />
 
       <motion.div
         style={{ y: contentY, opacity: contentOpacity }}
-        className="relative z-10 flex h-full flex-col items-center justify-center px-6 pt-20 text-center"
+        className="relative z-10 flex h-full flex-col items-center justify-start px-6 pt-[calc(8.5rem+env(safe-area-inset-top,0px))] pb-28 text-center sm:justify-center sm:pt-28 sm:pb-16"
       >
         <motion.p
           initial={{ opacity: 0, letterSpacing: "0.6em" }}
           animate={{ opacity: 1, letterSpacing: "0.35em" }}
           transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-6 text-[0.7rem] tracking-[0.35em] text-gold uppercase sm:text-xs"
+          className="mb-4 text-[0.65rem] tracking-[0.35em] text-gold uppercase sm:mb-6 sm:text-xs"
         >
           {evento.tagline}
         </motion.p>
 
-        <div className="font-display text-[19vw] leading-[0.82] text-foreground sm:text-[15vw] lg:text-[11rem]">
+        <div className="font-display text-[15vw] leading-[0.86] text-foreground sm:text-[15vw] lg:text-[11rem]">
           <WordsReveal text={evento.nome} delay={0.15} stagger={0.12} />
         </div>
 
@@ -118,7 +135,7 @@ export function Hero() {
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
           transition={{ duration: 1.1, delay: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="my-6 h-[3px] w-56 origin-center bg-[image:var(--gradient-blood)]"
+          className="my-5 h-[3px] w-44 origin-center bg-[image:var(--gradient-blood)] sm:my-6 sm:w-56"
         />
 
         <motion.div
@@ -142,7 +159,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 0.9 }}
-          className="mt-10 flex gap-3"
+          className="mt-8 flex gap-2 sm:mt-10 sm:gap-3"
         >
           {(
             [
@@ -154,12 +171,12 @@ export function Hero() {
           ).map(([label, v]) => (
             <div
               key={label}
-              className="min-w-[4.5rem] border border-border bg-background/40 px-3 py-2 backdrop-blur-sm"
+              className="min-w-[3.75rem] border border-border bg-background/40 px-2 py-2 backdrop-blur-sm sm:min-w-[4.5rem] sm:px-3"
             >
-              <div className="font-display text-3xl leading-none text-foreground tabular-nums">
+              <div className="font-display text-2xl leading-none text-foreground tabular-nums sm:text-3xl">
                 {v === undefined || v === null ? "--" : String(v).padStart(2, "0")}
               </div>
-              <div className="mt-1 text-[0.6rem] tracking-[0.25em] text-muted-foreground uppercase">
+              <div className="mt-1 text-[0.55rem] tracking-[0.25em] text-muted-foreground uppercase sm:text-[0.6rem]">
                 {label}
               </div>
             </div>
@@ -170,7 +187,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 1.05 }}
-          className="mt-10 flex flex-wrap items-center justify-center gap-4"
+          className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:mt-10 sm:gap-4"
         >
           {currentLot && (
             <p className="w-full text-xs tracking-[0.25em] text-gold uppercase">
@@ -196,9 +213,11 @@ export function Hero() {
               </MagneticButton>
             </>
           )}
-          <MagneticButton href="#programacao" variant="ghost">
-            Ver programação
-          </MagneticButton>
+          <span className="hidden sm:inline-flex">
+            <MagneticButton href="#programacao" variant="ghost">
+              Ver programação
+            </MagneticButton>
+          </span>
         </motion.div>
       </motion.div>
 

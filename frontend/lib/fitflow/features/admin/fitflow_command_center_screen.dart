@@ -79,12 +79,13 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         precacheImage(const AssetImage('assets/capas/fitflow_instructors.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_admins.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_dashboard.png'), context),
+        precacheImage(const AssetImage('assets/capas/faturas.png'), context),
         precacheImage(const AssetImage('assets/capas/Turmas e Horários.png'), context),
         precacheImage(const AssetImage('assets/capas/tutoriais.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_plans.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_whatsapp.png'), context),
-        precacheImage(const AssetImage('assets/capas/fga_events_cover.jpg'), context),
-        precacheImage(const AssetImage('assets/capas/fga_sponsors_cover.jpg'), context),
+        precacheImage(const AssetImage('assets/capas/eventos.png'), context),
+        precacheImage(const AssetImage('assets/patrocinios.png'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -433,10 +434,12 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     // Lista de Módulos Principais do Fitflow
     final allModules = [
       _ModuleItem(
-        title: 'Membros da Equipe',
-        subtitle: 'Controle de alunos, instrutores e administradores',
+        title: isInstructorUser(user) ? 'Alunos' : 'Membros da Equipe',
+        subtitle: isInstructorUser(user)
+            ? 'Alunos matriculados e ativos em treinamento na unidade'
+            : 'Controle de alunos, instrutores e administradores',
         eyebrow: 'CONTROLE DA ACADEMIA',
-        route: '/admin/academia/membros/lista/todos',
+        route: membersListRouteForUser(user),
         moduleId: 'members',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/fitflow_members.png',
@@ -452,7 +455,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
       ),
       _ModuleItem(
         title: 'Financeiro',
-        subtitle: 'Planos, cupons, faturas, pagamentos e caixa da unidade',
+        subtitle: 'Faturas, pagamentos e caixa da unidade',
         eyebrow: 'MÉTRICAS & CAIXA',
         route: '/admin/financeiro',
         moduleId: 'finance',
@@ -469,8 +472,18 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           moduleId: 'events',
           glowColor: ClientConfig.primaryColor,
           lockedGlowColor: ClientConfig.primaryColor,
-          coverPath: 'assets/capas/fga_events_cover.jpg',
+          coverPath: 'assets/capas/eventos.png',
           isEnabled: _eventsEnabled,
+        ),
+      if (isInstructorUser(user))
+        _ModuleItem(
+          title: 'Minhas Faturas',
+          subtitle: 'Mensalidades e cobranças do instrutor',
+          eyebrow: 'FINANCEIRO PESSOAL',
+          route: '/admin/perfil/faturas',
+          moduleId: 'profile',
+          glowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/faturas.png',
         ),
       if (canAccessAdminModule(user, 'sponsors'))
         _ModuleItem(
@@ -482,7 +495,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           moduleId: 'sponsors',
           glowColor: ClientConfig.primaryColor,
           lockedGlowColor: ClientConfig.primaryColor,
-          coverPath: 'assets/capas/fga_sponsors_cover.jpg',
+          coverPath: 'assets/patrocinios.png',
           isEnabled: _sponsorsEnabled,
         ),
       if (isPro) ...[
@@ -519,6 +532,8 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     final modules = allModules
         .where((m) => canAccessAdminModule(user, m.moduleId))
         .toList();
+    final showMetricsCarousel = canAccessAdminModule(user, 'finance') ||
+        canAccessAdminModule(user, 'metrics');
 
     // Quick Actions (Ações Rápidas)
     /*
@@ -555,12 +570,17 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           strokeWidth: 2.5,
           onRefresh: () async {
             try {
-              await Future.wait([
-                ref.refresh(fitflowCommandCenterStatsProvider.future),
-                ref.refresh(fitflowFinancialReportProvider.future),
+              final refreshes = <Future<void>>[
                 ref.refresh(fitflowPlatformPlanProvider.future),
                 _loadCTData(),
-              ]);
+              ];
+              if (showMetricsCarousel) {
+                refreshes.addAll([
+                  ref.refresh(fitflowCommandCenterStatsProvider.future),
+                  ref.refresh(fitflowFinancialReportProvider.future),
+                ]);
+              }
+              await Future.wait(refreshes);
             } catch (_) {}
           },
           child: CustomScrollView(
@@ -573,8 +593,13 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                   child: FlowCommandCenterHeader(
                     title: ClientConfig.appName,
                     glowColor: ClientConfig.primaryColor,
-                    onPlusTap: () => _showAddMenu(context),
-                    subtitleWidget: LayoutBuilder(
+                    onPlusTap: isInstructorUser(user) ||
+                            !canWriteAdminModule(user, 'members')
+                        ? null
+                        : () => _showAddMenu(context),
+                    subtitleWidget: isInstructorUser(user)
+                        ? null
+                        : LayoutBuilder(
                       builder: (context, constraints) {
                         final accent = planInfo.isPremium
                             ? const Color(0xFF10B981)
@@ -624,12 +649,13 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
                 ),
 
               // Seção de Telemetria/Métricas Principais (Carrossel Estratégico)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(top: 16.0),
-                  child: FitflowCommandCenterCarousel(),
+              if (showMetricsCarousel)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 16.0),
+                    child: FitflowCommandCenterCarousel(),
+                  ),
                 ),
-              ),
 
 
               // Grid de Módulos (Central de Comando)

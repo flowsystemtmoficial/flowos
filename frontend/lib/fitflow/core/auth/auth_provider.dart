@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_service.dart' show authStateProvider, authTokenProvider, currentUserProvider;
+import '../../../core/auth/auth_provider.dart' show userContextProvider;
+import '../../../core/widgets/admin_avatar_button.dart' show profileUpdateProvider;
 import '../network/error_handler.dart';
 import 'auth_service.dart';
 import '../analytics/fitflow_client_tracker.dart';
@@ -152,6 +154,8 @@ class AuthNotifier extends Notifier<AuthState> {
           email: (user['email'] as String?) ?? email,
           role: user['role'] as String?,
         );
+        ref.invalidate(userContextProvider);
+        ref.read(profileUpdateProvider.notifier).update((s) => s + 1);
         unawaited(
           FitflowClientTracker.instance.sendHeartbeat(user: user),
         );

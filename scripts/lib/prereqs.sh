@@ -28,6 +28,43 @@ check_prereqs() {
   return 0
 }
 
+# Dependências do Flutter desktop no Linux (pkg-config).
+check_linux_desktop_prereqs() {
+  if [ "$(uname -s)" != "Linux" ]; then
+    return 0
+  fi
+
+  command -v pkg-config >/dev/null 2>&1 || {
+    echo -e "${RED}pkg-config não encontrado. Instale com:${NC}"
+    echo -e "${CYAN}  sudo apt install pkg-config${NC}"
+    return 1
+  }
+
+  local -a required=(
+    "libsecret-1:libsecret-1-dev"
+    "gtk+-3.0:libgtk-3-dev"
+  )
+  local -a missing_apt=()
+
+  for entry in "${required[@]}"; do
+    local pkg="${entry%%:*}"
+    local apt_pkg="${entry##*:}"
+    if ! pkg-config --exists "$pkg" 2>/dev/null; then
+      missing_apt+=("$apt_pkg")
+    fi
+  done
+
+  if [ ${#missing_apt[@]} -eq 0 ]; then
+    return 0
+  fi
+
+  echo -e "${RED}Dependências Linux ausentes para build desktop:${NC}"
+  printf '  - %s\n' "${missing_apt[@]}"
+  echo -e "${CYAN}Instale com:${NC}"
+  echo -e "${CYAN}  sudo apt update && sudo apt install -y ${missing_apt[*]} clang cmake ninja-build pkg-config libgtk-3-dev${NC}"
+  return 1
+}
+
 check_api_reachable() {
   local url=$1
   curl -k -s -o /dev/null -w "%{http_code}" --connect-timeout 3 "$url" 2>/dev/null | grep -qE '^[23]'

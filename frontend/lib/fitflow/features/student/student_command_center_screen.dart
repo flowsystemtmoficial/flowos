@@ -92,11 +92,12 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
     try {
       await Future.wait([
         precacheImage(const AssetImage('assets/capas/fitflow_students.png'), context),
+        precacheImage(const AssetImage('assets/capas/fitflow_classes.png'), context),
         precacheImage(const AssetImage('assets/capas/Turmas e Horários.png'), context),
         precacheImage(const AssetImage('assets/capas/eventos.png'), context),
         precacheImage(const AssetImage('assets/capas/Loja.png'), context),
         precacheImage(const AssetImage('assets/capas/fitflow_perfil.jpeg'), context),
-        precacheImage(const AssetImage('assets/capas/Planos.png'), context),
+        precacheImage(const AssetImage('assets/capas/faturas.png'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -222,6 +223,14 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
 
     // Lista de Módulos Principais do Aluno
     final modules = [
+      _ModuleItem(
+        title: 'Turmas e Horários',
+        subtitle: 'Consulte a grade semanal e os horários das aulas do CT',
+        eyebrow: 'GRADE DE AULAS',
+        route: '/aluno/painel/turmas',
+        glowColor: ClientConfig.primaryColor,
+        coverPath: 'assets/capas/fitflow_classes.png',
+      ),
       if (platformPlan != 'basico') ...[
         _ModuleItem(
           title: 'Treinar & Frequência',
@@ -254,7 +263,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
         eyebrow: 'FINANCEIRO',
         route: '/aluno/perfil/faturas',
         glowColor: ClientConfig.primaryColor,
-        coverPath: 'assets/capas/Planos.png',
+        coverPath: 'assets/capas/faturas.png',
       ),
     ];
 
@@ -402,7 +411,8 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                     final mod = modules[index];
                     return TouchScaleEffect(
                       onTap: () {
-                        if (mod.route.startsWith('/aluno/painel/') || mod.route == '/aluno/perfil/faturas') {
+                        if (mod.route.startsWith('/aluno/painel/') ||
+                            mod.route == '/aluno/perfil/faturas') {
                           context.push(mod.route);
                         } else {
                           context.go(mod.route);
@@ -465,7 +475,8 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                                     color: Colors.transparent,
                                     child: InkWell(
                                       onTap: () {
-                                        if (mod.route.startsWith('/aluno/painel/') || mod.route == '/aluno/perfil/faturas') {
+                                        if (mod.route.startsWith('/aluno/painel/') ||
+                                            mod.route == '/aluno/perfil/faturas') {
                                           context.push(mod.route);
                                         } else {
                                           context.go(mod.route);

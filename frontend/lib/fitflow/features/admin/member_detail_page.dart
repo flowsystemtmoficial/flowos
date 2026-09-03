@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import 'member_form_page.dart';
 import 'admin_invoice_detail_page.dart';
 import 'package:go_router/go_router.dart';
@@ -70,91 +71,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           _error = e.toString().replaceAll('Exception: ', '');
           _isLoading = false;
         });
-      }
-    }
-  }
-
-  Future<void> _showCouponSelector() async {
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-
-      if (token == null) throw Exception('Sessão expirada.');
-
-      final coupons = await client.query('discountCoupons:listActiveByCT', {
-        'token': token,
-      });
-
-      if (!mounted) return;
-
-      if (coupons == null || coupons.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nenhum cupom disponível.')),
-        );
-        return;
-      }
-
-      final selectedCoupon = await showModalBottomSheet<dynamic>(
-        context: context,
-        useRootNavigator: true,
-        backgroundColor: const Color(0xFF09090B),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (context) => Container(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Selecionar Cupom de Desconto',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ...coupons.map(
-                (c) => Material(color: Colors.transparent, child: ListTile(
-                  title: Text(
-                    c['code'],
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    c['discountType'] == 'percentage'
-                        ? '${c['discountValue']}% de desconto'
-                        : 'R\$ ${c['discountValue']} de desconto',
-                    style: const TextStyle(color: Colors.white54),
-                  ),
-                  onTap: () =>
-                      context.pop(Map<String, dynamic>.from(c)),
-                )),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      if (selectedCoupon != null) {
-        if (mounted) setState(() => _isLoading = true);
-        await client.mutation('members:applyCouponToStudent', {
-          'token': token,
-          'studentId': widget.memberId,
-          'couponCode': selectedCoupon['code'],
-        });
-        if (mounted) _loadMemberData();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Erro: $e')));
-        setState(() => _isLoading = false);
       }
     }
   }
@@ -499,6 +415,28 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
   String _memberStatus() =>
       (_member?['status'] as String?)?.toLowerCase() ?? 'active';
 
+  bool _memberIsInstructor() {
+    final roles = _member?['roles'];
+    if (roles is! List) return false;
+    return roles.any((role) {
+      final normalized = role.toString().toLowerCase();
+      return normalized == 'instructor' ||
+          normalized == 'instrutor' ||
+          normalized == 'professor';
+    });
+  }
+
+  String? _displayCategoryName() {
+    final direct = _member?['categoryName']?.toString().trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+
+    final names = _member?['categoryNames'];
+    if (names is List && names.isNotEmpty) {
+      return names.map((name) => name.toString()).join(', ');
+    }
+    return null;
+  }
+
   bool get _isMembershipActive => _memberStatus() == 'active';
 
   Future<void> _setMembershipStatus({
@@ -686,6 +624,298 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         }
       }
     }
+  }
+
+  Future<void> _showMembershipActionsModal() async {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final membershipStatus = _memberStatus();
+    final isActive = membershipStatus == 'active';
+    final isSuspended = membershipStatus == 'suspended';
+    final isInactive = membershipStatus == 'inactive';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: const Color(0xFF09090B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.manage_accounts_outlined,
+                        color: Colors.redAccent,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Gerenciar membro',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54),
+                      onPressed: () => context.pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Escolha o que deseja fazer com ${_member?['name'] ?? 'este membro'}.',
+                  style: const TextStyle(color: Colors.white54, fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 20),
+                _buildMembershipActionTile(
+                  icon: Icons.pause_circle_outline_rounded,
+                  title: 'Pausar',
+                  subtitle: isSuspended
+                      ? 'Membro já está pausado'
+                      : 'Suspende cobranças temporariamente',
+                  color: Colors.blueGrey,
+                  enabled: isActive,
+                  onTap: () {
+                    context.pop();
+                    _pauseMembership();
+                  },
+                ),
+                const SizedBox(height: 10),
+                _buildMembershipActionTile(
+                  icon: Icons.person_off_outlined,
+                  title: 'Desativar',
+                  subtitle: isInactive
+                      ? 'Membro já está desativado'
+                      : 'Marca como inativo sem excluir o histórico',
+                  color: Colors.orangeAccent,
+                  enabled: !isInactive,
+                  onTap: () {
+                    context.pop();
+                    _deactivateMembership();
+                  },
+                ),
+                const SizedBox(height: 10),
+                _buildMembershipActionTile(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Excluir',
+                  subtitle: 'Remove o membro permanentemente',
+                  color: Colors.redAccent,
+                  onTap: () {
+                    context.pop();
+                    _deleteStudent();
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => context.pop(),
+                  child: Text(
+                    'Cancelar',
+                    style: TextStyle(color: primaryColor.withValues(alpha: 0.85)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showFinancialActionsModal() async {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: const Color(0xFF09090B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: primaryColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        color: primaryColor,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Nova cobrança',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54),
+                      onPressed: () => context.pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Escolha o tipo de cobrança que deseja gerar.',
+                  style: TextStyle(color: Colors.white54, fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 20),
+                _buildMembershipActionTile(
+                  icon: Icons.today_rounded,
+                  title: 'Gerar Diária',
+                  subtitle: 'Cobrança avulsa por dia de aula',
+                  color: primaryColor,
+                  onTap: () {
+                    context.pop();
+                    _showGenerateDailyDialog();
+                  },
+                ),
+                const SizedBox(height: 10),
+                _buildMembershipActionTile(
+                  icon: Icons.receipt_long_rounded,
+                  title: 'Gerar Fatura',
+                  subtitle: 'Cobrança manual com valor e vencimento',
+                  color: Colors.tealAccent,
+                  onTap: () {
+                    context.pop();
+                    _showGenerateInvoiceDialog();
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => context.pop(),
+                  child: Text(
+                    'Cancelar',
+                    style: TextStyle(color: primaryColor.withValues(alpha: 0.85)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMembershipActionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+    bool enabled = true,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(16),
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: color.withValues(alpha: 0.22)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: color.withValues(alpha: 0.7)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _resetPassword() async {
@@ -1608,7 +1838,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: _deleteStudent,
+            onPressed: _showMembershipActionsModal,
           ),
         ],
       ),
@@ -1631,9 +1861,8 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
             children: [
               _buildProfileCard(),
               const SizedBox(height: 24),
-              _buildActionButtons(),
-              const SizedBox(height: 24),
-              _buildFinancialSummary(),
+              if (canViewMemberBilling(ref.watch(authNotifierProvider).currentUser))
+                _buildFinancialSummary(),
             ],
           ),
         ),
@@ -1653,7 +1882,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
         ? whatsapp
         : phone;
     final planName = _member?['planName'] as String?;
-    final categoryName = _member?['categoryName'] as String?;
+    final categoryName = _displayCategoryName();
     final birthDate = _member?['birthDate'] as String?;
     final memberPaymentStatus = _member?['paymentStatus'];
     final membershipStatus = _memberStatus();
@@ -1865,6 +2094,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                       ),
                     ),
                   ),
+                  if (canViewMemberBilling(ref.watch(authNotifierProvider).currentUser)) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -1949,6 +2179,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                       ),
                     ),
                   ],
+                  ],
                 ],
               ),
             ],
@@ -1961,6 +2192,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
           username: username,
           birthDate: formattedBirthDate,
           categoryName: categoryName,
+          categoryTitle: _memberIsInstructor() ? 'Turmas que ministra' : 'Turma',
           planName: planName,
           partnershipApprovalStatus: partnershipApprovalStatus,
         ),
@@ -2112,6 +2344,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     String? username,
     String? birthDate,
     String? categoryName,
+    String categoryTitle = 'Turma',
     String? planName,
     String? partnershipApprovalStatus,
   }) {
@@ -2190,7 +2423,7 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                   width: cardWidth,
                   child: _buildInfoCard(
                     icon: Icons.groups_outlined,
-                    title: 'Turma',
+                    title: categoryTitle,
                     value: categoryName,
                     emptyText: 'Sem turma',
                   ),
@@ -2229,172 +2462,6 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
     );
   }
 
-  Widget _buildActionButtons() {
-    final partnershipApprovalStatus =
-        _member?['partnershipApprovalStatus'] as String?;
-    final isPartnershipApproved = partnershipApprovalStatus == 'approved';
-    final isPartnershipPending = partnershipApprovalStatus == 'pending';
-    final isMembershipActive = _isMembershipActive;
-    final primaryColor = Theme.of(context).colorScheme.primary;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'Ações Rápidas',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-        GlassContainer(
-          borderRadius: BorderRadius.circular(20),
-          blurSigma: 8,
-          mobileWebBgColor: const Color(0xFF0F1115),
-          nativeBgColor: const Color(0xFF0F1115).withOpacity(0.3),
-          border: Border.all(
-            color: Colors.white.withOpacity(0.06),
-            width: 1,
-          ),
-          padding: const EdgeInsets.all(12),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                _buildActionButton(
-                  label: 'Gerar Diária',
-                  icon: Icons.today_rounded,
-                  onTap: _showGenerateDailyDialog,
-                  color: primaryColor,
-                ),
-                const SizedBox(width: 8),
-                _buildActionButton(
-                  label: 'Senha',
-                  icon: Icons.lock_outline_rounded,
-                  onTap: _resetPassword,
-                ),
-                const SizedBox(width: 8),
-                _buildActionButton(
-                  label: 'Cupom',
-                  icon: Icons.confirmation_number_outlined,
-                  onTap: _showCouponSelector,
-                ),
-                if (isMembershipActive) ...[
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Pausar',
-                    icon: Icons.pause_circle_outline_rounded,
-                    onTap: _pauseMembership,
-                    color: Colors.blueGrey,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Desativar',
-                    icon: Icons.person_off_outlined,
-                    onTap: _deactivateMembership,
-                    color: Colors.redAccent,
-                  ),
-                ] else ...[
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Reativar',
-                    icon: Icons.play_circle_outline_rounded,
-                    onTap: _reactivateMembership,
-                    color: Colors.greenAccent,
-                  ),
-                ],
-                if (isPartnershipPending) ...[
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Aprovar Parceria',
-                    icon: Icons.check_circle_outline_rounded,
-                    onTap: _approvePartnership,
-                    color: Colors.greenAccent,
-                  ),
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Rejeitar Parceria',
-                    icon: Icons.cancel_outlined,
-                    onTap: _removePartnership,
-                    color: Colors.redAccent,
-                  ),
-                ] else if (isPartnershipApproved) ...[
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Remover Parceria',
-                    icon: Icons.heart_broken_outlined,
-                    onTap: _removePartnership,
-                    color: Colors.redAccent,
-                  ),
-                ] else ...[
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    label: 'Tornar Parceria',
-                    icon: Icons.handshake_outlined,
-                    onTap: _convertToPartnership,
-                    color: const Color(0xFFA78BFA),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActionButton({
-    required String label,
-    required IconData icon,
-    required VoidCallback onTap,
-    Color? color,
-  }) {
-    final effectiveColor = color ?? Colors.white70;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            color: color != null
-                ? color.withValues(alpha: 0.08)
-                : Colors.white.withValues(alpha: 0.03),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: color != null
-                  ? color.withValues(alpha: 0.25)
-                  : Colors.white.withValues(alpha: 0.06),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: effectiveColor, size: 16),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: effectiveColor,
-                  fontSize: 12,
-                  fontWeight: color != null ? FontWeight.bold : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildFinancialSummary() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2421,10 +2488,10 @@ class _MemberDetailPageState extends ConsumerState<MemberDetailPage> {
                   color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.add, color: Theme.of(context).colorScheme.primary, size: 18),
+                child: Icon(Icons.more_vert, color: Theme.of(context).colorScheme.primary, size: 18),
               ),
-              onPressed: _showGenerateInvoiceDialog,
-              tooltip: 'Gerar Fatura Manual',
+              onPressed: _showFinancialActionsModal,
+              tooltip: 'Gerar cobrança',
             ),
           ],
         ),

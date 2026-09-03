@@ -104,6 +104,9 @@ import '../../features/dashboard/presentation/flowos_product_test_environment_sc
 import '../../features/dashboard/presentation/flowos_fitflow_error_logs_screen.dart';
 import '../../features/dashboard/presentation/flowos_fitflow_error_log_detail_screen.dart';
 import '../../features/dashboard/presentation/flowos_fitflow_app_clients_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_cts_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_ct_detail_screen.dart';
+import '../../features/dashboard/presentation/flowos_fitflow_new_ct_wizard_screen.dart';
 import '../../features/dashboard/presentation/flowos_image_library_screen.dart';
 import '../../features/dashboard/presentation/flowos_pricing_calculator_screen.dart';
 import '../../features/planning/presentation/planning_objective_details_screen.dart';
@@ -1050,6 +1053,46 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
           GoRoute(
+            path: '/admin/products/:id/cts',
+            name: 'admin_product_cts',
+            builder: (context, state) {
+              final productData = state.extra as Map<String, dynamic>?;
+              final productId = state.pathParameters['id'] ?? '';
+              return FlowOSFitflowCtsScreen(
+                productId: productId,
+                productData: productData,
+              );
+            },
+            routes: [
+              GoRoute(
+                path: 'new',
+                name: 'admin_product_ct_new',
+                builder: (context, state) {
+                  final productData = state.extra as Map<String, dynamic>?;
+                  final productId = state.pathParameters['id'] ?? '';
+                  return FlowOSFitflowNewCtWizardScreen(
+                    productId: productId,
+                    productData: productData,
+                  );
+                },
+              ),
+              GoRoute(
+                path: ':orgId',
+                name: 'admin_product_ct_detail',
+                builder: (context, state) {
+                  final productData = state.extra as Map<String, dynamic>?;
+                  final productId = state.pathParameters['id'] ?? '';
+                  final orgId = state.pathParameters['orgId'] ?? '';
+                  return FlowOSFitflowCtDetailScreen(
+                    productId: productId,
+                    organizationId: orgId,
+                    productData: productData,
+                  );
+                },
+              ),
+            ],
+          ),
+          GoRoute(
             path: '/admin/products/:id/error-logs/:logId',
             name: 'admin_product_error_log_detail',
             builder: (context, state) {
@@ -1076,6 +1119,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final productData = state.extra as Map<String, dynamic>?;
               final productId = state.pathParameters['id'] ?? '';
+              if (productId == 'fitflow') {
+                return FlowOSFitflowCtsScreen(
+                  productId: productId,
+                  productData: productData,
+                );
+              }
               return FlowOSProductUsersScreen(
                 productId: productId,
                 productData: productData,

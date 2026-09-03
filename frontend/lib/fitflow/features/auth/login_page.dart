@@ -7,8 +7,12 @@ import '../../core/widgets/fitflow_background_video.dart';
 import '../../core/config/client_config.dart';
 import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
+import '../../core/network/error_handler.dart';
 import '../shared/widgets/pwa_install_banner.dart';
+import 'widgets/login_arena_background.dart';
+import 'widgets/login_creative_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 /// Largura mínima para exibir o layout web (split-screen).
 const double _kWebBreakpoint = 800.0;
@@ -34,6 +38,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   int _loginStep = 1;
   bool _isCheckingEmail = false;
   List<dynamic> _accounts = [];
+  String? _loginErrorMessage;
 
   FitflowBranding get _branding => ref.watch(fitflowBrandingProvider);
   Color get _primaryColor => _branding.primaryColor;
@@ -74,6 +79,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return FitflowBackgroundVideo(
       key: ValueKey(_branding.loginVideoUrl ?? 'default-login-video'),
       networkUrl: _branding.loginVideoUrl,
+    );
+  }
+
+  /// Escurece o vídeo para melhorar contraste do texto e dos efeitos da arena.
+  Widget _buildVideoDarkOverlay() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.68),
+            Colors.black.withValues(alpha: 0.52),
+            Colors.black.withValues(alpha: 0.74),
+          ],
+        ),
+      ),
     );
   }
 
@@ -143,6 +165,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+    _clearLoginError();
 
     final authProvider = ref.read(authNotifierProvider.notifier);
     final result = await authProvider.login(
@@ -166,6 +189,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Future<void> _handleCombinedLogin() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+    _clearLoginError();
 
     final identifier = _emailController.text.trim();
     final subdomain = _effectiveSubdomain;
@@ -232,27 +256,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  void _showErrorSnackBar(String message) {
+  void _showLoginError(String message) {
+    final friendly = ErrorHandler.getFriendlyMessage(message);
+    setState(() => _loginErrorMessage = friendly);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        behavior: SnackBarBehavior.fixed,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline, color: Colors.white),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        padding: EdgeInsets.zero,
+        content: LoginErrorBanner(
+          message: friendly,
+          accentColor: const Color(0xFFFF6B6B),
+          onDismiss: () {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            if (mounted) setState(() => _loginErrorMessage = null);
+          },
         ),
-        backgroundColor: Colors.redAccent.shade700,
+        duration: const Duration(seconds: 5),
       ),
     );
+  }
+
+  void _clearLoginError() {
+    if (_loginErrorMessage != null) {
+      setState(() => _loginErrorMessage = null);
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    _showLoginError(message);
   }
 
   void _openRegisterPage() {
@@ -263,101 +298,69 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget _buildWelcomeView() {
     return SafeArea(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Seção Superior (Logo e Slogan minimalistas)
-          Padding(
-            padding: const EdgeInsets.only(top: 80.0),
-            child: Column(
-              children: [
-                _buildBrandLogo(
-                  height: 60,
-                  nameFallback: true,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'sua jornada começa aqui',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w300,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 56),
+          Center(
+            child: LoginLogoHalo(
+              accentColor: _primaryColor,
+              child: SizedBox(
+                width: 88,
+                height: 88,
+                child: _buildBrandLogo(fit: BoxFit.contain),
+              ),
             ),
           ),
-          
+          const SizedBox(height: 28),
+          LoginRotatingTagline(accentColor: _primaryColor),
+          const SizedBox(height: 20),
+          LoginStatStrip(accentColor: _primaryColor),
           const Spacer(),
-          
-          // Seção Inferior (Botões)
+          if (_isCtContext)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: _primaryColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    _branding.appName.toUpperCase(),
+                    style: GoogleFonts.outfit(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.6,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Botão Laranja ("Abrir conta")
-                SizedBox(
-                  height: 56,
-                  child: HapticFeedbackWrapper(
-                    onTap: _openRegisterPage,
-                    type: HapticType.medium,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: _primaryColor,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _primaryColor.withValues(alpha: 0.3),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'Abrir conta',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ),
+                LoginCreativeButton(
+                  label: 'Abrir conta',
+                  accentColor: _primaryColor,
+                  onTap: _openRegisterPage,
                 ),
-                const SizedBox(height: 16),
-                // Botão Contornado ("Já tenho conta")
-                SizedBox(
-                  height: 56,
-                  child: HapticFeedbackWrapper(
-                    onTap: () {
-                      setState(() {
-                        _showLoginForm = true;
-                        _loginStep = 1;
-                      });
-                    },
-                    type: HapticType.selection,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.white, width: 1.2),
-                        color: Colors.black.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'Já tenho conta',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 14),
+                LoginCreativeButton(
+                  label: 'Já tenho conta',
+                  accentColor: _primaryColor,
+                  filled: false,
+                  haptic: HapticType.selection,
+                  onTap: () {
+                    setState(() {
+                      _showLoginForm = true;
+                      _loginStep = 1;
+                    });
+                  },
                 ),
               ],
             ),
@@ -1293,38 +1296,51 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Widget _buildLoginBottomCard(AuthState authProvider, Size size) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.only(
-        left: 24.0,
-        right: 24.0,
-        top: 16.0,
-        bottom: 24.0,
-      ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C1C1E),
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
+    return LoginGlassSheet(
+      accentColor: _primaryColor,
+      child: Padding(
+        padding: const EdgeInsets.only(
+          left: 24.0,
+          right: 24.0,
+          top: 12.0,
+          bottom: 24.0,
         ),
-      ),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildCardHeader(),
-                const SizedBox(height: 32),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                  child: _buildActiveLoginStep(authProvider),
-                ),
-              ],
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  _buildCardHeader(),
+                  if (_loginErrorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    LoginErrorBanner(
+                      message: _loginErrorMessage!,
+                      accentColor: const Color(0xFFFF6B6B),
+                      onDismiss: _clearLoginError,
+                    ),
+                  ],
+                  const SizedBox(height: 28),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeInOut,
+                    child: _buildActiveLoginStep(authProvider),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1343,40 +1359,41 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Vídeo de fundo
           _buildBackgroundVideo(),
-          // Overlay escuro gradiente
+          Positioned.fill(child: _buildVideoDarkOverlay()),
+          LoginArenaBackground(accentColor: _primaryColor),
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.black.withValues(alpha: 0.55),
-                  Colors.black.withValues(alpha: 0.25),
-                  Colors.black.withValues(alpha: 0.65),
+                  Colors.black.withValues(alpha: 0.18),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.28),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
             ),
           ),
-          // Conteúdo sobreposto
           Padding(
             padding: const EdgeInsets.all(48.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Logo
                 Row(
                   children: [
-                    SizedBox(
-                      width: 60,
-                      height: 60,
-                      child: _buildBrandLogo(fit: BoxFit.contain),
+                    LoginLogoHalo(
+                      accentColor: _primaryColor,
+                      child: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: _buildBrandLogo(fit: BoxFit.contain),
+                      ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 14),
                     Text(
                       _branding.appName.toUpperCase(),
-                      style: const TextStyle(
+                      style: GoogleFonts.outfit(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1386,40 +1403,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ],
                 ),
                 const Spacer(),
-                // Título e subtítulo
-                const Text(
+                Text(
                   'ÁREA DO\nMEMBRO',
-                  style: TextStyle(
+                  style: GoogleFonts.outfit(
                     color: Colors.white,
                     fontSize: 52,
                     fontWeight: FontWeight.w900,
-                    height: 1.1,
-                    letterSpacing: 1.5,
+                    height: 1.05,
+                    letterSpacing: 1.2,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  width: 60,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _primaryColor,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Acompanhe seus treinos e mensalidades no seu CT.',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w300,
-                    height: 1.5,
-                  ),
-                ),
+                const SizedBox(height: 16),
+                LoginRotatingTagline(accentColor: _primaryColor),
+                const SizedBox(height: 28),
+                LoginStatStrip(accentColor: _primaryColor),
                 const SizedBox(height: 48),
                 Text(
                   'DESENVOLVIDO POR FGA',
-                  style: TextStyle(
+                  style: GoogleFonts.inter(
                     color: Colors.white.withValues(alpha: 0.35),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -1439,7 +1440,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Expanded(
       flex: 45,
       child: Container(
-        color: const Color(0xFF0F0F0F),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF121214),
+              Color(0xFF0A0A0C),
+            ],
+          ),
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -1487,6 +1497,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                       ),
                       const SizedBox(height: 40),
+                      if (_loginErrorMessage != null) ...[
+                        LoginErrorBanner(
+                          message: _loginErrorMessage!,
+                          accentColor: const Color(0xFFFF6B6B),
+                          onDismiss: _clearLoginError,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
                       // Conteúdo dos passos
                       AnimatedSize(
                         duration: const Duration(milliseconds: 250),
@@ -1592,14 +1610,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       body: Stack(
         children: [
           Positioned.fill(child: _buildBackgroundVideo()),
+          Positioned.fill(child: _buildVideoDarkOverlay()),
+          Positioned.fill(
+            child: LoginArenaBackground(accentColor: _primaryColor),
+          ),
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Colors.black.withValues(alpha: 0.4),
+                    Colors.black.withValues(alpha: 0.12),
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.6),
+                    Colors.black.withValues(alpha: 0.22),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,

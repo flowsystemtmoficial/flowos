@@ -76,12 +76,20 @@ class ConvexClient {
         );
         try {
           final errorBody = jsonDecode(response.body);
-          final msg = errorBody['errorMessage'] ?? errorBody['message'] ?? errorBody['error'] ?? 'Failed to execute $type: $path';
-          throw Exception(msg);
-        } catch (e) {
-          if (e is Exception && e.toString().contains('Failed to execute')) rethrow;
-          throw Exception('Failed to execute $type: $path. Body: ${response.body}');
+          if (errorBody is Map) {
+            final msg = errorBody['errorMessage'] ??
+                errorBody['message'] ??
+                errorBody['error'];
+            if (msg != null && msg.toString().trim().isNotEmpty) {
+              throw Exception(msg.toString().trim());
+            }
+          }
+        } on Exception {
+          rethrow;
+        } catch (_) {
+          // JSON inválido — cai no erro genérico abaixo.
         }
+        throw Exception('Failed to execute $type: $path. Body: ${response.body}');
       }
 
       final data = jsonDecode(response.body);

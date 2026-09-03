@@ -640,6 +640,7 @@ class AuthNotifier extends StateNotifier<bool> {
       case 'grillflow':  globalPrefix = 'grill_'; break;
       case 'tracker':    globalPrefix = 'tracker_'; break;
       case 'flowos':     globalPrefix = 'admin_'; break;
+      case 'fitflow':    globalPrefix = 'fitflow_'; break;
       default:           globalPrefix = 'barber_'; break;
     }
     final userPrefix = '${globalPrefix}${email}_';

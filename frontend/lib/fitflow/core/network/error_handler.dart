@@ -1,4 +1,72 @@
 class ErrorHandler {
+  static String extractMessage(dynamic error) {
+    final raw = error.toString().replaceAll('Exception: ', '').trim();
+    final jsonMatch = RegExp(
+      r'"errorMessage"\s*:\s*"([^"\\]+)"',
+    ).firstMatch(raw);
+    if (jsonMatch != null) {
+      return jsonMatch.group(1)!.trim();
+    }
+    return getFriendlyMessage(error);
+  }
+
+  static String getFriendlyMessage(dynamic error) {
+    final rawError = extractRawMessage(error);
+    if (isNetworkError(error) || isNetworkError(rawError)) {
+      return 'Sem conexão com a internet. Verifique sua conexão e tente novamente.';
+    }
+
+    final lowerError = rawError.toLowerCase();
+
+    if (lowerError.contains('email ou senha incorretos') ||
+        lowerError.contains('senha incorreta') ||
+        lowerError.contains('invalid credentials')) {
+      final attemptMatch = RegExp(
+        r'tentativa (\d+) de (\d+)',
+        caseSensitive: false,
+      ).firstMatch(lowerError);
+      if (attemptMatch != null) {
+        final current = attemptMatch.group(1);
+        final total = attemptMatch.group(2);
+        return 'Senha incorreta. Tentativa $current de $total.';
+      }
+      return 'E-mail/usuário ou senha incorretos. Confira os dados e tente novamente.';
+    }
+
+    if (lowerError.contains('usuário não encontrado') ||
+        lowerError.contains('não cadastrado')) {
+      return 'E-mail não cadastrado. Verifique o e-mail informado ou crie uma conta.';
+    }
+
+    if (lowerError.contains('não possui permissão') ||
+        lowerError.contains('organização não encontrada')) {
+      return rawError;
+    }
+
+    if (lowerError.contains('muitas tentativas falhas') ||
+        lowerError.contains('bloqueada')) {
+      return 'Muitas tentativas incorretas. Sua conta foi temporariamente bloqueada por 15 minutos.';
+    }
+
+    if (lowerError.contains('failed to execute') ||
+        lowerError.contains('error executing')) {
+      return 'Não foi possível concluir a operação. Tente novamente em instantes.';
+    }
+
+    return rawError;
+  }
+
+  static String extractRawMessage(dynamic error) {
+    var raw = error.toString().replaceAll('Exception: ', '').trim();
+    final jsonMatch = RegExp(
+      r'"errorMessage"\s*:\s*"([^"\\]+)"',
+    ).firstMatch(raw);
+    if (jsonMatch != null) {
+      raw = jsonMatch.group(1)!.trim();
+    }
+    return raw;
+  }
+
   static bool isNetworkError(dynamic error) {
     final errorStr = error.toString().toLowerCase();
     return errorStr.contains('socketexception') ||
@@ -13,38 +81,5 @@ class ErrorHandler {
         errorStr.contains('connection abort') ||
         errorStr.contains('timeoutexception') ||
         errorStr.contains('timed out');
-  }
-
-  static String getFriendlyMessage(dynamic error) {
-    if (isNetworkError(error)) {
-      return 'Sem conexão com a internet. Verifique sua conexão e tente novamente.';
-    }
-
-    final rawError = error.toString().replaceAll('Exception: ', '').trim();
-    final lowerError = rawError.toLowerCase();
-
-    if (lowerError.contains('senha incorreta')) {
-      final attemptMatch = RegExp(
-        r'tentativa (\d+) de (\d+)',
-        caseSensitive: false,
-      ).firstMatch(lowerError);
-      if (attemptMatch != null) {
-        final current = attemptMatch.group(1);
-        final total = attemptMatch.group(2);
-        return 'Senha incorreta. Por favor, tente novamente (Tentativa $current de $total).';
-      }
-      return 'Senha incorreta. Por favor, verifique seus dados e tente novamente.';
-    }
-
-    if (lowerError.contains('usuário não encontrado')) {
-      return 'E-mail não cadastrado. Verifique o e-mail informado ou crie uma conta.';
-    }
-
-    if (lowerError.contains('muitas tentativas falhas') ||
-        lowerError.contains('bloqueada')) {
-      return 'Muitas tentativas incorretas. Sua conta foi temporariamente bloqueada por 15 minutos.';
-    }
-
-    return rawError;
   }
 }

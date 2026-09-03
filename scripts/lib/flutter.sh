@@ -243,10 +243,13 @@ choose_desktop_platform() {
     esac
   fi
 
-  echo -e "\n${BG_CYAN}${BOLD}     Plataforma Desktop     ${NC}\n"
-  echo -e "  ${CYAN}[1]${NC} 🐧 Linux (.AppImage bundle)"
-  echo -e "  ${CYAN}[2]${NC} 🪟 Windows (.exe)"
-  echo -e "  ${RED}[0]${NC} ❌ Cancelar\n"
+  # UI vai para stderr: o resultado (linux/windows) é capturado via $(...).
+  {
+    echo -e "\n${BG_CYAN}${BOLD}     Plataforma Desktop     ${NC}\n"
+    echo -e "  ${CYAN}[1]${NC} 🐧 Linux (.AppImage bundle)"
+    echo -e "  ${CYAN}[2]${NC} 🪟 Windows (.exe)"
+    echo -e "  ${RED}[0]${NC} ❌ Cancelar\n"
+  } >&2
   local platform_opt
   platform_opt=$(read_menu_option "👉 Opção [0-2]: ")
 
@@ -255,7 +258,7 @@ choose_desktop_platform() {
     2) echo windows ;;
     0|"") return 1 ;;
     *)
-      echo -e "${RED}Opção inválida.${NC}"
+      echo -e "${RED}Opção inválida.${NC}" >&2
       return 1
       ;;
   esac
@@ -272,6 +275,7 @@ validate_desktop_platform() {
         echo -e "${YELLOW}Build Linux funciona melhor em um host Linux.${NC}"
         confirm "Continuar mesmo assim?" "n" || return 1
       fi
+      check_linux_desktop_prereqs || return 1
       ;;
     windows)
       if [[ "$os" != MINGW* ]] && [[ "$os" != *NT* ]] && [[ "$os" != *Windows* ]]; then

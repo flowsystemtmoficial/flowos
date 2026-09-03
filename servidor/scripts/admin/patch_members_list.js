@@ -49,9 +49,9 @@ const newBlock = `  // members:listByCTPaginated
     let paramIdx = 2;
 
     if (roleFilter === 'student') {
-      conditions.push(\`(roles && ARRAY['student','aluno']::varchar[])\`);
+      conditions.push(\`(roles::text[] && ARRAY['student','aluno']::text[])\`);
     } else if (roleFilter === 'instructor') {
-      conditions.push(\`(roles && ARRAY['instructor','instrutor','professor']::varchar[])\`);
+      conditions.push(\`(roles::text[] && ARRAY['instructor','instrutor','professor']::text[])\`);
     } else if (roleFilter === 'admin') {
       conditions.push(\`'admin' = ANY(roles)\`);
     }

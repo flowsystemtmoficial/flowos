@@ -60,6 +60,15 @@ model Organization {
   mercadopagoAccessToken  String?  @map("mercadopago_access_token") @db.VarChar(512)
   mercadopagoPublicKey    String?  @map("mercadopago_public_key") @db.VarChar(255)
 
+  lifecycleStatus         String   @default("active") @map("lifecycle_status") @db.VarChar(20)
+  contractedMonthlyCents  Int      @default(0) @map("contracted_monthly_cents")
+  setupFeeCents           Int      @default(0) @map("setup_fee_cents")
+  billingDay              Int      @default(10) @map("billing_day")
+  adhesionPaidAt          DateTime? @map("adhesion_paid_at") @db.Timestamptz
+  pilotEndsAt             DateTime? @map("pilot_ends_at") @db.Date
+  lifecycleNotes          String?  @map("lifecycle_notes") @db.Text
+  closedAt                DateTime? @map("closed_at") @db.Timestamptz
+
   users        User[]
   members      Member[]
   plans        FitPlan[]

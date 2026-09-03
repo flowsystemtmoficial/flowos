@@ -4,17 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 import '../../core/widgets/animated_background.dart';
 
 class ClassesListPage extends ConsumerStatefulWidget {
   final bool isTab;
   final bool initialWeeklyView;
+  final bool readOnly;
+  final String detailRoute;
 
   const ClassesListPage({
     super.key,
     this.isTab = false,
     this.initialWeeklyView = true,
+    this.readOnly = false,
+    this.detailRoute = '/admin/academia/turmas/detalhe',
   });
 
   @override
@@ -94,6 +99,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
   }
 
   void _navigateToClassForm([Map<String, dynamic>? category]) async {
+    if (widget.readOnly) return;
     final result = await context.push<bool>('/admin/academia/turmas/formulario', extra: category);
 
     if (result == true) {
@@ -102,11 +108,17 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
   }
 
   void _navigateToClassDetail(Map<String, dynamic> item) async {
-    await context.push('/admin/academia/turmas/detalhe', extra: item);
-    unawaited(loadAllData()); // Refresh on back in case of edits
+    await context.push(widget.detailRoute, extra: item);
+    if (!widget.readOnly) {
+      unawaited(loadAllData());
+    }
   }
 
   void _showClassOptions(Map<String, dynamic> item) {
+    if (widget.readOnly) {
+      _navigateToClassDetail(item);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF09090B),
@@ -143,6 +155,7 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
                   context.push('/admin/academia/turmas/presenca', extra: item);
                 },
               )),
+              if (canWriteAdminModule(ref.read(authNotifierProvider).currentUser, 'classes'))
               Material(color: Colors.transparent, child: ListTile(
                 leading: const Icon(Icons.edit_outlined, color: Colors.orangeAccent),
                 title: const Text('Editar Turma', style: TextStyle(color: Colors.white)),
@@ -244,10 +257,11 @@ class ClassesListPageState extends ConsumerState<ClassesListPage> {
             tooltip: _isWeeklyView ? 'Visualização em Grid' : 'Visualização Semanal',
             onPressed: () => setState(() => _isWeeklyView = !_isWeeklyView),
           ),
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
-            onPressed: () => _navigateToClassForm(),
-          ),
+          if (!widget.readOnly)
+            IconButton(
+              icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+              onPressed: () => _navigateToClassForm(),
+            ),
         ],
       ),
       body: AnimatedBackground(

@@ -25,11 +25,15 @@ export const ADMIN_NODE_SCRIPTS = {
   'migrate_imeis_to_traccar.js': { restartApi: false },
   'migrate_john_sponsors_from_convex_backup.cjs': { restartApi: false },
   'patch_sponsors_public_api.cjs': { restartApi: true },
+  'patch_opem_register_athlete.js': { restartApi: true },
+  'patch_update_registration_birthdate.js': { restartApi: true },
 };
 
 export const ADMIN_SQL_FILES = {
   'migrate_opem_members.sql': { database: 'db_fitflow' },
   'cleanup_opem_john_members.sql': { database: 'db_fitflow' },
+  'restore_john_members_francisco_joao.sql': { database: 'db_fitflow' },
+  'restore_john_members_finance_francisco_joao.sql': { database: 'db_fitflow' },
   'migrate_john_sponsors.sql': { database: 'db_fitflow' },
   'migrate_john_sponsors_data.sql': { database: 'db_fitflow' },
 };

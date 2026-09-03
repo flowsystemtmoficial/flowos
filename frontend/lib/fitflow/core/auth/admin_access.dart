@@ -1,8 +1,26 @@
+const instructorModules = [
+  'members',
+  'classes',
+  'events',
+  'profile',
+  'notifications',
+];
+
 List<String>? adminModulesFromUser(Map<String, dynamic>? user) {
   final raw = user?['adminModules'];
-  if (raw == null) return null;
-  if (raw is List) return raw.map((e) => e.toString()).toList();
+  if (raw is List && raw.isNotEmpty) {
+    return raw.map((e) => e.toString()).toList();
+  }
+  if (isInstructorUser(user)) {
+    return List<String>.from(instructorModules);
+  }
   return null;
+}
+
+bool isInstructorUser(Map<String, dynamic>? user) {
+  if (user == null) return false;
+  final role = user['role']?.toString().toLowerCase();
+  return role == 'instructor' || role == 'instrutor' || role == 'professor';
 }
 
 bool hasRestrictedAdminAccess(Map<String, dynamic>? user) {
@@ -12,16 +30,36 @@ bool hasRestrictedAdminAccess(Map<String, dynamic>? user) {
 
 bool canAccessAdminModule(Map<String, dynamic>? user, String moduleId) {
   if (user == null) return false;
+  if (isStudentPortalUser(user)) return false;
   final role = user['role']?.toString().toLowerCase();
   if (role == 'admin' || role == 'owner') return true;
 
   final modules = adminModulesFromUser(user);
   if (modules == null || modules.isEmpty) {
-    return role != 'instructor';
+    return !isInstructorUser(user);
   }
 
   return modules.contains(moduleId) || modules.contains('*');
 }
+
+bool canWriteAdminModule(Map<String, dynamic>? user, String moduleId) {
+  if (user == null) return false;
+  final role = user['role']?.toString().toLowerCase();
+  if (role == 'admin' || role == 'owner') return true;
+  if (isInstructorUser(user) || hasRestrictedAdminAccess(user)) {
+    return false;
+  }
+  return canAccessAdminModule(user, moduleId);
+}
+
+bool canViewMemberBilling(Map<String, dynamic>? user) {
+  if (user == null) return false;
+  final role = user['role']?.toString().toLowerCase();
+  if (role == 'admin' || role == 'owner') return true;
+  return !isInstructorUser(user) && !hasRestrictedAdminAccess(user);
+}
+
+bool canWriteEvents(Map<String, dynamic>? user) => canWriteAdminModule(user, 'events');
 
 String? resolveAdminRouteModule(String location) {
   if (location.startsWith('/admin/academia/eventos')) return 'events';
@@ -42,10 +80,62 @@ String? resolveAdminRouteModule(String location) {
 }
 
 String defaultAdminHomeForUser(Map<String, dynamic>? user) {
-  if (hasRestrictedAdminAccess(user)) {
-    return '/admin/academia/eventos';
-  }
   return '/admin/painel';
+}
+
+String membersListRouteForUser(Map<String, dynamic>? user) {
+  if (isInstructorUser(user)) {
+    return '/admin/academia/membros/lista/aluno';
+  }
+  return '/admin/academia/membros/lista/todos';
+}
+
+String? redirectInstructorMembersRoute(
+  Map<String, dynamic>? user,
+  String location,
+) {
+  if (!isInstructorUser(user)) return null;
+
+  const studentList = '/admin/academia/membros/lista/aluno';
+
+  if (location.startsWith('/admin/academia/membros/formulario') ||
+      location.startsWith('/admin/academia/membros/fatura')) {
+    return '/admin/painel';
+  }
+
+  if (location == '/admin/academia/membros' ||
+      location == '/admin/academia/membros/lista/todos' ||
+      location == '/admin/academia/membros/lista/instrutor' ||
+      location == '/admin/academia/membros/lista/admin') {
+    return studentList;
+  }
+
+  return null;
+}
+
+String? redirectInstructorProfileRoute(
+  Map<String, dynamic>? user,
+  String location,
+) {
+  if (!isInstructorUser(user)) return null;
+  if (!location.startsWith('/admin/perfil')) return null;
+
+  const allowed = {
+    '/admin/perfil',
+    '/admin/perfil/configuracoes',
+    '/admin/perfil/preferencias',
+    '/admin/perfil/sobre',
+    '/admin/perfil/faturas',
+    '/admin/perfil/configuracoes/alterar-senha',
+  };
+
+  if (allowed.contains(location)) return null;
+
+  if (location.startsWith('/admin/perfil/')) {
+    return '/admin/perfil/configuracoes';
+  }
+
+  return null;
 }
 
 bool isStudentPortalUser(Map<String, dynamic>? user, {bool viewingAsStudent = false}) {

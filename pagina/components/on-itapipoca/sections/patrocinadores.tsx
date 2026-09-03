@@ -6,6 +6,8 @@ import { Reveal, TiltCard, SpotlightArea } from "@/components/on-itapipoca/motio
 import { patrocinadores, contato } from "@/app/on-itapipoca/data/event";
 
 export function Patrocinadores() {
+  if (patrocinadores.length === 0) return null;
+
   return (
     <section id="patrocinadores" className="relative bg-ink py-28 sm:py-36">
       <div className="mx-auto max-w-6xl px-6">
@@ -13,7 +15,7 @@ export function Patrocinadores() {
           <p className="mb-4 text-xs tracking-[0.35em] text-blood uppercase">09 — Patrocínio</p>
           <h2 className="font-display text-5xl leading-[0.95] sm:text-7xl">Quem banca o tatame</h2>
           <p className="mt-5 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Marcas que sustentam a competição, os atletas e a estrutura dos dois dias de evento.
+            Marcas que sustentam a competição, os atletas e a estrutura do evento.
           </p>
         </Reveal>
 

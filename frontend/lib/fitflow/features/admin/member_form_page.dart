@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -44,14 +45,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     return _usernameControllerInstance!;
   }
 
-  String? _selectedCategory;
   String? _selectedPlan;
   String? _selectedRole = 'student';
   bool _createAppAccess = true;
   bool _isPartnership = false;
+  final Set<String> _selectedStudentCategories = {};
+  final Set<String> _selectedInstructorCategories = {};
 
   bool get _isInstructor => _selectedRole == 'instructor';
-  int get _lastStepIndex => _isInstructor ? 1 : 2;
+  int get _lastStepIndex => _isInstructor ? 2 : 2;
   bool _isLoading = false;
   bool _metadataLoading = true;
   String? _metadataError;
@@ -59,6 +61,12 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   List<dynamic> _plans = [];
   List<String> _selectedModalities = [];
   String? _error;
+
+  bool _usernameManuallyEdited = false;
+  bool _isCheckingUsername = false;
+  bool? _isUsernameAvailable;
+  List<String> _usernameSuggestions = [];
+  Timer? _usernameDebounce;
 
   String? _extractStorageIdFromPhotoUrl(String? url) {
     if (url == null || url.isEmpty) return null;
@@ -90,6 +98,134 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   bool _isUploadingAvatar = false;
   bool _avatarDeleted = false;
 
+  String _formatBirthDateForDisplay(dynamic raw) {
+    if (raw == null) return '';
+    final text = raw.toString().trim();
+    if (text.isEmpty) return '';
+    final iso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    if (iso != null) {
+      return '${iso.group(3)}/${iso.group(2)}/${iso.group(1)}';
+    }
+    return text;
+  }
+
+  String? _birthDateForApi() {
+    final text = _birthDateController.text.trim();
+    if (text.isEmpty) return null;
+
+    final br = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
+    if (br != null) {
+      final day = int.parse(br.group(1)!);
+      final month = int.parse(br.group(2)!);
+      final year = int.parse(br.group(3)!);
+      return '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+    }
+
+    final iso = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    if (iso != null) {
+      return '${iso.group(1)}-${iso.group(2)}-${iso.group(3)}';
+    }
+
+    return null;
+  }
+
+  String _initialContactPhone(Map<String, dynamic>? member) {
+    if (member == null) return '';
+    final whatsapp = member['whatsapp']?.toString().trim() ?? '';
+    if (whatsapp.isNotEmpty) return whatsapp;
+    return member['phone']?.toString().trim() ?? '';
+  }
+
+  String _generateUsernameFromName(String name) {
+    final parts = name
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .map((part) => part.replaceAll(RegExp(r'[^a-z0-9]'), ''))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '';
+    if (parts.length == 1) return parts.first;
+    return '${parts.first}.${parts.last}';
+  }
+
+  void _onNameChangedForUsername() {
+    if (widget.member != null || _usernameManuallyEdited) return;
+    final suggested = _generateUsernameFromName(_nameController.text);
+    if (suggested == _usernameController.text) return;
+    _usernameController.value = TextEditingValue(
+      text: suggested,
+      selection: TextSelection.collapsed(offset: suggested.length),
+    );
+    _scheduleUsernameAvailabilityCheck(suggested);
+  }
+
+  void _onUsernameFieldChanged(String value) {
+    _usernameManuallyEdited = true;
+    final cleaned = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._]'), '');
+    if (cleaned != value) {
+      _usernameController.value = TextEditingValue(
+        text: cleaned,
+        selection: TextSelection.collapsed(offset: cleaned.length),
+      );
+      _scheduleUsernameAvailabilityCheck(cleaned);
+      return;
+    }
+    _scheduleUsernameAvailabilityCheck(cleaned);
+  }
+
+  void _scheduleUsernameAvailabilityCheck(String value) {
+    _usernameDebounce?.cancel();
+    final cleanValue = value.trim().toLowerCase();
+    if (cleanValue.length < 3) {
+      setState(() {
+        _isCheckingUsername = false;
+        _isUsernameAvailable = null;
+        _usernameSuggestions = [];
+      });
+      return;
+    }
+
+    _usernameDebounce = Timer(const Duration(milliseconds: 500), () {
+      _checkUsernameAvailability(cleanValue);
+    });
+  }
+
+  Future<void> _checkUsernameAvailability(String username) async {
+    setState(() => _isCheckingUsername = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final currentUsername = widget.member?['username']?.toString().trim().toLowerCase();
+      final result = await client.query('members:checkUsername', {
+        'token': token,
+        'username': username,
+        if (currentUsername != null && currentUsername.isNotEmpty)
+          'excludeUsername': currentUsername,
+      }) as Map<String, dynamic>?;
+
+      if (!mounted) return;
+      setState(() {
+        _isUsernameAvailable = result?['available'] == true;
+        _usernameSuggestions = result?['suggestions'] is List
+            ? (result!['suggestions'] as List).map((item) => item.toString()).toList()
+            : [];
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isUsernameAvailable = null;
+        _usernameSuggestions = [];
+      });
+    } finally {
+      if (mounted) setState(() => _isCheckingUsername = false);
+    }
+  }
+
   // Stepper state
   int _currentStep = 0;
   late final PageController _pageController;
@@ -109,16 +245,32 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _nameController = TextEditingController(text: m?['name'] ?? '');
     _emailController = TextEditingController(text: m?['email'] ?? '');
     _whatsappController = TextEditingController(
-      text: (m?['whatsapp'] ?? m?['phone'] ?? '').toString(),
+      text: _initialContactPhone(m),
     );
     _amountController = TextEditingController(text: m?['monthlyAmount']?.toString() ?? '0');
     _discountController = TextEditingController(text: m?['discountAmount']?.toString() ?? '0');
     _dueDayController = TextEditingController(text: m?['dueDay']?.toString() ?? DateTime.now().day.toString());
     _cpfController = TextEditingController(text: m?['cpf'] ?? '');
-    _birthDateController = TextEditingController(text: m?['birthDate'] ?? '');
+    _birthDateController = TextEditingController(text: _formatBirthDateForDisplay(m?['birthDate']));
     _instagramController = TextEditingController(text: m?['instagram'] ?? '');
     _passwordController = TextEditingController();
-    _selectedCategory = _normalizeId(m?['categoryId'] ?? m?['category_id']);
+    final rawCategoryIds = m?['categoryIds'];
+    if (rawCategoryIds is List) {
+      _selectedStudentCategories.addAll(
+        rawCategoryIds.map((id) => id.toString()).where((id) => id.isNotEmpty),
+      );
+    } else {
+      final singleCategory = _normalizeId(m?['categoryId'] ?? m?['category_id']);
+      if (singleCategory != null) {
+        _selectedStudentCategories.add(singleCategory);
+      }
+    }
+    final rawInstructorCategoryIds = m?['instructorCategoryIds'];
+    if (rawInstructorCategoryIds is List) {
+      _selectedInstructorCategories.addAll(
+        rawInstructorCategoryIds.map((id) => id.toString()).where((id) => id.isNotEmpty),
+      );
+    }
     _selectedPlan = _normalizeId(m?['planId'] ?? m?['plan_id']);
     _avatarUrl = _resolveMemberPhotoUrl(m);
     _imageStorageId = m?['imageStorageId']?.toString() ?? _extractStorageIdFromPhotoUrl(_avatarUrl);
@@ -145,16 +297,25 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     }
 
     _nameController.addListener(_updateSummary);
+    _nameController.addListener(_onNameChangedForUsername);
     _amountController.addListener(_updateSummary);
     _discountController.addListener(_updateSummary);
     _dueDayController.addListener(_updateSummary);
 
     _fetchMetadata();
+
+    final existingUsername = widget.member?['username']?.toString().trim() ?? '';
+    if (existingUsername.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scheduleUsernameAvailabilityCheck(existingUsername);
+      });
+    }
   }
 
   @override
   void dispose() {
     _nameController.removeListener(_updateSummary);
+    _nameController.removeListener(_onNameChangedForUsername);
     _amountController.removeListener(_updateSummary);
     _discountController.removeListener(_updateSummary);
     _dueDayController.removeListener(_updateSummary);
@@ -170,6 +331,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     _birthDateController.dispose();
     _instagramController.dispose();
     _passwordController.dispose();
+    _usernameDebounce?.cancel();
     _usernameControllerInstance?.dispose();
     super.dispose();
   }
@@ -201,6 +363,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         _categories = List<dynamic>.from(cats);
         _plans = List<dynamic>.from(pls);
         _ensureMemberSelectionsInLists();
+        _syncInstructorCategoriesFromList();
+        _syncStudentCategoriesForPlan();
         _metadataLoading = false;
       });
     } catch (e) {
@@ -229,18 +393,58 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       ];
     }
 
-    final categoryId = _normalizeId(m['categoryId'] ?? m['category_id']);
-    if (categoryId != null && !_categories.any((c) => _itemId(c) == categoryId)) {
-      _categories = [
-        {
-          '_id': categoryId,
-          'name': m['categoryName'] ?? 'Turma atual',
-          'time': null,
-          'modalities': m['modalities'] ?? [],
-        },
-        ..._categories,
-      ];
+    for (final categoryId in _selectedStudentCategories) {
+      if (!_categories.any((c) => _itemId(c) == categoryId)) {
+        _categories = [
+          {
+            '_id': categoryId,
+            'name': m['categoryName'] ?? 'Turma atual',
+            'time': null,
+            'modalities': m['modalities'] ?? [],
+          },
+          ..._categories,
+        ];
+      }
     }
+  }
+
+  void _syncInstructorCategoriesFromList() {
+    final memberId = widget.member?['_id']?.toString();
+    if (memberId == null || _categories.isEmpty) return;
+
+    final fromCategories = <String>{};
+    for (final cat in _categories) {
+      final categoryId = _itemId(cat);
+      final instructorId = _normalizeId(cat['instructorId'] ?? cat['instructor_id']);
+      if (categoryId != null && instructorId == memberId) {
+        fromCategories.add(categoryId);
+      }
+    }
+    if (fromCategories.isNotEmpty) {
+      _selectedInstructorCategories
+        ..clear()
+        ..addAll(fromCategories);
+    }
+  }
+
+  void _toggleStudentCategory(String categoryId) {
+    setState(() {
+      if (_selectedStudentCategories.contains(categoryId)) {
+        _selectedStudentCategories.remove(categoryId);
+      } else {
+        _selectedStudentCategories.add(categoryId);
+      }
+    });
+  }
+
+  void _toggleInstructorCategory(String categoryId) {
+    setState(() {
+      if (_selectedInstructorCategories.contains(categoryId)) {
+        _selectedInstructorCategories.remove(categoryId);
+      } else {
+        _selectedInstructorCategories.add(categoryId);
+      }
+    });
   }
 
   void _onRoleChanged(String? val) {
@@ -249,14 +453,34 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       _selectedRole = val;
       if (_isInstructor) {
         _selectedPlan = null;
-        _selectedCategory = null;
+        _selectedStudentCategories.clear();
         _selectedModalities = [];
+      } else {
+        _selectedInstructorCategories.clear();
       }
       if (_currentStep > _lastStepIndex) {
         _currentStep = _lastStepIndex;
         _pageController.jumpToPage(_currentStep);
       }
     });
+  }
+
+  bool _planEnrollsInAllCategories() {
+    if (_selectedPlan == null) return false;
+    final plan = _plans.cast<Map<String, dynamic>?>().firstWhere(
+      (p) => _itemId(p) == _selectedPlan,
+      orElse: () => null,
+    );
+    return plan?['enrollsInAllCategories'] == true;
+  }
+
+  void _syncStudentCategoriesForPlan() {
+    if (!_planEnrollsInAllCategories()) return;
+    _selectedStudentCategories
+      ..clear()
+      ..addAll(
+        _categories.map(_itemId).whereType<String>(),
+      );
   }
 
   void _onPlanChanged(String? planId) {
@@ -269,6 +493,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       );
       if (plan != null) {
         _amountController.text = plan['amount']?.toString() ?? '0';
+        _syncStudentCategoriesForPlan();
       }
     });
   }
@@ -354,19 +579,23 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       );
 
       if (selectedCoupon != null) {
-        final double currentVal = double.tryParse(_amountController.text) ?? 0.0;
+        final double monthly = double.tryParse(_amountController.text) ?? 0.0;
+        final double existingDiscount = double.tryParse(_discountController.text) ?? 0.0;
+        final double baseAmount = widget.member != null ? monthly + existingDiscount : monthly;
         final double discountVal = (selectedCoupon['discountValue'] as num).toDouble();
-        double finalVal = currentVal;
-        
+        double couponDiscount = 0.0;
+
         if (selectedCoupon['discountType'] == 'percentage') {
-          finalVal = currentVal - (currentVal * (discountVal / 100));
+          couponDiscount = baseAmount * (discountVal / 100);
         } else {
-          finalVal = currentVal - discountVal;
+          couponDiscount = discountVal;
         }
 
+        final double totalDiscount = (existingDiscount + couponDiscount).clamp(0.0, baseAmount);
+
         setState(() {
-          _amountController.text = finalVal.clamp(0.0, double.infinity).toStringAsFixed(2);
-          _discountController.text = (currentVal - finalVal).clamp(0.0, double.infinity).toStringAsFixed(2);
+          _amountController.text = baseAmount.toStringAsFixed(2);
+          _discountController.text = totalDiscount.toStringAsFixed(2);
         });
 
         if (!mounted) return;
@@ -466,7 +695,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
         setState(() {
           if (newCategoryId != null) {
-            _selectedCategory = newCategoryId;
+            _selectedStudentCategories.add(newCategoryId);
           }
           _isLoading = false;
         });
@@ -504,15 +733,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt_outlined, color: Colors.white70),
-              title: const Text('Câmera', style: TextStyle(color: Colors.white)),
-              onTap: () => context.pop(ImageSource.camera),
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: const Icon(Icons.camera_alt_outlined, color: Colors.white70),
+                title: const Text('Câmera', style: TextStyle(color: Colors.white)),
+                onTap: () => context.pop(ImageSource.camera),
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined, color: Colors.white70),
-              title: const Text('Galeria', style: TextStyle(color: Colors.white)),
-              onTap: () => context.pop(ImageSource.gallery),
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: const Icon(Icons.photo_library_outlined, color: Colors.white70),
+                title: const Text('Galeria', style: TextStyle(color: Colors.white)),
+                onTap: () => context.pop(ImageSource.gallery),
+              ),
             ),
           ],
         ),
@@ -694,6 +929,26 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   Future<void> _saveMember() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final username = _usernameController.text.trim().toLowerCase();
+    if ((widget.member == null && _createAppAccess) || widget.member != null) {
+      if (username.isEmpty) {
+        setState(() {
+          _error = 'Informe o usuário do app.';
+          _currentStep = 0;
+        });
+        _pageController.jumpToPage(0);
+        return;
+      }
+      if (_isUsernameAvailable == false) {
+        setState(() {
+          _error = 'Este usuário já está em uso. Escolha outro.';
+          _currentStep = 0;
+        });
+        _pageController.jumpToPage(0);
+        return;
+      }
+    }
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -714,19 +969,26 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       };
 
       final email = _emailController.text.trim();
-      if (email.isNotEmpty) args['email'] = email;
-      final username = _usernameController.text.trim().toLowerCase();
+      if (widget.member != null && email.isNotEmpty) args['email'] = email;
       if (username.isNotEmpty) args['username'] = username;
       final whatsapp = _whatsappController.text.trim();
       args['whatsapp'] = whatsapp;
       args['phone'] = whatsapp;
       args['modalities'] = _isInstructor ? <String>[] : _selectedModalities;
-      if (!_isInstructor && _selectedCategory != null) args['categoryId'] = _selectedCategory;
-      if (!_isInstructor && _selectedPlan != null) args['planId'] = _selectedPlan;
+      if (!_isInstructor) {
+        args['categoryIds'] = _selectedStudentCategories.toList();
+        args['planId'] = _selectedPlan;
+      }
+      if (_isInstructor) {
+        args['instructorCategoryIds'] = _selectedInstructorCategories.toList();
+      }
       if (_dueDayController.text.isNotEmpty) args['dueDay'] = int.tryParse(_dueDayController.text);
-      if (_cpfController.text.trim().isNotEmpty) args['cpf'] = _cpfController.text.trim();
-      if (_birthDateController.text.trim().isNotEmpty) args['birthDate'] = _birthDateController.text.trim();
-      if (_instagramController.text.trim().isNotEmpty) args['instagram'] = _instagramController.text.trim();
+      final birthDate = _birthDateForApi();
+      if (birthDate != null) {
+        args['birthDate'] = birthDate;
+      } else if (_birthDateController.text.trim().isNotEmpty) {
+        throw Exception('Data de nascimento inválida. Use o formato DD/MM/AAAA.');
+      }
       
       args['roles'] = [_selectedRole ?? 'student'];
 
@@ -745,9 +1007,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         final result = await client.mutation('members:createStudent', args);
         if (mounted) {
           final appAccess = result is Map ? result['appAccess'] as Map<String, dynamic>? : null;
-          if (appAccess != null && appAccess['email'] != null) {
+          if (appAccess != null && (appAccess['username'] != null || appAccess['email'] != null)) {
             await _showCredentialsDialog(
-              email: appAccess['email'].toString(),
+              username: appAccess['username']?.toString() ?? username,
               password: appAccess['password']?.toString() ?? '',
               role: _selectedRole ?? 'student',
             );
@@ -757,6 +1019,9 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       } else {
         // Edit existing member
         args['id'] = widget.member!['_id'];
+        if (_passwordController.text.trim().isNotEmpty) {
+          args['password'] = _passwordController.text.trim();
+        }
         await client.mutation('members:updateStudent', args);
         final currentPartnership =
             widget.member!['partnershipApprovalStatus']?.toString() ?? 'none';
@@ -787,7 +1052,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   }
 
   Future<void> _showCredentialsDialog({
-    required String email,
+    required String username,
     required String password,
     required String role,
   }) async {
@@ -810,7 +1075,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Guarde estas credenciais. O membro usará e-mail e senha para entrar no app.',
+              'Guarde estas credenciais. O membro usará usuário e senha para entrar no app.',
               style: TextStyle(color: Colors.white60, fontSize: 13, height: 1.4),
             ),
             if (role == 'instructor') ...[
@@ -828,7 +1093,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Instrutor com acesso apenas a Eventos e Graduações.',
+                        'Instrutor com acesso a Turmas, Membros (sem financeiro), Eventos (leitura) e Minhas Faturas.',
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ),
@@ -837,7 +1102,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
               ),
             ],
             const SizedBox(height: 16),
-            _credentialRow('E-mail', email, primary),
+            _credentialRow('Usuário', '@$username', primary),
             const SizedBox(height: 10),
             _credentialRow('Senha', password, primary),
           ],
@@ -845,7 +1110,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         actions: [
           TextButton(
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: 'E-mail: $email\nSenha: $password'));
+              Clipboard.setData(ClipboardData(text: 'Usuário: @$username\nSenha: $password'));
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Credenciais copiadas!')),
               );
@@ -1003,6 +1268,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                           children: _isInstructor
                               ? [
                                   _buildStep1Content(),
+                                  _buildInstructorClassesStep(),
                                   _buildFinancialStep(instructorMode: true),
                                 ]
                               : [
@@ -1137,23 +1403,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   decoration: _inputDecoration('Nome Completo', Icons.person_outline),
                   validator: (v) => v == null || v.trim().isEmpty ? 'Informe o nome' : null,
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _emailController,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: _inputDecoration('E-mail (Opcional)', Icons.email_outlined),
-                  validator: (v) {
-                    final value = v?.trim() ?? '';
-                    if (value.isEmpty) return null;
-                    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-                    if (!emailRegex.hasMatch(value)) {
-                      return 'E-mail inválido';
-                    }
-                    return null;
-                  },
-                ),
-                if (widget.member != null || _createAppAccess) ...[
+                if ((widget.member == null && _createAppAccess) || widget.member != null) ...[
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _usernameController,
@@ -1161,29 +1411,58 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                     decoration: _inputDecoration('Usuário do App', Icons.alternate_email).copyWith(
                       prefixText: '@',
                       prefixStyle: TextStyle(color: ClientConfig.primaryColor.withValues(alpha: 0.8)),
-                      helperText: 'Login no aplicativo (mín. 3 caracteres)',
+                      helperText: widget.member == null
+                          ? 'Gerado automaticamente pelo nome. Você pode editar.'
+                          : 'Login no aplicativo (mín. 3 caracteres)',
                       helperStyle: const TextStyle(color: Colors.white30, fontSize: 11),
+                      suffixIcon: _isCheckingUsername
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : (_isUsernameAvailable != null
+                              ? Icon(
+                                  _isUsernameAvailable! ? Icons.check_circle : Icons.error,
+                                  color: _isUsernameAvailable! ? Colors.greenAccent : Colors.redAccent,
+                                )
+                              : null),
                     ),
                     validator: (v) {
                       if (widget.member == null && !_createAppAccess) return null;
                       final value = (v ?? '').trim();
-                      if (value.isEmpty) return null;
+                      if (value.isEmpty) return 'Informe o usuário';
                       if (value.length < 3) return 'Mínimo 3 caracteres';
                       if (!RegExp(r'^[a-z0-9._]+$').hasMatch(value)) {
                         return 'Use apenas letras, números, . ou _';
                       }
+                      if (_isUsernameAvailable == false) return 'Usuário indisponível';
                       return null;
                     },
-                    onChanged: (value) {
-                      final cleaned = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._]'), '');
-                      if (cleaned != value) {
-                        _usernameController.value = TextEditingValue(
-                          text: cleaned,
-                          selection: TextSelection.collapsed(offset: cleaned.length),
-                        );
-                      }
-                    },
+                    onChanged: _onUsernameFieldChanged,
                   ),
+                  if (_isUsernameAvailable == false && _usernameSuggestions.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _usernameSuggestions.map((suggestion) {
+                        return ActionChip(
+                          label: Text('@$suggestion'),
+                          backgroundColor: Colors.white.withValues(alpha: 0.06),
+                          labelStyle: TextStyle(color: ClientConfig.primaryColor),
+                          onPressed: () {
+                            _usernameManuallyEdited = true;
+                            _usernameController.text = suggestion;
+                            _scheduleUsernameAvailabilityCheck(suggestion);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 TextFormField(
@@ -1192,13 +1471,21 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   keyboardType: TextInputType.phone,
                   decoration: _inputDecoration('WhatsApp (Opcional)', Icons.chat_bubble_outline),
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _cpfController,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  keyboardType: TextInputType.number,
-                  decoration: _inputDecoration('CPF (Opcional)', Icons.badge_outlined),
-                ),
+                if (widget.member != null) ...[
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordController,
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    obscureText: true,
+                    decoration: _inputDecoration(
+                      'Nova senha do app (opcional)',
+                      Icons.lock_outline,
+                    ).copyWith(
+                      helperText: 'Deixe em branco para manter a senha atual',
+                      helperStyle: const TextStyle(color: Colors.white30, fontSize: 11),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _birthDateController,
@@ -1206,12 +1493,6 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   readOnly: true,
                   onTap: _selectBirthDate,
                   decoration: _inputDecoration('Data de Nascimento', Icons.cake_outlined),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _instagramController,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: _inputDecoration('Instagram (Opcional)', Icons.camera_alt_outlined),
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
@@ -1239,21 +1520,32 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                 ),
                 if (widget.member == null) ...[
                   const SizedBox(height: 16),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Criar acesso ao app',
-                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                  Material(
+                    color: Colors.transparent,
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Criar acesso ao app',
+                        style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        _createAppAccess
+                            ? 'Será criado um usuário com login e senha para o app.'
+                            : 'Apenas cadastro interno, sem login no app.',
+                        style: const TextStyle(color: Colors.white38, fontSize: 12),
+                      ),
+                      value: _createAppAccess,
+                      activeThumbColor: ClientConfig.primaryColor,
+                      onChanged: (value) {
+                        setState(() {
+                          _createAppAccess = value;
+                          if (value && widget.member == null && _usernameController.text.trim().isEmpty) {
+                            _usernameManuallyEdited = false;
+                            _onNameChangedForUsername();
+                          }
+                        });
+                      },
                     ),
-                    subtitle: Text(
-                      _createAppAccess
-                          ? 'Será criado um usuário com e-mail e senha para login.'
-                          : 'Apenas cadastro interno, sem login no app.',
-                      style: const TextStyle(color: Colors.white38, fontSize: 12),
-                    ),
-                    value: _createAppAccess,
-                    activeThumbColor: ClientConfig.primaryColor,
-                    onChanged: (value) => setState(() => _createAppAccess = value),
                   ),
                   if (_createAppAccess) ...[
                     const SizedBox(height: 8),
@@ -1402,17 +1694,31 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
-  Widget _buildCategorySelector() {
+  Widget _buildCategorySelector({required bool multiSelect}) {
+    final lockAllCategories = !multiSelect && _planEnrollsInAllCategories();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSelectableOptionTile(
-          title: 'Sem turma vinculada',
-          subtitle: 'O membro não participará de uma turma fixa',
-          isSelected: _selectedCategory == null,
-          icon: Icons.person_outline,
-          onTap: () => setState(() => _selectedCategory = null),
-        ),
+        if (lockAllCategories)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Este plano inclui todas as turmas do CT. A matrícula é automática.',
+              style: TextStyle(
+                color: ClientConfig.primaryColor.withValues(alpha: 0.85),
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ),
+        if (!multiSelect && !lockAllCategories)
+          _buildSelectableOptionTile(
+            title: 'Sem turma vinculada',
+            subtitle: 'O membro não participará de uma turma fixa',
+            isSelected: _selectedStudentCategories.isEmpty,
+            icon: Icons.person_outline,
+            onTap: () => setState(() => _selectedStudentCategories.clear()),
+          ),
         if (_categories.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1424,18 +1730,30 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
         else
           ..._categories.map((cat) {
             final categoryId = _itemId(cat);
+            if (categoryId == null) return const SizedBox.shrink();
             final time = cat['time']?.toString();
             final teacher = cat['teacher']?.toString();
             final subtitleParts = <String>[
               if (time != null && time.isNotEmpty) time else 'Sem horário',
               if (teacher != null && teacher.isNotEmpty) teacher,
             ];
+            final isSelected = multiSelect
+                ? _selectedInstructorCategories.contains(categoryId)
+                : _selectedStudentCategories.contains(categoryId);
             return _buildSelectableOptionTile(
               title: cat['name']?.toString() ?? 'Turma',
               subtitle: subtitleParts.join(' • '),
-              isSelected: categoryId != null && _selectedCategory == categoryId,
+              isSelected: isSelected,
               icon: Icons.fitness_center_outlined,
-              onTap: () => setState(() => _selectedCategory = categoryId),
+              onTap: lockAllCategories
+                  ? () {}
+                  : () {
+                if (multiSelect) {
+                  _toggleInstructorCategory(categoryId);
+                } else {
+                  _toggleStudentCategory(categoryId);
+                }
+              },
             );
           }),
         Align(
@@ -1457,10 +1775,56 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
     );
   }
 
+  Widget _buildInstructorClassesStep() {
+    if (_metadataLoading) {
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
+        child: Column(
+          children: [
+            _buildStepper(),
+            const SizedBox(height: 48),
+            const Center(child: CircularProgressIndicator()),
+            const SizedBox(height: 16),
+            Text(
+              'Carregando turmas...',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildStepper(),
+          const SizedBox(height: 24),
+          _buildSectionHeader('TURMAS QUE INSTRUI'),
+          const SizedBox(height: 8),
+          Text(
+            'Selecione uma ou mais turmas em que este instrutor atua.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildGlassCard(child: _buildCategorySelector(multiSelect: true)),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
   // STEP 2 CONTENT: Plan and Class (Category) — apenas alunos/admins
   Widget _buildStep2Content() {
     if (_isInstructor) {
-      return _buildFinancialStep(instructorMode: true);
+      return _buildInstructorClassesStep();
     }
 
     if (_metadataLoading) {
@@ -1521,9 +1885,18 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
           const SizedBox(height: 12),
           _buildGlassCard(child: _buildPlanSelector()),
           const SizedBox(height: 24),
-          _buildSectionHeader('TURMA'),
+          _buildSectionHeader('TURMAS'),
+          const SizedBox(height: 8),
+          Text(
+            'Selecione as turmas em que o aluno participa.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
           const SizedBox(height: 12),
-          _buildGlassCard(child: _buildCategorySelector()),
+          _buildGlassCard(child: _buildCategorySelector(multiSelect: false)),
           const SizedBox(height: 24),
           _buildSectionHeader('MODALIDADES PRATICADAS'),
           const SizedBox(height: 12),
@@ -1699,28 +2072,31 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                   decoration: _inputDecoration('Desconto (R\$)', Icons.money_off_outlined),
                 ),
                 const SizedBox(height: 8),
-                SwitchListTile(
-                  value: _isPartnership,
-                  onChanged: (value) {
-                    setState(() {
-                      _isPartnership = value;
-                      if (value) {
-                        _amountController.text = '0';
-                        _discountController.text = '0';
-                      }
-                    });
-                  },
-                  activeThumbColor: const Color(0xFFA78BFA),
-                  title: const Text(
-                    'Aluno de parceria',
-                    style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    value: _isPartnership,
+                    onChanged: (value) {
+                      setState(() {
+                        _isPartnership = value;
+                        if (value) {
+                          _amountController.text = '0';
+                          _discountController.text = '0';
+                        }
+                      });
+                    },
+                    activeThumbColor: const Color(0xFFA78BFA),
+                    title: const Text(
+                      'Aluno de parceria',
+                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'Isento de mensalidade (parceria aprovada)',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
+                    ),
+                    secondary: const Icon(Icons.handshake_outlined, color: Color(0xFFA78BFA)),
+                    contentPadding: EdgeInsets.zero,
                   ),
-                  subtitle: Text(
-                    'Isento de mensalidade (parceria aprovada)',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12),
-                  ),
-                  secondary: const Icon(Icons.handshake_outlined, color: Color(0xFFA78BFA)),
-                  contentPadding: EdgeInsets.zero,
                 ),
                 if (!instructorMode) ...[
                   const SizedBox(height: 16),

@@ -176,9 +176,17 @@ function buildCtManifest(origin, org) {
   };
 }
 
+function resolveManifestHost(req) {
+  const queryHost = typeof req.query?.host === 'string' ? req.query.host.trim() : '';
+  if (queryHost) return queryHost;
+
+  const forwarded = req.headers['x-forwarded-host'] || req.headers.host || '';
+  return String(forwarded).split(',')[0].trim();
+}
+
 async function resolveCtIconTarget(req, fitflowPool) {
-  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
-  const origin = resolveRequestOrigin(req);
+  const host = resolveManifestHost(req);
+  const origin = resolveRequestOrigin(req, host);
   const base = origin.replace(/\/$/, '');
   const fallback = `${base}/icons/Icon-192.png`;
   const slug = resolveCtSlugFromHost(host);
@@ -208,10 +216,10 @@ async function resolveCtIconTarget(req, fitflowPool) {
   }
 }
 
-function resolveRequestOrigin(req) {
-  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
+function resolveRequestOrigin(req, hostOverride) {
+  const host = hostOverride || req.headers['x-forwarded-host'] || req.headers.host || '';
   let proto = req.headers['x-forwarded-proto'] || 'https';
-  const hostname = (host || '').split(':')[0].toLowerCase();
+  const hostname = (host || '').split(',')[0].split(':')[0].toLowerCase();
   if (
     proto !== 'https' &&
     hostname !== 'localhost' &&
@@ -225,6 +233,7 @@ function resolveRequestOrigin(req) {
 
 export {
   resolveCtSlugFromHost,
+  resolveManifestHost,
   buildFightFlowManifest,
   buildCtManifest,
   resolveRequestOrigin,

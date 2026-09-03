@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -24,10 +27,21 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
   VideoPlayerController? _controller;
   bool _isInitialized = false;
   bool _finishedCalled = false;
+  bool _showSkipButton = false;
+  Timer? _skipButtonTimer;
+  Timer? _playbackWatchdog;
+  Timer? _maxDurationTimer;
 
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _complete());
+      return;
+    }
+    _skipButtonTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _showSkipButton = true);
+    });
     _initializeVideo();
   }
 
@@ -35,7 +49,10 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
     try {
       final network = widget.networkUrl?.trim() ?? '';
       if (network.isNotEmpty) {
-        _controller = VideoPlayerController.networkUrl(Uri.parse(network));
+        _controller = VideoPlayerController.networkUrl(
+          Uri.parse(network),
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+        );
       } else {
         _controller = VideoPlayerController.asset(widget.videoPath);
       }
@@ -43,19 +60,41 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
       if (!mounted) return;
 
       _controller!.addListener(_videoListener);
-      await _controller!.setVolume(1.0);
+      // iOS/Safari bloqueia autoplay com som — mute garante reprodução.
+      await _controller!.setVolume(0);
       await _controller!.play();
+      _startPlaybackWatchdog();
 
       if (mounted) {
         setState(() {
           _isInitialized = true;
+          _showSkipButton = true;
         });
       }
     } catch (e) {
       debugPrint('Erro ao inicializar vídeo de abertura: $e');
-      // Em caso de erro, avança direto para o app
       _complete();
     }
+  }
+
+  void _startPlaybackWatchdog() {
+    _playbackWatchdog?.cancel();
+    _maxDurationTimer?.cancel();
+
+    _playbackWatchdog = Timer(const Duration(seconds: 2), () {
+      if (_finishedCalled || !mounted || _controller == null) return;
+      final value = _controller!.value;
+      final hasNoFrame =
+          value.size.width <= 0 || value.size.height <= 0;
+      if (hasNoFrame || (!value.isPlaying && value.position == Duration.zero)) {
+        debugPrint('Splash: vídeo não reproduziu — avançando automaticamente');
+        _complete();
+      }
+    });
+
+    _maxDurationTimer = Timer(const Duration(seconds: 15), () {
+      if (!_finishedCalled) _complete();
+    });
   }
 
   void _videoListener() {
@@ -77,15 +116,30 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
   void _complete() {
     if (_finishedCalled) return;
     _finishedCalled = true;
-    // Notifica o pai — o app.dart toma conta do que mostrar a seguir
+    _playbackWatchdog?.cancel();
+    _maxDurationTimer?.cancel();
+    _skipButtonTimer?.cancel();
     widget.onFinished();
   }
 
   @override
   void dispose() {
+    _playbackWatchdog?.cancel();
+    _maxDurationTimer?.cancel();
+    _skipButtonTimer?.cancel();
     _controller?.removeListener(_videoListener);
     _controller?.dispose();
     super.dispose();
+  }
+
+  double get _videoWidth {
+    final width = _controller?.value.size.width ?? 0;
+    return width > 0 ? width : 720;
+  }
+
+  double get _videoHeight {
+    final height = _controller?.value.size.height ?? 0;
+    return height > 0 ? height : 1280;
   }
 
   @override
@@ -100,15 +154,15 @@ class _SplashVideoScreenState extends State<SplashVideoScreen> {
               child: FittedBox(
                 fit: BoxFit.cover,
                 child: SizedBox(
-                  width: _controller!.value.size.width,
-                  height: _controller!.value.size.height,
+                  width: _videoWidth,
+                  height: _videoHeight,
                   child: VideoPlayer(_controller!),
                 ),
               ),
             ),
 
-          // Botão Pular com Glassmorphism — aparece só quando o vídeo está pronto
-          if (_isInitialized)
+          // Botão Pular — visível após 2s mesmo se o vídeo não carregar
+          if (_showSkipButton)
             Positioned(
               bottom: 24,
               right: 24,

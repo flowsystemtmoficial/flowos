@@ -182,15 +182,13 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authNotifierProvider).currentUser;
-    final isEventsHome = hasRestrictedAdminAccess(user);
+    final canWrite = canWriteEvents(user);
 
-    return PopScope(
-      canPop: !isEventsHome,
-      child: Scaffold(
+    return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        automaticallyImplyLeading: !isEventsHome,
+        automaticallyImplyLeading: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -219,12 +217,6 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
           ),
         ),
         actions: [
-          if (isEventsHome)
-            IconButton(
-              icon: const Icon(Icons.logout_outlined, color: Colors.redAccent),
-              tooltip: 'Sair',
-              onPressed: _confirmLogout,
-            ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white70),
             onPressed: _loadEvents,
@@ -264,7 +256,6 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
                 ),
         ),
       ),
-    ),
     );
   }
 
@@ -510,6 +501,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
   }
 
   Widget _buildEmpty() {
+    final canWrite = canWriteEvents(ref.watch(authNotifierProvider).currentUser);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -533,11 +525,14 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Crie o primeiro evento do CT\nou ajuste os filtros.',
+          Text(
+            canWrite
+                ? 'Crie o primeiro evento do CT\nou ajuste os filtros.'
+                : 'Nenhum evento disponível no momento.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white38, fontSize: 13),
+            style: const TextStyle(color: Colors.white38, fontSize: 13),
           ),
+          if (canWrite) ...[
           const SizedBox(height: 24),
           ElevatedButton.icon(
             onPressed: _openCreate,
@@ -552,6 +547,7 @@ class _AdminEventsPageState extends ConsumerState<AdminEventsPage> {
               ),
             ),
           ),
+          ],
         ],
       ),
     );

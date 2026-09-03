@@ -161,7 +161,8 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
   }
 
   void _navigateToMembers() {
-    context.go('/admin/academia/membros');
+    final user = ref.read(authNotifierProvider).currentUser;
+    context.go(membersListRouteForUser(user));
   }
 
   void _navigateToClasses({int initialTab = 0}) {
@@ -314,7 +315,12 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
             ),
             onSelected: (value) {
               if (value == 'config') {
-                context.push('/admin/perfil/configuracoes/geral');
+                final user = ref.read(authNotifierProvider).currentUser;
+                context.push(
+                  isInstructorUser(user)
+                      ? '/admin/perfil/configuracoes'
+                      : '/admin/perfil/configuracoes/geral',
+                );
               } else if (value == 'logout') {
                 ref.read(authNotifierProvider.notifier).logout();
               }
@@ -522,7 +528,7 @@ class _AcademyPageState extends ConsumerState<AcademyPage> {
                                       badgeColor: _sponsorsEnabled
                                           ? Colors.greenAccent
                                           : ClientConfig.primaryColor,
-                                      imagePath: 'assets/capas/fga_sponsors_cover.jpg',
+                                      imagePath: 'assets/patrocinios.png',
                                       onTap: _sponsorsEnabled
                                           ? _navigateToSponsors
                                           : _showSponsorsUpgradeDialog,

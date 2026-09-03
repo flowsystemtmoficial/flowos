@@ -59,7 +59,10 @@ class _FitflowBackgroundVideoState extends State<FitflowBackgroundVideo> {
 
     final network = widget.networkUrl?.trim() ?? '';
     final controller = network.isNotEmpty
-        ? VideoPlayerController.networkUrl(Uri.parse(network))
+        ? VideoPlayerController.networkUrl(
+            Uri.parse(network),
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+          )
         : VideoPlayerController.asset(widget.assetPath);
 
     _controller = controller;
@@ -104,23 +107,39 @@ class _FitflowBackgroundVideoState extends State<FitflowBackgroundVideo> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) {
-      return const ColoredBox(color: Colors.black);
-    }
+    final videoReady =
+        controller != null && controller.value.isInitialized;
 
-    return SizedBox.expand(
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: controller.value.size.width > 0
-              ? controller.value.size.width
-              : 720,
-          height: controller.value.size.height > 0
-              ? controller.value.size.height
-              : 1280,
-          child: VideoPlayer(controller),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF0B0C10),
+                Color(0xFF151820),
+                Color(0xFF0B0C10),
+              ],
+            ),
+          ),
         ),
-      ),
+        if (videoReady)
+          FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: controller.value.size.width > 0
+                  ? controller.value.size.width
+                  : 720,
+              height: controller.value.size.height > 0
+                  ? controller.value.size.height
+                  : 1280,
+              child: VideoPlayer(controller),
+            ),
+          ),
+      ],
     );
   }
 }

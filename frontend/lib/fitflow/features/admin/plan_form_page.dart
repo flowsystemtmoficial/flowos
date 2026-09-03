@@ -27,6 +27,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
 
   String _selectedType = 'monthly';
   bool _allowsCatchAll = true;
+  bool _enrollsInAllCategories = false;
   bool _isActive = true;
   bool _isLoading = false;
   String? _error;
@@ -42,6 +43,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
     _maxCategoriesController = TextEditingController(text: p?['maxCategories']?.toString() ?? '');
     _selectedType = p?['type'] ?? 'monthly';
     _allowsCatchAll = p?['allowsDefaultCatchAll'] ?? true;
+    _enrollsInAllCategories = p?['enrollsInAllCategories'] == true;
     _isActive = p?['active'] ?? true;
   }
 
@@ -85,6 +87,7 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
       if (maxModalities != null) args['maxModalities'] = maxModalities;
       if (maxCategories != null) args['maxCategories'] = maxCategories;
       args['allowsDefaultCatchAll'] = _allowsCatchAll;
+      args['enrollsInAllCategories'] = _enrollsInAllCategories;
 
       if (widget.plan == null) {
         // Create plan (uses action!)
@@ -231,39 +234,37 @@ class _PlanFormPageState extends ConsumerState<PlanFormPage> {
 
 
 
-                                    Row(
-                                      children: [
-                                        // Amount
-                                        Expanded(
-                                          child: TextFormField(
-                                            controller: _amountController,
-                                            style: const TextStyle(color: Colors.white, fontSize: 15),
-                                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                            decoration: _inputDecoration('Valor R\$', Icons.attach_money),
-                                            validator: (v) {
-                                              if (v == null || v.isEmpty) return 'Informe o valor';
-                                              if (double.tryParse(v) == null) return 'Inválido';
-                                              return null;
-                                            },
-                                          ),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        // Type
-                                        Expanded(
-                                          child: DropdownButtonFormField<String>(
-                                            initialValue: _selectedType,
-                                            dropdownColor: const Color(0xFF1A1A1A),
-                                            style: const TextStyle(color: Colors.white, fontSize: 15),
-                                            icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
-                                            decoration: _inputDecoration('Tipo', Icons.today),
-                                            items: const [
-                                              DropdownMenuItem(value: 'monthly', child: Text('Mensal')),
-                                              DropdownMenuItem(value: 'daily', child: Text('Diário')),
-                                            ],
-                                            onChanged: (val) => setState(() => _selectedType = val ?? 'monthly'),
-                                          ),
-                                        ),
+                                    TextFormField(
+                                      controller: _amountController,
+                                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                      decoration: _inputDecoration('Valor R\$', Icons.attach_money),
+                                      validator: (v) {
+                                        if (v == null || v.isEmpty) return 'Informe o valor';
+                                        if (double.tryParse(v) == null) return 'Inválido';
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: 18),
+                                    DropdownButtonFormField<String>(
+                                      value: _selectedType,
+                                      isExpanded: true,
+                                      dropdownColor: const Color(0xFF1A1A1A),
+                                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                                      icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white54),
+                                      decoration: _inputDecoration('Tipo', Icons.today),
+                                      items: const [
+                                        DropdownMenuItem(value: 'monthly', child: Text('Mensal')),
+                                        DropdownMenuItem(value: 'daily', child: Text('Diário')),
                                       ],
+                                      onChanged: (val) => setState(() => _selectedType = val ?? 'monthly'),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _buildSwitchTile(
+                                      title: 'Todas as turmas do CT',
+                                      subtitle: 'Alunos neste plano são matriculados automaticamente em todas as turmas da academia',
+                                      value: _enrollsInAllCategories,
+                                      onChanged: (val) => setState(() => _enrollsInAllCategories = val),
                                     ),
                                     if (isEdit) ...[
                                       const SizedBox(height: 12),

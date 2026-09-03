@@ -45,8 +45,13 @@ export async function POST(req: Request) {
     if (!response.ok) {
       const errText = await response.text();
       console.error(`[API Next.js] Falha na chamada da Mutation: ${response.status} - ${errText}`);
+      let errorMessage = `Erro no servidor de banco de dados (${response.status})`;
+      try {
+        const errJson = JSON.parse(errText);
+        if (errJson?.errorMessage) errorMessage = errJson.errorMessage;
+      } catch (_) {}
       return NextResponse.json(
-        { success: false, error: `Erro no servidor de banco de dados (${response.status})` },
+        { success: false, error: errorMessage },
         { status: response.status }
       );
     }

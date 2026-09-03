@@ -167,7 +167,7 @@ class _SponsorsSalesPageState extends State<SponsorsSalesPage> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(22),
                         child: Image.asset(
-                          'assets/capas/fga_sponsors_cover.jpg',
+                          'assets/patrocinios.png',
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => Container(
                             color: const Color(0xFF1A1200),

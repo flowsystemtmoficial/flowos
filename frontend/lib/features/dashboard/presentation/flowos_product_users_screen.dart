@@ -87,6 +87,22 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     return 'organizations:updateBranding';
   }
 
+  bool _isFitflowCtAdminRole(String role) {
+    return role == 'fitflow_admin' || role == 'fitflow_manager';
+  }
+
+  bool _userIsFitflowCtAdmin(dynamic u) {
+    final role = (u['role'] ?? '').toString();
+    final app = (u['app'] ?? '').toString();
+    if (app == 'fitflow' && _isFitflowCtAdminRole(role)) return true;
+    final extraApps = (u['extra_apps'] as List<dynamic>?) ?? [];
+    return extraApps.any((ea) {
+      final eaApp = (ea['app'] ?? '').toString();
+      final eaRole = (ea['role'] ?? '').toString();
+      return eaApp == 'fitflow' && _isFitflowCtAdminRole(eaRole);
+    });
+  }
+
   bool _userMatchesProduct(dynamic u, String filter) {
     final role = (u['role'] ?? '') as String;
     final extraApps = (u['extra_apps'] as List<dynamic>?) ?? [];
@@ -103,7 +119,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
         primaryMatches = role.startsWith('tracker');
         break;
       case 'fitflow':
-        primaryMatches = role.startsWith('fitflow');
+        primaryMatches = (u['app'] == 'fitflow') && _isFitflowCtAdminRole(role);
         break;
       case 'flowos_admin':
         primaryMatches = role == 'flowos_admin';
@@ -119,7 +135,7 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
         case 'barberflow': return eaApp == 'barberflow';
         case 'grillflow':  return eaApp == 'grillflow';
         case 'guardian':   return eaApp == 'tracker';
-        case 'fitflow':    return eaApp == 'fitflow';
+        case 'fitflow': return eaApp == 'fitflow' && _isFitflowCtAdminRole((ea['role'] ?? '').toString());
         case 'flowos_admin': return eaApp == 'flowos';
         default: return false;
       }
@@ -153,6 +169,9 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
     final baseList = _getBaseList(permissions);
 
     if (widget.productId != 'all') {
+      if (widget.productId == 'fitflow') {
+        return baseList.where(_userIsFitflowCtAdmin).toList();
+      }
       return baseList.toList();
     }
     
@@ -1133,9 +1152,11 @@ class _FlowOSProductUsersScreenState extends ConsumerState<FlowOSProductUsersScr
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Abaixo estão listadas todas as credenciais de login associadas a este aplicativo no banco de dados central.',
-                style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
+              Text(
+                widget.productId == 'fitflow'
+                    ? 'Credenciais de administradores dos CTs com acesso ao painel. Alunos e instrutores não aparecem aqui.'
+                    : 'Abaixo estão listadas todas as credenciais de login associadas a este aplicativo no banco de dados central.',
+                style: const TextStyle(color: textSecondary, fontSize: 13, height: 1.4),
               ),
               const SizedBox(height: 24),
 

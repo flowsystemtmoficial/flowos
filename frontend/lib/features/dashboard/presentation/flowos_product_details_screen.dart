@@ -59,7 +59,6 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
     }
 
     final String name = widget.productData!['name'] ?? 'Produto';
-    final String description = widget.productData!['description'] ?? '';
     final IconData icon = widget.productData!['icon'] ?? Icons.apps;
     final Color color = widget.productData!['color'] ?? Colors.blueAccent;
 
@@ -85,6 +84,30 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
           ],
         ),
         centerTitle: true,
+        actions: [
+          if (widget.productData!['id'] == 'fitflow')
+            IconButton(
+              tooltip: 'Novo CT',
+              onPressed: () {
+                context.push(
+                  '/admin/products/fitflow/cts/new',
+                  extra: widget.productData,
+                );
+              },
+              icon: Icon(Icons.add_rounded, color: color),
+            ),
+          IconButton(
+            tooltip: 'Personalização de Marca',
+            onPressed: () {
+              context.push(
+                '/admin/products/${widget.productData!['id']}/branding',
+                extra: widget.productData,
+              );
+            },
+            icon: Icon(Icons.settings_rounded, color: color),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -92,10 +115,6 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeroSection(name, description, icon, color),
-              const SizedBox(height: 32),
-              _buildBrandingCard(widget.productData!['id'], color),
-              const SizedBox(height: 32),
               if (widget.productData!['id'] == 'barberflow') ...[
                 _buildImageLibraryCard(widget.productData!['id'], color),
                 const SizedBox(height: 32),
@@ -109,6 +128,8 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
               _buildTestEnvironmentCard(widget.productData!['id'], color),
               const SizedBox(height: 32),
               if (widget.productData!['id'] == 'fitflow') ...[
+                _buildFitflowEcosystemCard(widget.productData!['id'], color),
+                const SizedBox(height: 32),
                 _buildErrorLogsCard(widget.productData!['id'], color),
                 const SizedBox(height: 32),
                 _buildAppClientsCard(widget.productData!['id'], color),
@@ -118,185 +139,9 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                 _buildGuardianTrackerCard(color),
                 const SizedBox(height: 32),
               ],
-              _buildUsersCard(widget.productData!['id'], color),
+              if (widget.productData!['id'] != 'fitflow')
+                _buildUsersCard(widget.productData!['id'], color),
               const SizedBox(height: 32),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeroSection(String name, String description, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: surfaceColor.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.3), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.1),
-            blurRadius: 20,
-            spreadRadius: 5,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 64),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            name,
-            style: const TextStyle(
-              color: textPrimary,
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            description,
-            style: const TextStyle(
-              color: textSecondary,
-              fontSize: 16,
-              height: 1.5,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBrandingCard(String productId, Color color) {
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final bool isWeb = screenWidth >= 900;
-    final double cardHeight = isWeb ? 180.0 : 160.0;
-
-    return Container(
-      height: cardHeight,
-      decoration: BoxDecoration(
-        color: const Color(0xFF16161C).withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.06),
-          width: 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 15,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12.0, sigmaY: 12.0),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: FractionallySizedBox(
-                    widthFactor: 0.7,
-                    child: ShaderMask(
-                      shaderCallback: (rect) {
-                        return LinearGradient(
-                          begin: Alignment.centerRight,
-                          end: Alignment.centerLeft,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.55),
-                            Colors.transparent,
-                          ],
-                        ).createShader(rect);
-                      },
-                      blendMode: BlendMode.dstIn,
-                      child: Image.asset(
-                        'assets/imagens/fga_culture_cover.jpg',
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          color: color.withValues(alpha: 0.2),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      context.push('/admin/products/$productId/branding', extra: widget.productData);
-                    },
-                    borderRadius: BorderRadius.circular(24),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 20.0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'VISUAL E PERSONALIZAÇÃO',
-                                  style: GoogleFonts.inter(
-                                    color: color,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Personalização de Marca',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    color: Colors.white,
-                                    fontSize: isWeb ? 22 : 20,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Defina o logotipo do produto, vídeo de login, cor primária e mídias do ecossistema.',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.inter(
-                                    color: Colors.white.withValues(alpha: 0.6),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_ios,
-                            color: Colors.white.withValues(alpha: 0.3),
-                            size: 16,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -1056,6 +901,118 @@ class _FlowOSProductDetailsScreenState extends ConsumerState<FlowOSProductDetail
                             color: Colors.white.withValues(alpha: 0.3),
                             size: 16,
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFitflowEcosystemCard(String productId, Color color) {
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool isWeb = screenWidth >= 900;
+    final double cardHeight = isWeb ? 200.0 : 180.0;
+
+    return Container(
+      height: cardHeight,
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161C).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.12),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -20,
+                top: -20,
+                child: Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        color.withValues(alpha: 0.35),
+                        const Color(0xFF8B5CF6).withValues(alpha: 0.1),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => context.push('/admin/products/$productId/cts', extra: widget.productData),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              gradient: LinearGradient(
+                                colors: [color, const Color(0xFF8B5CF6)],
+                              ),
+                            ),
+                            child: const Icon(Icons.hub_rounded, color: Colors.white),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'ECOSSISTEMA FGA',
+                                  style: GoogleFonts.orbitron(
+                                    color: color,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.8,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Arena Command',
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: isWeb ? 22 : 20,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'CTs, contratos FGA e admins — tudo em uma constelação.',
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.arrow_forward_ios, color: Colors.white.withValues(alpha: 0.3), size: 16),
                         ],
                       ),
                     ),

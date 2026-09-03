@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, useScroll, useTransform } from "motion/react";
-import { evento } from "@/app/on-itapipoca/data/event";
+import { evento, patrocinadores } from "@/app/on-itapipoca/data/event";
 
 const links = [
   { href: "#sobre", label: "Evento" },
@@ -11,7 +11,9 @@ const links = [
   { href: "#atletas", label: "Atletas" },
   { href: "/on-itapipoca/chaves", label: "Chaves", external: true },
   { href: "#local", label: "Local" },
-  { href: "#patrocinadores", label: "Patrocínio" },
+  ...(patrocinadores.length > 0
+    ? [{ href: "#patrocinadores", label: "Patrocínio", external: false }]
+    : []),
   { href: "#faq", label: "FAQ" },
 ];
 
@@ -37,7 +39,7 @@ export function SiteNav() {
   return (
     <motion.header
       style={{ backgroundColor: bg }}
-      className="fixed inset-x-0 top-0 z-50 backdrop-blur-md"
+      className="fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md"
     >
       <motion.div
         style={{ opacity: borderOpacity }}

@@ -140,7 +140,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (_isCtBranded) {
         return const [
           QuickReply(label: 'Sou Aluno', value: 'student', isPrimary: true),
-          QuickReply(label: 'Sou Instrutor', value: 'instructor'),
         ];
       }
       return const [
@@ -284,8 +283,20 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
 
     if (_isCtBranded) {
+      _isOwner = false;
+      _isInstructor = false;
+      if (_isLoadingCt) {
+        setState(() => _showTyping = true);
+        int attempts = 0;
+        while (_isLoadingCt && attempts < 15) {
+          await Future.delayed(const Duration(milliseconds: 200));
+          attempts++;
+        }
+        setState(() => _showTyping = false);
+      }
+      setState(() => _step = _RegistrationStep.name);
       await _botSays(
-        'Olá! Seja bem-vindo(a) ao app da ${_branding.appName}. \n\nComo você deseja se cadastrar na nossa academia?',
+        'Excelente! Vamos iniciar o seu cadastro na $_ctName.\n\nQual é o seu nome completo?',
         delayMs: 400,
       );
     } else {
@@ -339,8 +350,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   Future<void> _handleRoleSelection(String choice) async {
     if (_isCtBranded) {
       _isOwner = false;
-      _isInstructor = choice == 'instructor';
-      _userSaid(_isInstructor ? 'Sou Instrutor' : 'Sou Aluno');
+      _isInstructor = false;
+      _userSaid('Sou Aluno');
 
       if (_isLoadingCt) {
         setState(() => _showTyping = true);
@@ -353,11 +364,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       }
 
       setState(() => _step = _RegistrationStep.name);
-      if (_isInstructor) {
-        await _botSays('Que excelente ter você na equipe da $_ctName! 🥋\n\nQual é o seu nome completo?');
-      } else {
-        await _botSays('Excelente! Vamos iniciar o seu cadastro na $_ctName.\n\nQual é o seu nome completo?');
-      }
+      await _botSays('Excelente! Vamos iniciar o seu cadastro na $_ctName.\n\nQual é o seu nome completo?');
     } else {
       _isInstructor = false;
       _userSaid(choice == 'owner' ? 'Sou Dono de CT' : 'Sou Aluno');
@@ -615,7 +622,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         planId: null,
         whatsapp: _whatsapp,
         modalities: _selectedModalities,
-        isInstructor: _isCtBranded ? _isInstructor : null,
       );
     }
 

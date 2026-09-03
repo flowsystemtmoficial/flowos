@@ -5,12 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/providers.dart';
 import '../../../core/config/app_config.dart';
-import '../../core/config/client_config.dart';
-import 'widgets/app_download_link_sheet.dart';
 
 class MembersListPage extends ConsumerStatefulWidget {
   final String roleFilter;
@@ -29,6 +28,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
   String? _error;
   String _selectedSort = 'date_desc';
   String _roleSubFilter = 'all';
+  String _paymentSubFilter = 'all';
 
   final ScrollController _scrollController = ScrollController();
   String? _cursor;
@@ -99,6 +99,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     if (widget.roleFilter == 'todos') {
       if (_roleSubFilter == 'student') return 'student';
       if (_roleSubFilter == 'instructor') return 'instructor';
+      if (_roleSubFilter == 'admin') return 'admin';
       return null;
     }
     if (widget.roleFilter == 'aluno') return 'student';
@@ -115,7 +116,14 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     if (searchQuery.isNotEmpty) args['search'] = searchQuery;
     final role = _effectiveRoleFilter();
     if (role != null) args['roleFilter'] = role;
+    if (_paymentSubFilter == 'late') args['paymentStatusFilter'] = 'late';
     return args;
+  }
+
+  void _setPaymentSubFilter(String value) {
+    if (_paymentSubFilter == value) return;
+    setState(() => _paymentSubFilter = value);
+    _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
   void _setRoleSubFilter(String value) {
@@ -186,36 +194,6 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     await _fetchMembers(searchQuery: _searchController.text.trim());
   }
 
-  Future<void> _shareAppDownloadLink() async {
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      if (token == null) throw Exception('Sessão expirada.');
-
-      final ct = await authProvider.authService.client.query(
-        'cts:getMyCT',
-        {'token': token},
-      ) as Map<String, dynamic>?;
-
-      if (!mounted) return;
-
-      await AppDownloadLinkSheet.show(
-        context,
-        ctName: ct?['name'] as String? ?? ClientConfig.appName,
-        primaryColor: _primary,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Erro ao gerar link: ${e.toString().replaceAll('Exception: ', '')}',
-          ),
-        ),
-      );
-    }
-  }
-
   List<dynamic> _getFilteredMembers(int modalityIndex) {
     return _members.where((m) {
       if (modalityIndex == 0) return true;
@@ -235,6 +213,11 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     }
     if (memberStatus == 'inactive') {
       return {'text': 'INATIVO', 'color': Colors.grey};
+    }
+
+    final user = ref.read(authNotifierProvider).currentUser;
+    if (!canViewMemberBilling(user)) {
+      return {'text': _getMemberRole(member), 'color': _primary};
     }
 
     final paymentStatus = member['paymentStatus'];
@@ -382,20 +365,15 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.2),
         ),
         actions: [
-          if (widget.roleFilter == 'todos')
+          if (canWriteAdminModule(ref.watch(authNotifierProvider).currentUser, 'members'))
             IconButton(
-              icon: const Icon(Icons.share_outlined, color: Colors.white70, size: 22),
-              tooltip: 'Compartilhar link do app',
-              onPressed: _shareAppDownloadLink,
+              icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
+              onPressed: () async {
+                final role = widget.roleFilter == 'instrutor' ? 'instructor' : (widget.roleFilter == 'admin' ? 'admin' : 'student');
+                final result = await context.push('/admin/academia/membros/formulario?role=$role');
+                if (result == true) _fetchMembers(searchQuery: _searchController.text.trim());
+              },
             ),
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
-            onPressed: () async {
-              final role = widget.roleFilter == 'instrutor' ? 'instructor' : (widget.roleFilter == 'admin' ? 'admin' : 'student');
-              final result = await context.push('/admin/academia/membros/formulario?role=$role');
-              if (result == true) _fetchMembers(searchQuery: _searchController.text.trim());
-            },
-          ),
         ],
       ),
       body: AnimatedBackground(
@@ -423,7 +401,9 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                               style: const TextStyle(color: Colors.white, fontSize: 15),
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 20),
-                                hintText: 'Buscar membros...',
+                                hintText: isInstructorUser(ref.watch(authNotifierProvider).currentUser)
+                                    ? 'Buscar alunos...'
+                                    : 'Buscar membros...',
                                 hintStyle: const TextStyle(color: Colors.white30),
                                 filled: true,
                                 fillColor: Colors.transparent,
@@ -442,6 +422,11 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
                     const SizedBox(width: 10),
                     if (widget.roleFilter == 'todos') ...[
                       _buildRoleFilterButton(),
+                      const SizedBox(width: 10),
+                    ],
+                    if (widget.roleFilter == 'todos' &&
+                        canViewMemberBilling(ref.watch(authNotifierProvider).currentUser)) ...[
+                      _buildPaymentFilterButton(),
                       const SizedBox(width: 10),
                     ],
                     _buildSortButton(),
@@ -565,6 +550,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
       'all': 'Todos',
       'student': 'Alunos',
       'instructor': 'Instrutores',
+      'admin': 'Admins',
     };
     final selected = _roleSubFilter;
 
@@ -581,6 +567,7 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
         _buildRoleFilterItem('all', 'Todos', Icons.groups_rounded),
         _buildRoleFilterItem('student', 'Alunos', Icons.school_rounded),
         _buildRoleFilterItem('instructor', 'Instrutores', Icons.sports_martial_arts_rounded),
+        _buildRoleFilterItem('admin', 'Administradores', Icons.admin_panel_settings_rounded),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -641,6 +628,85 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
     );
   }
 
+  Widget _buildPaymentFilterButton() {
+    final labels = {
+      'all': 'Todos',
+      'late': 'Atrasados',
+    };
+    final selected = _paymentSubFilter;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Filtrar por pagamento',
+      offset: const Offset(0, 48),
+      color: const Color(0xFF161616),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      onSelected: _setPaymentSubFilter,
+      itemBuilder: (context) => [
+        _buildPaymentFilterItem('all', 'Todos', Icons.payments_outlined),
+        _buildPaymentFilterItem('late', 'Atrasados', Icons.warning_amber_rounded),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected == 'all'
+              ? Colors.white.withValues(alpha: 0.04)
+              : Colors.orange.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected == 'all'
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.orange.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.account_balance_wallet_outlined,
+              color: selected == 'all' ? Colors.white70 : Colors.orange,
+              size: 18,
+            ),
+            if (selected != 'all') ...[
+              const SizedBox(width: 4),
+              Text(
+                labels[selected] ?? '',
+                style: const TextStyle(
+                  color: Colors.orange,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _buildPaymentFilterItem(String value, String label, IconData icon) {
+    final isSelected = _paymentSubFilter == value;
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, color: isSelected ? Colors.orange : Colors.white54, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? Colors.orange : Colors.white70,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSortButton() {
     return PopupMenuButton<String>(
       icon: Container(
@@ -660,11 +726,15 @@ class _MembersListPageState extends ConsumerState<MembersListPage>
         side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
       ),
       onSelected: _updateSorting,
-      itemBuilder: (context) => [
-        _buildSortItem('status_late_first', 'Atrasados primeiro', Icons.warning_amber_rounded),
-        _buildSortItem('date_desc', 'Mais novos', Icons.calendar_today_rounded),
-        _buildSortItem('date_asc', 'Mais antigos', Icons.history_rounded),
-      ],
+      itemBuilder: (context) {
+        final canBilling = canViewMemberBilling(ref.watch(authNotifierProvider).currentUser);
+        return [
+          if (canBilling)
+            _buildSortItem('status_late_first', 'Atrasados primeiro', Icons.warning_amber_rounded),
+          _buildSortItem('date_desc', 'Mais novos', Icons.calendar_today_rounded),
+          _buildSortItem('date_asc', 'Mais antigos', Icons.history_rounded),
+        ];
+      },
     );
   }
 

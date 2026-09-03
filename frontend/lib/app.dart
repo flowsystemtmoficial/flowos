@@ -39,8 +39,10 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
   }
 
   Future<void> _initApp() async {
+    final config = ref.read(appConfigProvider);
+    final skipSplashOnWeb = kIsWeb && config.flavor == Flavor.fitflow;
+
     try {
-      final config = ref.read(appConfigProvider);
       final prefsKey = config.flavor == Flavor.barber
           ? 'barber_splash_video_shown'
           : config.flavor == Flavor.fitflow
@@ -50,7 +52,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       final hasShownVideo = prefs.getBool(prefsKey) ?? false;
       final hasSavedSession =
           (prefs.getString('auth_jwt_token') ?? '').isNotEmpty;
-      if (hasShownVideo || hasSavedSession) {
+      if (skipSplashOnWeb || hasShownVideo || hasSavedSession) {
         _splashVideoFinished = true;
         _shouldShowSplashVideo = false;
       } else {
@@ -59,7 +61,8 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
       _prefsLoaded = true;
     } catch (_) {
       _prefsLoaded = true;
-      _shouldShowSplashVideo = true;
+      _shouldShowSplashVideo = !skipSplashOnWeb;
+      if (skipSplashOnWeb) _splashVideoFinished = true;
     }
 
     try {
@@ -133,8 +136,11 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
     final showNativeStyleSplash = config.flavor == Flavor.tracker ||
         config.flavor == Flavor.barber ||
         config.flavor == Flavor.fitflow;
-    final enableSplashVideo =
-        !kIsWeb || (kIsWeb && isMobileWebExperience());
+    // FitFlow web: login já exibe o vídeo de abertura em mute — splash duplicado
+    // quebra no iOS Safari (tela preta + botão Pular).
+    final enableSplashVideo = config.flavor == Flavor.fitflow
+        ? !kIsWeb
+        : !kIsWeb || isMobileWebExperience();
 
     if (showNativeStyleSplash && enableSplashVideo) {
       if (!_prefsLoaded) {

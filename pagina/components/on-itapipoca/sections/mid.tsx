@@ -2,7 +2,7 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef, useState, useEffect } from "react";
-import { categorias, numeros, programacao } from "@/app/on-itapipoca/data/event";
+import { categorias, numeros } from "@/app/on-itapipoca/data/event";
 import { useOpemEvent } from "@/hooks/use-opem-event";
 import {
   Counter,
@@ -32,9 +32,12 @@ export function Marquee() {
 
 export function Sobre() {
   const { data } = useOpemEvent();
-  const statsNumeros = numeros.map((n, i) => {
-    if (i === 0 && data?.stats?.totalRegistrations != null && data.stats.totalRegistrations > 0) {
+  const statsNumeros = numeros.map((n) => {
+    if (n.label === "Atletas inscritos" && data?.stats?.totalRegistrations != null) {
       return { ...n, valor: data.stats.totalRegistrations };
+    }
+    if (n.label === "Academias representadas" && data?.stats?.academies != null) {
+      return { ...n, valor: data.stats.academies };
     }
     return n;
   });
@@ -46,15 +49,15 @@ export function Sobre() {
       </Reveal>
       <ScrollHighlightText
         className="font-display text-3xl leading-[1.15] text-foreground sm:text-5xl lg:text-6xl"
-        text="O OPEN ITAPIPOCA reúne academias de toda a região em uma arena, onde o que importa é o que acontece no tatame."
+        text="Um dia de competição. O OPEN ITAPIPOCA reúne academias de toda a região na Arena Gaúcho, onde o que importa é o que acontece no tatame."
       />
 
-      <div className="mt-20 grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
+      <div className="mt-20 grid grid-cols-2 gap-px border border-border bg-border">
         {statsNumeros.map((n, i) => (
           <Reveal key={n.label} delay={i * 0.08}>
             <SpotlightArea className="h-full bg-background p-8" color="var(--gold)">
               <div className="font-display text-5xl text-foreground sm:text-6xl">
-                <Counter value={n.valor} prefixo={n.prefixo ?? ""} sufixo={n.sufixo} />
+                <Counter value={n.valor} sufixo={n.sufixo} />
               </div>
               <div className="mt-3 text-xs tracking-[0.2em] text-muted-foreground uppercase">
                 {n.label}
@@ -158,7 +161,7 @@ export function Programacao() {
       horario: "08h",
       titulo: "LUTA INFANTIL",
       categoria: "De 4 a 15 anos",
-      desc: "Abertura dos tatames e início das lutas para a nova geração. Disputas emocionantes do pré-mirim ao infanto-juvenil.",
+      desc: "Início das lutas para a nova geração. Disputas do pré-mirim ao infanto-juvenil.",
       cor: "var(--gold)",
     },
     {
@@ -174,7 +177,7 @@ export function Programacao() {
       horario: "12h",
       titulo: "LUTA ADULTO",
       categoria: "Masculino e Feminino",
-      desc: "As chaves principais, categorias de peso e o absoluto. Onde a técnica e o foco determinam quem leva o cinturão para casa.",
+      desc: "As chaves principais, categorias de peso e o absoluto. Onde a técnica e o foco determinam quem sobe no pódio.",
       cor: "var(--blood)",
     },
   ];
@@ -184,7 +187,7 @@ export function Programacao() {
       <div className="sticky top-0 flex h-screen flex-col justify-center overflow-hidden">
         <div className="mx-auto mb-10 w-full max-w-6xl px-6">
           <p className="mb-4 text-xs tracking-[0.35em] text-blood uppercase">03 — Programação</p>
-          <h2 className="font-display text-5xl leading-[0.95] sm:text-7xl">Três dias de guerra</h2>
+          <h2 className="font-display text-5xl leading-[0.95] sm:text-7xl">Um dia de competição</h2>
           <div className="mt-8 h-px w-full bg-border">
             <motion.div style={{ width: barra }} className="h-px bg-[image:var(--gradient-blood)]" />
           </div>

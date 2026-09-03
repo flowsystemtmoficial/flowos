@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import OnItapipocaClientPage from "./OnItapipocaClientPage";
+import { eventoMetaDescription } from "./data/event";
 
 export const metadata: Metadata = {
   title: "OPEN ITAPIPOCA 2026 — Campeonato de Jiu-Jitsu",
-  description:
-    "Dois dias. Doze tatames. Uma única pergunta: quem aguenta o ritmo até o último minuto do absoluto? Garanta sua vaga no OPEN ITAPIPOCA 2026.",
+  description: eventoMetaDescription,
   openGraph: {
     title: "OPEN ITAPIPOCA 2026 — Campeonato de Jiu-Jitsu",
-    description:
-      "Dois dias. Doze tatames. Uma única pergunta: quem aguenta o ritmo até o último minuto do absoluto? Garanta sua vaga no OPEN ITAPIPOCA 2026.",
+    description: eventoMetaDescription,
     type: "website",
   },
   twitter: {

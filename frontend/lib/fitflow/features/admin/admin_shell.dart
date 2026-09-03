@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/notifications/push_notification_service.dart';
 import 'package:go_router/go_router.dart';
 import 'admin_onboarding_page.dart';
+import 'fga_subscription_gate_page.dart';
 import 'marketing_tutorials_page.dart';
 import 'assisted_sale_bottom_sheet.dart';
 import '../../core/config/client_config.dart';
@@ -28,6 +28,8 @@ class _AdminShellState extends ConsumerState<AdminShell> {
   bool _onboardingCompleted = false;
   bool _eventsEnabled = false;
   bool _storeEnabled = false;
+  bool _fgaBillingBlocked = false;
+  Map<String, dynamic>? _fgaSubscription;
 
   @override
   void initState() {
@@ -45,36 +47,42 @@ class _AdminShellState extends ConsumerState<AdminShell> {
   }
 
   Future<void> _initializeData() async {
+    if (!mounted) return;
+    final ctSettings = await _loadCTSettingsFuture();
+    final fgaSub = await _loadFgaSubscription();
     if (mounted) {
       setState(() {
         _onboardingCompleted = true;
-        _eventsEnabled = true;
-        _storeEnabled = true;
+        _eventsEnabled = ctSettings['eventsEnabled'] ?? false;
+        _storeEnabled = ctSettings['storeEnabled'] ?? false;
+        _fgaSubscription = fgaSub;
+        _fgaBillingBlocked = fgaSub?['isBlocked'] == true;
         _isLoading = false;
       });
     }
   }
 
-  Future<bool> _checkOnboardingStatusFuture() async {
+  Future<Map<String, dynamic>?> _loadFgaSubscription() async {
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
-      
-      if (authProvider.currentUser != null) {
-        final serverCompleted =
-            authProvider.currentUser?['onboardingCompleted'] == true;
-        
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('fightflow_admin_onboarding_completed', serverCompleted);
-        
-        return serverCompleted;
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getBool('fightflow_admin_onboarding_completed') ?? false;
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) return null;
+      final result = await client.query('fit_billing:getSubscription', {'token': token});
+      if (result is Map) return Map<String, dynamic>.from(result);
     } catch (e) {
-      debugPrint('Error loading admin onboarding status: $e');
-      return true; // Fallback
+      debugPrint('Error loading FGA subscription: $e');
     }
+    return null;
+  }
+
+  Future<void> _recheckFgaSubscription() async {
+    final fgaSub = await _loadFgaSubscription();
+    if (!mounted) return;
+    setState(() {
+      _fgaSubscription = fgaSub;
+      _fgaBillingBlocked = fgaSub?['isBlocked'] == true;
+    });
   }
 
   Future<Map<String, bool>> _loadCTSettingsFuture() async {
@@ -118,6 +126,13 @@ class _AdminShellState extends ConsumerState<AdminShell> {
             _onboardingCompleted = true;
           });
         },
+      );
+    }
+
+    if (_fgaBillingBlocked && _fgaSubscription != null) {
+      return FgaSubscriptionGatePage(
+        subscription: _fgaSubscription!,
+        onUnblocked: _recheckFgaSubscription,
       );
     }
 

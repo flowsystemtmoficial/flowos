@@ -7,6 +7,8 @@ import '../../core/auth/admin_access.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
 import 'package:go_router/go_router.dart';
+import 'utils/event_registration_utils.dart';
+import 'utils/event_registrations_export.dart';
 import 'widgets/admin_event_bracket_section.dart';
 
 enum AdminEventDetailSection { overview, priceLots, registrations, bracket }
@@ -141,8 +143,8 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
   Future<void> _performAction(String action) async {
     final user = ref.read(authNotifierProvider).currentUser;
-    final isRestricted = hasRestrictedAdminAccess(user);
-    if (isRestricted && (action == 'cancel' || action == 'complete' || action == 'delete')) {
+    final canWrite = canWriteEvents(user);
+    if (!canWrite && (action == 'cancel' || action == 'complete' || action == 'delete' || action == 'publish')) {
       return;
     }
 
@@ -657,7 +659,8 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
 
   List<Widget> _buildHeaderActions(Map<String, dynamic> event) {
     final status = event['status'] as String? ?? 'draft';
-    final isRestricted = hasRestrictedAdminAccess(ref.watch(authNotifierProvider).currentUser);
+    final canWrite = canWriteEvents(ref.watch(authNotifierProvider).currentUser);
+    if (!canWrite) return [];
     return [
       IconButton(
         tooltip: 'Editar evento',
@@ -675,22 +678,21 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           color: const Color(0xFF66BB6A),
           onTap: () => _performAction('publish'),
         ),
-      if (status == 'published' && !isRestricted)
+      if (status == 'published')
         _headerIconAction(
           tooltip: 'Concluir evento',
           icon: Icons.flag_outlined,
           color: const Color(0xFF42A5F5),
           onTap: () => _performAction('complete'),
         ),
-      if (!isRestricted && status != 'cancelled' && status != 'completed')
+      if (status != 'cancelled' && status != 'completed')
         _headerIconAction(
           tooltip: 'Cancelar evento',
           icon: Icons.cancel_outlined,
           color: const Color(0xFFEF5350),
           onTap: () => _performAction('cancel'),
         ),
-      if (!isRestricted)
-        _headerIconAction(
+      _headerIconAction(
           tooltip: 'Excluir evento',
           icon: Icons.delete_forever_outlined,
           color: const Color(0xFFEF5350),
@@ -946,88 +948,79 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     }
   }
 
-  Future<void> _showAssignLotDialog(dynamic reg) async {
-    if (_priceLots.isEmpty) {
+  bool get _hasActiveRegFilter =>
+      _regFilter != 'all' || _regSearchCtrl.text.trim().isNotEmpty;
+
+  String _regExportScopeLabel() {
+    if (_regSearchCtrl.text.trim().isNotEmpty && _regFilter != 'all') {
+      return 'filtrados';
+    }
+    switch (_regFilter) {
+      case 'pending':
+        return 'pendentes';
+      case 'incomplete':
+        return 'incompletos';
+      case 'paid':
+        return 'pagos';
+      default:
+        return 'filtrados';
+    }
+  }
+
+  Future<void> _exportRegistrations(List<dynamic> registrations, {bool filtered = false}) async {
+    if (registrations.isEmpty) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Crie um lote antes de atribuir.'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('Nenhum inscrito neste filtro para exportar.'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
 
-    final student = reg['student'] as Map<String, dynamic>?;
-    final studentName = student?['name'] ?? 'Aluno';
-    String? selectedLotId = reg['priceLotId'] as String?;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1A1A1A),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text('Atribuir lote — $studentName', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-          content: DropdownButtonFormField<String?>(
-            value: selectedLotId,
-            dropdownColor: const Color(0xFF2A2A2A),
-            style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: InputDecoration(
-              labelText: 'LOTE',
-              labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.05),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-            ),
-            items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('Sem lote', style: TextStyle(color: Colors.white54))),
-              ..._priceLots.map((lot) {
-                final id = lot['_id'] as String;
-                final price = _formatCents((lot['priceCents'] as num?) ?? 0);
-                return DropdownMenuItem<String?>(
-                  value: id,
-                  child: Text('${lot['name']} — $price', overflow: TextOverflow.ellipsis),
-                );
-              }),
-            ],
-            onChanged: (val) => setDialogState(() => selectedLotId = val),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: ElevatedButton.styleFrom(backgroundColor: _primary),
-              child: const Text('Salvar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
     setState(() => _isBusy = true);
     try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-      if (token == null) throw Exception('Sessão expirada.');
+      final eventTitle = (_event?['title'] as String?) ?? 'evento';
+      final eventType = _event?['type'] as String?;
+      final savedPath = await EventRegistrationsExport.saveSpreadsheet(
+        registrations: registrations,
+        eventTitle: eventTitle,
+        eventType: eventType,
+        scopeLabel: filtered ? _regExportScopeLabel() : 'todos',
+      );
 
-      await client.mutation('events:assignRegistrationLot', {
-        'token': token,
-        'registrationId': reg['_id'],
-        if (selectedLotId != null) 'priceLotId': selectedLotId,
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Lote atribuído.'), backgroundColor: Color(0xFF1A1A1A)),
-        );
-        _loadData();
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF1E1E1E),
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle, color: Colors.greenAccent, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  EventRegistrationsExport.successMessage(
+                    count: registrations.length,
+                    savedPath: savedPath,
+                    filtered: filtered,
+                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao exportar: ${e.toString().replaceAll('Exception: ', '')}'),
+          backgroundColor: Colors.red.shade900,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
@@ -1110,14 +1103,78 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              _regSearchCtrl.text.trim().isNotEmpty || _regFilter != 'all'
-                  ? 'INSCRITOS (${filtered.length}/${_registrations.length})'
-                  : 'INSCRITOS (${_registrations.length})',
-              style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+            Expanded(
+              child: Text(
+                _regSearchCtrl.text.trim().isNotEmpty || _regFilter != 'all'
+                    ? 'INSCRITOS (${filtered.length}/${_registrations.length})'
+                    : 'INSCRITOS (${_registrations.length})',
+                style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+              ),
             ),
+            if (_registrations.isNotEmpty && !_isBusy) ...[
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'all') {
+                    _exportRegistrations(_registrations);
+                  } else if (value == 'filtered') {
+                    _exportRegistrations(filtered, filtered: true);
+                  }
+                },
+                color: const Color(0xFF1E1E1E),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                offset: const Offset(0, 36),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.table_chart_outlined, size: 16, color: _primary),
+                      const SizedBox(width: 6),
+                      Text('Exportar', style: TextStyle(color: _primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 4),
+                      Icon(Icons.arrow_drop_down, size: 16, color: _primary),
+                    ],
+                  ),
+                ),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'all',
+                    child: Row(
+                      children: [
+                        Icon(Icons.groups_outlined, size: 18, color: _primary),
+                        const SizedBox(width: 10),
+                        Text('Todos (${_registrations.length})', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  if (_hasActiveRegFilter)
+                    PopupMenuItem(
+                      value: 'filtered',
+                      enabled: filtered.isNotEmpty,
+                      child: Row(
+                        children: [
+                          Icon(Icons.filter_list, size: 18, color: filtered.isEmpty ? Colors.white24 : _primary),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Filtrados (${filtered.length})',
+                            style: TextStyle(
+                              color: filtered.isEmpty ? Colors.white24 : Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
             if (canAddStudent && !_isBusy)
               PopupMenuButton<String>(
                 onSelected: (value) {
@@ -1263,7 +1320,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   bool _matchesRegFilter(dynamic reg, String? eventType) {
     if (_regFilter == 'all') return true;
     final isPaid = reg['isPaid'] == true;
-    final missing = _getRegistrationMissingFields(reg, eventType: eventType);
+    final missing = getRegistrationMissingFields(reg, eventType: eventType);
     final regStatus = reg['status'] as String? ?? 'pending';
     switch (_regFilter) {
       case 'paid':
@@ -1401,15 +1458,6 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
                   _showEditRegistrationDialog(reg);
                 },
               ),
-              _regActionTile(
-                icon: Icons.layers_outlined,
-                label: 'Atribuir lote',
-                color: _primary,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _showAssignLotDialog(reg);
-                },
-              ),
               if (!isPaid)
                 _regActionTile(
                   icon: Icons.payments_outlined,
@@ -1466,7 +1514,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     final name = student?['name'] ?? 'Externo';
     final email = student?['email'] ?? '';
     final avatarUrl = student?['avatarUrl'] as String?;
-    final missingFields = _getRegistrationMissingFields(reg, eventType: eventType);
+    final missingFields = getRegistrationMissingFields(reg, eventType: eventType);
     final priceLot = reg['priceLot'] as Map<String, dynamic>?;
     final isPaid = reg['isPaid'] == true;
 
@@ -1721,9 +1769,12 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
   }
 
   Future<void> _showEditRegistrationDialog(dynamic reg) async {
-    final result = await showDialog<dynamic>(
-      context: context,
-      builder: (context) => _EditRegistrationDialog(registration: reg as Map<String, dynamic>),
+    final result = await context.push<dynamic>(
+      '/admin/academia/eventos/inscricao/editar',
+      extra: {
+        'eventId': widget.eventId,
+        'registration': reg as Map<String, dynamic>,
+      },
     );
     if (result == true || result == 'deleted') {
       if (mounted) {
@@ -1937,36 +1988,6 @@ int? _parseTimestamp(dynamic value) {
   if (value is num) return value.toInt();
   if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.toInt();
   return null;
-}
-
-bool _isFieldEmpty(dynamic value) {
-  if (value == null) return true;
-  return value.toString().trim().isEmpty;
-}
-
-List<String> _getRegistrationMissingFields(dynamic reg, {String? eventType}) {
-  final missing = <String>[];
-  final student = reg['student'] as Map<String, dynamic>?;
-
-  final phone = student?['phone']?.toString() ?? '';
-  final whatsapp = student?['whatsapp']?.toString() ?? '';
-  if (phone.trim().isEmpty && whatsapp.trim().isEmpty) {
-    missing.add('Telefone / WhatsApp');
-  }
-
-  if (_isFieldEmpty(reg['weight'])) missing.add('Peso');
-  if (_isFieldEmpty(reg['belt'])) missing.add('Faixa');
-  if (_isFieldEmpty(reg['modality'])) missing.add('Modalidade');
-  if (_isFieldEmpty(reg['academy'])) missing.add('Academia / Equipe');
-
-  final avatarUrl = student?['avatarUrl']?.toString() ?? '';
-  if (avatarUrl.trim().isEmpty) missing.add('Foto de perfil');
-
-  if (eventType == 'tournament' && _isFieldEmpty(student?['birthDate'])) {
-    missing.add('Data de nascimento');
-  }
-
-  return missing;
 }
 
 // ─── Dialog: Adicionar Inscrito Externo ──────────────────────────────────────
@@ -2279,421 +2300,6 @@ class _AddExternalRegistrationDialogState
       ),
       items: options.map((o) => DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis))).toList(),
       onChanged: onChanged,
-    );
-  }
-}
-
-class _EditRegistrationDialog extends ConsumerStatefulWidget {
-  final Map<String, dynamic> registration;
-  const _EditRegistrationDialog({required this.registration});
-
-  @override
-  ConsumerState<_EditRegistrationDialog> createState() => _EditRegistrationDialogState();
-}
-
-class _EditRegistrationDialogState extends ConsumerState<_EditRegistrationDialog> {
-  late String _status;
-  late TextEditingController _beltController;
-  late TextEditingController _academyController;
-  late TextEditingController _weightController;
-  late TextEditingController _modalityController;
-  late TextEditingController _notesController;
-  bool _isSaving = false;
-
-  String? _currentAvatarUrl;
-  String? _newImageStorageId;
-  bool _isUploading = false;
-
-  static const _editRegistrationStatuses = [
-    'pending',
-    'paid',
-    'confirmed',
-    'cancelled',
-    'checked_in',
-    'waitlist',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final rawStatus = widget.registration['status'] as String? ?? 'pending';
-    _status = _editRegistrationStatuses.contains(rawStatus) ? rawStatus : 'pending';
-    _beltController = TextEditingController(text: widget.registration['belt'] ?? '');
-    _academyController = TextEditingController(text: widget.registration['academy'] ?? '');
-    _weightController = TextEditingController(text: widget.registration['weight'] ?? '');
-    _modalityController = TextEditingController(text: widget.registration['modality'] ?? '');
-    _notesController = TextEditingController(text: widget.registration['notes'] ?? '');
-
-    final student = widget.registration['student'] as Map<String, dynamic>?;
-    _currentAvatarUrl = student?['avatarUrl'];
-  }
-
-  @override
-  void dispose() {
-    _beltController.dispose();
-    _academyController.dispose();
-    _weightController.dispose();
-    _modalityController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickAndUploadImage() async {
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final ImagePicker picker = ImagePicker();
-
-    final ImageSource? source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              const ListTile(
-                title: Text(
-                  'Alterar Foto de Perfil',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-              ),
-              ListTile(
-                leading: Icon(Icons.photo_library_outlined, color: ClientConfig.primaryColor),
-                title: const Text('Escolher da Galeria', style: TextStyle(color: Colors.white)),
-                onTap: () => Navigator.of(context).pop(ImageSource.gallery),
-              ),
-              ListTile(
-                leading: Icon(Icons.camera_alt_outlined, color: ClientConfig.primaryColor),
-                title: const Text('Tirar Foto', style: TextStyle(color: Colors.white)),
-                onTap: () => Navigator.of(context).pop(ImageSource.camera),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-
-    if (source == null) return;
-
-    final XFile? image = await picker.pickImage(
-      source: source,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-
-    setState(() {
-      _isUploading = true;
-    });
-
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-      if (token == null) throw Exception('Sessão expirada.');
-
-      final postUrl = await client.mutation('auth:generateUploadUrl', {
-        'token': token,
-      });
-
-      final bytes = await image.readAsBytes();
-      final uploadResponse = await http.post(
-        Uri.parse(postUrl),
-        headers: {'Content-Type': 'image/jpeg'},
-        body: bytes,
-      );
-
-      if (uploadResponse.statusCode != 200) {
-        throw Exception('Erro ao enviar imagem ao servidor.');
-      }
-
-      final responseData = jsonDecode(uploadResponse.body);
-      final storageId = responseData['storageId'];
-
-      final baseUrl = postUrl.replaceAll('/api/convex_upload', '');
-      final newAvatarUrl = '$baseUrl/uploads/$storageId';
-
-      setState(() {
-        _newImageStorageId = storageId;
-        _currentAvatarUrl = newAvatarUrl;
-        _isUploading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _isUploading = false;
-      });
-      scaffoldMessenger.showSnackBar(
-        SnackBar(
-          content: Text('Erro ao fazer upload da foto: $e'),
-          backgroundColor: Colors.red.shade900,
-        ),
-      );
-    }
-  }
-
-  Future<void> _save() async {
-    setState(() => _isSaving = true);
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-      if (token == null) throw Exception('Sessão expirada.');
-
-      final Map<String, dynamic> updateArgs = {
-        'token': token,
-        'registrationId': widget.registration['_id'],
-        'status': _status,
-        'belt': _beltController.text.trim(),
-        'academy': _academyController.text.trim(),
-        'weight': _weightController.text.trim(),
-        'modality': _modalityController.text.trim(),
-        'notes': _notesController.text.trim(),
-      };
-      if (_newImageStorageId != null) {
-        updateArgs['imageStorageId'] = _newImageStorageId;
-      }
-
-      await client.mutation('events:updateRegistrationByAdmin', updateArgs);
-
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
-      );
-    }
-  }
-
-
-  Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Excluir Inscrição',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Tem certeza que deseja excluir esta inscrição? Esta ação não pode ser desfeita.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Excluir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    setState(() => _isSaving = true);
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-      if (token == null) throw Exception('Sessão expirada.');
-
-      await client.mutation('events:deleteRegistrationByAdmin', {
-        'token': token,
-        'registrationId': widget.registration['_id'],
-      });
-
-      if (!mounted) return;
-      Navigator.of(context).pop('deleted');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final student = widget.registration['student'] as Map<String, dynamic>?;
-    final studentName = student?['name'] ?? 'Inscrito';
-
-    return AlertDialog(
-      backgroundColor: const Color(0xFF1A1A1A),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Editar Inscrição', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          const SizedBox(height: 4),
-          Text(studentName, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-        ],
-      ),
-      content: SingleChildScrollView(
-        child: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Avatar Interativo
-              GestureDetector(
-                onTap: _isSaving || _isUploading ? null : _pickAndUploadImage,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircleAvatar(
-                      radius: 40,
-                      backgroundColor: Colors.grey.shade900,
-                      backgroundImage: _currentAvatarUrl != null && _currentAvatarUrl!.isNotEmpty
-                          ? NetworkImage(_currentAvatarUrl!)
-                          : null,
-                      child: _currentAvatarUrl == null || _currentAvatarUrl!.isEmpty
-                          ? const Icon(Icons.person, size: 40, color: Colors.white24)
-                          : null,
-                    ),
-                    if (_isUploading)
-                      Container(
-                        width: 80,
-                        height: 80,
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: ClientConfig.primaryColor,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt,
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Status Dropdown
-              DropdownButtonFormField<String>(
-                value: _status,
-                dropdownColor: const Color(0xFF2A2A2A),
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: InputDecoration(
-                  labelText: 'STATUS DA INSCRIÇÃO',
-                  labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'pending', child: Text('Aguardando Pagamento')),
-                  DropdownMenuItem(value: 'paid', child: Text('Pago')),
-                  DropdownMenuItem(value: 'confirmed', child: Text('Confirmado')),
-                  DropdownMenuItem(value: 'cancelled', child: Text('Cancelado')),
-                  DropdownMenuItem(value: 'checked_in', child: Text('Check-in Realizado')),
-                  DropdownMenuItem(value: 'waitlist', child: Text('Lista de Espera')),
-                ],
-                onChanged: (val) {
-                  if (val != null) setState(() => _status = val);
-                },
-              ),
-              const SizedBox(height: 12),
-              // Academia
-              _buildTextField('Academia', _academyController),
-              const SizedBox(height: 12),
-              // Faixa e Peso lado a lado
-              Row(
-                children: [
-                  Expanded(child: _buildTextField('Faixa / Graduação', _beltController)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildTextField('Peso (kg)', _weightController)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Modalidade
-              _buildTextField('Modalidade / Categoria', _modalityController),
-              const SizedBox(height: 12),
-              // Observações / Notas
-              _buildTextField('Observações / Anotações', _notesController, maxLines: 2),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        // Botão Excluir (esquerda)
-        IconButton(
-          onPressed: _isSaving ? null : _delete,
-          tooltip: 'Excluir inscrição',
-          icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
-        ),
-        const Spacer(),
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: ClientConfig.primaryColor,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          child: _isSaving
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)))
-              : const Text('Salvar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTextField(String label, TextEditingController controller, {int maxLines = 1}) {
-    return TextField(
-      controller: controller,
-      maxLines: maxLines,
-      style: const TextStyle(color: Colors.white, fontSize: 14),
-      decoration: InputDecoration(
-        labelText: label.toUpperCase(),
-        labelStyle: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      ),
     );
   }
 }

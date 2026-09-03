@@ -80,6 +80,71 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
     }
   }
 
+  Future<void> _deletePlan(String id, String name) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF161616),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Excluir Plano',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: Text(
+          'Deseja excluir o plano "$name"? Se houver membros vinculados, o plano será apenas desativado.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => context.pop(false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            onPressed: () => context.pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Excluir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+
+      if (token == null) throw Exception('Token não encontrado.');
+
+      final result = await client.mutation('plans:deleteInternalPlan', {
+        'token': token,
+        'id': id,
+      });
+
+      if (!mounted) return;
+
+      final message = result is Map && result['message'] != null
+          ? result['message'].toString()
+          : 'Plano excluído com sucesso.';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+      await _fetchPlans();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao excluir: ${e.toString().replaceAll('Exception: ', '')}'),
+        ),
+      );
+    }
+  }
+
   Widget _buildAnimatedItem({required int index, required Widget child}) {
     final animation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
@@ -156,10 +221,12 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
           }
 
           final plan = _plans[index - 1];
+          final planId = plan['_id']?.toString() ?? plan['id']?.toString();
           final name = plan['name'] ?? 'Plano Sem Nome';
           final description = plan['description'] ?? 'Sem descrição';
           final amount = plan['amount'] ?? 0.0;
           final type = plan['type'] == 'daily' ? 'DIÁRIO' : 'MENSAL';
+          final enrollsAll = plan['enrollsInAllCategories'] == true;
 
           return _buildAnimatedItem(
             index: index,
@@ -196,47 +263,87 @@ class _PlansListPageState extends ConsumerState<PlansListPage> with TickerProvid
                       fontSize: 16,
                     ),
                   ),
-                  subtitle: Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.outfit(
-                      color: Colors.white54,
-                      fontSize: 12,
-                    ),
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'R\$ ${amount.toStringAsFixed(2)}',
+                        description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.outfit(
-                          color: ClientConfig.primaryColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
+                          color: Colors.white54,
+                          fontSize: 12,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          type,
-                          style: GoogleFonts.outfit(
-                            color: Colors.white38,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 9,
-                            letterSpacing: 0.5,
+                      if (enrollsAll) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: ClientConfig.primaryColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: ClientConfig.primaryColor.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Text(
+                            'TODAS AS TURMAS',
+                            style: GoogleFonts.outfit(
+                              color: ClientConfig.primaryColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 9,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
+                      ],
+                    ],
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'R\$ ${amount.toStringAsFixed(2)}',
+                            style: GoogleFonts.outfit(
+                              color: ClientConfig.primaryColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              type,
+                              style: GoogleFonts.outfit(
+                                color: Colors.white38,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 9,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (planId != null) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                          onPressed: () => _deletePlan(planId, name),
+                          tooltip: 'Excluir plano',
+                        ),
+                      ],
                     ],
                   ),
                 )),

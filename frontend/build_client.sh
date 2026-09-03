@@ -363,6 +363,8 @@ flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
   image_path: "$TEMP_ICON_PATH"
+  adaptive_icon_background: "#00000000"
+  adaptive_icon_foreground: "$TEMP_ICON_PATH"
   min_sdk_android: 24
   flavor: $FLAVOR
 EOT
@@ -388,9 +390,6 @@ EOT
     mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
   else
     rm -f "$LAUNCHER_ICONS_YAML"
-  fi
-  if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
-    rm -rf "$FLAVOR_RES_DIR/mipmap-anydpi-v26"
   fi
 fi
 

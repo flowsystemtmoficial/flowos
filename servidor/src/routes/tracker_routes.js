@@ -55,6 +55,9 @@ export const trackerQueries = {
 
   'system:getConfigByEcosystem': async (req, args) => {
     const ecosystem = args.ecosystem;
+    const keysToTry = ecosystem === 'fitflow' || ecosystem === 'fit_flow'
+      ? ['fit_flow', 'fitflow']
+      : [ecosystem];
     const host = req.headers.host || '167.172.136.42:4000';
     const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const baseUrl = `${protocol}://${host}`;
@@ -77,16 +80,18 @@ export const trackerQueries = {
     });
 
     try {
-      const result = await pool.query(
-        'SELECT * FROM ecosystem_configs WHERE ecosystem = $1 LIMIT 1',
-        [ecosystem]
-      );
-      if (result.rows.length > 0) {
-        const config = buildConfig(result.rows[0]);
-        if (!config.googleMapsKey) {
-          console.warn(`[Config] googleMapsKey ausente para ecosystem=${ecosystem}. Configure ecosystem_configs ou GOOGLE_MAPS_API_KEY.`);
+      for (const key of keysToTry) {
+        const result = await pool.query(
+          'SELECT * FROM ecosystem_configs WHERE ecosystem = $1 LIMIT 1',
+          [key]
+        );
+        if (result.rows.length > 0) {
+          const config = buildConfig(result.rows[0]);
+          if (!config.googleMapsKey) {
+            console.warn(`[Config] googleMapsKey ausente para ecosystem=${key}. Configure ecosystem_configs ou GOOGLE_MAPS_API_KEY.`);
+          }
+          return config;
         }
-        return config;
       }
       const fallback = buildConfig(null);
       if (!fallback.googleMapsKey) {

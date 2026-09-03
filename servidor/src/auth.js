@@ -493,6 +493,8 @@ router.post('/logout', requireAuth, async (req, res) => {
   }
 });
 
+const FITFLOW_CT_ADMIN_ROLES = ['fitflow_admin', 'fitflow_manager'];
+
 // ── GET /auth/users — Lista usuários (flowos_admin only) ──────────────────────
 router.get('/users', requireAuth, async (req, res) => {
   if (req.user.role !== 'flowos_admin') {
@@ -504,7 +506,24 @@ router.get('/users', requireAuth, async (req, res) => {
     let query;
     const params = [];
 
-    if (app) {
+    if (app === 'fitflow') {
+      query = `
+        SELECT DISTINCT u.id, u.username, u.email, u.role, u.app, u.organization_slug,
+               u.active, u.created_by, u.created_at, u.last_login_at, u.photo_url
+        FROM auth_users u
+        WHERE (
+          (u.app = 'fitflow' AND u.role = ANY($1::text[]))
+          OR EXISTS (
+            SELECT 1 FROM user_app_access ea
+            WHERE ea.user_id = u.id
+              AND ea.app = 'fitflow'
+              AND ea.role = ANY($1::text[])
+          )
+        )
+        ORDER BY u.created_at DESC
+      `;
+      params.push(FITFLOW_CT_ADMIN_ROLES);
+    } else if (app) {
       // Retorna usuários cujo app primário OU um app extra corresponde ao filtro
       query = `
         SELECT DISTINCT u.id, u.username, u.email, u.role, u.app, u.organization_slug,

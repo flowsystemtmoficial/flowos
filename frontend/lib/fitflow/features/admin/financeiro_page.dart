@@ -12,6 +12,7 @@ import '../../core/config/client_config.dart';
 
 import '../../core/providers/visibility_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import 'widgets/financeiro_analytics_charts.dart';
 
 // ─────────────────────────────────────────────────────────────────
 // CONSTANTS
@@ -346,6 +347,40 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
           letterSpacing: 0.2,
         ),
       ),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Planos e cupons',
+          icon: const Icon(Icons.card_membership_outlined, color: Colors.white70),
+          color: const Color(0xFF161616),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          onSelected: (value) {
+            if (value == 'plans') {
+              context.push('/admin/academia/planos/lista');
+            } else if (value == 'coupons') {
+              context.push('/admin/academia/planos/cupons');
+            }
+          },
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: 'plans',
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.card_membership_outlined, color: Colors.white70, size: 20),
+                title: Text('Planos', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'coupons',
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.confirmation_number_outlined, color: Colors.white70, size: 20),
+                title: Text('Cupons', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 8),
+      ],
     );
   }
 
@@ -392,10 +427,12 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
           // ── Seção 1: KPI Cards ──────────────────────────────
           SliverToBoxAdapter(child: _buildKpiSection()),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
-          // ── Seção 2 Removida (Funil) ────────────────────────
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          // ── Seção 2: Gráficos analíticos ───────────────────
+          SliverToBoxAdapter(child: _buildAnalyticsChartsSection()),
+
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
           // ── Seção 3: Controle de Pagamentos ─────────────────
           SliverToBoxAdapter(child: _buildPaymentControlSection()),
@@ -407,13 +444,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
 
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-          // ── Seção 5 Removida (Breakdown) ────────────────────
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
-
-          // ── Seção 6 Removida (Insights) ────────────────────────
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
-
-          // ── Seção 7: Histórico 6 meses ───────────────────────
+          // ── Seção 5: Histórico em barras ─────────────────────
           SliverToBoxAdapter(child: _buildHistoricoSection()),
 
           // Bottom padding
@@ -432,10 +463,16 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     final funnel = report['funnel'] ?? {};
     final hideValues = ref.watch(hideValuesProvider);
 
-    final received = (summary['receivedRevenue'] ?? 0.0);
-    final expected = (funnel['expected'] ?? 0.0);
+    final received = (summary['receivedRevenue'] ?? 0.0) is num
+        ? (summary['receivedRevenue'] as num).toDouble()
+        : double.tryParse('${summary['receivedRevenue']}') ?? 0.0;
+    final expected = (funnel['expected'] ?? 0.0) is num
+        ? (funnel['expected'] as num).toDouble()
+        : double.tryParse('${funnel['expected']}') ?? 0.0;
     final late = _lateTotal;
-    final ticket = (summary['averageTicket'] ?? 0.0);
+    final ticket = (summary['averageTicket'] ?? 0.0) is num
+        ? (summary['averageTicket'] as num).toDouble()
+        : double.tryParse('${summary['averageTicket']}') ?? 0.0;
 
     return _FadeInWidget(
       controller: _fadeController,
@@ -445,7 +482,14 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _SectionLabel(label: 'VISÃO GERAL', icon: Icons.bar_chart_rounded),
+            Row(
+              children: [
+                const Expanded(
+                  child: _SectionLabel(label: 'VISÃO GERAL', icon: Icons.bar_chart_rounded),
+                ),
+                _buildMonthSelector(),
+              ],
+            ),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -497,7 +541,122 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     );
   }
 
+  Widget _buildMonthSelector() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _selectedMonth,
+          dropdownColor: const Color(0xFF161616),
+          icon: Icon(Icons.calendar_month_rounded, color: _kBlue, size: 18),
+          style: const TextStyle(color: Colors.white, fontSize: 12),
+          items: _monthOptions
+              .map(
+                (m) => DropdownMenuItem<String>(
+                  value: m['value'],
+                  child: Text(m['label'] ?? '', style: const TextStyle(fontSize: 12)),
+                ),
+              )
+              .toList(),
+          onChanged: (value) {
+            if (value == null || value == _selectedMonth) return;
+            setState(() => _selectedMonth = value);
+            _fetchAll();
+          },
+        ),
+      ),
+    );
+  }
 
+  Widget _buildAnalyticsChartsSection() {
+    final report = _report ?? {};
+    final summary = report['summary'] ?? {};
+    final funnel = report['funnel'] ?? {};
+    final hideValues = ref.watch(hideValuesProvider);
+
+    final received = (summary['receivedRevenue'] ?? 0.0) is num
+        ? (summary['receivedRevenue'] as num).toDouble()
+        : double.tryParse('${summary['receivedRevenue']}') ?? 0.0;
+    final expected = (funnel['expected'] ?? 0.0) is num
+        ? (funnel['expected'] as num).toDouble()
+        : double.tryParse('${funnel['expected']}') ?? 0.0;
+
+    return _FadeInWidget(
+      controller: _fadeController,
+      delay: 0.1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionLabel(
+              label: 'ANÁLISE VISUAL',
+              icon: Icons.insights_rounded,
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 760;
+                final donut = FinanceMonthCompositionChart(
+                  received: received,
+                  pending: _pendingTotal,
+                  late: _lateTotal,
+                  hideValues: hideValues,
+                  primaryColor: _kBlue,
+                );
+                final gauge = FinanceCollectionGauge(
+                  received: received,
+                  expected: expected,
+                  hideValues: hideValues,
+                  primaryColor: _kBlue,
+                );
+                final funnelChart = FinanceRevenueFunnelChart(
+                  expected: expected,
+                  received: received,
+                  pending: _pendingTotal,
+                  late: _lateTotal,
+                  hideValues: hideValues,
+                  primaryColor: _kBlue,
+                );
+
+                if (isWide) {
+                  return Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: donut),
+                          const SizedBox(width: 12),
+                          Expanded(child: gauge),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      funnelChart,
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    donut,
+                    const SizedBox(height: 12),
+                    gauge,
+                    const SizedBox(height: 12),
+                    funnelChart,
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   // ─────────────────────────────────────────────────────────────
   // SEÇÃO 3 — CONTROLE DE PAGAMENTOS
@@ -527,6 +686,17 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
                   color: _kBlue,
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            _GlassCard(
+              padding: const EdgeInsets.all(16),
+              child: FinanceDelinquencySplitChart(
+                pendingCount: pendingCount,
+                lateCount: lateCount,
+                pendingAmount: _pendingTotal,
+                lateAmount: _lateTotal,
+                primaryColor: _kBlue,
+              ),
             ),
             const SizedBox(height: 12),
             LayoutBuilder(
@@ -712,6 +882,7 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
   // ─────────────────────────────────────────────────────────────
   Widget _buildEvolutionSection() {
     final history = (_report?['history'] as List<dynamic>?) ?? [];
+    final hideValues = ref.watch(hideValuesProvider);
 
     return _FadeInWidget(
       controller: _fadeController,
@@ -728,7 +899,19 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
               padding: const EdgeInsets.fromLTRB(12, 24, 16, 12),
               child: history.isEmpty
                   ? const _EmptyState(message: 'Sem histórico disponível')
-                  : _EvolutionChart(history: history),
+                  : Column(
+                      children: [
+                        _EvolutionChart(history: history),
+                        const SizedBox(height: 20),
+                        const Divider(color: Colors.white10, height: 1),
+                        const SizedBox(height: 12),
+                        FinanceHistoryBarChart(
+                          history: history,
+                          primaryColor: _kBlue,
+                          hideValues: hideValues,
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -745,16 +928,25 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
     final history = (_report?['history'] as List<dynamic>?) ?? [];
     if (history.isEmpty) return const SizedBox.shrink();
 
+    final hideValues = ref.watch(hideValuesProvider);
+    final maxTotal = history.fold<double>(
+      0,
+      (m, h) => math.max(
+        m,
+        (h['total'] is num) ? (h['total'] as num).toDouble() : 0.0,
+      ),
+    );
+
     return _FadeInWidget(
       controller: _fadeController,
-      delay: 0.7,
+      delay: 0.55,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const _SectionLabel(
-                label: 'HISTÓRICO DOS ÚLTIMOS 6 MESES',
+                label: 'COMPARATIVO 6 MESES',
                 icon: Icons.history_rounded),
             const SizedBox(height: 12),
             _GlassCard(
@@ -762,11 +954,14 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
                 children: history.asMap().entries.map<Widget>((e) {
                   final h = e.value;
                   final label = h['label'] ?? '';
-                  final total = h['total'] ?? 0.0;
+                  final total = (h['total'] is num)
+                      ? (h['total'] as num).toDouble()
+                      : double.tryParse('${h['total']}') ?? 0.0;
                   final isCurrent = h['isCurrent'] ?? false;
+                  final barWidth = maxTotal > 0 ? total / maxTotal : 0.0;
 
                   return Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
                       border: e.key < history.length - 1
                           ? Border(
@@ -778,56 +973,42 @@ class _FinanceiroPageState extends ConsumerState<FinanceiroPage>
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 4,
-                          height: 32,
-                          margin: const EdgeInsets.only(right: 14),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(2),
-                            color: isCurrent
-                                ? _kBlue
-                                : Colors.white.withValues(alpha: 0.15),
-                          ),
-                        ),
-                        Expanded(
+                        SizedBox(
+                          width: 72,
                           child: Text(
                             label,
                             style: TextStyle(
-                              color:
-                                  isCurrent ? Colors.white : Colors.white60,
-                              fontWeight: isCurrent
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              fontSize: 14,
+                              color: isCurrent ? Colors.white : Colors.white60,
+                              fontWeight:
+                                  isCurrent ? FontWeight.bold : FontWeight.normal,
+                              fontSize: 12,
                             ),
                           ),
                         ),
-                        if (isCurrent)
-                          Container(
-                            margin: const EdgeInsets.only(right: 10),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: _kBlue.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: _kBlue.withValues(alpha: 0.3)),
-                            ),
-                            child: Text(
-                              'Atual',
-                              style: TextStyle(
-                                color: _kBlue,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: barWidth.clamp(0.0, 1.0),
+                              minHeight: 8,
+                              backgroundColor: Colors.white.withValues(alpha: 0.06),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                isCurrent ? _kBlue : _kBlue.withValues(alpha: 0.45),
                               ),
                             ),
                           ),
-                        Text(
-                          _fmtCurrency(total),
-                          style: TextStyle(
-                            color: isCurrent ? _kBlue : Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            hideValues ? 'R\$ ••••' : _fmtCurrency(total),
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: isCurrent ? _kBlue : Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ],

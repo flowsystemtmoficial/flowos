@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/auth/admin_access.dart';
 import '../../core/auth/fitflow_localization.dart';
 import '../../core/widgets/animated_background.dart';
 import 'package:go_router/go_router.dart';
@@ -60,6 +61,31 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
     _contentAnimationController.dispose();
     _avatarPulseController.dispose();
     super.dispose();
+  }
+
+  String _profileRoleLabel(Map<String, dynamic>? user) {
+    if (isInstructorUser(user)) return 'INSTRUTOR';
+
+    final roles = _profileData?['member']?['roles'];
+    if (roles is List) {
+      final normalized = roles.map((r) => r.toString().toLowerCase()).toList();
+      if (normalized.any((r) =>
+          r == 'instructor' || r == 'instrutor' || r == 'professor')) {
+        return 'INSTRUTOR';
+      }
+      if (normalized.contains('admin')) return 'ADMINISTRADOR';
+    }
+
+    final role = user?['role']?.toString().toLowerCase();
+    if (role == 'admin' || role == 'owner') return 'ADMINISTRADOR';
+    return 'MEMBRO';
+  }
+
+  IconData _profileRoleIcon(Map<String, dynamic>? user) {
+    if (_profileRoleLabel(user) == 'INSTRUTOR') {
+      return Icons.sports_martial_arts_outlined;
+    }
+    return Icons.shield_outlined;
   }
 
   Future<void> _loadData() async {
@@ -816,7 +842,9 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
 
   Widget _buildProfileContent() {
     final member = _profileData?['member'] ?? {};
-    final name = member['name'] ?? 'Administrador';
+    final user = ref.watch(authNotifierProvider).currentUser;
+    final roleLabel = _profileRoleLabel(user);
+    final name = member['name'] ?? roleLabel;
     final topPadding = MediaQuery.of(context).padding.top;
 
     return SingleChildScrollView(
@@ -1010,7 +1038,7 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
           // Espaço para compensar o overlap do avatar
           const SizedBox(height: 11),
 
-          // Nome e Info do Administrador
+          // Nome e papel no CT
           _buildAnimatedWidget(
             delay: 50,
             child: Column(
@@ -1043,13 +1071,13 @@ class _AdminProfilePageState extends ConsumerState<AdminProfilePage>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.shield_outlined,
+                        _profileRoleIcon(user),
                         color: ClientConfig.primaryColor,
                         size: 13,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'ADMINISTRADOR',
+                        roleLabel,
                         style: GoogleFonts.inter(
                           color: ClientConfig.primaryColor,
                           fontSize: 10,

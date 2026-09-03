@@ -26,6 +26,7 @@ export interface OpemPublicData {
     totalRegistrations: number;
     confirmed: number;
     pending: number;
+    academies: number;
   } | null;
   athletes?: {
     name: string;

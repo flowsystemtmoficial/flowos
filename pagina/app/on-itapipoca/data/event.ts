@@ -1,7 +1,7 @@
 export const evento = {
   nome: "OPEN ITAPIPOCA",
   edicao: "2026",
-  tagline: "O maior campeonato de jiu-jitsu do Nordeste",
+  tagline: "O maior campeonato de jiu-jitsu da região",
   data: "15 de Novembro de 2026",
   dataISO: "2026-11-15T07:00:00-03:00",
   local: "Arena Gaúcho",
@@ -9,12 +9,13 @@ export const evento = {
   endereco: "Arena Gaúcho — Itapipoca/CE",
 };
 
+export const eventoMetaDescription =
+  "Um dia de competição na Arena Gaúcho, Itapipoca/CE. GI, NO-GI, KIDS e Absoluto. Garanta sua vaga no OPEN ITAPIPOCA 2026.";
+
 export const numeros = [
-  { valor: 2400, sufixo: "+", label: "Atletas inscritos" },
-  { valor: 180, sufixo: "", label: "Academias" },
-  { valor: 12, sufixo: "", label: "Tatames simultâneos" },
-  { valor: 150, prefixo: "R$ ", sufixo: "mil", label: "Em premiação" },
-];
+  { valor: 0, sufixo: "", label: "Atletas inscritos" },
+  { valor: 0, sufixo: "", label: "Academias representadas" },
+] as const;
 
 export const categorias = [
   {
@@ -38,7 +39,7 @@ export const categorias = [
   {
     titulo: "ABSOLUTO",
     faixa: "Faixa preta",
-    desc: "Chave aberta sem limite de peso. O cinturão e R$ 30 mil na mesa.",
+    desc: "Chave aberta sem limite de peso. Para faixas pretas que querem ir além da categoria.",
     imagem: "/assets/on-itapipoca/cat-absoluto.jpg",
   },
 ];
@@ -51,9 +52,9 @@ export const programacao = [
     itens: [
       "08h — Luta Infantil",
       "10h — Luta Juvenil",
-      "12h — Luta Adulto"
+      "12h — Luta Adulto",
     ],
-  }
+  },
 ];
 
 export const faq = [
@@ -67,7 +68,7 @@ export const faq = [
   },
   {
     q: "Como funciona a pesagem?",
-    a: "A pesagem é feita com kimono na sexta-feira e novamente por amostragem antes de cada luta. Tolerância zero acima do limite da categoria.",
+    a: "A pesagem é feita no dia do evento, antes da primeira luta da sua categoria. Chegue com pelo menos 40 minutos de antecedência na área de aquecimento. Tolerância zero acima do limite da categoria.",
   },
   {
     q: "E se minha chave tiver poucos atletas?",
@@ -75,7 +76,7 @@ export const faq = [
   },
   {
     q: "Quanto custa o ingresso para assistir?",
-    a: "R$ 40 por dia ou R$ 60 o passaporte dos dois dias. Crianças até 10 anos não pagam.",
+    a: "Consulte valores e disponibilidade com a secretaria do evento pelo WhatsApp. Crianças até 10 anos não pagam.",
   },
 ];
 
@@ -93,7 +94,7 @@ export const mapa = {
 };
 
 export const horarios = [
-  { dia: "Domingo, 15 NOV", horario: "08h — 12h", nota: "Campeonato e Pesagem" },
+  { dia: "Domingo, 15 NOV", horario: "08h — 18h", nota: "Competição e pesagem" },
   { dia: "Secretaria do evento", horario: "Seg a Sex, 09h — 18h", nota: "Atendimento por WhatsApp" },
 ];
 
@@ -119,11 +120,12 @@ export const categoriasPeso = [
   "Absoluto",
 ] as const;
 
-export const patrocinadores = [
-  { nome: "Kimono Nordeste", tipo: "Patrocinador master", sigla: "KN", url: "https://example.com", cor: "blood" as const },
-  { nome: "Tatame Pro", tipo: "Estrutura oficial", sigla: "TP", url: "https://example.com", cor: "gold" as const },
-  { nome: "Fortal Suplementos", tipo: "Nutrição oficial", sigla: "FS", url: "https://example.com", cor: "blood" as const },
-  { nome: "Rede Ceará TV", tipo: "Mídia oficial", sigla: "CTV", url: "https://example.com", cor: "gold" as const },
-  { nome: "Água Serra Azul", tipo: "Hidratação", sigla: "ASA", url: "https://example.com", cor: "blood" as const },
-  { nome: "Academia Base 12", tipo: "Apoio", sigla: "B12", url: "https://example.com", cor: "gold" as const },
-];
+export type Patrocinador = {
+  nome: string;
+  tipo: string;
+  sigla: string;
+  url: string;
+  cor: "blood" | "gold";
+};
+
+export const patrocinadores: Patrocinador[] = [];

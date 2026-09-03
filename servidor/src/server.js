@@ -40,6 +40,7 @@ import {
 } from './traccar_commands.js';
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { processSmsFallbacks } from './sms_helpers.js';
+import { generateMonthlyInvoicesBatch } from './fitflow_fga_billing_helpers.js';
 import { subscribeTrackerSse } from './tracker_sse.js';
 import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
@@ -47,6 +48,7 @@ import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
 import {
   resolveCtSlugFromHost,
+  resolveManifestHost,
   buildFightFlowManifest,
   buildCtManifest,
   resolveRequestOrigin,
@@ -190,8 +192,8 @@ app.get('/api/tracker/stream', async (req, res) => {
 
 // ── Configuração de White Label FitFlow (Compilação Dinâmica) ─────────────────
 app.get('/api/fitflow/pwa-manifest', async (req, res) => {
-  const host = req.headers['x-forwarded-host'] || req.headers.host || '';
-  const origin = resolveRequestOrigin(req);
+  const host = resolveManifestHost(req);
+  const origin = resolveRequestOrigin(req, host);
   const slug = resolveCtSlugFromHost(host);
 
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
@@ -802,4 +804,16 @@ app.listen(HTTP_PORT, () => {
   setInterval(async () => {
     await processSmsFallbacks();
   }, 15 * 1000);
+
+  // ── FitFlow FGA: gera mensalidades no billing_day de cada CT ───────────────
+  setInterval(async () => {
+    try {
+      const result = await generateMonthlyInvoicesBatch();
+      if (result.created > 0) {
+        console.log(`[FitFlow FGA Billing] ${result.created} mensalidade(s) gerada(s) (dia ${result.billingDay}).`);
+      }
+    } catch (err) {
+      console.error('[FitFlow FGA Billing] Erro no job de mensalidades:', err.message);
+    }
+  }, 24 * 60 * 60 * 1000);
 });

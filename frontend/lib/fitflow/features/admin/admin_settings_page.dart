@@ -5,7 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import '../../core/auth/auth_provider.dart';
-import '../../core/config/client_config.dart';
+import '../../core/auth/admin_access.dart';
+import '../../core/theme/org_brand_colors.dart';
 
 class AdminSettingsPage extends ConsumerWidget {
   final VoidCallback? onShowEditProfile;
@@ -20,6 +21,8 @@ class AdminSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authNotifierProvider).currentUser;
+    final isInstructor = isInstructorUser(user);
+    final brand = OrgBrandColors.fromRef(ref);
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -71,7 +74,7 @@ class AdminSettingsPage extends ConsumerWidget {
                 title: 'Minha Conta',
                 subtitle: 'Visualizar dados da minha conta, foto e biografia',
                 imagePath: 'assets/capas/fitflow_perfil.jpeg',
-                accentColor: ClientConfig.primaryColor,
+                accentColor: brand.primary,
                 onTap: () => context.push('/admin/perfil'),
               ),
               const SizedBox(height: 16),
@@ -80,32 +83,34 @@ class AdminSettingsPage extends ConsumerWidget {
                 category: 'PERSONALIZAÇÃO',
                 title: 'Preferências do App',
                 subtitle: 'Visualização, temas e comportamento do aplicativo',
-                imagePath: 'assets/capas/fitflow_preferencias.jpeg',
-                accentColor: const Color(0xFF00F0FF),
+                imagePath: 'assets/preferenciasapp.png',
+                accentColor: brand.secondary,
                 onTap: () => context.push('/admin/perfil/preferencias'),
               ),
-              const SizedBox(height: 16),
-              _buildFeaturedCard(
-                context: context,
-                category: 'COBRANÇA E UPGRADE',
-                title: 'Planos e Assinatura',
-                subtitle: (user?['platformPlan'] ?? 'basico') == 'pro'
-                    ? 'Plano PRO Ativo - Ver detalhes da assinatura'
-                    : 'Plano BÁSICO Ativo - Fazer upgrade para o PRO',
-                imagePath: 'assets/capas/fitflow_planos.jpeg',
-                accentColor: const Color(0xFFFF9F00),
-                onTap: () => context.push('/admin/perfil/assinatura'),
-              ),
-              const SizedBox(height: 16),
-              _buildFeaturedCard(
-                context: context,
-                category: 'INTEGRAÇÃO FINANCEIRA',
-                title: 'Conexão Mercado Pago',
-                subtitle: 'Conecte sua conta para receber mensalidades de alunos diretamente',
-                imagePath: 'assets/capas/fitflow_financeiro.jpeg',
-                accentColor: const Color(0xFF009EE3),
-                onTap: () => context.push('/admin/perfil/integracoes/mercado-pago'),
-              ),
+              if (!isInstructor) ...[
+                const SizedBox(height: 16),
+                _buildFeaturedCard(
+                  context: context,
+                  category: 'COBRANÇA E UPGRADE',
+                  title: 'Planos e Assinatura',
+                  subtitle: (user?['platformPlan'] ?? 'basico') == 'pro'
+                      ? 'Plano PRO Ativo - Ver detalhes da assinatura'
+                      : 'Plano BÁSICO Ativo - Fazer upgrade para o PRO',
+                  imagePath: 'assets/planoseassinatura.png',
+                  accentColor: brand.primary,
+                  onTap: () => context.push('/admin/perfil/assinatura'),
+                ),
+                const SizedBox(height: 16),
+                _buildFeaturedCard(
+                  context: context,
+                  category: 'INTEGRAÇÃO FINANCEIRA',
+                  title: 'Conexão Mercado Pago',
+                  subtitle: 'Conecte sua conta para receber mensalidades de alunos diretamente',
+                  imagePath: 'assets/mercadopago.png',
+                  accentColor: brand.secondary,
+                  onTap: () => context.push('/admin/perfil/integracoes/mercado-pago'),
+                ),
+              ],
               const SizedBox(height: 16),
               _buildFeaturedCard(
                 context: context,
@@ -113,7 +118,7 @@ class AdminSettingsPage extends ConsumerWidget {
                 title: 'Sobre o APP',
                 subtitle: 'Informações institucionais, licenças e versão',
                 imagePath: 'assets/capas/fitflow_sobreoapp.jpeg',
-                accentColor: Colors.blueAccent,
+                accentColor: brand.primary,
                 onTap: () => context.push('/admin/perfil/sobre'),
               ),
             ],

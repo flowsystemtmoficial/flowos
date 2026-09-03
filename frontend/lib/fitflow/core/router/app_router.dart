@@ -8,7 +8,6 @@ import '../services/error_reporter.dart';
 import '../../features/auth/register_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/public/sponsores_telao_page.dart';
-import '../../features/error/not_found_page.dart';
 
 // Admin Imports
 import '../../features/admin/admin_shell.dart';
@@ -24,7 +23,6 @@ import '../../features/admin/admin_settings_page.dart';
 import '../../features/admin/admin_preferences_page.dart';
 import '../../features/admin/members_page.dart';
 import '../../features/admin/members_list_page.dart';
-import '../../features/admin/financeiro_hub_page.dart';
 import '../../features/admin/classes_page.dart';
 import '../../features/admin/classes_list_page.dart';
 import '../../features/admin/modalities_list_page.dart';
@@ -68,6 +66,7 @@ import '../../features/admin/class_attendance_page.dart';
 import '../../features/admin/photo_attendance_page.dart';
 import '../../features/admin/admin_event_form_page.dart';
 import '../../features/admin/admin_event_detail_page.dart';
+import '../../features/admin/admin_event_registration_edit_page.dart';
 import '../../features/admin/plan_form_page.dart';
 import '../../features/admin/coupon_form_page.dart';
 import '../../features/admin/sponsor_detail_page.dart';
@@ -78,6 +77,7 @@ import '../../features/admin/sponsor_plan_edit_page.dart';
 import '../../features/student/student_shell.dart';
 import '../../features/student/student_dashboard_page.dart';
 import '../../features/student/student_command_center_screen.dart';
+import '../../features/student/student_classes_page.dart';
 import '../../features/student/student_attendance_page.dart';
 import '../../features/student/student_events_page.dart';
 import '../../features/student/student_store_page.dart';
@@ -159,6 +159,18 @@ class _RouterNotifier extends ChangeNotifier {
       }
 
       if (hasRestrictedAdminAccess(currentUser)) {
+        final instructorMembersRedirect =
+            redirectInstructorMembersRoute(currentUser, location);
+        if (instructorMembersRedirect != null) {
+          return instructorMembersRedirect;
+        }
+
+        final instructorProfileRedirect =
+            redirectInstructorProfileRoute(currentUser, location);
+        if (instructorProfileRedirect != null) {
+          return instructorProfileRedirect;
+        }
+
         final module = resolveAdminRouteModule(location);
         if (module != null && !canAccessAdminModule(currentUser, module)) {
           return defaultAdminHomeForUser(currentUser);
@@ -180,7 +192,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: '/',
     observers: [FitflowRouteObserver.instance],
-    errorBuilder: (context, state) => const NotFoundPage(),
     onException: (context, state, router) {
       final path = state.uri.path;
       debugPrint('[FitFlow Router] onException path=$path error=${state.error}');
@@ -389,6 +400,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                           return AdminEventDetailPage(eventId: eventId);
                         },
                       ),
+                      GoRoute(
+                        path: 'inscricao/editar',
+                        builder: (context, state) {
+                          final extra = state.extra as Map<String, dynamic>;
+                          return AdminEventRegistrationEditPage(
+                            eventId: extra['eventId'] as String,
+                            registration: extra['registration'] as Map<String, dynamic>,
+                          );
+                        },
+                      ),
                     ],
                   ),
                   GoRoute(
@@ -532,12 +553,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/admin/financeiro',
-                builder: (context, state) => const FinanceiroHubPage(),
+                builder: (context, state) =>
+                    const FinanceiroPage(storeEnabled: true),
                 routes: [
                   GoRoute(
                     path: 'dashboard',
-                    builder: (context, state) =>
-                        const FinanceiroPage(storeEnabled: true),
+                    redirect: (context, state) => '/admin/financeiro',
                   ),
                 ],
               ),
@@ -549,6 +570,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/admin/perfil',
                 builder: (context, state) => const AdminProfilePage(),
                 routes: [
+                  GoRoute(
+                    path: 'faturas',
+                    builder: (context, state) => const StudentInvoicesPage(),
+                  ),
                   GoRoute(
                     path: 'assinatura',
                     builder: (context, state) => const SubscriptionPage(),
@@ -656,6 +681,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'jornada-graduacao',
                     builder: (context, state) => const GraduationJourneyPage(),
+                  ),
+                  GoRoute(
+                    path: 'turmas',
+                    builder: (context, state) => const StudentClassesPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'detalhe',
+                        builder: (context, state) {
+                          final category =
+                              state.extra as Map<String, dynamic>;
+                          return ClassDetailPage(
+                            category: category,
+                            readOnly: true,
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),

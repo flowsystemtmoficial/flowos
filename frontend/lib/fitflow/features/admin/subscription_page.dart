@@ -1042,7 +1042,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
               right: 0,
               height: coverHeight,
               child: Image.asset(
-                'assets/capas/fga_sponsors_cover.jpg',
+                'assets/patrocinios.png',
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(
                   color: addonColor.withValues(alpha: 0.12),
