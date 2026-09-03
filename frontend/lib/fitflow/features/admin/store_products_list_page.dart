@@ -116,7 +116,7 @@ class _StoreProductsListPageState extends ConsumerState<StoreProductsListPage> w
   }
 
   void _navigateToProductForm([Map<String, dynamic>? product]) async {
-    final result = await context.push<bool>('/admin/marketing/loja/formulario', extra: product);
+    final result = await context.push<bool>('/admin/academia/loja/formulario', extra: product);
     if (result == true) {
       _fetchData();
     }

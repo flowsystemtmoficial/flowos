@@ -220,6 +220,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
     final member = _profile?['member'];
     final ct = member?['ct'];
     final platformPlan = ct?['platformPlan']?.toString() ?? 'premium';
+    final storeEnabled = ct?['storeEnabled'] == true;
 
     // Lista de Módulos Principais do Aluno
     final modules = [
@@ -248,6 +249,8 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/eventos.png',
         ),
+      ],
+      if (storeEnabled)
         _ModuleItem(
           title: 'Loja Oficial',
           subtitle: 'Roupas, acessórios, suplementos e produtos oficiais',
@@ -256,7 +259,6 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
           glowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/Loja.png',
         ),
-      ],
       _ModuleItem(
         title: 'Minhas Faturas',
         subtitle: 'Histórico de pagamentos, mensalidades e faturas',

@@ -69,7 +69,7 @@ class _StoreOrdersListPageState extends ConsumerState<StoreOrdersListPage> with 
   }
 
   void _navigateToOrderDetail(String orderId) async {
-    await context.push('/admin/marketing/loja/pedido/detalhe', extra: orderId);
+    await context.push('/admin/academia/loja/pedido/detalhe', extra: orderId);
     _fetchData();
   }
 

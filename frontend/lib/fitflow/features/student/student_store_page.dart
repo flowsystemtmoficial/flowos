@@ -503,7 +503,23 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                   ),
                 )
               : _products.isEmpty
-                  ? const Center(child: Text('Nenhum produto cadastrado na lojinha.', style: TextStyle(color: Colors.white30)))
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.storefront_outlined, size: 48, color: Colors.white.withValues(alpha: 0.35)),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Nenhum produto disponível na loja no momento.',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 15),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
                   : _buildProductList(),
     );
   }

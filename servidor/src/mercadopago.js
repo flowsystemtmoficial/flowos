@@ -260,6 +260,12 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
           [invoice.id]
         );
         console.log(`[MercadoPago Webhook] Inscrição de evento para o aluno ${invoice.member_id} marcada como paga (Fatura: ${invoice.id})`);
+      } else if (invoice.type === 'store') {
+        await fitflowPool.query(
+          "UPDATE store_orders SET status = 'paid' WHERE payment_id = $1 AND status = 'pending_payment'",
+          [invoice.id]
+        );
+        console.log(`[MercadoPago Webhook] Pedido da loja marcado como pago (Fatura: ${invoice.id})`);
       } else if (invoice.type === 'monthly' && invoice.reference_month) {
         await ensureNextMonthlyPayment({
           memberId: invoice.member_id,

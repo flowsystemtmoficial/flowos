@@ -733,6 +733,192 @@ function assertMemberWriteAccess(user) {
   assertRestrictedWriteAccess(user, 'Você não tem permissão para alterar membros.');
 }
 
+function buildUploadUrl(req, storageId) {
+  if (!storageId) return null;
+  const host = req.headers.host || 'localhost:4000';
+  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const isProd = host.includes('api.fgaos.com.br');
+  const finalProtocol = isProd ? 'https' : protocol;
+  return `${finalProtocol}://${host}/uploads/${storageId}`;
+}
+
+async function createStoreOrderWithPayment({
+  organizationId,
+  memberId,
+  items,
+  notesPrefix = 'Pedido Loja',
+}) {
+  if (!organizationId) throw new Error('Organização inválida.');
+  if (!memberId) throw new Error('Aluno comprador é obrigatório.');
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('Informe ao menos um item.');
+  }
+
+  const orgRes = await fitflowPool.query(
+    'SELECT store_enabled FROM organizations WHERE id = $1 LIMIT 1',
+    [organizationId]
+  );
+  if (!orgRes.rows.length) throw new Error('CT não encontrado.');
+  if (!orgRes.rows[0].store_enabled) {
+    throw new Error('A loja deste CT está desativada.');
+  }
+
+  const memberRes = await fitflowPool.query(
+    'SELECT id, name FROM members WHERE id = $1 AND organization_id = $2 LIMIT 1',
+    [memberId, organizationId]
+  );
+  if (!memberRes.rows.length) throw new Error('Aluno não encontrado neste CT.');
+
+  const normalizedItems = [];
+  let totalAmountCents = 0;
+
+  for (const raw of items) {
+    const productId = raw.productId || raw.product_id;
+    const qty = Math.max(1, parseInt(raw.qty, 10) || 1);
+    if (!productId) throw new Error('Produto inválido no pedido.');
+
+    const productRes = await fitflowPool.query(
+      `SELECT id, name, price_cents, stock_qty, active
+       FROM store_products
+       WHERE id = $1 AND organization_id = $2
+       LIMIT 1`,
+      [productId, organizationId]
+    );
+    if (!productRes.rows.length) throw new Error('Produto não encontrado.');
+    const product = productRes.rows[0];
+    if (!product.active) throw new Error(`Produto "${product.name}" está inativo.`);
+    if (product.stock_qty != null && product.stock_qty < qty) {
+      throw new Error(`Estoque insuficiente para "${product.name}".`);
+    }
+
+    const unitPriceCents = product.price_cents;
+    const subtotalCents = unitPriceCents * qty;
+    totalAmountCents += subtotalCents;
+    normalizedItems.push({
+      productId: product.id,
+      name: product.name,
+      qty,
+      unitPriceCents,
+      subtotalCents,
+      stockQty: product.stock_qty,
+    });
+  }
+
+  if (totalAmountCents <= 0) throw new Error('Valor do pedido inválido.');
+
+  const client = await fitflowPool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const paymentInsert = await client.query(
+      `INSERT INTO payments
+       (id, organization_id, member_id, reference_month, type, expected_amount, paid_amount, due_date, status, notes, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, 'store', $4, 0, CURRENT_DATE + INTERVAL '1 day', 'pending', $5, NOW(), NOW())
+       RETURNING id`,
+      [
+        organizationId,
+        memberId,
+        new Date().toISOString().substring(0, 7),
+        totalAmountCents,
+        `${notesPrefix}: ${normalizedItems.map((i) => `${i.qty}x ${i.name}`).join(', ')}`,
+      ]
+    );
+    const paymentId = paymentInsert.rows[0].id;
+
+    const orderInsert = await client.query(
+      `INSERT INTO store_orders
+       (id, organization_id, member_id, status, fulfillment, total_amount_cents, payment_id, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'pending_payment', 'pickup', $3, $4, NOW())
+       RETURNING id`,
+      [organizationId, memberId, totalAmountCents, paymentId]
+    );
+    const orderId = orderInsert.rows[0].id;
+
+    for (const item of normalizedItems) {
+      await client.query(
+        `INSERT INTO store_order_items
+         (id, order_id, product_id, qty, unit_price_cents, subtotal_cents, created_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, NOW())`,
+        [orderId, item.productId, item.qty, item.unitPriceCents, item.subtotalCents]
+      );
+
+      if (item.stockQty != null) {
+        const stockUpdate = await client.query(
+          `UPDATE store_products
+           SET stock_qty = stock_qty - $1
+           WHERE id = $2 AND organization_id = $3 AND stock_qty >= $1
+           RETURNING id`,
+          [item.qty, item.productId, organizationId]
+        );
+        if (!stockUpdate.rows.length) {
+          throw new Error(`Estoque insuficiente para "${item.name}".`);
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    return { orderId, paymentId, totalAmountCents };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function mapStoreOrderForAdmin(orderRow) {
+  const order = toConvex(orderRow);
+  const memberRes = await fitflowPool.query(
+    'SELECT id, name, email, phone, photo_url FROM members WHERE id = $1 LIMIT 1',
+    [orderRow.member_id]
+  );
+  const member = memberRes.rows[0];
+  order.guestName = member?.name || 'Comprador';
+  order.guestEmail = member?.email || 'Sem e-mail';
+  order.guestPhone = member?.phone || 'Sem telefone';
+  order.avatarUrl = member?.photo_url || null;
+  order.student = member
+    ? {
+        _id: member.id,
+        name: member.name,
+        email: member.email,
+        phone: member.phone,
+        avatarUrl: member.photo_url,
+      }
+    : null;
+
+  const itemsRes = await fitflowPool.query(
+    `SELECT i.*, p.name as product_name, p.price_cents as product_price_cents, p.image_url as product_image_url
+     FROM store_order_items i
+     LEFT JOIN store_products p ON p.id = i.product_id
+     WHERE i.order_id = $1
+     ORDER BY i.created_at ASC`,
+    [orderRow.id]
+  );
+  order.items = itemsRes.rows.map((row) => {
+    const item = toConvex(row);
+    item.product = {
+      _id: row.product_id,
+      name: row.product_name || 'Produto',
+      priceCents: row.unit_price_cents ?? row.product_price_cents ?? 0,
+      imageUrl: row.product_image_url || null,
+    };
+    return item;
+  });
+
+  if (orderRow.payment_id) {
+    const payRes = await fitflowPool.query(
+      'SELECT * FROM payments WHERE id = $1 LIMIT 1',
+      [orderRow.payment_id]
+    );
+    order.payment = payRes.rows[0] ? toConvex(payRes.rows[0]) : null;
+  } else {
+    order.payment = null;
+  }
+
+  return order;
+}
+
 function assertCategoryWriteAccess(user) {
   assertRestrictedWriteAccess(user, 'Você não tem permissão para alterar turmas.');
   const role = String(user?.role || '').toLowerCase();
@@ -2294,13 +2480,13 @@ export const fitflowQueries = {
     return result.rows.map(r => toConvex(r));
   },
 
-  // store:listAdminProducts — produtos da loja
+  // store:listAdminProducts — produtos da loja (ativos e inativos)
   'store:listAdminProducts': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user || !user.organization_id) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM store_products WHERE organization_id = $1 AND active = true ORDER BY name ASC',
+      'SELECT * FROM store_products WHERE organization_id = $1 ORDER BY name ASC',
       [user.organization_id]
     );
     return result.rows.map(r => toConvex(r));
@@ -2312,10 +2498,67 @@ export const fitflowQueries = {
     if (!user || !user.organization_id) return [];
 
     const result = await fitflowPool.query(
-      'SELECT * FROM store_orders WHERE organization_id = $1 ORDER BY created_at DESC',
+      `SELECT o.*, m.name as member_name, m.email as member_email, m.phone as member_phone, m.photo_url as member_photo_url
+       FROM store_orders o
+       LEFT JOIN members m ON m.id = o.member_id
+       WHERE o.organization_id = $1
+       ORDER BY o.created_at DESC`,
       [user.organization_id]
     );
+    return result.rows.map((r) => {
+      const order = toConvex(r);
+      order.guestName = r.member_name || 'Cliente';
+      order.guestEmail = r.member_email || null;
+      order.guestPhone = r.member_phone || null;
+      order.avatarUrl = r.member_photo_url || null;
+      order.student = r.member_id
+        ? {
+            _id: r.member_id,
+            name: r.member_name,
+            email: r.member_email,
+            phone: r.member_phone,
+            avatarUrl: r.member_photo_url,
+          }
+        : null;
+      return order;
+    });
+  },
+
+  // store:listPublicProducts — catálogo ativo da loja (aluno / público autenticado)
+  'store:listPublicProducts': async (req, args) => {
+    const { ctId } = args;
+    if (!ctId) return [];
+
+    const orgRes = await fitflowPool.query(
+      'SELECT id, store_enabled FROM organizations WHERE id = $1 LIMIT 1',
+      [ctId]
+    );
+    if (!orgRes.rows.length || !orgRes.rows[0].store_enabled) return [];
+
+    const result = await fitflowPool.query(
+      `SELECT * FROM store_products
+       WHERE organization_id = $1 AND active = true
+       ORDER BY name ASC`,
+      [ctId]
+    );
     return result.rows.map(r => toConvex(r));
+  },
+
+  // store:getAdminOrder — detalhe do pedido com itens e pagamento
+  'store:getAdminOrder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const { orderId } = args;
+    if (!orderId) throw new Error('ID do pedido é obrigatório.');
+
+    const orderRes = await fitflowPool.query(
+      'SELECT * FROM store_orders WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [orderId, user.organization_id]
+    );
+    if (!orderRes.rows.length) throw new Error('Pedido não encontrado.');
+
+    return mapStoreOrderForAdmin(orderRes.rows[0]);
   },
 
   // members:getDashboardStats
@@ -2590,7 +2833,9 @@ export const fitflowQueries = {
     let ct = {};
     if (orgId) {
       const ctRes = await fitflowPool.query(
-        'SELECT name, slug, subdomain, address, status, ct_code as "ctCode", platform_plan as "platformPlan" FROM organizations WHERE id = $1 LIMIT 1',
+        `SELECT name, slug, subdomain, address, status, ct_code as "ctCode",
+                platform_plan as "platformPlan", store_enabled as "storeEnabled"
+         FROM organizations WHERE id = $1 LIMIT 1`,
         [orgId]
       );
       if (ctRes.rows[0]) {
@@ -2604,9 +2849,12 @@ export const fitflowQueries = {
       : null;
 
     const avatarUrl = user.photo_url || (memberRow ? memberRow.photo_url : null);
+    const memberId = memberRow ? memberRow.id : user.id;
 
     const memberObj = {
-      id: memberRow ? memberRow.id : user.id,
+      id: memberId,
+      _id: memberId,
+      ctId: orgId || null,
       name: user.name || (memberRow ? memberRow.name : 'Administrador'),
       email: user.email,
       phone: user.phone || (memberRow ? memberRow.phone : ''),
@@ -2629,6 +2877,7 @@ export const fitflowQueries = {
         address: ct.address || '',
         ctCode: ct.ctCode || '',
         platformPlan: ct.platformPlan || 'premium',
+        storeEnabled: ct.storeEnabled === true,
         facialAttendanceEnabled: false
       },
       faceDescriptors: memberRow ? memberRow.face_descriptors : []
@@ -5274,6 +5523,250 @@ export const fitflowMutations = {
     return { success: true };
   },
 
+  // store:upsertProduct — cria ou atualiza produto da loja
+  'store:upsertProduct': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertMemberWriteAccess(user);
+
+    const {
+      id,
+      name,
+      description,
+      priceCents,
+      stockQty,
+      imageUrl,
+      imageStorageId,
+      active,
+    } = args;
+
+    if (!name || !String(name).trim()) throw new Error('Nome do produto é obrigatório.');
+    const price = Number(priceCents);
+    if (!Number.isFinite(price) || price < 0) throw new Error('Preço inválido.');
+
+    let resolvedImageUrl = imageUrl !== undefined ? imageUrl : undefined;
+    if (imageStorageId !== undefined) {
+      resolvedImageUrl = imageStorageId ? buildUploadUrl(req, imageStorageId) : null;
+    }
+
+    const stock = stockQty === undefined || stockQty === null || stockQty === ''
+      ? null
+      : parseInt(stockQty, 10);
+    if (stock !== null && (!Number.isFinite(stock) || stock < 0)) {
+      throw new Error('Estoque inválido.');
+    }
+
+    if (id) {
+      const existing = await fitflowPool.query(
+        'SELECT id FROM store_products WHERE id = $1 AND organization_id = $2 LIMIT 1',
+        [id, user.organization_id]
+      );
+      if (!existing.rows.length) throw new Error('Produto não encontrado.');
+
+      const fields = [
+        'name = $1',
+        'description = $2',
+        'price_cents = $3',
+        'stock_qty = $4',
+        'active = $5',
+      ];
+      const values = [
+        String(name).trim(),
+        description || null,
+        Math.round(price),
+        stock,
+        active !== false,
+      ];
+      let idx = 6;
+      if (resolvedImageUrl !== undefined) {
+        fields.push(`image_url = $${idx++}`);
+        values.push(resolvedImageUrl);
+      }
+      values.push(id, user.organization_id);
+      await fitflowPool.query(
+        `UPDATE store_products SET ${fields.join(', ')}
+         WHERE id = $${idx++} AND organization_id = $${idx}`,
+        values
+      );
+      return { success: true, id };
+    }
+
+    const insert = await fitflowPool.query(
+      `INSERT INTO store_products
+       (id, organization_id, name, description, price_cents, image_url, stock_qty, active, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW())
+       RETURNING id`,
+      [
+        user.organization_id,
+        String(name).trim(),
+        description || null,
+        Math.round(price),
+        resolvedImageUrl || null,
+        stock,
+        active !== false,
+      ]
+    );
+    return { success: true, id: insert.rows[0].id };
+  },
+
+  // store:createOrder — pedido do aluno (gera payment type=store)
+  'store:createOrder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+
+    const orgId = args.ctId || user.organization_id;
+    if (String(orgId) !== String(user.organization_id)) {
+      throw new Error('CT inválido para este aluno.');
+    }
+
+    let buyerId = args.buyerStudentId;
+    if (!buyerId) {
+      const memberRes = await fitflowPool.query(
+        'SELECT id FROM members WHERE email = $1 AND organization_id = $2 LIMIT 1',
+        [user.email, orgId]
+      );
+      if (!memberRes.rows.length) throw new Error('Aluno não encontrado.');
+      buyerId = memberRes.rows[0].id;
+    } else {
+      const own = await fitflowPool.query(
+        'SELECT id FROM members WHERE id = $1 AND organization_id = $2 AND LOWER(email) = LOWER($3) LIMIT 1',
+        [buyerId, orgId, user.email]
+      );
+      if (!own.rows.length && !isFlowosGlobalAdminFromReq(req)) {
+        const role = String(user.role || '').toLowerCase();
+        if (role === 'student' || role === 'member' || role === 'aluno') {
+          throw new Error('Você só pode comprar para a própria conta.');
+        }
+      }
+    }
+
+    const result = await createStoreOrderWithPayment({
+      organizationId: orgId,
+      memberId: buyerId,
+      items: args.items || [],
+      notesPrefix: 'Pedido Loja (aluno)',
+    });
+
+    return {
+      success: true,
+      orderId: result.orderId,
+      paymentId: result.paymentId,
+      totalAmountCents: result.totalAmountCents,
+    };
+  },
+
+  // store:createAdminStoreOrder — venda assistida na recepção
+  'store:createAdminStoreOrder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertMemberWriteAccess(user);
+
+    const { buyerStudentId, items } = args;
+    if (!buyerStudentId) throw new Error('Selecione o aluno comprador.');
+
+    const result = await createStoreOrderWithPayment({
+      organizationId: user.organization_id,
+      memberId: buyerStudentId,
+      items: items || [],
+      notesPrefix: 'Pedido Loja (assistido)',
+    });
+
+    return {
+      success: true,
+      orderId: result.orderId,
+      paymentId: result.paymentId,
+      totalAmountCents: result.totalAmountCents,
+    };
+  },
+
+  // store:cancelAdminOrder — cancela e devolve estoque se pendente
+  'store:cancelAdminOrder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertMemberWriteAccess(user);
+
+    const { orderId } = args;
+    if (!orderId) throw new Error('ID do pedido é obrigatório.');
+
+    const orderRes = await fitflowPool.query(
+      'SELECT * FROM store_orders WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [orderId, user.organization_id]
+    );
+    if (!orderRes.rows.length) throw new Error('Pedido não encontrado.');
+    const order = orderRes.rows[0];
+    if (order.status === 'cancelled') return { success: true };
+    if (order.status === 'paid') {
+      throw new Error('Não é possível cancelar um pedido já pago.');
+    }
+
+    const client = await fitflowPool.connect();
+    try {
+      await client.query('BEGIN');
+
+      if (order.status === 'pending_payment') {
+        const itemsRes = await client.query(
+          'SELECT product_id, qty FROM store_order_items WHERE order_id = $1',
+          [orderId]
+        );
+        for (const item of itemsRes.rows) {
+          await client.query(
+            `UPDATE store_products
+             SET stock_qty = CASE WHEN stock_qty IS NULL THEN NULL ELSE stock_qty + $1 END
+             WHERE id = $2 AND organization_id = $3`,
+            [item.qty, item.product_id, user.organization_id]
+          );
+        }
+      }
+
+      await client.query(
+        `UPDATE store_orders SET status = 'cancelled' WHERE id = $1`,
+        [orderId]
+      );
+
+      if (order.payment_id) {
+        await client.query(
+          `UPDATE payments
+           SET status = 'cancelled', updated_at = NOW()
+           WHERE id = $1 AND status = 'pending'`,
+          [order.payment_id]
+        );
+      }
+
+      await client.query('COMMIT');
+      return { success: true };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  // store:deleteAdminOrder — remove pedido cancelado
+  'store:deleteAdminOrder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertMemberWriteAccess(user);
+
+    const { orderId } = args;
+    if (!orderId) throw new Error('ID do pedido é obrigatório.');
+
+    const orderRes = await fitflowPool.query(
+      'SELECT id, status, payment_id FROM store_orders WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [orderId, user.organization_id]
+    );
+    if (!orderRes.rows.length) throw new Error('Pedido não encontrado.');
+    if (orderRes.rows[0].status !== 'cancelled') {
+      throw new Error('Só é possível excluir pedidos cancelados.');
+    }
+
+    await fitflowPool.query(
+      'DELETE FROM store_orders WHERE id = $1 AND organization_id = $2',
+      [orderId, user.organization_id]
+    );
+    return { success: true };
+  },
+
   // api:updateFitflowOrganizationBusinessType — atualiza o segmento de negócio da organização no FitFlow
   'api:updateFitflowOrganizationBusinessType': async (req, args) => {
     const { organizationId, businessType } = args;
@@ -5533,7 +6026,10 @@ export const fitflowMutations = {
     if (paymentRes.rows.length === 0) throw new Error('Pagamento não encontrado.');
     const payment = paymentRes.rows[0];
 
-    const paidAmountCents = Math.round((paidAmount || 0) * 100);
+    const paidAmountCents =
+      paidAmount !== undefined && paidAmount !== null
+        ? Math.round(paidAmount * 100)
+        : (payment.expected_amount || 0);
     const paidAtVal = paidAt ? new Date(paidAt) : new Date();
 
     await fitflowPool.query(
@@ -5553,6 +6049,13 @@ export const fitflowMutations = {
         fromReferenceMonth: payment.reference_month,
         organizationId: user.organization_id,
       });
+    }
+
+    if (payment.type === 'store') {
+      await fitflowPool.query(
+        `UPDATE store_orders SET status = 'paid' WHERE payment_id = $1 AND status = 'pending_payment'`,
+        [id]
+      );
     }
 
     if (payment.member_id) {
@@ -7336,7 +7839,12 @@ export const fitflowActions = {
     }
 
     const amount = parseFloat(payment.expected_amount) / 100;
-    const description = `Mensalidade ${payment.reference_month} - FitFlow`;
+    const description =
+      payment.type === 'store'
+        ? `Pedido Loja - FitFlow`
+        : payment.type === 'event'
+          ? `Inscrição Evento - FitFlow`
+          : `Mensalidade ${payment.reference_month || ''} - FitFlow`;
     
     let qrCode, qrCodeBase64, mpPaymentId, ticketUrl;
 
