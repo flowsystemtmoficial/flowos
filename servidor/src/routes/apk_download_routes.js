@@ -9,6 +9,7 @@ const router = express.Router();
 const DOWNLOADS_ROOT = path.resolve('public/downloads');
 const APKS_DIR = path.join(DOWNLOADS_ROOT, 'apks');
 const WINDOWS_DIR = path.join(DOWNLOADS_ROOT, 'windows');
+const ANDROID_DIR = path.join(DOWNLOADS_ROOT, 'android');
 const MANIFEST_PATH = path.join(DOWNLOADS_ROOT, 'manifest.json');
 const WINDOWS_MANIFEST_PATH = path.join(DOWNLOADS_ROOT, 'windows-manifest.json');
 const MAX_APK_BYTES = 350 * 1024 * 1024;
@@ -17,6 +18,7 @@ const MAX_WINDOWS_BYTES = 500 * 1024 * 1024;
 function ensureDirs() {
   fs.mkdirSync(APKS_DIR, { recursive: true });
   fs.mkdirSync(WINDOWS_DIR, { recursive: true });
+  fs.mkdirSync(ANDROID_DIR, { recursive: true });
 }
 
 function requireUploadToken(req, res, next) {
@@ -150,6 +152,26 @@ const windowsUpload = multer({
     },
   }),
   limits: { fileSize: MAX_WINDOWS_BYTES, files: 1 },
+});
+
+const androidOtaUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      ensureDirs();
+      cb(null, ANDROID_DIR);
+    },
+    filename: (_req, _file, cb) => {
+      cb(null, `.tmp-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.apk`);
+    },
+  }),
+  limits: { fileSize: MAX_APK_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ok =
+      file.mimetype === 'application/vnd.android.package-archive' ||
+      file.mimetype === 'application/octet-stream' ||
+      (file.originalname || '').toLowerCase().endsWith('.apk');
+    cb(ok ? null : new Error('Apenas arquivos .apk'), ok);
+  },
 });
 
 function publicBase(req) {
@@ -317,14 +339,99 @@ router.put('/windows-manifest', requireUploadToken, express.json({ limit: '2mb' 
   return res.json({ ok: true, count: manifest.apps.length, updatedAt: manifest.updatedAt });
 });
 
+/**
+ * OTA FitFlow white-label: /downloads/android/{slug}/app.apk + latest.json
+ * Campos: slug, versionCode, versionName, force (opcional), file
+ */
+router.post('/android', requireUploadToken, (req, res) => {
+  androidOtaUpload.single('file')(req, res, (err) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ error: err.message || 'Falha no upload' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Campo file obrigatório' });
+
+    const slug = safeSlug(req.body?.slug);
+    if (!slug) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+      return res.status(400).json({ error: 'slug inválido' });
+    }
+
+    const versionCode = Number.parseInt(String(req.body?.versionCode ?? ''), 10);
+    if (!Number.isFinite(versionCode) || versionCode < 1) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+      return res.status(400).json({ error: 'versionCode inválido' });
+    }
+
+    const versionName = String(req.body?.versionName || versionCode).trim() || String(versionCode);
+    const forceRaw = String(req.body?.force ?? 'false').toLowerCase();
+    const force = forceRaw === '1' || forceRaw === 'true' || forceRaw === 'yes';
+
+    const destDir = path.join(ANDROID_DIR, slug);
+    fs.mkdirSync(destDir, { recursive: true });
+    const finalPath = path.join(destDir, 'app.apk');
+    const latestPath = path.join(destDir, 'latest.json');
+
+    try {
+      if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
+      fs.renameSync(req.file.path, finalPath);
+    } catch (e) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+      return res.status(500).json({ error: `Falha ao salvar APK: ${e.message}` });
+    }
+
+    const base = publicBase(req);
+    const apkUrl = `${base}/downloads/android/${slug}/app.apk`;
+    const latestUrl = `${base}/downloads/android/${slug}/latest.json`;
+    const sizeBytes = fs.statSync(finalPath).size;
+    const updatedAt = new Date().toISOString();
+
+    const latest = {
+      slug,
+      versionCode,
+      versionName,
+      apkUrl,
+      force,
+      sizeBytes,
+      updatedAt,
+    };
+
+    try {
+      fs.writeFileSync(latestPath, `${JSON.stringify(latest, null, 2)}\n`);
+    } catch (e) {
+      return res.status(500).json({ error: `Falha ao escrever latest.json: ${e.message}` });
+    }
+
+    return res.json({
+      ok: true,
+      slug,
+      versionCode,
+      versionName,
+      force,
+      apkUrl,
+      latestUrl,
+      sizeBytes,
+      updatedAt,
+    });
+  });
+});
+
 router.get('/health', (_req, res) => {
   ensureDirs();
   const manifest = readManifest();
   const winManifest = readWindowsManifest();
+  let androidSlugs = 0;
+  try {
+    androidSlugs = fs
+      .readdirSync(ANDROID_DIR, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .length;
+  } catch (_) {}
   res.json({
     ok: true,
     apps: (manifest.apps || []).length,
     windowsApps: (winManifest.apps || []).length,
+    androidSlugs,
     updatedAt: manifest.updatedAt || null,
   });
 });

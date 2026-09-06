@@ -127,6 +127,19 @@ export const trackerQueries = {
     return result.rows.map(row => toConvex(row));
   },
 
+  'gt_tasks:get': async (req, args) => {
+    if (!args.id) throw new Error('ID da tarefa é obrigatório.');
+    const result = await pool.query('SELECT * FROM gt_tasks WHERE id = $1', [args.id]);
+    if (result.rows.length === 0) return null;
+    const task = toConvex(result.rows[0]);
+    const sub = await pool.query(
+      'SELECT * FROM gt_tasks WHERE parent_id = $1 ORDER BY created_at ASC',
+      [args.id]
+    );
+    task.subtasks = sub.rows.map(row => toConvex(row));
+    return task;
+  },
+
   'gt_versions:list': async (req, args) => {
     const result = await pool.query(
       'SELECT * FROM gt_versions WHERE product_id = $1 ORDER BY created_at DESC',

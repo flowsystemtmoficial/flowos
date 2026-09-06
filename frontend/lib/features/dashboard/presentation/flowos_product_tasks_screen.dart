@@ -521,7 +521,18 @@ class _FlowOSProductTasksScreenState extends ConsumerState<FlowOSProductTasksScr
         opacity: 0.2,
         child: cardWidget,
       ),
-      child: cardWidget,
+      child: GestureDetector(
+        onTap: () async {
+          final id = taskId.toString();
+          if (id.isEmpty) return;
+          await context.push(
+            '/admin/tasks/$id',
+            extra: Map<String, dynamic>.from(task as Map),
+          );
+          if (mounted) await _fetchProductTasks();
+        },
+        child: cardWidget,
+      ),
     );
   }
 }

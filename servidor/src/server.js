@@ -87,6 +87,7 @@ const HTTP_PORT = parseInt(process.env.HTTP_PORT || '4000');
 
 // ── Express App ───────────────────────────────────────────────────────────────
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(cors({
   origin: '*',
@@ -99,7 +100,8 @@ app.use((req, res, next) => {
   if (
     req.path.startsWith('/mcp') ||
     req.path.startsWith('/admin/downloads/apk') ||
-    req.path.startsWith('/admin/downloads/windows')
+    req.path.startsWith('/admin/downloads/windows') ||
+    req.path.startsWith('/admin/downloads/android')
   ) {
     next();
   } else {
@@ -111,7 +113,8 @@ app.use((req, res, next) => {
   if (
     req.path.startsWith('/mcp') ||
     req.path.startsWith('/admin/downloads/apk') ||
-    req.path.startsWith('/admin/downloads/windows')
+    req.path.startsWith('/admin/downloads/windows') ||
+    req.path.startsWith('/admin/downloads/android')
   ) {
     next();
   } else {

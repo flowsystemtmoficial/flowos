@@ -147,7 +147,7 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
       ),
       _FgaModuleItem(
         title: 'Kanban de Tarefas',
-        subtitle: 'Quadro de tarefas corporativas',
+        subtitle: 'Foco, board e pulso semanal',
         eyebrow: 'FLUXO DE PROJETOS',
         route: '/admin/kanban',
         glowColor: const Color(0xFF3B82F6), // Azul Elétrico

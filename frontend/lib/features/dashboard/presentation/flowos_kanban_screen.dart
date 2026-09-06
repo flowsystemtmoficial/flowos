@@ -13,6 +13,7 @@ import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/utils/clipboard_image.dart';
 import '../../../core/widgets/flow_header.dart';
+import 'providers/pomodoro_provider.dart';
 
 enum _KanbanViewMode { focus, board }
 
@@ -383,6 +384,13 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
       default:
         return 'A Fazer';
     }
+  }
+
+  Future<void> _openTaskDetails(Map<String, dynamic> task) async {
+    final id = task['_id']?.toString();
+    if (id == null || id.isEmpty) return;
+    await context.push('/admin/tasks/$id', extra: task);
+    if (mounted) await _fetchTasks();
   }
 
   Future<void> _showTaskSheet({
@@ -801,6 +809,16 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: 'Pomodoro',
+              onPressed: () => context.push('/admin/tasks/pomodoro'),
+              icon: const Icon(Icons.timer_outlined, color: Color(0xFFFF6B4A)),
+            ),
+            IconButton(
+              tooltip: 'Pulso da Semana',
+              onPressed: () => context.push('/admin/tasks/week'),
+              icon: const Icon(Icons.monitor_heart_outlined, color: Colors.white70),
+            ),
+            IconButton(
               tooltip: 'Nova tarefa',
               onPressed: () => _showTaskSheet(initialStatus: 'todo'),
               icon: const Icon(Icons.add, color: Colors.white),
@@ -817,6 +835,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          _buildPomodoroBanner(),
                           _buildViewToggle(),
                           const SizedBox(height: 10),
                           _buildCounters(),
@@ -845,12 +864,91 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     );
   }
 
+  Widget _buildPomodoroBanner() {
+    final session = ref.watch(pomodoroProvider).session;
+    final idleFresh = !session.isRunning &&
+        session.phase == PomodoroPhase.focus &&
+        session.remainingSeconds == PomodoroController.focusSeconds &&
+        session.completedFocus == 0 &&
+        (session.taskId == null);
+    if (idleFresh) return const SizedBox.shrink();
+
+    final color = session.phase == PomodoroPhase.focus ? const Color(0xFFFF6B4A) : const Color(0xFF2DD4BF);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => context.push('/admin/tasks/pomodoro'),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  session.isRunning ? Icons.timer : Icons.timer_outlined,
+                  color: color,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${session.phaseLabel} · ${session.mmss}'
+                    '${session.taskTitle != null && session.taskTitle!.isNotEmpty ? ' · ${session.taskTitle}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: color.withValues(alpha: 0.8), size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildViewToggle() {
     return Row(
       children: [
         Expanded(child: _viewChip('Foco', _KanbanViewMode.focus, Icons.bolt_outlined)),
         const SizedBox(width: 8),
         Expanded(child: _viewChip('Board', _KanbanViewMode.board, Icons.view_column_outlined)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => context.push('/admin/tasks/week'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B0C10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.monitor_heart_outlined, size: 16, color: Colors.white54),
+                    SizedBox(width: 6),
+                    Text(
+                      'Semana',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1069,7 +1167,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => _showTaskSheet(task: task),
+          onTap: () => _openTaskDetails(task),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -1281,7 +1379,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         ),
       ),
       child: InkWell(
-        onTap: () => _showTaskSheet(task: task),
+        onTap: () => _openTaskDetails(task),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1394,7 +1492,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => _showTaskSheet(task: Map<String, dynamic>.from(subtask as Map)),
+                          onTap: () => _openTaskDetails(Map<String, dynamic>.from(subtask as Map)),
                           child: Text(
                             subtask['title'] ?? '',
                             style: TextStyle(

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
 import 'core/desktop/velopack_update_host.dart';
+import 'fitflow/core/update/android_ota_update_host.dart';
 import 'core/router/router.dart';
 import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
@@ -275,36 +276,38 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         final showEcosystemBackground = config.flavor == Flavor.barber ||
             config.flavor == Flavor.tracker;
 
-        return VelopackUpdateHost(
-          child: Scaffold(
-            backgroundColor: config.flavor == Flavor.grillflow || config.flavor == Flavor.fitflow
-                ? Colors.black
-                : bgColor,
-            body: Stack(
-              children: [
-                if (showEcosystemBackground)
-                  Positioned.fill(
-                    child: Image.asset(
-                      'assets/capas/barberflow/background.png',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                if (showEcosystemBackground)
-                  Positioned.fill(
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.4),
-                    ),
-                  ),
-                ?child ??
-                    const ColoredBox(
-                      color: Color(0xFF0B0C10),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: Color(0x66FFFFFF),
-                        ),
+        return AndroidOtaUpdateHost(
+          child: VelopackUpdateHost(
+            child: Scaffold(
+              backgroundColor: config.flavor == Flavor.grillflow || config.flavor == Flavor.fitflow
+                  ? Colors.black
+                  : bgColor,
+              body: Stack(
+                children: [
+                  if (showEcosystemBackground)
+                    Positioned.fill(
+                      child: Image.asset(
+                        'assets/capas/barberflow/background.png',
+                        fit: BoxFit.cover,
                       ),
                     ),
-              ],
+                  if (showEcosystemBackground)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  ?child ??
+                      const ColoredBox(
+                        color: Color(0xFF0B0C10),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: Color(0x66FFFFFF),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
             ),
           ),
         );

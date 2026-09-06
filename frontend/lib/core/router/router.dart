@@ -88,6 +88,9 @@ import '../../features/planning/presentation/planning_screen.dart';
 import '../../features/planning/presentation/planning_cycle_details_screen.dart';
 import '../../features/planning/presentation/planning_culture_screen.dart';
 import '../../features/dashboard/presentation/flowos_kanban_screen.dart';
+import '../../features/dashboard/presentation/flowos_task_details_screen.dart';
+import '../../features/dashboard/presentation/flowos_tasks_week_dashboard_screen.dart';
+import '../../features/dashboard/presentation/flowos_pomodoro_screen.dart';
 import '../../features/dashboard/presentation/flowos_costs_screen.dart';
 import '../../features/dashboard/presentation/flowos_products_screen.dart';
 import '../../features/dashboard/presentation/flowos_product_details_screen.dart';
@@ -1214,6 +1217,40 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/kanban',
             name: 'admin_kanban',
             builder: (context, state) => const FlowOSKanbanScreen(),
+          ),
+          GoRoute(
+            path: '/admin/tasks/week',
+            name: 'admin_tasks_week',
+            builder: (context, state) => const FlowOSTasksWeekDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/admin/tasks/pomodoro',
+            name: 'admin_tasks_pomodoro',
+            builder: (context, state) {
+              final extra = state.extra is Map
+                  ? Map<String, dynamic>.from(state.extra as Map)
+                  : null;
+              return FlowOSPomodoroScreen(
+                taskId: extra?['taskId']?.toString() ?? state.uri.queryParameters['taskId'],
+                taskTitle: extra?['taskTitle']?.toString() ?? state.uri.queryParameters['title'],
+                autoStart: extra?['autoStart'] == true ||
+                    state.uri.queryParameters['autoStart'] == '1',
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/tasks/:taskId',
+            name: 'admin_task_details',
+            builder: (context, state) {
+              final taskId = state.pathParameters['taskId'] ?? '';
+              final initial = state.extra is Map
+                  ? Map<String, dynamic>.from(state.extra as Map)
+                  : null;
+              return FlowOSTaskDetailsScreen(
+                taskId: taskId,
+                initialTask: initial,
+              );
+            },
           ),
           GoRoute(
             path: '/admin/costs',

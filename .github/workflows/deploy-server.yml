@@ -35,7 +35,7 @@ jobs:
 
       - name: Restart Server and Services on VPS
         run: |
-          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} "cd /root/servidor_tcp && mkdir -p public/downloads/apks && npm install --omit=dev && pm2 restart server 2>/dev/null || pm2 start src/server.js --name server"
+          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} "cd /root/servidor_tcp && mkdir -p public/downloads/apks public/downloads/android public/downloads/windows && npm install --omit=dev && pm2 restart server 2>/dev/null || pm2 start src/server.js --name server"
           ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} "pm2 save"
           ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} "sed -i 's/client_max_body_size [0-9]\+m;/client_max_body_size 350m;/' /etc/nginx/sites-enabled/fgaos-api && nginx -t && systemctl reload nginx || echo 'nginx skip'"
           ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} "cd /root/servidor_tcp && docker compose restart traccar 2>/dev/null || echo 'Traccar não rodando'"

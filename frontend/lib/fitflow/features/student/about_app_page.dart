@@ -1,8 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
 import '../../core/auth/fitflow_localization.dart';
 import '../../core/config/client_config.dart';
-import 'package:go_router/go_router.dart';
+import '../../core/update/android_ota_config.dart';
+import '../../core/update/android_ota_update_host.dart';
+import '../../../core/config/app_config.dart';
 
 class AboutAppPage extends ConsumerWidget {
   const AboutAppPage({super.key});
@@ -29,7 +35,6 @@ class AboutAppPage extends ConsumerWidget {
       ),
       body: Stack(
         children: [
-          // Background Glow for premium aesthetics
           Positioned(
             top: size.height * 0.1,
             left: size.width * 0.15,
@@ -47,7 +52,6 @@ class AboutAppPage extends ConsumerWidget {
               ),
             ),
           ),
-
           SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
@@ -55,7 +59,6 @@ class AboutAppPage extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
-                  // App Logo with pulse ring
                   Center(
                     child: Stack(
                       alignment: Alignment.center,
@@ -119,8 +122,6 @@ class AboutAppPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  
-                  // App Name & Version
                   Text(
                     ClientConfig.appName,
                     textAlign: TextAlign.center,
@@ -132,18 +133,25 @@ class AboutAppPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    'Versão 1.0.0 (Build 2)',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  FutureBuilder<PackageInfo>(
+                    future: PackageInfo.fromPlatform(),
+                    builder: (context, snap) {
+                      final info = snap.data;
+                      final label = info == null
+                          ? 'Carregando versão…'
+                          : 'Versão ${info.version} (Build ${info.buildNumber})';
+                      return Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 32),
-
-                  // Description Card
                   _buildGlassCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,8 +179,15 @@ class AboutAppPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-
-                  // Information List Tiles
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.android &&
+                      AndroidOtaConfig.enabledForFlavor(Flavor.fitflow)) ...[
+                    _buildGlassCard(
+                      padding: EdgeInsets.zero,
+                      child: const AndroidOtaCheckUpdateTile(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   _buildGlassCard(
                     padding: EdgeInsets.zero,
                     child: Column(
@@ -187,34 +202,26 @@ class AboutAppPage extends ConsumerWidget {
                           icon: Icons.gavel_rounded,
                           title: 'Termos de Uso',
                           value: 'Visualizar',
-                          onTap: () {
-                            // Can open in webview or external URL
-                          },
+                          onTap: () {},
                         ),
                         _buildDivider(),
                         _buildInfoTile(
                           icon: Icons.privacy_tip_rounded,
                           title: 'Política de Privacidade',
                           value: 'Visualizar',
-                          onTap: () {
-                            // Can open in webview or external URL
-                          },
+                          onTap: () {},
                         ),
                         _buildDivider(),
                         _buildInfoTile(
                           icon: Icons.alternate_email_rounded,
                           title: 'Suporte Técnico',
                           value: 'suporte@fgaos.com.br',
-                          onTap: () {
-                            // Can trigger email launcher
-                          },
+                          onTap: () {},
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 40),
-
-                  // Copyright Footer
                   Text(
                     '© 2026 ${ClientConfig.appName}. Todos os direitos reservados.',
                     textAlign: TextAlign.center,
@@ -233,7 +240,10 @@ class AboutAppPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildGlassCard({required Widget child, EdgeInsets padding = const EdgeInsets.all(16.0)}) {
+  Widget _buildGlassCard({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16.0),
+  }) {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
@@ -254,35 +264,46 @@ class AboutAppPage extends ConsumerWidget {
     required String value,
     VoidCallback? onTap,
   }) {
-    return Material(color: Colors.transparent, child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: ClientConfig.primaryColor.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: ClientConfig.primaryColor, size: 18),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: ClientConfig.primaryColor.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
           ),
-          if (onTap != null) ...[
-            const SizedBox(width: 4),
-            const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white30, size: 12),
+          child: Icon(icon, color: ClientConfig.primaryColor, size: 18),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                color: Colors.white30,
+                size: 12,
+              ),
+            ],
           ],
-        ],
+        ),
+        onTap: onTap,
       ),
-      onTap: onTap,
-    ));
+    );
   }
 
   Widget _buildDivider() {

@@ -8,6 +8,7 @@ import {
   ADMIN_SQL_FILES,
   SERVER_ROOT,
   auditLog,
+  isReadOnlySql,
   jsonResult,
   readAuditTail,
 } from './mcp_helpers.js';
@@ -209,15 +210,47 @@ export function registerFitflowTools(mcp, { execAsync, fitflowPool }) {
       query: z.string().describe('Consulta SQL SELECT ou WITH'),
     },
     async ({ query }) => {
-      const trimmed = query.trim().toUpperCase();
-      if (!trimmed.startsWith('SELECT') && !trimmed.startsWith('WITH')) {
-        return jsonResult({ error: 'Apenas SELECT ou WITH são permitidos.' });
+      if (!isReadOnlySql(query)) {
+        return jsonResult({ error: 'Apenas SELECT/WITH de leitura. Para mutação use fitflow_db_exec com confirm: true.' });
       }
       try {
         const result = await fitflowPool.query(query);
         await auditLog('fitflow_db_query', { rowCount: result.rowCount });
         return jsonResult({ rows: result.rows, rowCount: result.rowCount });
       } catch (err) {
+        return jsonResult({ error: err.message });
+      }
+    }
+  );
+
+  mcp.tool(
+    'fitflow_db_exec',
+    'SQL livre no db_fitflow (INSERT/UPDATE/DELETE/DDL). Exige confirm: true.',
+    {
+      query: z.string().describe('SQL a executar no db_fitflow'),
+      confirm: z.boolean().optional().describe('true para executar'),
+    },
+    async ({ query, confirm }) => {
+      if (confirm !== true) {
+        return jsonResult({
+          preview: true,
+          tool: 'fitflow_db_exec',
+          query: query.slice(0, 500),
+          database: 'db_fitflow',
+          message: 'Chame novamente com confirm: true para executar.',
+        });
+      }
+      try {
+        const result = await fitflowPool.query(query);
+        await auditLog('fitflow_db_exec', { query: query.slice(0, 500), rowCount: result.rowCount });
+        return jsonResult({
+          success: true,
+          rowCount: result.rowCount,
+          rows: result.rows?.slice?.(0, 100) ?? result.rows,
+          command: result.command,
+        });
+      } catch (err) {
+        await auditLog('fitflow_db_exec', { error: err.message, query: query.slice(0, 200) });
         return jsonResult({ error: err.message });
       }
     }
@@ -263,6 +296,14 @@ export const FITFLOW_TOOL_SCHEMAS = {
   fitflow_db_query: {
     type: 'object',
     properties: { query: { type: 'string', description: 'SELECT no db_fitflow' } },
+    required: ['query'],
+  },
+  fitflow_db_exec: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'SQL livre no db_fitflow' },
+      confirm: { type: 'boolean', description: 'true para executar' },
+    },
     required: ['query'],
   },
   fitflow_audit_tail: {

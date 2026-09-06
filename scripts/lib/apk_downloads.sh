@@ -119,6 +119,80 @@ _upload_manifest_https() {
   return 1
 }
 
+# OTA white-label: POST /admin/downloads/android → android/{slug}/app.apk + latest.json
+_upload_android_ota_https() {
+  local local_file="$1"
+  local slug="$2"
+  local version_name="${3:-}"
+  local version_code="${4:-}"
+  local force="${5:-false}"
+
+  if [ "${SKIP_APK_VPS_UPLOAD:-0}" = "1" ]; then
+    echo -e "${YELLOW}Upload OTA Android pulado (SKIP_APK_VPS_UPLOAD=1)${NC}"
+    return 0
+  fi
+
+  if [ ! -f "$local_file" ]; then
+    echo -e "${YELLOW}OTA Android: APK ausente (${local_file})${NC}"
+    return 1
+  fi
+
+  slug=$(_slugify_id "$slug")
+  if [ -z "$slug" ]; then
+    echo -e "${YELLOW}OTA Android: slug inválido${NC}"
+    return 1
+  fi
+
+  if [ -z "$version_code" ] || ! [[ "$version_code" =~ ^[0-9]+$ ]]; then
+    echo -e "${YELLOW}OTA Android: version_code inválido (${version_code}) — pulado${NC}"
+    return 1
+  fi
+
+  if [ -z "$version_name" ]; then
+    version_name="$version_code"
+  fi
+
+  if ! command -v curl >/dev/null 2>&1; then
+    echo -e "${YELLOW}curl indisponível — OTA Android pulado.${NC}"
+    return 1
+  fi
+
+  local token
+  if ! token=$(_resolve_apk_upload_token); then
+    echo -e "${YELLOW}Sem APK_UPLOAD_TOKEN/MCP_SECRET_TOKEN — OTA Android pulado.${NC}"
+    return 1
+  fi
+
+  echo -e "${CYAN}☁️  Enviando OTA Android (${APK_UPLOAD_API_URL}/android)...${NC}"
+
+  local tmp_resp
+  tmp_resp=$(mktemp)
+  local http_code
+  http_code=$(curl -sS \
+    -o "$tmp_resp" \
+    -w "%{http_code}" \
+    --connect-timeout 20 \
+    --max-time 900 \
+    -X POST \
+    -H "Authorization: Bearer ${token}" \
+    -F "file=@${local_file};type=application/vnd.android.package-archive" \
+    -F "slug=${slug}" \
+    -F "versionCode=${version_code}" \
+    -F "versionName=${version_name}" \
+    -F "force=${force}" \
+    "${APK_UPLOAD_API_URL}/android" || echo "000")
+
+  if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+    echo -e "${GREEN}✅ OTA Android: ${APK_PUBLIC_BASE_URL}/downloads/android/${slug}/latest.json${NC}"
+    rm -f "$tmp_resp"
+    return 0
+  fi
+
+  echo -e "${YELLOW}Falha OTA Android (HTTP ${http_code}): $(head -c 300 "$tmp_resp" 2>/dev/null)${NC}"
+  rm -f "$tmp_resp"
+  return 1
+}
+
 publish_apk_for_download() {
   local source_apk="$1"
   local app_id="$2"
@@ -170,6 +244,16 @@ publish_apk_for_download() {
   echo -e "${GREEN}APK publicado local: ${APK_DOWNLOADS_DIR}/${filename}${NC}"
 
   _upload_apk_https "${APK_DOWNLOADS_DIR}/${filename}" "$filename" "$entry_json" || true
+
+  # Feed OTA só no APK "principal" (sem sufixo ABI) — 1 APK por CT
+  if [ -z "$abi_label" ] && [ -n "$build_number" ]; then
+    _upload_android_ota_https \
+      "${APK_DOWNLOADS_DIR}/${filename}" \
+      "$app_id" \
+      "$version_name" \
+      "$build_number" \
+      "${APK_OTA_FORCE:-false}" || true
+  fi
 }
 
 publish_apk_outputs() {

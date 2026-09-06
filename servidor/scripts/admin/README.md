@@ -24,4 +24,4 @@ O projeto já inclui a configuração MCP em `.cursor/mcp.json`. O script `.curs
 - `MCP_SECRET_TOKEN` em `servidor/.env` (mesmo valor da VPS)
 - Reiniciar o Cursor após alterar a config
 
-**Ferramentas na VPS (v2):** preferir `fitflow_*` — ver `.agents/skills/fgaos-vps-mcp/SKILL.md`
+**Ferramentas na VPS (v4):** dual-token + IP allowlist + rate-limit + `vps_hotfix_bundle` / `vps_deploy_release` — ver `.agents/skills/fgaos-vps-mcp/SKILL.md`
