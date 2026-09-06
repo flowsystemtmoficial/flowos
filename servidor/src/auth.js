@@ -875,8 +875,24 @@ router.post('/upload', requireAuth, upload.single('file'), (req, res) => {
   }
 
   try {
-    const protocol = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-    const host = req.get('host');
+    const rawHost = (req.get('host') || '').split(':')[0];
+    const isLocal = rawHost === 'localhost' || rawHost === '127.0.0.1';
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    let protocol = req.secure || forwardedProto === 'https' ? 'https' : 'http';
+    let host = req.get('host') || 'localhost:4000';
+
+    // Produção: nunca devolver http://IP (Mixed Content no Flutter Web/Vercel)
+    if (!isLocal) {
+      protocol = 'https';
+      if (
+        rawHost === '167.172.136.42' ||
+        rawHost === 'api.fgaos.com.br' ||
+        !rawHost
+      ) {
+        host = 'api.fgaos.com.br';
+      }
+    }
+
     const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
 
     console.log(`[Upload] ✅ Arquivo salvo: ${req.file.filename} -> ${fileUrl}`);

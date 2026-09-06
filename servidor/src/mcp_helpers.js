@@ -27,6 +27,7 @@ export const ADMIN_NODE_SCRIPTS = {
   'patch_sponsors_public_api.cjs': { restartApi: true },
   'patch_opem_register_athlete.js': { restartApi: true },
   'patch_update_registration_birthdate.js': { restartApi: true },
+  'patch_gt_tasks_due_at.js': { restartApi: true },
 };
 
 export const ADMIN_SQL_FILES = {

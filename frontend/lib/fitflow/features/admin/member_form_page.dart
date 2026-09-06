@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
+import '../../core/network/error_handler.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
@@ -1042,13 +1043,101 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
       return;
     } catch (e) {
+      final friendly = ErrorHandler.getFriendlyMessage(e);
+      final isPlanLimit = ErrorHandler.isPlanLimitError(e);
       setState(() {
-        _error = e.toString().replaceAll('Exception: ', '');
+        _error = friendly;
         _isLoading = false;
         _currentStep = 0; // Return to first step to display the error clearly
         _pageController.jumpToPage(0);
       });
+      if (isPlanLimit && mounted) {
+        await _showPlanLimitDialog(friendly);
+      }
     }
+  }
+
+  Future<void> _showPlanLimitDialog(String message) async {
+    final primary = ClientConfig.primaryColor;
+    final isInstructor = (_selectedRole ?? 'student') == 'instructor';
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF16161C),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: primary.withValues(alpha: 0.35)),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.workspace_premium_rounded, color: primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Limite do plano',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message,
+              style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              isInstructor
+                  ? 'Faça upgrade para liberar mais instrutores no CT.'
+                  : 'Faça upgrade para liberar mais alunos ativos no CT.',
+              style: TextStyle(
+                color: primary.withValues(alpha: 0.9),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: () => context.pop(),
+            child: const Text('Agora não', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              context.pop();
+              context.push('/admin/perfil/assinatura');
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primary,
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text(
+              'Ver planos',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showCredentialsDialog({
@@ -2283,23 +2372,79 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
   }
 
   Widget _buildErrorBanner() {
+    final isPlanLimit = ErrorHandler.isPlanLimitError(_error);
+    final accent = isPlanLimit ? ClientConfig.primaryColor : Colors.redAccent;
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3)),
+        color: accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _error!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                isPlanLimit
+                    ? Icons.workspace_premium_rounded
+                    : Icons.error_outline,
+                color: accent,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (isPlanLimit)
+                      Text(
+                        'Limite do plano atingido',
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    if (isPlanLimit) const SizedBox(height: 4),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: isPlanLimit ? Colors.white70 : accent,
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (isPlanLimit) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => context.push('/admin/perfil/assinatura'),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.black,
+                  backgroundColor: accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                label: const Text(
+                  'Ver planos',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

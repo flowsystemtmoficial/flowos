@@ -1,0 +1,107 @@
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
+import { requireAuth } from '../auth.js';
+
+const router = express.Router();
+
+const DESKTOP_ROOT = path.resolve('public/desktop/grillflow');
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function sanitizeSlug(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_-]/g, '');
+}
+
+function requireFlowosAdmin(req, res, next) {
+  if (req.user?.role !== 'flowos_admin') {
+    return res.status(403).json({ error: 'Apenas flowos_admin pode publicar updates do desktop.' });
+  }
+  next();
+}
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination(req, file, cb) {
+      const slug = sanitizeSlug(req.params.slug);
+      const targetDir = path.join(DESKTOP_ROOT, slug);
+      try {
+        ensureDir(targetDir);
+        if (String(req.query.clear || '') === '1' && !req._desktopCleared) {
+          for (const entry of fs.readdirSync(targetDir)) {
+            fs.rmSync(path.join(targetDir, entry), { recursive: true, force: true });
+          }
+          req._desktopCleared = true;
+        }
+        cb(null, targetDir);
+      } catch (err) {
+        cb(err);
+      }
+    },
+    filename(req, file, cb) {
+      const safeName = String(file.originalname || 'file')
+        .replace(/\\/g, '/')
+        .split('/')
+        .pop()
+        .replace(/[^a-zA-Z0-9._-]/g, '_');
+      cb(null, safeName || `file-${Date.now()}`);
+    },
+  }),
+  limits: { fileSize: 150 * 1024 * 1024, files: 5 },
+});
+
+router.post(
+  '/:slug/upload',
+  requireAuth,
+  requireFlowosAdmin,
+  // any() evita MulterError "Unexpected field" de clientes com nomes variados
+  upload.any(),
+  async (req, res) => {
+    try {
+      const slug = sanitizeSlug(req.params.slug);
+      if (!slug) {
+        return res.status(400).json({ error: 'Slug inválido.' });
+      }
+
+      const uploaded = Array.isArray(req.files) ? req.files : [];
+      const file = uploaded[0];
+      if (!file) {
+        return res.status(400).json({ error: 'Nenhum arquivo enviado (multipart).' });
+      }
+
+      console.log(
+        `[Desktop] Upload GrillFlow slug=${slug} file=${file.filename} bytes=${file.size} by=${req.user?.email || req.user?.username}`
+      );
+      return res.json({
+        ok: true,
+        slug,
+        feedUrl: `/desktop/grillflow/${slug}/`,
+        file: { name: file.filename, bytes: file.size },
+      });
+    } catch (err) {
+      console.error('[Desktop] Upload falhou:', err.message);
+      return res.status(500).json({ error: err.message || 'Falha no upload.' });
+    }
+  }
+);
+
+router.get('/:slug/status', async (req, res) => {
+  const slug = sanitizeSlug(req.params.slug);
+  const targetDir = path.join(DESKTOP_ROOT, slug);
+  if (!fs.existsSync(targetDir)) {
+    return res.json({ slug, exists: false, files: [] });
+  }
+  const files = fs.readdirSync(targetDir).map((name) => {
+    const st = fs.statSync(path.join(targetDir, name));
+    return { name, bytes: st.size, mtime: st.mtime.toISOString() };
+  });
+  return res.json({ slug, exists: true, files, feedUrl: `/desktop/grillflow/${slug}/` });
+});
+
+export default router;

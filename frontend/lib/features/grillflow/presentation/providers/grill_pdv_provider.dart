@@ -12,6 +12,25 @@ import '../../core/offline/grill_sync_engine.dart';
 import '../../data/models/mesa_model.dart';
 
 final grillOrgSlugProvider = FutureProvider<String?>((ref) async {
+  // Prefer JWT/server org over dart-define WL slug (ex: build `bragas` vs
+  // banco `braga`) so local SQLite and pull stay on the same key as the API.
+  try {
+    final convex = ref.read(convexClientProvider);
+    final ctx = await convex.query('grill:getUserContext', <String, dynamic>{});
+    if (ctx != null) {
+      final org = ctx['organization'] as Map<String, dynamic>?;
+      final orgSlug = org?['slug'] as String?;
+      final resolved = (orgSlug != null && orgSlug.isNotEmpty)
+          ? orgSlug
+          : ctx['orgSlug'] as String?;
+      if (resolved != null && resolved.isNotEmpty) {
+        final db = await ref.read(grillLocalDatabaseProvider.future);
+        await cacheOrgSlugForOffline(db, resolved);
+        return resolved;
+      }
+    }
+  } catch (_) {}
+
   final config = ref.read(appConfigProvider);
   if (config.orgSlug != null &&
       config.orgSlug!.isNotEmpty &&
@@ -21,23 +40,7 @@ final grillOrgSlugProvider = FutureProvider<String?>((ref) async {
     return config.orgSlug;
   }
 
-  try {
-    final convex = ref.read(convexClientProvider);
-    final ctx = await convex.query('grill:getUserContext', <String, dynamic>{});
-    if (ctx == null) return ref.read(grillOrgSlugForOfflineProvider.future);
-    final org = ctx['organization'] as Map<String, dynamic>?;
-    final orgSlug = org?['slug'] as String?;
-    final resolved = (orgSlug != null && orgSlug.isNotEmpty)
-        ? orgSlug
-        : ctx['orgSlug'] as String?;
-    if (resolved != null && resolved.isNotEmpty) {
-      final db = await ref.read(grillLocalDatabaseProvider.future);
-      await cacheOrgSlugForOffline(db, resolved);
-    }
-    return resolved ?? ref.read(grillOrgSlugForOfflineProvider.future);
-  } catch (_) {
-    return ref.read(grillOrgSlugForOfflineProvider.future);
-  }
+  return ref.read(grillOrgSlugForOfflineProvider.future);
 });
 
 class GrillPdvState {
@@ -85,11 +88,23 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
 
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      ref.invalidateSelf();
+      unawaited(_refreshQuiet());
     });
-    ref.onDispose(() => _refreshTimer?.cancel());
+    ref.onDispose(() {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+    });
 
     return _loadLocalState();
+  }
+
+  Future<void> _refreshQuiet() async {
+    try {
+      final engine = await ref.read(grillSyncEngineProvider.future);
+      await engine?.syncNow();
+      _orgSlug = await ref.read(grillOrgSlugProvider.future);
+      state = AsyncData(await _loadLocalState());
+    } catch (_) {}
   }
 
   Future<GrillPdvState> _loadLocalState() async {

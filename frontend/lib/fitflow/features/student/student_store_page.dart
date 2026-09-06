@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/config/client_config.dart';
+import '../../core/utils/mercadopago_config.dart';
 
 class StudentStorePage extends ConsumerStatefulWidget {
   const StudentStorePage({super.key});
@@ -18,10 +18,9 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
   String? _error;
   String? _ctId;
   String? _memberId;
-  String? _subdomain;
-  String? _customDomain;
   List<dynamic> _products = [];
   bool _isOrdering = false;
+  bool _mpConfigured = false;
 
   @override
   void initState() {
@@ -58,19 +57,13 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
         'ctId': ctId,
       });
 
-      // Get CT info for public sharing links
-      final ctData = await client.query('cts:getPublicById', {
-        'ctId': ctId,
-      });
-
       setState(() {
         _ctId = ctId;
         _memberId = memberId;
         _products = productsData ?? [];
-        if (ctData != null) {
-          _subdomain = ctData['subdomain']?.toString();
-          _customDomain = ctData['customDomain']?.toString();
-        }
+        _mpConfigured = isMercadoPagoConfiguredFromMember(
+          member is Map ? Map<String, dynamic>.from(member) : null,
+        );
         _isLoading = false;
       });
     } catch (e) {
@@ -168,7 +161,7 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (paymentId != null) ...[
+              if (paymentId != null && _mpConfigured) ...[
                 ElevatedButton(
                   onPressed: () async {
                     context.pop();
@@ -220,39 +213,6 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
     );
   }
 
-  String _getProductUrl(String productId) {
-    final domain = _customDomain?.trim();
-    if (domain != null && domain.isNotEmpty) {
-      final cleanDomain = domain.replaceAll(RegExp(r'^https?://'), '');
-      return 'https://$cleanDomain/loja/produto/$productId';
-    }
-    final sub = _subdomain?.trim();
-    if (sub != null && sub.isNotEmpty) {
-      return 'https://$sub.fightflowtm.com.br/loja/produto/$productId';
-    }
-    return 'https://fightflowtm.com.br/loja/produto/$productId';
-  }
-
-  Future<void> _shareProduct(Map<String, dynamic> product) async {
-    final productId = product['_id']?.toString() ?? '';
-    final name = product['name']?.toString() ?? 'Produto';
-    final url = _getProductUrl(productId);
-
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: 'Confira "$name" na nossa lojinha: $url',
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao compartilhar: $e')),
-        );
-      }
-    }
-  }
-
   void _openPurchaseModal(Map<String, dynamic> product) {
     int qty = 1;
     final int stock = (product['stockQty'] as num?)?.toInt() ?? 0;
@@ -273,21 +233,9 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          product['name'] ?? '',
-                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.share_outlined, color: Colors.white70, size: 20),
-                        tooltip: 'Compartilhar Link',
-                        onPressed: () => _shareProduct(product),
-                      ),
-                    ],
+                  Text(
+                    product['name'] ?? '',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -462,6 +410,16 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
         title: const Text('Lojinha do CT', style: TextStyle(fontWeight: FontWeight.bold)),
         elevation: 0,
         centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/aluno/painel');
+            }
+          },
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white70),
@@ -626,31 +584,20 @@ class _StudentStorePageState extends ConsumerState<StudentStorePage> {
                             'R\$ ${price.toStringAsFixed(2)}',
                             style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 14),
                           ),
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.share_outlined, color: Colors.white70, size: 20),
-                                tooltip: 'Compartilhar Link',
-                                constraints: const BoxConstraints(),
-                                padding: const EdgeInsets.only(right: 8),
-                                onPressed: () => _shareProduct(product),
-                              ),
-                              ElevatedButton(
-                                onPressed: hasStock ? () => _openPurchaseModal(product) : null,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: ClientConfig.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  disabledBackgroundColor: Colors.white10,
-                                  disabledForegroundColor: Colors.white30,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                                child: Text(
-                                  hasStock ? 'Comprar' : 'Esgotado',
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ],
+                          ElevatedButton(
+                            onPressed: hasStock ? () => _openPurchaseModal(product) : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: ClientConfig.primaryColor,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor: Colors.white10,
+                              disabledForegroundColor: Colors.white30,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            child: Text(
+                              hasStock ? 'Comprar' : 'Esgotado',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),

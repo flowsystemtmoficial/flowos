@@ -274,7 +274,14 @@ class AuthService {
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode == 200) {
-      return data['url'] as String;
+      final rawUrl = data['url'] as String? ?? '';
+      // Evita Mixed Content no Flutter Web (http://IP → https://api.fgaos.com.br)
+      return rawUrl
+          .replaceFirst('http://167.172.136.42:4000', 'https://api.fgaos.com.br')
+          .replaceFirst('https://167.172.136.42:4000', 'https://api.fgaos.com.br')
+          .replaceFirst('http://167.172.136.42', 'https://api.fgaos.com.br')
+          .replaceFirst('https://167.172.136.42', 'https://api.fgaos.com.br')
+          .replaceFirst('http://api.fgaos.com.br', 'https://api.fgaos.com.br');
     } else {
       throw AuthException(data['error'] ?? 'Erro ao enviar arquivo.');
     }

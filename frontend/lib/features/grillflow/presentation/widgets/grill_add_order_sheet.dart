@@ -64,6 +64,7 @@ class _GrillAddOrderSheetState extends ConsumerState<GrillAddOrderSheet> {
           'nome': p.nome,
           'qtd': qtd,
           'preco': p.preco,
+          if (p.imageUrl != null && p.imageUrl!.isNotEmpty) 'imageUrl': p.imageUrl,
           if (_observacoes[p.id]?.isNotEmpty == true) 'observacao': _observacoes[p.id],
         });
       }

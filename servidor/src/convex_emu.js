@@ -14,6 +14,8 @@ import { barberQueries, barberMutations } from './routes/barber_routes.js';
 import { billingQueries, billingMutations } from './routes/billing_routes.js';
 import { trackerQueries, trackerMutations } from './routes/tracker_routes.js';
 import { leadsQueries, leadsMutations } from './routes/leads_routes.js';
+import { socialQueries, socialMutations } from './routes/social_routes.js';
+import { sitesQueries, sitesMutations, ensureSitesDaySchema } from './routes/sites_routes.js';
 import { fitflowQueries, fitflowMutations, fitflowActions } from './routes/fitflow_routes.js';
 import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
 
@@ -132,6 +134,82 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
   } catch (err) {
     console.error('[GrillDB] Erro ao verificar schema de sync offline:', err.message);
   }
+
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS gt_social_profiles (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        platform VARCHAR(40) NOT NULL DEFAULT 'instagram',
+        handle VARCHAR(120) NOT NULL,
+        display_name VARCHAR(200),
+        avatar_url TEXT,
+        bio TEXT,
+        followers_count INTEGER NOT NULL DEFAULT 0,
+        following_count INTEGER NOT NULL DEFAULT 0,
+        notes TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS gt_social_posts (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        profile_id UUID NOT NULL REFERENCES gt_social_profiles(id) ON DELETE CASCADE,
+        title VARCHAR(300),
+        caption TEXT,
+        image_url TEXT,
+        prompt TEXT,
+        status VARCHAR(30) NOT NULL DEFAULT 'draft',
+        published_at TIMESTAMPTZ,
+        permalink TEXT,
+        external_id VARCHAR(200),
+        likes INTEGER NOT NULL DEFAULT 0,
+        comments INTEGER NOT NULL DEFAULT 0,
+        reach INTEGER NOT NULL DEFAULT 0,
+        saves INTEGER NOT NULL DEFAULT 0,
+        shares INTEGER NOT NULL DEFAULT 0,
+        stats_updated_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_gt_social_posts_profile
+      ON gt_social_posts(profile_id, created_at DESC)
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS gt_social_stat_snapshots (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        profile_id UUID REFERENCES gt_social_profiles(id) ON DELETE CASCADE,
+        post_id UUID REFERENCES gt_social_posts(id) ON DELETE CASCADE,
+        captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        followers INTEGER,
+        likes INTEGER,
+        comments INTEGER,
+        reach INTEGER,
+        saves INTEGER,
+        shares INTEGER
+      )
+    `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_gt_social_snapshots_profile
+      ON gt_social_stat_snapshots(profile_id, captured_at DESC)
+    `);
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_gt_social_snapshots_post
+      ON gt_social_stat_snapshots(post_id, captured_at DESC)
+    `);
+    console.log('[MasterDB] Tabelas gt_social_* verificadas.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao verificar tabelas gt_social_*:', err.message);
+  }
+
+  try {
+    await ensureSitesDaySchema();
+    console.log('[MasterDB] Tabela gt_sites_day verificada.');
+  } catch (err) {
+    console.error('[MasterDB] Erro ao verificar gt_sites_day:', err.message);
+  }
 })();
 
 const router = express.Router();
@@ -152,6 +230,8 @@ const queryHandlers = {
   ...billingQueries,
   ...trackerQueries,
   ...leadsQueries,
+  ...socialQueries,
+  ...sitesQueries,
   ...fitflowQueries,
 
   'api:getUserContext': async (req, args) => {
@@ -181,6 +261,8 @@ const mutationHandlers = {
   ...billingMutations,
   ...trackerMutations,
   ...leadsMutations,
+  ...socialMutations,
+  ...sitesMutations,
   ...fitflowMutations,
 
   'auth:generateUploadUrl': async (req, args) => {

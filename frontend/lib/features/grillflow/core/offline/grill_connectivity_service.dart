@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class GrillConnectivityService {
@@ -20,23 +21,41 @@ class GrillConnectivityService {
     _isOnline = _hasConnection(results);
     _controller.add(_isOnline);
     _connectivity.onConnectivityChanged.listen((results) {
-      _isOnline = _hasConnection(results);
-      _controller.add(_isOnline);
+      _setOnline(_hasConnection(results));
     });
   }
 
+  bool get _isDesktop {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+  }
+
+  void _setOnline(bool next) {
+    if (next == _isOnline) return;
+    _isOnline = next;
+    _controller.add(_isOnline);
+  }
+
   bool _hasConnection(List<ConnectivityResult> results) {
+    // Linux/Windows: NetworkManager often reports `other` or `none` even online.
+    // Fail-open on desktop so caixa/sync reaches the server (garçom no celular depende disso).
+    if (_isDesktop) {
+      if (results.isEmpty) return true;
+      if (results.every((r) => r == ConnectivityResult.none)) return true;
+    }
     return results.any((r) =>
         r == ConnectivityResult.mobile ||
         r == ConnectivityResult.wifi ||
         r == ConnectivityResult.ethernet ||
-        r == ConnectivityResult.vpn);
+        r == ConnectivityResult.vpn ||
+        r == ConnectivityResult.other);
   }
 
   Future<bool> checkNow() async {
     final results = await _connectivity.checkConnectivity();
-    _isOnline = _hasConnection(results);
-    _controller.add(_isOnline);
+    _setOnline(_hasConnection(results));
     return _isOnline;
   }
 
@@ -53,5 +72,5 @@ final grillConnectivityServiceProvider = Provider<GrillConnectivityService>((ref
 
 final grillIsOnlineProvider = StreamProvider<bool>((ref) {
   final service = ref.watch(grillConnectivityServiceProvider);
-  return service.onlineStream;
+  return service.onlineStream.distinct();
 });

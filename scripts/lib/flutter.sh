@@ -319,12 +319,24 @@ move_desktop_bundle() {
   case "$platform" in
     linux)
       echo -e "${GREEN}App Linux copiado para: ${dest_dir}${NC}"
-      echo -e "${CYAN}Executável: ${dest_dir}/flow_os${NC}"
+      local linux_bin
+      linux_bin=$(find "$dest_dir" -maxdepth 1 -type f -executable ! -name '*.so' | head -1)
+      if [ -n "$linux_bin" ]; then
+        echo -e "${CYAN}Executável: ${linux_bin}${NC}"
+      else
+        echo -e "${CYAN}Executável: ${dest_dir}/$(basename "$src_dir")${NC}"
+      fi
       echo -e "${CYAN}Para instalar: copie a pasta para ~/Applications e crie um atalho .desktop.${NC}"
       ;;
     windows)
       echo -e "${GREEN}App Windows copiado para: ${dest_dir}${NC}"
-      echo -e "${CYAN}Executável: ${dest_dir}/flow_os.exe${NC}"
+      local win_exe
+      win_exe=$(find "$dest_dir" -maxdepth 1 -name '*.exe' -print -quit)
+      if [ -n "$win_exe" ]; then
+        echo -e "${CYAN}Executável: ${win_exe}${NC}"
+      else
+        echo -e "${CYAN}Executável: ${dest_dir}/flow_os.exe${NC}"
+      fi
       echo -e "${CYAN}Distribua a pasta inteira (exe + DLLs).${NC}"
       ;;
   esac

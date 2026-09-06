@@ -1,0 +1,92 @@
+name: Build GrillFlow Windows Velopack
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "Slug white-label (ex: bragas)"
+        required: true
+        default: "bragas"
+      backend:
+        description: "Backend para config WL"
+        required: true
+        default: "vps"
+        type: choice
+        options:
+          - vps
+          - local
+      publish:
+        description: "Publicar releases na VPS após pack"
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  windows-velopack:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install vpk
+        run: |
+          dotnet tool update -g vpk || dotnet tool install -g vpk
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Build + Velopack pack
+        env:
+          FLOWOS_API_URL: https://api.fgaos.com.br
+          FLOWOS_SERVER_URL: https://api.fgaos.com.br
+          APK_UPLOAD_TOKEN: ${{ secrets.MCP_SECRET_TOKEN }}
+          MCP_SECRET_TOKEN: ${{ secrets.MCP_SECRET_TOKEN }}
+          SKIP_APK_VPS_UPLOAD: ${{ inputs.publish && '0' || '1' }}
+        run: |
+          set -euo pipefail
+          SLUG="${{ inputs.slug }}"
+          cd frontend
+          ./build_client.sh "$SLUG" windows --ecosystem grillflow
+          cd ..
+          source scripts/lib/colors.sh
+          source scripts/lib/config.sh
+          source scripts/lib/apk_downloads.sh
+          source scripts/lib/velopack.sh
+          ROOT_DIR="$(pwd)"
+          export ROOT_DIR
+          VERSION=$(read_client_version "$SLUG")
+          APP_NAME=$(read_client_app_name "$SLUG")
+          BINARY=$(node -e "const s='${SLUG}'.toLowerCase().replace(/[^a-z0-9_]+/g,'_').replace(/^_|_$/g,''); console.log(s||'flow_os')")
+          pack_velopack_windows "$SLUG" "" "$VERSION" "$APP_NAME" "$BINARY"
+          if [ "${{ inputs.publish }}" = "true" ]; then
+            publish_velopack_windows "$SLUG" "" "$VERSION" "$APP_NAME"
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-${{ inputs.slug }}
+          path: frontend/build/velopack/${{ inputs.slug }}/
+          if-no-files-found: error
+          retention-days: 14

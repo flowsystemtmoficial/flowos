@@ -1,23 +1,47 @@
 {
-  "updatedAt": "2026-09-01T19:35:59.113Z",
+  "updatedAt": "2026-09-04T20:04:45.611Z",
   "apps": [
     {
       "id": "ctjhowntopteam",
       "slug": "ctjhowntopteam",
       "name": "JOHNTOPTEAM",
-      "file": "/downloads/apks/ctjhowntopteam.apk",
+      "file": "https://api.fgaos.com.br/downloads/apks/ctjhowntopteam.apk",
       "versionName": "1.0.0",
       "buildNumber": "1",
       "abi": null,
-      "sizeBytes": 201366224,
+      "sizeBytes": 209775758,
       "featured": true,
-      "updatedAt": "2026-09-01T19:35:59.026Z"
+      "updatedAt": "2026-09-03T13:04:59.448Z"
+    },
+    {
+      "id": "ctfenix",
+      "slug": "ctfenix",
+      "name": "",
+      "file": "https://api.fgaos.com.br/downloads/apks/ctfenix.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 93068346,
+      "featured": false,
+      "updatedAt": "2026-09-04T20:04:45.561Z"
+    },
+    {
+      "id": "braga",
+      "slug": "braga",
+      "name": "Espetinhos Bragas",
+      "file": "https://api.fgaos.com.br/downloads/apks/braga.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 213570170,
+      "featured": false,
+      "updatedAt": "2026-09-03T21:30:17.880Z"
     },
     {
       "id": "bragas",
       "slug": "bragas",
       "name": "Espetinhos Bragas",
-      "file": "/downloads/apks/bragas.apk",
+      "file": "https://api.fgaos.com.br/downloads/apks/bragas.apk",
       "versionName": "1.0.0",
       "buildNumber": "1",
       "abi": null,
@@ -29,7 +53,7 @@
       "id": "lobomauteam",
       "slug": "lobomauteam",
       "name": "lobomauteam",
-      "file": "/downloads/apks/lobomauteam.apk",
+      "file": "https://api.fgaos.com.br/downloads/apks/lobomauteam.apk",
       "versionName": "1.0.0",
       "buildNumber": "1",
       "abi": null,

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'utils/event_registration_utils.dart';
 import 'utils/event_registrations_export.dart';
 import 'widgets/admin_event_bracket_section.dart';
+import 'widgets/admin_event_registrations_table.dart';
 
 enum AdminEventDetailSection { overview, priceLots, registrations, bracket }
 
@@ -51,15 +52,6 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     'published': {'label': 'Publicado', 'color': Color(0xFF66BB6A), 'bg': Color(0x1466BB6A)},
     'cancelled': {'label': 'Cancelado', 'color': Color(0xFFEF5350), 'bg': Color(0x14EF5350)},
     'completed': {'label': 'Concluído', 'color': Color(0xFF42A5F5), 'bg': Color(0x1442A5F5)},
-  };
-
-  static const Map<String, Map<String, dynamic>> _regStatusMeta = {
-    'pending': {'label': 'Aguardando', 'color': Color(0xFFFFC107)},
-    'paid': {'label': 'Pago', 'color': Color(0xFF66BB6A)},
-    'confirmed': {'label': 'Confirmado', 'color': Color(0xFF66BB6A)},
-    'cancelled': {'label': 'Cancelado', 'color': Color(0xFFEF5350)},
-    'waitlist': {'label': 'Lista espera', 'color': Color(0xFF616161)},
-    'checked_in': {'label': 'Check-in feito', 'color': Color(0xFF42A5F5)},
   };
 
   bool get _isOverview => widget.section == AdminEventDetailSection.overview;
@@ -289,6 +281,25 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
       return const Center(child: Text('Evento não encontrado.', style: TextStyle(color: Colors.white54)));
     }
 
+    if (widget.section == AdminEventDetailSection.registrations) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_event?['title'] != null) ...[
+              Text(
+                _event!['title'] as String,
+                style: const TextStyle(color: Colors.white54, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Expanded(child: _buildRegistrationsSection()),
+          ],
+        ),
+      );
+    }
+
     return RefreshIndicator(
       color: _primary,
       onRefresh: _loadData,
@@ -304,7 +315,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           ],
           switch (widget.section) {
             AdminEventDetailSection.priceLots => _buildPriceLotsSection(),
-            AdminEventDetailSection.registrations => _buildRegistrationsSection(),
+            AdminEventDetailSection.registrations => const SizedBox.shrink(),
             AdminEventDetailSection.bracket => AdminEventBracketSection(eventId: widget.eventId, primary: _primary),
             AdminEventDetailSection.overview => const SizedBox.shrink(),
           },
@@ -1026,73 +1037,6 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     }
   }
 
-  Future<void> _markRegistrationPaid(dynamic reg) async {
-    final student = reg['student'] as Map<String, dynamic>?;
-    final studentName = student?['name'] ?? 'Aluno';
-    final priceLot = reg['priceLot'] as Map<String, dynamic>?;
-    final hasLot = priceLot != null;
-    final eventPrice = (_event?['priceCents'] as num?) ?? 0;
-    if (!hasLot && eventPrice <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Atribua um lote com valor antes de marcar como pago.'), backgroundColor: Colors.orange),
-      );
-      return;
-    }
-
-    final lotPrice = hasLot ? _formatCents((priceLot['priceCents'] as num?) ?? 0) : _formatCents(eventPrice);
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Confirmar pagamento', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        content: Text(
-          'Marcar a inscrição de $studentName como paga no valor de $lotPrice?',
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar', style: TextStyle(color: Colors.white54))),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF66BB6A)),
-            child: const Text('Marcar como pago', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true || !mounted) return;
-
-    setState(() => _isBusy = true);
-    try {
-      final authProvider = ref.read(authNotifierProvider.notifier);
-      final token = await authProvider.authService.getToken();
-      final client = authProvider.authService.client;
-      if (token == null) throw Exception('Sessão expirada.');
-
-      await client.mutation('events:markRegistrationPaid', {
-        'token': token,
-        'registrationId': reg['_id'],
-        'paymentMethod': 'cash',
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pagamento registrado.'), backgroundColor: Color(0xFF1A1A1A)),
-        );
-        _loadData();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.red.shade900),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
-  }
-
   Widget _buildRegistrationsSection() {
     final status = _event?['status'] as String? ?? 'draft';
     final canAddStudent = status != 'cancelled' && status != 'completed';
@@ -1100,7 +1044,7 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
     final filtered = _filteredRegistrations(eventType);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
@@ -1274,38 +1218,65 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
           ),
         ],
         const SizedBox(height: 10),
-        if (_registrations.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.03),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-            ),
-            child: const Center(
-              child: Text('Nenhuma inscrição ainda.', style: TextStyle(color: Colors.white38, fontSize: 13)),
-            ),
-          )
-        else if (filtered.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.03),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-            ),
-            child: Center(
-              child: Text(
-                _regSearchCtrl.text.trim().isNotEmpty
-                    ? 'Nenhum inscrito encontrado para "${_regSearchCtrl.text.trim()}".'
-                    : 'Nenhum inscrito neste filtro.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white38, fontSize: 13),
-              ),
-            ),
-          )
-        else
-          ...filtered.map((reg) => _buildRegCard(reg, eventType)),
+        Expanded(
+          child: RefreshIndicator(
+            color: _primary,
+            onRefresh: _loadData,
+            child: _registrations.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.03),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                        ),
+                        child: const Center(
+                          child: Text('Nenhuma inscrição ainda.', style: TextStyle(color: Colors.white38, fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  )
+                : filtered.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.03),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                            ),
+                            child: Center(
+                              child: Text(
+                                _regSearchCtrl.text.trim().isNotEmpty
+                                    ? 'Nenhum inscrito encontrado para "${_regSearchCtrl.text.trim()}".'
+                                    : 'Nenhum inscrito neste filtro.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Colors.white38, fontSize: 13),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : AdminEventRegistrationsTable(
+                        eventId: widget.eventId,
+                        registrations: filtered,
+                        priceLots: _priceLots,
+                        eventType: eventType,
+                        primary: _primary,
+                        canWrite: canWriteEvents(ref.watch(authNotifierProvider).currentUser),
+                        eventPriceCents: (_event?['priceCents'] as num?) ?? 0,
+                        onRowUpdated: _onRegistrationRowUpdated,
+                        onEdit: (reg) => _showEditRegistrationDialog(reg),
+                      ),
+          ),
+        ),
       ],
     );
   }
@@ -1315,6 +1286,17 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
       if (!_matchesRegFilter(reg, eventType)) return false;
       return _matchesRegSearch(reg, _regSearchCtrl.text);
     }).toList();
+  }
+
+  void _onRegistrationRowUpdated(Map<String, dynamic> updated) {
+    final id = updated['_id']?.toString();
+    if (id == null) return;
+    setState(() {
+      _registrations = [
+        for (final raw in _registrations)
+          (raw is Map && raw['_id']?.toString() == id) ? updated : raw,
+      ];
+    });
   }
 
   bool _matchesRegFilter(dynamic reg, String? eventType) {
@@ -1381,337 +1363,6 @@ class _AdminEventDetailPageState extends ConsumerState<AdminEventDetailPage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildRegInfoChip(String label, Color color, {IconData? icon}) {
-    return Container(
-      margin: const EdgeInsets.only(right: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 11, color: color),
-            const SizedBox(width: 4),
-          ],
-          Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-
-  void _showRegActionsSheet(
-    dynamic reg,
-    String name,
-    List<String> missingFields,
-    bool isPaid,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF141414),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              _regActionTile(
-                icon: Icons.edit_outlined,
-                label: 'Editar inscrição',
-                color: Colors.white70,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _showEditRegistrationDialog(reg);
-                },
-              ),
-              if (!isPaid)
-                _regActionTile(
-                  icon: Icons.payments_outlined,
-                  label: 'Marcar como pago',
-                  color: const Color(0xFF66BB6A),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _markRegistrationPaid(reg);
-                  },
-                ),
-              if (missingFields.isNotEmpty)
-                _regActionTile(
-                  icon: Icons.warning_amber_rounded,
-                  label: 'Ver pendências (${missingFields.length})',
-                  color: Colors.orangeAccent,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _showMissingFieldsDialog(name, missingFields, reg);
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _regActionTile({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: color, size: 20),
-      ),
-      title: Text(label, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
-      onTap: onTap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    );
-  }
-
-  Widget _buildRegCard(dynamic reg, String? eventType) {
-    final status = reg['status'] as String? ?? 'pending';
-    final statusMeta = _regStatusMeta[status] ?? _regStatusMeta['pending']!;
-    final statusColor = statusMeta['color'] as Color;
-    final student = reg['student'] as Map<String, dynamic>?;
-    final name = student?['name'] ?? 'Externo';
-    final email = student?['email'] ?? '';
-    final avatarUrl = student?['avatarUrl'] as String?;
-    final missingFields = getRegistrationMissingFields(reg, eventType: eventType);
-    final priceLot = reg['priceLot'] as Map<String, dynamic>?;
-    final isPaid = reg['isPaid'] == true;
-
-    final belt = reg['belt'] as String? ?? '';
-    final academy = reg['academy'] as String? ?? '';
-    final weight = reg['weight'] as String? ?? '';
-    final modality = reg['modality'] as String? ?? '';
-    final notes = reg['notes'] as String? ?? '';
-
-    final chips = <Widget>[
-      _buildRegInfoChip(
-        priceLot != null ? '${priceLot['name']} · ${_formatCents((priceLot['priceCents'] as num?) ?? 0)}' : 'Sem lote',
-        priceLot != null ? _primary : Colors.white38,
-        icon: Icons.local_offer_outlined,
-      ),
-      _buildRegInfoChip(
-        isPaid ? 'Pago' : 'Pendente',
-        isPaid ? const Color(0xFF66BB6A) : Colors.orangeAccent,
-        icon: isPaid ? Icons.check_circle_outline : Icons.schedule,
-      ),
-      _buildRegInfoChip(statusMeta['label'] as String, statusColor),
-      if (belt.isNotEmpty) _buildRegInfoChip('Faixa $belt', _primary, icon: Icons.military_tech_outlined),
-      if (weight.isNotEmpty) _buildRegInfoChip('$weight kg', const Color(0xFF64B5F6), icon: Icons.monitor_weight_outlined),
-      if (modality.isNotEmpty) _buildRegInfoChip(modality, const Color(0xFFBA68C8), icon: Icons.sports_martial_arts),
-      if (academy.isNotEmpty) _buildRegInfoChip(academy, Colors.white54, icon: Icons.groups_outlined),
-    ];
-
-    final hasIncomplete = missingFields.isNotEmpty;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: hasIncomplete
-              ? Colors.orangeAccent.withValues(alpha: 0.28)
-              : Colors.white.withValues(alpha: 0.06),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => _showEditRegistrationDialog(reg),
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        CircleAvatar(
-                          radius: 22,
-                          backgroundColor: _primary.withValues(alpha: 0.12),
-                          backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
-                          child: avatarUrl == null
-                              ? Text(
-                                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                                  style: TextStyle(color: _primary, fontWeight: FontWeight.bold, fontSize: 16),
-                                )
-                              : null,
-                        ),
-                        if (hasIncomplete)
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: Colors.orangeAccent,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFF141414), width: 2),
-                              ),
-                              child: const Icon(Icons.priority_high, size: 10, color: Colors.black),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (email.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              email,
-                              style: const TextStyle(color: Colors.white38, fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => _showRegActionsSheet(reg, name, missingFields, isPaid),
-                      icon: const Icon(Icons.more_horiz, color: Colors.white54),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                      tooltip: 'Ações',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: chips),
-                ),
-                if (notes.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    notes,
-                    style: const TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic, height: 1.3),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showMissingFieldsDialog(String studentName, List<String> missingFields, dynamic reg) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 22),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Cadastro incompleto',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '$studentName está com as seguintes informações pendentes:',
-              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            ...missingFields.map(
-              (field) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 5),
-                      child: Icon(Icons.circle, size: 6, color: Colors.orangeAccent),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(field, style: const TextStyle(color: Colors.white, fontSize: 13)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Fechar', style: TextStyle(color: Colors.white54)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _showEditRegistrationDialog(reg);
-            },
-            child: Text('Completar cadastro', style: TextStyle(color: _primary, fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
   }

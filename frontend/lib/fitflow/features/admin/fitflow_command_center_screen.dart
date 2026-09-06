@@ -13,6 +13,7 @@ import '../../core/auth/admin_access.dart';
 import '../../core/config/client_config.dart';
 import 'events_sales_page.dart';
 import 'sponsors_sales_page.dart';
+import 'store_sales_page.dart';
 import 'fitflow_platform_plan_provider.dart';
 
 class FitflowCommandCenterScreen extends ConsumerStatefulWidget {
@@ -27,6 +28,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
   bool _imagesLoaded = false;
   bool _eventsEnabled = false;
   bool _sponsorsEnabled = false;
+  bool _storeEnabled = false;
 
   @override
   void initState() {
@@ -49,6 +51,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           setState(() {
             _eventsEnabled = ctData['eventsEnabled'] == true;
             _sponsorsEnabled = ctData['sponsorsEnabled'] == true;
+            _storeEnabled = ctData['storeEnabled'] == true;
           });
         }
       }
@@ -86,6 +89,7 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
         precacheImage(const AssetImage('assets/capas/fitflow_whatsapp.png'), context),
         precacheImage(const AssetImage('assets/capas/eventos.png'), context),
         precacheImage(const AssetImage('assets/patrocinios.png'), context),
+        precacheImage(const AssetImage('assets/capas/Loja.png'), context),
       ]);
     } catch (e) {
       // Ignora falha de precache caso algum asset não carregue temporariamente
@@ -352,12 +356,21 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
     }
   }
 
+  Future<void> _showStoreUpgradeDialog() async {
+    final updated = await StoreSalesPage.show(context);
+    if (updated == true) {
+      _loadCTData();
+    }
+  }
+
   void _openModule(_ModuleItem mod) {
     if (!mod.isEnabled) {
       if (mod.moduleId == 'events') {
         _showEventsUpgradeDialog();
       } else if (mod.moduleId == 'sponsors') {
         _showSponsorsUpgradeDialog();
+      } else if (mod.moduleId == 'store') {
+        _showStoreUpgradeDialog();
       }
       return;
     }
@@ -474,6 +487,19 @@ class _FitflowCommandCenterScreenState extends ConsumerState<FitflowCommandCente
           lockedGlowColor: ClientConfig.primaryColor,
           coverPath: 'assets/capas/eventos.png',
           isEnabled: _eventsEnabled,
+        ),
+      if (canAccessAdminModule(user, 'store'))
+        _ModuleItem(
+          title: 'Loja Online',
+          subtitle: 'Produtos, pedidos e vendas da academia pelo app',
+          lockedSubtitle: 'Venda kimonos, equipamentos e itens com PIX pelo app',
+          eyebrow: 'VENDAS & PRODUTOS',
+          route: '/admin/academia/loja',
+          moduleId: 'store',
+          glowColor: ClientConfig.primaryColor,
+          lockedGlowColor: ClientConfig.primaryColor,
+          coverPath: 'assets/capas/Loja.png',
+          isEnabled: _storeEnabled,
         ),
       if (isInstructorUser(user))
         _ModuleItem(

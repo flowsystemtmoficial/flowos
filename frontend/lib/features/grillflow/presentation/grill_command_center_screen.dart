@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -16,10 +15,6 @@ import '../core/grill_access.dart';
 import 'grillflow_plans_provider.dart';
 import 'grill_theme.dart';
 import 'widgets/grill_promo_carousel.dart';
-
-class _OpenCaixaVendasIntent extends Intent {
-  const _OpenCaixaVendasIntent();
-}
 
 class _ModuleItem {
   final String title;
@@ -39,20 +34,6 @@ class _ModuleItem {
   });
 }
 
-class _SearchableScreen {
-  final String title;
-  final String description;
-  final String route;
-  final IconData icon;
-
-  const _SearchableScreen({
-    required this.title,
-    required this.description,
-    required this.route,
-    required this.icon,
-  });
-}
-
 class GrillCommandCenterScreen extends ConsumerStatefulWidget {
   const GrillCommandCenterScreen({super.key});
 
@@ -61,23 +42,10 @@ class GrillCommandCenterScreen extends ConsumerStatefulWidget {
 }
 
 class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScreen> {
-  final _searchController = TextEditingController();
-  List<_SearchableScreen> _filteredScreens = [];
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _precacheCovers();
-      final role = ref.read(currentUserProvider)?.role;
-      _filteredScreens = _getSearchableScreens(role);
-    });
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _precacheCovers());
   }
 
   Future<void> _precacheCovers() async {
@@ -102,97 +70,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
       return grill_config.ClientConfig.appName;
     }
     return config.flavor == Flavor.grillflow ? 'GrillFlow' : config.appName;
-  }
-
-  List<_SearchableScreen> _getSearchableScreens(String? role) {
-    const all = [
-      _SearchableScreen(
-        title: 'Caixa & Balcão',
-        description: 'Turno, vendas rápidas e fechamento (F2)',
-        route: '/grillflow/caixa',
-        icon: Icons.point_of_sale_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Mesas (PDV)',
-        description: 'Mapa de mesas e comandas avulsas',
-        route: '/grillflow/mesas',
-        icon: Icons.table_restaurant_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Comandas Avulsas',
-        description: 'Pedidos sem mesa — dentro de Mesas',
-        route: '/grillflow/mesas?tab=comandas',
-        icon: Icons.receipt_long_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Delivery',
-        description: 'Pedidos delivery internos',
-        route: '/grillflow/delivery',
-        icon: Icons.delivery_dining_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Cardápio',
-        description: 'Itens e categorias do menu',
-        route: '/grillflow/cardapio',
-        icon: Icons.restaurant_menu_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Equipe',
-        description: 'Garçons, caixa e cozinha',
-        route: '/grillflow/equipe',
-        icon: Icons.groups_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Financeiro',
-        description: 'Receitas, despesas, KPIs e relatórios',
-        route: '/grillflow/financeiro',
-        icon: Icons.account_balance_wallet_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Configurações',
-        description: 'Perfil e parâmetros do restaurante',
-        route: '/grillflow/configuracoes',
-        icon: Icons.settings_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Novo Item',
-        description: 'Cadastrar produto no cardápio',
-        route: '/grillflow/novo-item',
-        icon: Icons.add_circle_outline,
-      ),
-      _SearchableScreen(
-        title: 'Novo Funcionário',
-        description: 'Adicionar membro da equipe',
-        route: '/grillflow/equipe/novo',
-        icon: Icons.person_add_outlined,
-      ),
-      _SearchableScreen(
-        title: 'Notificações',
-        description: 'Alertas do sistema',
-        route: '/notifications',
-        icon: Icons.notifications_outlined,
-      ),
-    ];
-    return all
-        .where((s) => canAccessGrillModule(role, s.route))
-        .toList();
-  }
-
-  void _onSearchChanged(String query) {
-    final role = ref.read(currentUserProvider)?.role;
-    final all = _getSearchableScreens(role);
-    if (query.trim().isEmpty) {
-      setState(() => _filteredScreens = all);
-      return;
-    }
-    final q = query.toLowerCase();
-    setState(() {
-      _filteredScreens = all
-          .where((s) =>
-              s.title.toLowerCase().contains(q) ||
-              s.description.toLowerCase().contains(q))
-          .toList();
-    });
   }
 
   @override
@@ -252,7 +129,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     final modules = [
       _ModuleItem(
         title: 'Caixa & Balcão',
-        subtitle: 'Turno, vendas rápidas (F2)',
+        subtitle: 'Turno, vendas rápidas e fechamento',
         eyebrow: 'PDV',
         route: '/grillflow/caixa',
         glowColor: primary,
@@ -302,24 +179,8 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
 
     final filteredModules =
         modules.where((m) => canAccessGrillModule(userRole, m.route)).toList();
-    final searchResults = _searchController.text.isEmpty ? <_SearchableScreen>[] : _filteredScreens;
 
-    return Shortcuts(
-      shortcuts: {
-        LogicalKeySet(LogicalKeyboardKey.f2): const _OpenCaixaVendasIntent(),
-      },
-      child: Actions(
-        actions: {
-          _OpenCaixaVendasIntent: CallbackAction<_OpenCaixaVendasIntent>(
-            onInvoke: (_) {
-              context.go('/grillflow/caixa?tab=vendas');
-              return null;
-            },
-          ),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Scaffold(
+    return Scaffold(
       backgroundColor: kGrillPageBackground,
       body: FlowBackground(
       child: CustomScrollView(
@@ -335,49 +196,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
               child: Padding(
                 padding: EdgeInsets.only(top: 8, bottom: 8),
                 child: GrillPromoCarousel(),
-              ),
-            ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(padding, 16, padding, 8),
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Buscar mesas, cardápio, equipe...',
-                    hintStyle: GoogleFonts.inter(color: Colors.white38, fontSize: 14),
-                    prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.5), size: 20),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (searchResults.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: padding),
-                child: Column(
-                  children: searchResults
-                      .map(
-                        (s) => ListTile(
-                          leading: Icon(s.icon, color: primary),
-                          title: Text(s.title, style: const TextStyle(color: Colors.white)),
-                          subtitle: Text(s.description, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                          onTap: () => context.go(s.route),
-                        ),
-                      )
-                      .toList(),
-                ),
               ),
             ),
           SliverPadding(
@@ -477,9 +295,6 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
           ),
         ],
       ),
-      ),
-          ),
-        ),
       ),
     );
   }

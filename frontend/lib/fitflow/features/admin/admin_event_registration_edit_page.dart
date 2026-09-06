@@ -1,12 +1,15 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/utils/clipboard_image.dart';
 import '../../../../core/widgets/flow_app_bar_title.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
@@ -196,9 +199,59 @@ class _AdminEventRegistrationEditPageState extends ConsumerState<AdminEventRegis
     }
   }
 
-  Future<void> _pickAndUploadImage() async {
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final ImageSource? source = await showModalBottomSheet<ImageSource>(
+  Future<void> _copyProfilePhoto() async {
+    final url = _currentAvatarUrl;
+    final messenger = ScaffoldMessenger.of(context);
+    if (url == null || url.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Este inscrito não tem foto de perfil.')),
+      );
+      return;
+    }
+
+    try {
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        throw Exception('Falha ao baixar a foto.');
+      }
+      final png = await _toPngBytes(response.bodyBytes);
+      final copied = await copyImageBytesToClipboard(png);
+      if (!mounted) return;
+      if (copied) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Foto copiada. Cole onde quiser (Ctrl+V).')),
+        );
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: url));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Não deu para copiar a imagem. Link da foto copiado.')),
+      );
+    } catch (e) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Não copiou a imagem. Link copiado. $e')),
+      );
+    }
+  }
+
+  Future<Uint8List> _toPngBytes(Uint8List bytes) async {
+    final codec = await instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final image = frame.image;
+    try {
+      final data = await image.toByteData(format: ImageByteFormat.png);
+      if (data == null) return bytes;
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<void> _onAvatarTap() async {
+    if (_isSaving || _isUploading) return;
+    final action = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
       backgroundColor: const Color(0xFF1E1E1E),
@@ -212,19 +265,25 @@ class _AdminEventRegistrationEditPageState extends ConsumerState<AdminEventRegis
             const SizedBox(height: 8),
             const ListTile(
               title: Text(
-                'Alterar Foto de Perfil',
+                'Foto de perfil',
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               ),
             ),
+            if (_currentAvatarUrl != null && _currentAvatarUrl!.isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.copy, color: _primary),
+                title: const Text('Copiar foto', style: TextStyle(color: Colors.white)),
+                onTap: () => Navigator.of(context).pop('copy'),
+              ),
             ListTile(
               leading: Icon(Icons.photo_library_outlined, color: _primary),
               title: const Text('Escolher da Galeria', style: TextStyle(color: Colors.white)),
-              onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+              onTap: () => Navigator.of(context).pop('gallery'),
             ),
             ListTile(
               leading: Icon(Icons.camera_alt_outlined, color: _primary),
               title: const Text('Tirar Foto', style: TextStyle(color: Colors.white)),
-              onTap: () => Navigator.of(context).pop(ImageSource.camera),
+              onTap: () => Navigator.of(context).pop('camera'),
             ),
             const SizedBox(height: 8),
           ],
@@ -232,7 +291,19 @@ class _AdminEventRegistrationEditPageState extends ConsumerState<AdminEventRegis
       ),
     );
 
-    if (source == null) return;
+    if (action == 'copy') {
+      await _copyProfilePhoto();
+      return;
+    }
+    if (action == 'gallery') {
+      await _pickAndUploadImage(ImageSource.gallery);
+    } else if (action == 'camera') {
+      await _pickAndUploadImage(ImageSource.camera);
+    }
+  }
+
+  Future<void> _pickAndUploadImage(ImageSource source) async {
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
 
     final image = await ImagePicker().pickImage(
       source: source,
@@ -528,7 +599,7 @@ class _AdminEventRegistrationEditPageState extends ConsumerState<AdminEventRegis
                 child: Column(
                   children: [
                     GestureDetector(
-                      onTap: _isSaving || _isUploading ? null : _pickAndUploadImage,
+                      onTap: _isSaving || _isUploading ? null : _onAvatarTap,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
@@ -572,6 +643,12 @@ class _AdminEventRegistrationEditPageState extends ConsumerState<AdminEventRegis
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (_currentAvatarUrl != null && _currentAvatarUrl!.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: _isSaving || _isUploading ? null : _copyProfilePhoto,
+                        icon: Icon(Icons.copy, size: 16, color: _primary),
+                        label: Text('Copiar foto', style: TextStyle(color: _primary, fontWeight: FontWeight.w600)),
+                      ),
                     Text(
                       studentName,
                       textAlign: TextAlign.center,

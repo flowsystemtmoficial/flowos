@@ -1,10 +1,122 @@
 #!/bin/bash
 
-APK_DOWNLOADS_DIR="${ROOT_DIR}/pagina/public/downloads/apks"
-APK_MANIFEST_PATH="${ROOT_DIR}/pagina/public/downloads/manifest.json"
+_APK_ROOT="${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+APK_DOWNLOADS_DIR="${_APK_ROOT}/pagina/public/downloads/apks"
+APK_MANIFEST_PATH="${_APK_ROOT}/pagina/public/downloads/manifest.json"
+APK_PUBLIC_BASE_URL="${APK_PUBLIC_BASE_URL:-${VPS_API_URL:-https://api.fgaos.com.br}}"
+APK_DOWNLOAD_PAGE_URL="${APK_DOWNLOAD_PAGE_URL:-${PAGINA_VERCEL_URL:-https://pagina-fitflow.vercel.app}/baixar}"
+APK_UPLOAD_API_URL="${APK_UPLOAD_API_URL:-${APK_PUBLIC_BASE_URL%/}/admin/downloads}"
 
 _slugify_id() {
   echo "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g'
+}
+
+_resolve_apk_upload_token() {
+  if [ -n "${APK_UPLOAD_TOKEN:-}" ]; then
+    echo "$APK_UPLOAD_TOKEN"
+    return 0
+  fi
+  if [ -n "${MCP_SECRET_TOKEN:-}" ]; then
+    echo "$MCP_SECRET_TOKEN"
+    return 0
+  fi
+  local env_file="${_APK_ROOT}/servidor/.env"
+  if [ -f "$env_file" ]; then
+    local token
+    token=$(grep -E '^(APK_UPLOAD_TOKEN|MCP_SECRET_TOKEN)=' "$env_file" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
+    if [ -n "$token" ]; then
+      echo "$token"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+_upload_apk_https() {
+  local local_file="$1"
+  local remote_name="$2"
+  local entry_json="${3:-}"
+
+  if [ "${SKIP_APK_VPS_UPLOAD:-0}" = "1" ]; then
+    echo -e "${YELLOW}Upload VPS pulado (SKIP_APK_VPS_UPLOAD=1)${NC}"
+    return 0
+  fi
+
+  if ! command -v curl >/dev/null 2>&1; then
+    echo -e "${YELLOW}curl indisponível — APK ficou só local.${NC}"
+    return 1
+  fi
+
+  local token
+  if ! token=$(_resolve_apk_upload_token); then
+    echo -e "${YELLOW}Sem APK_UPLOAD_TOKEN/MCP_SECRET_TOKEN — APK local ok, upload HTTPS pulado.${NC}"
+    return 1
+  fi
+
+  echo -e "${CYAN}☁️  Enviando APK via HTTPS (${APK_UPLOAD_API_URL}/apk)...${NC}"
+
+  local tmp_resp
+  tmp_resp=$(mktemp)
+  local http_code
+  local curl_args=(
+    -sS
+    -o "$tmp_resp"
+    -w "%{http_code}"
+    --connect-timeout 20
+    --max-time 900
+    -X POST
+    -H "Authorization: Bearer ${token}"
+    -F "file=@${local_file};type=application/vnd.android.package-archive"
+    -F "filename=${remote_name}"
+  )
+  if [ -n "$entry_json" ]; then
+    curl_args+=(-F "entry=${entry_json}")
+  fi
+
+  http_code=$(curl "${curl_args[@]}" "${APK_UPLOAD_API_URL}/apk" || echo "000")
+
+  if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+    echo -e "${GREEN}✅ APK na VPS: ${APK_PUBLIC_BASE_URL}/downloads/apks/${remote_name}${NC}"
+    rm -f "$tmp_resp"
+    return 0
+  fi
+
+  echo -e "${YELLOW}Falha upload HTTPS (HTTP ${http_code}): $(head -c 300 "$tmp_resp" 2>/dev/null)${NC}"
+  rm -f "$tmp_resp"
+  return 1
+}
+
+_upload_manifest_https() {
+  if [ "${SKIP_APK_VPS_UPLOAD:-0}" = "1" ]; then
+    return 0
+  fi
+  if [ ! -f "$APK_MANIFEST_PATH" ]; then
+    return 1
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    return 1
+  fi
+
+  local token
+  if ! token=$(_resolve_apk_upload_token); then
+    return 1
+  fi
+
+  local http_code
+  http_code=$(curl -sS -o /dev/null -w "%{http_code}" \
+    --connect-timeout 15 --max-time 60 \
+    -X PUT \
+    -H "Authorization: Bearer ${token}" \
+    -H "Content-Type: application/json" \
+    --data-binary @"$APK_MANIFEST_PATH" \
+    "${APK_UPLOAD_API_URL}/manifest" || echo "000")
+
+  if [ "$http_code" = "200" ]; then
+    echo -e "${GREEN}✅ Manifest sincronizado na VPS${NC}"
+    return 0
+  fi
+  echo -e "${YELLOW}Manifest HTTPS falhou (HTTP ${http_code})${NC}"
+  return 1
 }
 
 publish_apk_for_download() {
@@ -36,13 +148,15 @@ publish_apk_for_download() {
   local size_bytes
   size_bytes=$(stat -c%s "$source_apk" 2>/dev/null || stat -f%z "$source_apk" 2>/dev/null || echo "0")
 
+  local public_file="${APK_PUBLIC_BASE_URL%/}/downloads/apks/${filename}"
+
   local entry_json
   entry_json=$(node -e "
     console.log(JSON.stringify({
       id: process.argv[1],
       slug: process.argv[2],
       name: process.argv[3],
-      file: '/downloads/apks/' + process.argv[4],
+      file: process.argv[4],
       versionName: process.argv[5] || null,
       buildNumber: process.argv[6] || null,
       abi: process.argv[7] || null,
@@ -50,10 +164,12 @@ publish_apk_for_download() {
       featured: process.argv[9] === 'true',
       updatedAt: new Date().toISOString(),
     }))
-  " "$entry_id" "$app_id" "$display_name" "$filename" "$version_name" "$build_number" "$abi_label" "$size_bytes" "$featured")
+  " "$entry_id" "$app_id" "$display_name" "$public_file" "$version_name" "$build_number" "$abi_label" "$size_bytes" "$featured")
 
-  node "${ROOT_DIR}/scripts/update_apk_manifest.mjs" "$APK_MANIFEST_PATH" "$entry_json"
-  echo -e "${GREEN}APK publicado para download: ${APK_DOWNLOADS_DIR}/${filename}${NC}"
+  node "${_APK_ROOT}/scripts/update_apk_manifest.mjs" "$APK_MANIFEST_PATH" "$entry_json"
+  echo -e "${GREEN}APK publicado local: ${APK_DOWNLOADS_DIR}/${filename}${NC}"
+
+  _upload_apk_https "${APK_DOWNLOADS_DIR}/${filename}" "$filename" "$entry_json" || true
 }
 
 publish_apk_outputs() {
@@ -68,19 +184,55 @@ publish_apk_outputs() {
   local published=0
   local apk candidate abi
 
+  # Preferência WhatsApp: arm64 como slug.apk (sem sufixo). Demais ABIs só se APK_PUBLISH_ALL_ABIS=1.
+  local prefer_abi="${APK_PUBLISH_ABI:-arm64-v8a}"
+  local publish_all_abis="${APK_PUBLISH_ALL_ABIS:-0}"
+
   if [ -n "$flavor" ]; then
+    local arm64_apk=""
+    local fat_apk=""
     while IFS= read -r apk; do
       [ -z "$apk" ] && continue
-      abi=""
-      if [[ "$(basename "$apk")" =~ app-${flavor}-(.*)-release\.apk ]]; then
-        abi="${BASH_REMATCH[1]}"
-      fi
-      if [ -n "$abi" ] && [ "$abi" != "release" ]; then
-        publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "$abi" "$featured" && published=$((published + 1))
-      else
-        publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "" "$featured" && published=$((published + 1))
+      local base
+      base=$(basename "$apk")
+      if [[ "$base" == "app-${flavor}-${prefer_abi}-release.apk" ]]; then
+        arm64_apk="$apk"
+      elif [[ "$base" == "app-${flavor}-release.apk" ]]; then
+        fat_apk="$apk"
       fi
     done < <(find "$output_dir" -maxdepth 1 -name "app-${flavor}*-release.apk" 2>/dev/null | sort)
+
+    if [ -n "$arm64_apk" ]; then
+      # Link limpo: ctfenix.apk = arm64
+      publish_apk_for_download "$arm64_apk" "$app_id" "$display_name" "$version_name" "$build_number" "" "$featured" && published=$((published + 1))
+      if [ "$publish_all_abis" = "1" ]; then
+        while IFS= read -r apk; do
+          [ -z "$apk" ] && continue
+          [ "$apk" = "$arm64_apk" ] && continue
+          abi=""
+          if [[ "$(basename "$apk")" =~ app-${flavor}-(.*)-release\.apk ]]; then
+            abi="${BASH_REMATCH[1]}"
+          fi
+          [ -n "$abi" ] && [ "$abi" != "release" ] && \
+            publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "$abi" "false" && published=$((published + 1))
+        done < <(find "$output_dir" -maxdepth 1 -name "app-${flavor}*-release.apk" 2>/dev/null | sort)
+      fi
+    elif [ -n "$fat_apk" ]; then
+      publish_apk_for_download "$fat_apk" "$app_id" "$display_name" "$version_name" "$build_number" "" "$featured" && published=$((published + 1))
+    else
+      while IFS= read -r apk; do
+        [ -z "$apk" ] && continue
+        abi=""
+        if [[ "$(basename "$apk")" =~ app-${flavor}-(.*)-release\.apk ]]; then
+          abi="${BASH_REMATCH[1]}"
+        fi
+        if [ -n "$abi" ] && [ "$abi" != "release" ]; then
+          publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "$abi" "$featured" && published=$((published + 1))
+        else
+          publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "" "$featured" && published=$((published + 1))
+        fi
+      done < <(find "$output_dir" -maxdepth 1 -name "app-${flavor}*-release.apk" 2>/dev/null | sort)
+    fi
   fi
 
   if [ "$published" -eq 0 ]; then
@@ -103,6 +255,14 @@ publish_apk_outputs() {
     if [ -n "$apk" ]; then
       publish_apk_for_download "$apk" "$app_id" "$display_name" "$version_name" "$build_number" "" "$featured" && published=$((published + 1))
     fi
+  fi
+
+  if [ "$published" -gt 0 ]; then
+    _upload_manifest_https || true
+    local slug
+    slug=$(_slugify_id "$app_id")
+    echo -e "${GREEN}📲 Link WhatsApp: ${APK_DOWNLOAD_PAGE_URL}?app=${slug}${NC}"
+    echo -e "${CYAN}   Lista no site: ./run.sh pagina deploy -y${NC}"
   fi
 
   [ "$published" -gt 0 ]

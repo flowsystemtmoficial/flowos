@@ -75,7 +75,7 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
     _FaqItem(
       question: 'Como registrar venda no balcão?',
       answer:
-          'Abra Caixa & Balcão → aba Vendas (ou pressione F2 no Command Center). '
+          'Abra Caixa & Balcão → aba Vendas. '
           'Selecione os itens, finalize o pagamento e confirme a venda.',
     ),
     _FaqItem(

@@ -1,22 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'grill_memory_store.dart';
+
 /// SQLite local store for GrillFlow offline-first operations.
 class GrillLocalDatabase {
-  GrillLocalDatabase._(this._db);
+  GrillLocalDatabase._(this._db) : _memory = null;
+  GrillLocalDatabase._web(this._memory) : _db = null;
 
-  final Database _db;
+  final Database? _db;
+  final GrillMemoryStore? _memory;
   static GrillLocalDatabase? _instance;
+
+  dynamic get _store => _db ?? _memory!;
 
   static Future<GrillLocalDatabase> open() async {
     if (_instance != null) return _instance!;
-    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+    if (kIsWeb) {
+      _instance = GrillLocalDatabase._web(GrillMemoryStore());
+      return _instance!;
+    }
+    if (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -135,14 +147,14 @@ class GrillLocalDatabase {
   }
 
   static Future<void> closeDb() async {
-    await _instance?._db.close();
+    await _instance?._db?.close();
     _instance = null;
   }
 
-  Database get raw => _db;
+  dynamic get raw => _store;
 
   Future<void> setCache(String orgSlug, String key, dynamic value) async {
-    await _db.insert(
+    await _store.insert(
       'local_cache',
       {
         'org_slug': orgSlug,
@@ -155,7 +167,7 @@ class GrillLocalDatabase {
   }
 
   Future<dynamic> getCache(String orgSlug, String key) async {
-    final rows = await _db.query(
+    final rows = await _store.query(
       'local_cache',
       where: 'org_slug = ? AND cache_key = ?',
       whereArgs: [orgSlug, key],
@@ -173,7 +185,7 @@ class GrillLocalDatabase {
   }
 
   Future<int> countPendingOutbox(String orgSlug) async {
-    final result = await _db.rawQuery(
+    final result = await _store.rawQuery(
       'SELECT COUNT(*) as c FROM outbox_mutations WHERE org_slug = ? AND status = ?',
       [orgSlug, 'pending'],
     );
@@ -181,7 +193,7 @@ class GrillLocalDatabase {
   }
 
   Future<List<Map<String, dynamic>>> getTables(String orgSlug) async {
-    return _db.query(
+    return _store.query(
       'local_tables',
       where: 'org_slug = ?',
       whereArgs: [orgSlug],
@@ -190,7 +202,7 @@ class GrillLocalDatabase {
   }
 
   Future<List<Map<String, dynamic>>> getActiveOrders(String orgSlug) async {
-    return _db.query(
+    return _store.query(
       'local_orders',
       where: 'org_slug = ? AND status IN (?, ?)',
       whereArgs: [orgSlug, 'preparando', 'entregue'],
@@ -199,7 +211,7 @@ class GrillLocalDatabase {
   }
 
   Future<Map<String, dynamic>?> getOpenCaixa(String orgSlug) async {
-    final rows = await _db.query(
+    final rows = await _store.query(
       'local_caixa',
       where: 'org_slug = ? AND status = ?',
       whereArgs: [orgSlug, 'aberto'],
@@ -209,7 +221,7 @@ class GrillLocalDatabase {
   }
 
   Future<List<Map<String, dynamic>>> getOpenComandas(String orgSlug) async {
-    return _db.query(
+    return _store.query(
       'local_comandas',
       where: 'org_slug = ? AND status = ?',
       whereArgs: [orgSlug, 'aberta'],
@@ -218,7 +230,7 @@ class GrillLocalDatabase {
   }
 
   Future<void> upsertTable(String orgSlug, Map<String, dynamic> table) async {
-    await _db.insert(
+    await _store.insert(
       'local_tables',
       {
         'org_slug': orgSlug,
@@ -238,7 +250,7 @@ class GrillLocalDatabase {
     String orgSlug,
     List<Map<String, dynamic>> tables,
   ) async {
-    final batch = _db.batch();
+    final batch = _store.batch();
     for (final table in tables) {
       batch.insert(
         'local_tables',
@@ -262,7 +274,7 @@ class GrillLocalDatabase {
     String orgSlug,
     List<Map<String, dynamic>> orders,
   ) async {
-    final batch = _db.batch();
+    final batch = _store.batch();
     batch.delete('local_orders', where: 'org_slug = ?', whereArgs: [orgSlug]);
     for (final order in orders) {
       batch.insert('local_orders', {
@@ -282,7 +294,7 @@ class GrillLocalDatabase {
     String orgSlug,
     List<Map<String, dynamic>> comandas,
   ) async {
-    final batch = _db.batch();
+    final batch = _store.batch();
     batch.delete('local_comandas', where: 'org_slug = ?', whereArgs: [orgSlug]);
     for (final c in comandas) {
       batch.insert('local_comandas', {
@@ -302,19 +314,29 @@ class GrillLocalDatabase {
     await batch.commit(noResult: true);
   }
 
+  static double _toDouble(dynamic value) {
+    if (value == null) return 0;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString()) ?? 0;
+  }
+
   Future<void> upsertCaixa(String orgSlug, Map<String, dynamic>? caixa) async {
-    await _db.delete('local_caixa', where: 'org_slug = ?', whereArgs: [orgSlug]);
-    if (caixa == null) return;
-    await _db.insert('local_caixa', {
-      'id': caixa['id'] ?? caixa['_id'],
-      'org_slug': orgSlug,
-      'status': caixa['status'] ?? 'aberto',
-      'opened_by': caixa['openedBy'],
-      'initial_balance': (caixa['initialBalance'] as num?)?.toDouble() ?? 0,
-      'current_balance': (caixa['currentBalance'] as num?)?.toDouble() ?? 0,
-      'opened_at': _msToIso(caixa['openedAt']),
-      'updated_at': DateTime.now().toIso8601String(),
-      'is_local_only': 0,
+    await _store.transaction((txn) async {
+      await txn.delete('local_caixa', where: 'org_slug = ?', whereArgs: [orgSlug]);
+      if (caixa == null) return;
+      final id = caixa['id'] ?? caixa['_id'];
+      if (id == null) return;
+      await txn.insert('local_caixa', {
+        'id': id.toString(),
+        'org_slug': orgSlug,
+        'status': caixa['status'] ?? caixa['Status'] ?? 'aberto',
+        'opened_by': caixa['openedBy'] ?? caixa['opened_by'],
+        'initial_balance': _toDouble(caixa['initialBalance'] ?? caixa['initial_balance']),
+        'current_balance': _toDouble(caixa['currentBalance'] ?? caixa['current_balance']),
+        'opened_at': _msToIso(caixa['openedAt'] ?? caixa['opened_at']),
+        'updated_at': DateTime.now().toIso8601String(),
+        'is_local_only': 0,
+      });
     });
   }
 
@@ -325,7 +347,7 @@ class GrillLocalDatabase {
     required String path,
     required Map<String, dynamic> args,
   }) async {
-    await _db.insert(
+    await _store.insert(
       'outbox_mutations',
       {
         'client_mutation_id': clientMutationId,
@@ -341,7 +363,7 @@ class GrillLocalDatabase {
   }
 
   Future<List<Map<String, dynamic>>> pendingOutbox(String orgSlug) async {
-    return _db.query(
+    return _store.query(
       'outbox_mutations',
       where: 'org_slug = ? AND status = ?',
       whereArgs: [orgSlug, 'pending'],
@@ -350,7 +372,7 @@ class GrillLocalDatabase {
   }
 
   Future<void> markOutboxSynced(String clientMutationId) async {
-    await _db.update(
+    await _store.update(
       'outbox_mutations',
       {
         'status': 'synced',
@@ -362,7 +384,7 @@ class GrillLocalDatabase {
   }
 
   Future<void> markOutboxFailed(String clientMutationId, String error) async {
-    await _db.update(
+    await _store.update(
       'outbox_mutations',
       {'last_error': error, 'status': 'failed'},
       where: 'client_mutation_id = ?',
@@ -376,7 +398,7 @@ class GrillLocalDatabase {
     String? cursor,
     DateTime? pullAt,
   }) async {
-    await _db.insert(
+    await _store.insert(
       'sync_state',
       {
         'org_slug': orgSlug,
@@ -390,7 +412,7 @@ class GrillLocalDatabase {
   }
 
   Future<Map<String, dynamic>?> getSyncState(String orgSlug, String deviceId) async {
-    final rows = await _db.query(
+    final rows = await _store.query(
       'sync_state',
       where: 'org_slug = ? AND device_id = ?',
       whereArgs: [orgSlug, deviceId],
@@ -406,7 +428,7 @@ class GrillLocalDatabase {
     required Map<String, dynamic> local,
     required Map<String, dynamic> server,
   }) async {
-    await _db.insert('sync_conflicts', {
+    await _store.insert('sync_conflicts', {
       'org_slug': orgSlug,
       'entity_type': entityType,
       'entity_id': entityId,
@@ -418,7 +440,7 @@ class GrillLocalDatabase {
   }
 
   Future<List<Map<String, dynamic>>> openConflicts(String orgSlug) async {
-    return _db.query(
+    return _store.query(
       'sync_conflicts',
       where: 'org_slug = ? AND status = ?',
       whereArgs: [orgSlug, 'open'],
@@ -427,7 +449,7 @@ class GrillLocalDatabase {
   }
 
   Future<void> resolveConflict(int id, {required bool useServer}) async {
-    await _db.update(
+    await _store.update(
       'sync_conflicts',
       {'status': useServer ? 'resolved_server' : 'resolved_local'},
       where: 'id = ?',

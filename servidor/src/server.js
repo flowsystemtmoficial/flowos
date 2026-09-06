@@ -25,12 +25,15 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import admin from 'firebase-admin';
 import fs from 'fs';
+import path from 'path';
 import { pool, getPlanningDataPg, savePlanningDataPg, runWatchdogAlertsPg } from './db.js';
 import authRouter from './auth.js';
 import marketingRouter from './marketing.js';
 import convexEmu from './convex_emu.js';
 import { traccarWebhookRouter } from './traccar_webhook.js';
 import { createMcpRouter } from './mcp_server.js';
+import apkDownloadRoutes from './routes/apk_download_routes.js';
+import desktopReleasesRouter from './routes/desktop_releases.js';
 import {
   sendPendingCommandsViaTraccar,
   forceBlockEngine,
@@ -93,7 +96,11 @@ app.use(cors({
 // Ignora o parsing de JSON e URL-encoded para a rota do MCP (/mcp),
 // permitindo que o SDK do MCP leia o corpo HTTP (req) como uma stream nativa.
 app.use((req, res, next) => {
-  if (req.path.startsWith('/mcp')) {
+  if (
+    req.path.startsWith('/mcp') ||
+    req.path.startsWith('/admin/downloads/apk') ||
+    req.path.startsWith('/admin/downloads/windows')
+  ) {
     next();
   } else {
     express.json({ limit: '10mb' })(req, res, next);
@@ -101,7 +108,11 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  if (req.path.startsWith('/mcp')) {
+  if (
+    req.path.startsWith('/mcp') ||
+    req.path.startsWith('/admin/downloads/apk') ||
+    req.path.startsWith('/admin/downloads/windows')
+  ) {
     next();
   } else {
     express.urlencoded({ limit: '10mb', extended: true })(req, res, next);
@@ -110,6 +121,46 @@ app.use((req, res, next) => {
 
 // Servir arquivos estáticos (upload de logotipo e vídeos)
 app.use('/uploads', express.static('public/uploads'));
+
+// Feed Velopack do GrillFlow Desktop (por slug): /desktop/grillflow/<slug>/
+app.use(
+  '/desktop',
+  express.static('public/desktop', {
+    setHeaders(res, filePath) {
+      const base = path.basename(filePath);
+      if (filePath.endsWith('.nupkg') || filePath.endsWith('.exe')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+      }
+      if (base === 'RELEASES' || base.startsWith('RELEASES') || filePath.endsWith('.json')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+    },
+  })
+);
+
+// APKs white-label para download (gerados pelo run.sh / build_client)
+app.use(
+  '/downloads',
+  express.static('public/downloads', {
+    setHeaders(res, filePath) {
+      const base = path.basename(filePath);
+      if (filePath.endsWith('.apk')) {
+        res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+        res.setHeader('Content-Disposition', `attachment; filename="${base}"`);
+      }
+      if (filePath.endsWith('.nupkg')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+      }
+      if (filePath.endsWith('.exe')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${base}"`);
+      }
+      if (base === 'RELEASES' || base.startsWith('RELEASES') || filePath.endsWith('.json')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+    },
+  })
+);
 
 // ── Rota Raiz (Evita 404 para monitores de Uptime) ───────────────────────────
 app.get('/', (req, res) => {
@@ -122,6 +173,12 @@ app.get('/', (req, res) => {
 
 // ── Autenticação própria (JWT) ────────────────────────────────────────────────
 app.use('/auth', authRouter);
+
+// Upload de APKs white-label (HTTPS, token MCP/APK_UPLOAD)
+app.use('/admin/downloads', apkDownloadRoutes);
+
+// Upload autenticado do feed de updates do desktop (Velopack)
+app.use('/api/grillflow/desktop', desktopReleasesRouter);
 
 // ── Marketing ────────────────────────────────────────────────────────────────
 app.use('/marketing', marketingRouter);
@@ -275,7 +332,7 @@ app.get('/api/fitflow/whitelabel/config', async (req, res) => {
       primary_color: (org.primary_color || '00F0FF').replace('#', ''),
       secondary_color: (org.secondary_color || '0B0C10').replace('#', ''),
       logo_url: logoUrl,
-      server_url: 'http://167.172.136.42:4000',
+      server_url: origin || 'https://api.fgaos.com.br',
       version_name: org.version_name || '1.0.0',
       version_code: String(org.version_code || 1),
       login_video_url: loginVideoUrl,

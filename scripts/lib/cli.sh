@@ -6,46 +6,92 @@ CLI_ACTION=""
 CLI_SLUG=""
 CLI_DEVICE=""
 CLI_BACKEND=""
+SHOW_POST_RUN_MENU=false
+
+fgaos_cli_cmd() {
+  echo "${FGAOS_INVOKED_AS:-fgaos}"
+}
+
+install_fgaos_cli() {
+  local bin_dir="${HOME}/.local/bin"
+  local target="${bin_dir}/fgaos"
+  local source_script
+  source_script="$(readlink -f "${ROOT_DIR}/run.sh")"
+
+  mkdir -p "$bin_dir"
+  ln -sfn "$source_script" "$target"
+
+  echo -e "${GREEN}Instalado: ${target} → ${source_script}${NC}"
+  if ! echo ":${PATH}:" | grep -q ":${bin_dir}:"; then
+    echo -e "${YELLOW}Adicione ao PATH e reabra o terminal:${NC}"
+    echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+  else
+    echo -e "${CYAN}Teste em qualquer pasta: fgaos -h${NC}"
+  fi
+}
+
+uninstall_fgaos_cli() {
+  local target="${HOME}/.local/bin/fgaos"
+  if [ -L "$target" ] || [ -e "$target" ]; then
+    rm -f "$target"
+    echo -e "${GREEN}Removido: ${target}${NC}"
+  else
+    echo -e "${YELLOW}Nada para remover em ${target}${NC}"
+  fi
+}
 
 show_cli_help() {
+  local cmd
+  cmd="$(fgaos_cli_cmd)"
   cat <<EOF
 FGA OS CLI — uso:
 
-  ./run.sh                          Menu interativo
-  ./run.sh -h|--help                Esta ajuda
+  ${cmd}                          Menu interativo
+  ${cmd} -h|--help                Esta ajuda
+  ${cmd} install                  Instala 'fgaos' no PATH (~/.local/bin)
+  ${cmd} uninstall                Remove 'fgaos' do PATH
 
-  ./run.sh <módulo> <ação> [opções]
+  ${cmd} <módulo> <ação> [opções]
 
 Módulos:
-  servidor, barber, tracker, grillflow, admin, fitflow, pagina
+  servidor, barber, tracker, grillflow, admin, fitflow, pagina, all
 
 Ações comuns:
   run, deploy, deploy-only, apk, aab, linux, windows, dev
 
 Backend (VPS):
-  ./run.sh servidor deploy -y
-  ./run.sh servidor deploy --full-setup    # primeira vez / setup completo
-  ./run.sh servidor deploy --traccar-setup   # instalar/reinstalar Traccar
+  ${cmd} servidor deploy -y
+  ${cmd} servidor deploy --full-setup    # primeira vez / setup completo
+  ${cmd} servidor deploy --traccar-setup   # instalar/reinstalar Traccar
+
+Deploy completo:
+  ${cmd} all deploy -y                   # VPS + todos os PWAs/Vercel + pagina
 
 FitFlow white label:
-  ./run.sh fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ./run.sh fitflow wl-apk -s <slug> [--backend local|vps]
+  ${cmd} fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
+  ${cmd} fitflow wl-apk -s <slug> [--backend local|vps]
 
 GrillFlow white label:
-  ./run.sh grillflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ./run.sh grillflow wl-apk -s <slug> [--backend local|vps]
-  ./run.sh grillflow wl-linux -s <slug> [--backend local|vps]
-  ./run.sh grillflow wl-windows -s <slug> [--backend local|vps]
+  ${cmd} grillflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
+  ${cmd} grillflow wl-apk -s <slug> [--backend local|vps]
+  ${cmd} grillflow wl-linux -s <slug> [--backend local|vps]
+  ${cmd} grillflow wl-windows -s <slug> [--backend local|vps]
+  ${cmd} grillflow wl-velopack -s <slug> [--backend local|vps]   # Windows+Velopack (host Windows)
+  ${cmd} grillflow release-win -s <slug> [--backend local|vps]   # alias de wl-velopack
+  ${cmd} grillflow velopack-publish -s <slug>                   # só sobe Releases já empacotados
+
+  Windows (duplo clique): scripts/windows/release-velopack.bat [slug]
+                          scripts/windows/Bragas-Velopack.bat
 
 Agenda OS white label:
-  ./run.sh barber emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ./run.sh barber wl-apk -s <slug> [--backend local|vps]
-  ./run.sh barber wl-linux -s <slug> [--backend local|vps]
-  ./run.sh barber wl-windows -s <slug> [--backend local|vps]
+  ${cmd} barber emulate -s <slug> [--web|--mobile] [--backend local|vps]
+  ${cmd} barber wl-apk -s <slug> [--backend local|vps]
+  ${cmd} barber wl-linux -s <slug> [--backend local|vps]
+  ${cmd} barber wl-windows -s <slug> [--backend local|vps]
 
 FitFlow white label desktop:
-  ./run.sh fitflow wl-linux -s <slug> [--backend local|vps]
-  ./run.sh fitflow wl-windows -s <slug> [--backend local|vps]
+  ${cmd} fitflow wl-linux -s <slug> [--backend local|vps]
+  ${cmd} fitflow wl-windows -s <slug> [--backend local|vps]
 
 Opções:
   -y, --yes              Modo não-interativo (confirmações padrão: não)
@@ -55,16 +101,22 @@ Opções:
   --backend <local|vps>  Backend para FitFlow
 
 Exemplos:
-  ./run.sh fitflow deploy -y
-  ./run.sh fitflow deploy-only -y   # só republica build/web existente (~20s)
-  ./run.sh fitflow apk
-  ./run.sh fitflow aab
-  ./run.sh grillflow linux
-  ./run.sh grillflow windows
-  ./run.sh grillflow wl-linux -s bragas --backend vps
-  ./run.sh barber run --web
-  ./run.sh tracker apk
-  ./run.sh pagina dev
+  ${cmd} all deploy -y
+  ${cmd} fitflow deploy -y
+  ${cmd} fitflow deploy-only -y   # só republica build/web existente (~20s)
+  ${cmd} admin deploy -y
+  ${cmd} admin deploy-only -y     # FGA Admin sem rebuild
+  ${cmd} barber deploy -y
+  ${cmd} tracker deploy -y
+  ${cmd} grillflow deploy -y
+  ${cmd} fitflow apk
+  ${cmd} fitflow aab
+  ${cmd} grillflow linux
+  ${cmd} grillflow windows
+  ${cmd} grillflow wl-linux -s braga --backend vps
+  ${cmd} barber run --web
+  ${cmd} tracker apk
+  ${cmd} pagina dev
 EOF
 }
 
@@ -79,11 +131,19 @@ parse_cli_args() {
         show_cli_help
         exit 0
         ;;
-      barber|tracker|grillflow|admin|fitflow|pagina|servidor)
+      install|self-install)
+        install_fgaos_cli
+        exit $?
+        ;;
+      uninstall|self-uninstall)
+        uninstall_fgaos_cli
+        exit $?
+        ;;
+      barber|tracker|grillflow|admin|fitflow|pagina|servidor|all)
         CLI_MODULE=$1
         shift
         ;;
-      run|deploy|deploy-only|apk|aab|linux|windows|dev|emulate|wl-apk|wl-linux|wl-windows)
+      run|deploy|deploy-only|apk|aab|linux|windows|dev|emulate|wl-apk|wl-linux|wl-windows|wl-velopack|velopack-publish|release-win)
         CLI_ACTION=$1
         shift
         ;;
@@ -128,17 +188,27 @@ parse_cli_args() {
   done
 }
 
+mark_post_run_menu() {
+  SHOW_POST_RUN_MENU=true
+}
+
 run_cli_mode() {
   [ -z "$CLI_MODULE" ] && return 1
   if [ -z "$CLI_ACTION" ]; then
-    echo -e "${RED}Informe uma ação. Ex: ./run.sh fitflow emulate -s meu-slug --web${NC}"
+    echo -e "${RED}Informe uma ação. Ex: $(fgaos_cli_cmd) fitflow emulate -s meu-slug --web${NC}"
     show_cli_help
     return 1
   fi
 
-  local long_running=false
+  local rc=0
 
   case "$CLI_MODULE" in
+    all)
+      case "$CLI_ACTION" in
+        deploy) deploy_all_ecosystem; return $? ;;
+        *) echo -e "${RED}Ação inválida para all: ${CLI_ACTION} (use: deploy)${NC}"; return 1 ;;
+      esac
+      ;;
     servidor)
       case "$CLI_ACTION" in
         deploy) deploy_servidor_vps; return $? ;;
@@ -147,33 +217,50 @@ run_cli_mode() {
       ;;
     pagina)
       case "$CLI_ACTION" in
-        dev) long_running=true; run_pagina_dev ;;
+        dev)
+          run_pagina_dev
+          rc=$?
+          mark_post_run_menu
+          return $rc
+          ;;
         deploy) deploy_vercel_pagina; return $? ;;
         *) echo -e "${RED}Ação inválida para pagina: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
       ;;
     fitflow)
       case "$CLI_ACTION" in
-        run) long_running=true; run_app_module fitflow ;;
+        run)
+          run_app_module fitflow
+          rc=$?
+          mark_post_run_menu
+          return $rc
+          ;;
         deploy|deploy-only) deploy_vercel_flutter fitflow; return $? ;;
         apk) build_app_apk fitflow; return $? ;;
         aab) build_app_aab fitflow; return $? ;;
         linux) CLI_DEVICE=linux; build_app_desktop fitflow; return $? ;;
         windows) CLI_DEVICE=windows; build_app_desktop fitflow; return $? ;;
-        emulate) long_running=true; fitflow_emulate_whitelabel ;;
+        emulate)
+          fitflow_emulate_whitelabel
+          rc=$?
+          mark_post_run_menu
+          return $rc
+          ;;
         wl-apk) fitflow_build_whitelabel_apk; return $? ;;
         wl-linux) fitflow_build_whitelabel_desktop linux; return $? ;;
         wl-windows) fitflow_build_whitelabel_desktop windows; return $? ;;
         *) echo -e "${RED}Ação inválida para fitflow: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
       ;;
-    barber|tracker|grillflow|admin)
+    barber|tracker|grillflow)
       case "$CLI_ACTION" in
-        run) long_running=true; run_app_module "$CLI_MODULE" ;;
-        deploy)
-          echo -e "${RED}Deploy Vercel não disponível aqui; use as GitHub Actions.${NC}"
-          return 1
+        run)
+          run_app_module "$CLI_MODULE"
+          rc=$?
+          mark_post_run_menu
+          return $rc
           ;;
+        deploy|deploy-only) deploy_vercel_flutter "$CLI_MODULE"; return $? ;;
         apk) build_app_apk "$CLI_MODULE"; return $? ;;
         aab)
           [ "$CLI_MODULE" = "tracker" ] || { echo -e "${RED}AAB só disponível para tracker.${NC}"; return 1; }
@@ -184,14 +271,17 @@ run_cli_mode() {
         windows) CLI_DEVICE=windows; build_app_desktop "$CLI_MODULE"; return $? ;;
         emulate)
           if [ "$CLI_MODULE" = "grillflow" ]; then
-            long_running=true
             grillflow_emulate_whitelabel
+            rc=$?
+            mark_post_run_menu
+            return $rc
           elif [ "$CLI_MODULE" = "barber" ]; then
-            long_running=true
             barberflow_emulate_whitelabel
+            rc=$?
+            mark_post_run_menu
+            return $rc
           else
-            echo -e "${RED}emulate WL só disponível para grillflow ou barber.${NC}"
-            return 1
+            echo -e "${RED}emulate WL só disponível para grillflow ou barber.${NC}"; return 1
           fi
           ;;
         wl-apk)
@@ -200,8 +290,7 @@ run_cli_mode() {
           elif [ "$CLI_MODULE" = "barber" ]; then
             barberflow_build_whitelabel_apk
           else
-            echo -e "${RED}wl-apk só disponível para grillflow ou barber.${NC}"
-            return 1
+            echo -e "${RED}wl-apk só disponível para grillflow ou barber.${NC}"; return 1
           fi
           return $?
           ;;
@@ -211,8 +300,7 @@ run_cli_mode() {
           elif [ "$CLI_MODULE" = "barber" ]; then
             barberflow_build_whitelabel_desktop linux
           else
-            echo -e "${RED}wl-linux só disponível para grillflow ou barber.${NC}"
-            return 1
+            echo -e "${RED}wl-linux só disponível para grillflow ou barber.${NC}"; return 1
           fi
           return $?
           ;;
@@ -222,12 +310,42 @@ run_cli_mode() {
           elif [ "$CLI_MODULE" = "barber" ]; then
             barberflow_build_whitelabel_desktop windows
           else
-            echo -e "${RED}wl-windows só disponível para grillflow ou barber.${NC}"
-            return 1
+            echo -e "${RED}wl-windows só disponível para grillflow ou barber.${NC}"; return 1
+          fi
+          return $?
+          ;;
+        wl-velopack|release-win)
+          if [ "$CLI_MODULE" = "grillflow" ]; then
+            grillflow_build_whitelabel_velopack
+          else
+            echo -e "${RED}wl-velopack/release-win só disponível para grillflow.${NC}"; return 1
+          fi
+          return $?
+          ;;
+        velopack-publish)
+          if [ "$CLI_MODULE" = "grillflow" ]; then
+            grillflow_velopack_publish_only
+          else
+            echo -e "${RED}velopack-publish só disponível para grillflow.${NC}"; return 1
           fi
           return $?
           ;;
         *) echo -e "${RED}Ação inválida: ${CLI_ACTION}${NC}"; return 1 ;;
+      esac
+      ;;
+    admin)
+      case "$CLI_ACTION" in
+        run)
+          run_app_module admin
+          rc=$?
+          mark_post_run_menu
+          return $rc
+          ;;
+        deploy|deploy-only) deploy_vercel_flutter admin; return $? ;;
+        apk) build_app_apk admin; return $? ;;
+        linux) CLI_DEVICE=linux; build_app_desktop admin; return $? ;;
+        windows) CLI_DEVICE=windows; build_app_desktop admin; return $? ;;
+        *) echo -e "${RED}Ação inválida para admin: ${CLI_ACTION}${NC}"; return 1 ;;
       esac
       ;;
     *)
@@ -236,15 +354,22 @@ run_cli_mode() {
       ;;
   esac
 
-  if [ "$long_running" = true ]; then
-    return 0
-  fi
   return 1
 }
 
 handle_post_run_menu() {
+  if [ "$NON_INTERACTIVE" = true ]; then
+    return 0
+  fi
+  if [ "$SHOW_POST_RUN_MENU" != true ]; then
+    return 0
+  fi
+  if [ -z "$RESTART_CMD" ]; then
+    return 0
+  fi
+
   while true; do
-    echo -e "\n${RED}${BOLD}⚠️  O aplicativo foi encerrado ou encontrou um erro.${NC}\n"
+    echo -e "\n${YELLOW}${BOLD}Processo finalizado.${NC}\n"
     echo -e "  ${CYAN}[1]${NC} 🔄 Reiniciar"
     echo -e "  ${CYAN}[2]${NC} 🔙 Menu principal"
     echo -e "  ${RED}[0]${NC} ❌ Sair\n"
@@ -253,11 +378,7 @@ handle_post_run_menu() {
 
     case "$end_opt" in
       1)
-        if [ -n "$RESTART_CMD" ]; then
-          eval "$RESTART_CMD"
-        else
-          echo -e "${RED}Nada configurado para reiniciar.${NC}"
-        fi
+        eval "$RESTART_CMD"
         ;;
       2)
         cd "${ROOT_DIR}" || true
@@ -280,23 +401,47 @@ run_interactive_menu() {
     echo -e "  ${CYAN}[4]${NC} 🏢 FGA Admin"
     echo -e "  ${CYAN}[5]${NC} 🌐 Sites FitFlow (Next.js)"
     echo -e "  ${CYAN}[6]${NC} 🏋️‍♂️ FitFlow"
+    echo -e "  ${YELLOW}[7]${NC} 🚀 Deploy tudo (VPS + Vercel)"
     echo -e "  ${RED}[0]${NC} ❌ Sair\n"
 
     local app_option
-    app_option=$(read_menu_option "👉 Opção [0-6]: ")
+    app_option=$(read_menu_option "👉 Opção [0-7]: ")
     save_state module "$app_option"
 
     case "$app_option" in
       1) run_module_menu barber ;;
       2) run_module_menu tracker ;;
       3) run_module_menu grillflow ;;
-      4) run_module_menu admin ;;
+      4) run_admin_menu ;;
       5) run_pagina_menu ;;
       6) run_fitflow_menu ;;
+      7) deploy_all_ecosystem ;;
       0) echo -e "Saindo..."; exit 0 ;;
       *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
     esac
   done
+}
+
+run_admin_menu() {
+  clear
+  echo -e "\n${BG_CYAN}${BOLD}           FGA_Group           ${NC}\n"
+  echo -e "  ${CYAN}[1]${NC} 📱 Iniciar frontend"
+  echo -e "  ${CYAN}[2]${NC} 🚀 Build + deploy Vercel"
+  echo -e "  ${CYAN}[9]${NC} ⚡ Deploy rápido (sem rebuild)"
+  echo -e "  ${CYAN}[3]${NC} 📦 Build APK"
+  echo -e "  ${CYAN}[4]${NC} 💻 Build executável (Linux/Windows)"
+  echo -e "  ${RED}[0]${NC} 🔙 Voltar\n"
+  local cmd_option
+  cmd_option=$(read_menu_option "👉 Opção [0-9]: ")
+  case "$cmd_option" in
+    1) run_app_module admin; mark_post_run_menu; break ;;
+    2) deploy_vercel_flutter admin ;;
+    9) CLI_ACTION=deploy-only; deploy_vercel_flutter admin ;;
+    3) build_app_apk admin ;;
+    4) build_app_desktop admin ;;
+    0) ;;
+    *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
+  esac
 }
 
 run_module_menu() {
@@ -328,7 +473,7 @@ run_module_menu() {
   cmd_option=$(read_menu_option "👉 Opção [0-${max_opt}]: ")
 
   case "$cmd_option" in
-    1) run_app_module "$module"; break ;;
+    1) run_app_module "$module"; mark_post_run_menu; break ;;
     2) build_app_apk "$module" ;;
     3)
       if [ "$module" = "tracker" ]; then
@@ -382,7 +527,7 @@ run_pagina_menu() {
   local cmd_option
   cmd_option=$(read_menu_option "👉 Opção [0-2]: ")
   case "$cmd_option" in
-    1) run_pagina_dev; break ;;
+    1) run_pagina_dev; mark_post_run_menu; break ;;
     2) deploy_vercel_pagina ;;
     0) ;;
     *) echo -e "${RED}Opção inválida.${NC}"; sleep 1 ;;
@@ -405,7 +550,7 @@ run_fitflow_menu() {
   local cmd_option
   cmd_option=$(read_menu_option "👉 Opção [0-9]: ")
   case "$cmd_option" in
-    1) run_app_module fitflow; break ;;
+    1) run_app_module fitflow; mark_post_run_menu; break ;;
     2) deploy_vercel_flutter fitflow ;;
     9) CLI_ACTION=deploy-only; deploy_vercel_flutter fitflow ;;
     3) build_app_apk fitflow ;;

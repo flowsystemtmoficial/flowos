@@ -1,35 +1,34 @@
 import 'package:flutter/foundation.dart';
 
+const _apiPublicBase = 'https://api.fgaos.com.br';
+
+/// Normaliza URLs de mídia para uso seguro no Flutter Web (HTTPS / Vercel).
 String normalizeUrl(String? url) {
   if (url == null || url.isEmpty) return '';
-  if (kIsWeb) {
-    final host = Uri.base.host;
-    if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {
-      if (url.startsWith('http://167.172.136.42:4000')) {
-        return url.replaceFirst('http://167.172.136.42:4000', '');
-      } else if (url.startsWith('https://167.172.136.42:4000')) {
-        return url.replaceFirst('https://167.172.136.42:4000', '');
-      } else if (url.startsWith('http://167.172.136.42')) {
-        return url.replaceFirst('http://167.172.136.42', '');
-      } else if (url.startsWith('https://167.172.136.42')) {
-        return url.replaceFirst('https://167.172.136.42', '');
-      } else if (url.startsWith('https://api.fgaos.com.br')) {
-        return url.replaceFirst('https://api.fgaos.com.br', '');
-      }
-    } else {
-      if (url.startsWith('/uploads/')) {
-        return 'https://api.fgaos.com.br$url';
-      }
-      if (url.startsWith('http://167.172.136.42:4000')) {
-        return url.replaceFirst('http://167.172.136.42:4000', 'https://api.fgaos.com.br');
-      } else if (url.startsWith('https://167.172.136.42:4000')) {
-        return url.replaceFirst('https://167.172.136.42:4000', 'https://api.fgaos.com.br');
-      } else if (url.startsWith('http://167.172.136.42')) {
-        return url.replaceFirst('http://167.172.136.42', 'https://api.fgaos.com.br');
-      } else if (url.startsWith('https://167.172.136.42')) {
-        return url.replaceFirst('https://167.172.136.42', 'https://api.fgaos.com.br');
-      }
-    }
+
+  var value = url.trim();
+
+  // Relative uploads → API pública
+  if (value.startsWith('/uploads/')) {
+    return '$_apiPublicBase$value';
   }
-  return url;
+
+  // IP da VPS (http/https, com ou sem porta) → api.fgaos.com.br HTTPS
+  value = value
+      .replaceFirst('http://167.172.136.42:4000', _apiPublicBase)
+      .replaceFirst('https://167.172.136.42:4000', _apiPublicBase)
+      .replaceFirst('http://167.172.136.42', _apiPublicBase)
+      .replaceFirst('https://167.172.136.42', _apiPublicBase);
+
+  // HTTP acidental na API → HTTPS (evita Mixed Content)
+  if (value.startsWith('http://api.fgaos.com.br')) {
+    value = value.replaceFirst('http://api.fgaos.com.br', _apiPublicBase);
+  }
+
+  // Em web HTTPS, qualquer http:// restante quebra Mixed Content
+  if (kIsWeb && value.startsWith('http://')) {
+    value = value.replaceFirst('http://', 'https://');
+  }
+
+  return value;
 }

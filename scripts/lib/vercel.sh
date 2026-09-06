@@ -195,12 +195,63 @@ build_flutter_web_release() {
   return 0
 }
 
+write_vercel_project_json() {
+  local dest_dir=$1
+  local project_id=$2
+  local org_id=${3:-$VERCEL_ORG_ID}
+  mkdir -p "${dest_dir}/.vercel"
+  printf '{"projectId":"%s","orgId":"%s"}\n' "$project_id" "$org_id" > "${dest_dir}/.vercel/project.json"
+}
+
+deploy_flutter_static_to_vercel() {
+  local module=$1
+  local deploy_start
+  deploy_start=$(date +%s)
+  local build_dir="${ROOT_DIR}/frontend/build/web"
+  local project_name=${APP_VERCEL_PROJECT[$module]}
+  local project_id=${APP_VERCEL_PROJECT_ID[$module]}
+  local project_url=${APP_VERCEL_URL[$module]:-}
+
+  if [ -z "$project_id" ]; then
+    echo -e "${RED}Project ID Vercel não configurado para: ${module}${NC}"
+    return 1
+  fi
+
+  if [ ! -f "${build_dir}/main.dart.js" ] || [ ! -f "${build_dir}/index.html" ]; then
+    echo -e "${RED}Build web não encontrado em frontend/build/web.${NC}"
+    echo -e "${YELLOW}Rode primeiro: ./run.sh ${module} deploy -y${NC}"
+    return 1
+  fi
+
+  cp "${ROOT_DIR}/frontend/vercel.json" "${build_dir}/"
+  write_vercel_project_json "$build_dir" "$project_id"
+
+  cd "$build_dir" || return 1
+  echo -e "${CYAN}Enviando ${project_name} para Vercel...${NC}"
+  vercel --prod --yes
+  local deploy_status=$?
+
+  restore_git
+  cd "${ROOT_DIR}" || true
+
+  local deploy_elapsed=$(( $(date +%s) - deploy_start ))
+  if [ $deploy_status -ne 0 ]; then
+    echo -e "${RED}Falha no deploy Vercel (${project_name}).${NC}"
+    return 1
+  fi
+
+  echo -e "${GREEN}Deploy Vercel (${project_name}) concluído em ${deploy_elapsed}s.${NC}"
+  if [ -n "$project_url" ]; then
+    echo -e "${CYAN}Produção: ${project_url}${NC}"
+  fi
+  return 0
+}
+
 deploy_vercel_flutter() {
   local module=$1
   local deploy_only=false
   local project_name=${APP_VERCEL_PROJECT[$module]}
-  local vercel_folder_name=${APP_VERCEL_FOLDER[$module]}
-  local vercel_folder="${ROOT_DIR}/${vercel_folder_name}"
+  local skip_pause=${2:-false}
   local total_start
   total_start=$(date +%s)
 
@@ -219,57 +270,115 @@ deploy_vercel_flutter() {
 
   if [ "$module" = "fitflow" ]; then
     deploy_fitflow_prebuilt || return 1
-    local total_elapsed=$(( $(date +%s) - total_start ))
-    echo -e "${CYAN}Tempo total: ${total_elapsed}s${NC}"
-    pause_menu
-    return 0
-  fi
-
-  cd "${ROOT_DIR}/frontend" || return 1
-  cp vercel.json build/web/
-  mkdir -p build/web/.vercel
-
-  if [ -d "$vercel_folder" ]; then
-    cp -a "${vercel_folder}/." build/web/.vercel/
   else
-    cd build/web || return 1
-    vercel_link_project "$(pwd)" ".vercel" "$project_name" true || {
-      cd "${ROOT_DIR}"
-      return 1
-    }
-    cd "${ROOT_DIR}/frontend" || return 1
+    deploy_flutter_static_to_vercel "$module" || return 1
   fi
 
-  cd build/web || return 1
-  vercel --prod -d
-  restore_git
-
-  cd "${ROOT_DIR}/frontend" || return 1
-  mkdir -p "$vercel_folder"
-  cp -a build/web/.vercel/. "$vercel_folder/" 2>/dev/null || true
-
-  cd "${ROOT_DIR}" || true
   local total_elapsed=$(( $(date +%s) - total_start ))
-  echo -e "${GREEN}Deploy Vercel concluído em ${total_elapsed}s.${NC}"
-  pause_menu
+  echo -e "${CYAN}Tempo total (${project_name}): ${total_elapsed}s${NC}"
+  if [ "$skip_pause" != true ]; then
+    pause_menu
+  fi
+  return 0
 }
 
 deploy_vercel_pagina() {
+  local skip_pause=${1:-false}
   check_prereqs node || return 1
   check_prereqs vercel || return 1
 
   echo -e "${GREEN}Deploy da página Next.js para Vercel...${NC}"
   cd "${ROOT_DIR}/pagina" || return 1
 
-  vercel_link_project "$(pwd)" ".vercel" "pagina-fitflow" false || {
-    cd "${ROOT_DIR}"
-    return 1
-  }
-
-  vercel --prod
+  write_vercel_project_json "$(pwd)" "$PAGINA_VERCEL_PROJECT_ID"
+  vercel --prod --yes
+  local deploy_status=$?
   cd "${ROOT_DIR}" || true
+
+  if [ $deploy_status -ne 0 ]; then
+    echo -e "${RED}Falha no deploy Vercel (pagina).${NC}"
+    return 1
+  fi
+
   echo -e "${GREEN}Deploy concluído.${NC}"
+  echo -e "${CYAN}Produção: ${PAGINA_VERCEL_URL}${NC}"
+  if [ "$skip_pause" != true ]; then
+    pause_menu
+  fi
+  return 0
+}
+
+deploy_all_ecosystem() {
+  local total_start
+  total_start=$(date +%s)
+  local ok_list=()
+  local fail_list=()
+  local module
+  local step=0
+  local total_steps=$(( ${#DEPLOY_ALL_FLUTTER_MODULES[@]} + 2 ))
+
+  clear
+  echo -e "\n${BG_CYAN}${BOLD}   🚀 Deploy completo (VPS + Vercel)   ${NC}\n"
+  echo -e "  ${CYAN}1.${NC} Backend → VPS"
+  for module in "${DEPLOY_ALL_FLUTTER_MODULES[@]}"; do
+    echo -e "  ${CYAN}•${NC} ${APP_NAME[$module]} → Vercel (${APP_VERCEL_PROJECT[$module]})"
+  done
+  echo -e "  ${CYAN}•${NC} Sites FitFlow (Next.js) → Vercel"
+  echo ""
+
+  if [ "$NON_INTERACTIVE" != true ]; then
+    if ! confirm "Confirmar build + deploy de TODOS os projetos?" "n"; then
+      echo -e "${YELLOW}Cancelado.${NC}"
+      return 1
+    fi
+  fi
+
+  local prev_ni=$NON_INTERACTIVE
+  local prev_action=$CLI_ACTION
+  NON_INTERACTIVE=true
+  CLI_ACTION=deploy
+
+  step=$((step + 1))
+  echo -e "\n${BOLD}═══ [${step}/${total_steps}] Backend VPS ═══${NC}"
+  if deploy_servidor_vps; then
+    ok_list+=("VPS (servidor)")
+  else
+    fail_list+=("VPS (servidor)")
+  fi
+
+  for module in "${DEPLOY_ALL_FLUTTER_MODULES[@]}"; do
+    step=$((step + 1))
+    echo -e "\n${BOLD}═══ [${step}/${total_steps}] ${APP_NAME[$module]} (Vercel) ═══${NC}"
+    CLI_ACTION=deploy
+    if deploy_vercel_flutter "$module" true; then
+      ok_list+=("${APP_NAME[$module]}")
+    else
+      fail_list+=("${APP_NAME[$module]}")
+    fi
+  done
+
+  step=$((step + 1))
+  echo -e "\n${BOLD}═══ [${step}/${total_steps}] Sites FitFlow / pagina (Vercel) ═══${NC}"
+  if deploy_vercel_pagina true; then
+    ok_list+=("Sites FitFlow (pagina)")
+  else
+    fail_list+=("Sites FitFlow (pagina)")
+  fi
+
+  NON_INTERACTIVE=$prev_ni
+  CLI_ACTION=$prev_action
+  cd "${ROOT_DIR}" || true
+
+  local total_elapsed=$(( $(date +%s) - total_start ))
+  echo -e "\n${BOLD}════════ Resumo do deploy completo ════════${NC}"
+  echo -e "${GREEN}OK (${#ok_list[@]}):${NC} ${ok_list[*]:-nenhum}"
+  if [ ${#fail_list[@]} -gt 0 ]; then
+    echo -e "${RED}Falhas (${#fail_list[@]}):${NC} ${fail_list[*]}"
+  fi
+  echo -e "${CYAN}Tempo total: ${total_elapsed}s${NC}\n"
+
   pause_menu
+  [ ${#fail_list[@]} -eq 0 ]
 }
 
 run_pagina_dev() {

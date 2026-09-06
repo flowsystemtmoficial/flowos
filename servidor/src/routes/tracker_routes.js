@@ -9,6 +9,17 @@ import {
   isValidContractAcceptance,
 } from '../sentinela_contract.js';
 
+function parseGtTaskDueAt(value) {
+  if (value === null || value === '') return null;
+  if (value === undefined) return null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 async function getHistoryRetentionDays(vehicleId) {
   try {
     const res = await pool.query(
@@ -437,13 +448,63 @@ export const trackerQueries = {
 
 export const trackerMutations = {
   'gt_tasks:create': async (req, args) => {
+    const dueAt = parseGtTaskDueAt(args.dueAt);
+    const attachmentUrl = args.attachmentUrl ? String(args.attachmentUrl).trim() : null;
     const result = await pool.query(
-      `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, version_id, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+      `INSERT INTO gt_tasks (id, title, description, status, priority, parent_id, product_id, version_id, due_at, attachment_url, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
        RETURNING id`,
-      [args.title, args.description || '', args.status || 'todo', args.priority || 'medium', args.parentId || null, args.productId || null, args.versionId || null]
+      [
+        args.title,
+        args.description || '',
+        args.status || 'todo',
+        args.priority || 'medium',
+        args.parentId || null,
+        args.productId || null,
+        args.versionId || null,
+        dueAt,
+        attachmentUrl,
+      ]
     );
     return result.rows[0].id;
+  },
+
+  'gt_tasks:update': async (req, args) => {
+    if (!args.id) throw new Error('ID da tarefa é obrigatório.');
+    if (!args.title || !String(args.title).trim()) throw new Error('Título da tarefa é obrigatório.');
+
+    const dueAt = Object.prototype.hasOwnProperty.call(args, 'dueAt')
+      ? parseGtTaskDueAt(args.dueAt)
+      : undefined;
+
+    const hasAttachment = Object.prototype.hasOwnProperty.call(args, 'attachmentUrl');
+    const attachmentUrl = hasAttachment
+      ? (args.attachmentUrl ? String(args.attachmentUrl).trim() : null)
+      : undefined;
+
+    await pool.query(
+      `UPDATE gt_tasks
+       SET title = $1,
+           description = $2,
+           priority = $3,
+           product_id = $4,
+           due_at = CASE WHEN $5::boolean THEN $6::timestamptz ELSE due_at END,
+           attachment_url = CASE WHEN $7::boolean THEN $8 ELSE attachment_url END,
+           updated_at = NOW()
+       WHERE id = $9`,
+      [
+        String(args.title).trim(),
+        args.description || '',
+        args.priority || 'medium',
+        args.productId || null,
+        dueAt !== undefined,
+        dueAt ?? null,
+        hasAttachment,
+        attachmentUrl ?? null,
+        args.id,
+      ]
+    );
+    return args.id;
   },
 
   'gt_versions:create': async (req, args) => {

@@ -42,6 +42,13 @@ void main() {
         }
       } else {
         await WhiteLabelSessionGuard.ensureCleanSessionForClient();
+        // APK white-label: vídeo/logo vêm da VPS (não do asset embutido).
+        if (ClientConfig.isCustomClient) {
+          runtimeCt = await RuntimeCtBootstrap.loadBySlug(ClientConfig.orgSlug);
+          if (runtimeCt != null) {
+            RuntimeCtBootstrap.applyWebBranding(runtimeCt);
+          }
+        }
       }
 
       await CacheService.init();

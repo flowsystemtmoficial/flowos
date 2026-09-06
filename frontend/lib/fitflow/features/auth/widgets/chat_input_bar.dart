@@ -1,6 +1,48 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/config/client_config.dart';
+
+/// Formata celular BR conforme digita: (88) 9 9999-9999
+/// Fixo (10 dígitos): (88) 9999-9999
+class BrazilianPhoneInputFormatter extends TextInputFormatter {
+  const BrazilianPhoneInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final clipped = digits.length > 11 ? digits.substring(0, 11) : digits;
+    final formatted = formatBrazilianPhone(clipped);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
+
+String formatBrazilianPhone(String digits) {
+  final d = digits.replaceAll(RegExp(r'\D'), '');
+  if (d.isEmpty) return '';
+
+  final buf = StringBuffer();
+  final isMobile = d.length >= 3 && d[2] == '9';
+
+  for (var i = 0; i < d.length; i++) {
+    if (i == 0) buf.write('(');
+    buf.write(d[i]);
+    if (i == 1) buf.write(') ');
+    if (isMobile) {
+      if (i == 2) buf.write(' ');
+      if (i == 6) buf.write('-');
+    } else if (i == 5) {
+      buf.write('-');
+    }
+  }
+  return buf.toString();
+}
 
 class QuickReply {
   final String label;
@@ -19,6 +61,7 @@ class ChatInputBar extends ConsumerStatefulWidget {
   final bool isLoading;
   final bool obscureText;
   final TextInputType keyboardType;
+  final List<TextInputFormatter> inputFormatters;
   final List<QuickReply> quickReplies;
   final void Function(String) onSend;
   final void Function(QuickReply)? onQuickReply;
@@ -31,6 +74,7 @@ class ChatInputBar extends ConsumerStatefulWidget {
     this.isLoading = false,
     this.obscureText = false,
     this.keyboardType = TextInputType.text,
+    this.inputFormatters = const [],
     this.quickReplies = const [],
     this.onQuickReply,
     this.hideTextField = false,
@@ -154,12 +198,16 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
                         focusNode: _focusNode,
                         obscureText: widget.obscureText,
                         keyboardType: widget.keyboardType,
+                        inputFormatters: widget.inputFormatters,
                         textInputAction: TextInputAction.send,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15,
                         ),
-                        maxLines: widget.obscureText ? 1 : 4,
+                        maxLines: widget.obscureText ||
+                                widget.keyboardType == TextInputType.phone
+                            ? 1
+                            : 4,
                         minLines: 1,
                         onSubmitted: (_) => _submit(),
                         decoration: InputDecoration(

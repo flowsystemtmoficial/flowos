@@ -25,12 +25,32 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
   bool _isLoading = true;
   Map<String, dynamic>? _paymentData;
   String? _error;
+  bool _mpConfigured = false;
 
   @override
   void initState() {
     super.initState();
     _paymentData = widget.payment;
     _refreshPaymentData();
+    _loadMpStatus();
+  }
+
+  Future<void> _loadMpStatus() async {
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) return;
+      final mpStatus = await client.query('cts:getMercadoPagoStatus', {
+        'token': token,
+      });
+      if (!mounted) return;
+      setState(() {
+        _mpConfigured = mpStatus?['configured'] == true;
+      });
+    } catch (_) {
+      // Mantém false — botão Pix MP fica oculto
+    }
   }
 
   Future<void> _refreshPaymentData() async {
@@ -897,6 +917,18 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
   }
 
   Future<void> _generateMpPix() async {
+    if (!_mpConfigured) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Conecte o Mercado Pago em Integrações antes de gerar PIX.',
+          ),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
 
     try {
@@ -1288,7 +1320,7 @@ class _AdminInvoiceDetailPageState extends ConsumerState<AdminInvoiceDetailPage>
                           ),
                         ),
 
-                      if (status != 'paid' && status != 'cancelled')
+                      if (status != 'paid' && status != 'cancelled' && _mpConfigured)
                         ElevatedButton.icon(
                           onPressed: _generateMpPix,
                           icon: const Icon(Icons.pix_outlined),

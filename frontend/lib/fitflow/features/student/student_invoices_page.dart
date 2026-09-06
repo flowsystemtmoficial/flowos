@@ -6,9 +6,13 @@ import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/config/client_config.dart';
+import '../../core/utils/mercadopago_config.dart';
 
 class StudentInvoicesPage extends ConsumerStatefulWidget {
-  const StudentInvoicesPage({super.key});
+  /// Quando true, omite Scaffold/AppBar (uso como aba dentro de Meus Planos).
+  final bool embedded;
+
+  const StudentInvoicesPage({super.key, this.embedded = false});
 
   @override
   ConsumerState<StudentInvoicesPage> createState() => _StudentInvoicesPageState();
@@ -18,6 +22,8 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
   bool _isLoading = true;
   Map<String, dynamic>? _profile;
   List<dynamic> _payments = [];
+  Map<String, dynamic>? _dailyEligibility;
+  bool _creatingDaily = false;
   String? _error;
 
   late AnimationController _animationController;
@@ -61,9 +67,22 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
         'token': token,
       });
 
+      Map<String, dynamic>? dailyEligibility;
+      try {
+        final dailyData = await client.mutation('payments:getMyDailyEligibility', {
+          'token': token,
+        });
+        if (dailyData is Map) {
+          dailyEligibility = Map<String, dynamic>.from(dailyData);
+        }
+      } catch (e) {
+        debugPrint('Diária eligibility: $e');
+      }
+
       setState(() {
         _profile = profileData;
         _payments = paymentsData ?? [];
+        _dailyEligibility = dailyEligibility;
         _isLoading = false;
       });
       unawaited(_animationController.forward(from: 0.0));
@@ -181,6 +200,17 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
   }
 
   Future<void> _showPixPaymentModal(String paymentId) async {
+    if (!isMercadoPagoConfiguredFromGetMe(_profile)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'PIX online indisponível: Mercado Pago não conectado neste CT.',
+          ),
+        ),
+      );
+      return;
+    }
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -192,6 +222,174 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
     if (result == true) {
       await _loadData();
     }
+  }
+
+  Future<void> _payDaily() async {
+    if (_creatingDaily) return;
+    setState(() => _creatingDaily = true);
+    try {
+      final authProvider = ref.read(authNotifierProvider.notifier);
+      final token = await authProvider.authService.getToken();
+      final client = authProvider.authService.client;
+      if (token == null) throw Exception('Sessão expirada.');
+
+      final today = _dailyEligibility?['todayPayment'];
+      String? paymentId = today is Map ? today['_id']?.toString() : null;
+      final todayStatus = today is Map ? today['status']?.toString() : null;
+
+      if (paymentId != null && todayStatus == 'paid') {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Você já pagou a diária de hoje.')),
+        );
+        return;
+      }
+
+      if (paymentId == null || todayStatus != 'pending') {
+        final created = await client.mutation('payments:createMyDailyPayment', {
+          'token': token,
+        });
+        paymentId = created['paymentId']?.toString();
+      }
+
+      if (paymentId == null || paymentId.isEmpty) {
+        throw Exception('Não foi possível gerar a diária.');
+      }
+
+      if (!mounted) return;
+      await _showPixPaymentModal(paymentId);
+      await _loadData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingDaily = false);
+    }
+  }
+
+  Widget _buildDailyCard() {
+    final eligible = _dailyEligibility?['eligible'] == true;
+    if (!eligible) return const SizedBox.shrink();
+
+    final dailyPlan = _dailyEligibility?['dailyPlan'];
+    final today = _dailyEligibility?['todayPayment'];
+    final amount = dailyPlan is Map
+        ? (dailyPlan['amount'] as num?)?.toDouble() ?? 0
+        : 0.0;
+    final todayStatus = today is Map ? today['status']?.toString() : null;
+    final alreadyPaid = todayStatus == 'paid';
+    final hasPending = todayStatus == 'pending';
+
+    return _buildGlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: ClientConfig.primaryColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.today_rounded,
+                    color: ClientConfig.primaryColor,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'DIÁRIA DE HOJE',
+                        style: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        alreadyPaid
+                            ? 'Diária paga'
+                            : hasPending
+                                ? 'PIX pendente'
+                                : 'Treino avulso',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (amount > 0)
+                  Text(
+                    'R\$ ${amount.toStringAsFixed(2)}',
+                    style: TextStyle(
+                      color: alreadyPaid
+                          ? const Color(0xFF00E676)
+                          : ClientConfig.primaryColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              alreadyPaid
+                  ? 'Você já liberou o treino de hoje.'
+                  : isMercadoPagoConfiguredFromGetMe(_profile)
+                      ? 'Sem mensalidade — pague a diária por PIX para treinar hoje.'
+                      : 'Sem mensalidade — pague a diária no CT (PIX online ainda não disponível).',
+              style: const TextStyle(color: Colors.white60, fontSize: 13, height: 1.35),
+            ),
+            if (!alreadyPaid && isMercadoPagoConfiguredFromGetMe(_profile)) ...[
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _creatingDaily ? null : _payDaily,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: ClientConfig.primaryColor,
+                  foregroundColor: Colors.black,
+                  disabledBackgroundColor:
+                      ClientConfig.primaryColor.withValues(alpha: 0.4),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: _creatingDaily
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        hasPending ? 'Continuar PIX' : 'Pagar diária com PIX',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _restartPayment(String paymentId) async {
@@ -379,25 +577,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-
-    return Scaffold(
-      backgroundColor: const Color(0xFF000000),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF000000),
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-          'Minhas Faturas',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _loadData,
-          ),
-        ],
-      ),
-      body: Stack(
+    final body = Stack(
         children: [
           // Background Glow Blobs
           Positioned(
@@ -502,6 +682,13 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                               delay: 0,
                               child: _buildStatusCard(),
                             ),
+                            if (_dailyEligibility?['eligible'] == true) ...[
+                              const SizedBox(height: 16),
+                              _buildAnimatedWidget(
+                                delay: 50,
+                                child: _buildDailyCard(),
+                              ),
+                            ],
                             const SizedBox(height: 24),
 
                             // Section Title
@@ -550,7 +737,33 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                       ),
                     ),
         ],
+      );
+
+    if (widget.embedded) {
+      return ColoredBox(
+        color: const Color(0xFF000000),
+        child: body,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF000000),
+        elevation: 0,
+        centerTitle: true,
+        title: const Text(
+          'Minhas Faturas',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white70),
+            onPressed: _loadData,
+          ),
+        ],
       ),
+      body: body,
     );
   }
 
@@ -560,6 +773,9 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
     final paymentStatus = member['paymentStatus'] ?? 'pending';
     final finalAmount = (member['finalAmount'] ?? 0.0).toDouble();
     final dueDay = member['dueDay'] ?? 10;
+    final dailyEligible = _dailyEligibility?['eligible'] == true;
+    final todayPaid = _dailyEligibility?['todayPayment'] is Map &&
+        _dailyEligibility!['todayPayment']['status'] == 'paid';
 
     final isMembershipPaused = membershipStatus == 'suspended' || membershipStatus == 'inactive';
     final isPaid = paymentStatus == 'paid' && !isMembershipPaused;
@@ -573,7 +789,16 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
     String statusTitle;
     String statusSubtitle;
 
-    if (isPaid) {
+    if (dailyEligible) {
+      statusColor = todayPaid ? const Color(0xFF00E676) : ClientConfig.primaryColor;
+      statusIcon = todayPaid
+          ? Icons.check_circle_outline_rounded
+          : Icons.fitness_center_rounded;
+      statusTitle = todayPaid ? 'Diária em dia' : 'Plano avulso';
+      statusSubtitle = todayPaid
+          ? 'Treino de hoje liberado. Sem mensalidade ativa.'
+          : 'Você não tem mensalidade. Use a diária abaixo para treinar hoje.';
+    } else if (isPaid) {
       statusColor = const Color(0xFF00E676);
       statusIcon = Icons.check_circle_outline_rounded;
       statusTitle = 'Mensalidade em Dia';
@@ -677,7 +902,7 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                   height: 1.4,
                 ),
               ),
-              if (finalAmount > 0) ...[
+              if (!dailyEligible && finalAmount > 0) ...[
                 const SizedBox(height: 16),
                 const Divider(color: Colors.white10),
                 const SizedBox(height: 12),
@@ -823,23 +1048,40 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                 const SizedBox(height: 14),
                 const Divider(color: Colors.white10, height: 1),
                 const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: () => _showPixPaymentModal(payment['_id']),
-                  icon: const Icon(Icons.qr_code, size: 18),
-                  label: const Text(
-                    'Pagar com PIX',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: ClientConfig.primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                if (isMercadoPagoConfiguredFromGetMe(_profile))
+                  ElevatedButton.icon(
+                    onPressed: () => _showPixPaymentModal(payment['_id']),
+                    icon: const Icon(Icons.qr_code, size: 18),
+                    label: const Text(
+                      'Pagar com PIX',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                     ),
-                    elevation: 0,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ClientConfig.primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 0,
+                    ),
+                  )
+                else
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.orangeAccent.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.orangeAccent.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: const Text(
+                      'PIX online indisponível até a academia conectar o Mercado Pago.',
+                      style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.35),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: () => _showCashPaymentInstructions(payment),

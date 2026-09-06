@@ -94,9 +94,20 @@ class DynamicConfigService {
           }
         }
         
-        // Em ambiente web de produção (Vercel), forçamos o uso de URL relativa ("")
-        // para que todas as chamadas passem pelo proxy/rewrite da Vercel e evitem Mixed Content.
+        // White-label: o SERVER_URL do build manda (evita Chrome em localhost
+        // falar com API diferente do APK do garçom na VPS).
         final targetUrl = () {
+          if (config.isWhiteLabel) {
+            const defined = String.fromEnvironment('SERVER_URL', defaultValue: '');
+            var wl = defined.trim().replaceAll(RegExp(r'/$'), '');
+            if (wl.isNotEmpty) {
+              if (wl.contains('167.172.136.42')) return 'https://api.fgaos.com.br';
+              if (wl.startsWith('http://api.fgaos.com.br')) {
+                return wl.replaceFirst('http://', 'https://');
+              }
+              return wl;
+            }
+          }
           if (kIsWeb) {
             final host = Uri.base.host;
             if (host != 'localhost' && host != '127.0.0.1' && host.isNotEmpty) {

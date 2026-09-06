@@ -35,7 +35,7 @@ declare -A APP_VERCEL_PROJECT=(
   [barber]="barberflow"
   [tracker]="sentinelagps"
   [grillflow]="grillflow"
-  [admin]="flowos-admin"
+  [admin]="fgaos"
   [fitflow]="fitflow"
 )
 
@@ -59,12 +59,41 @@ declare -A APP_WEB_ICON=(
   [grillflow]="assets/logos/grillflow/grillflow.png"
   [barber]="assets/logos/agendaos/logo-agendaos.png"
   [tracker]="assets/logos/sentinelagps/icon_tracker_final.png"
-  [admin]="assets/logos/FGA OS/Logo_slogan.png"
+  [admin]="assets/logos/FGA OS/Logo_slogan(branco).png"
   [fitflow]="assets/images/logo-atualizada.png"
 )
 
 # Flags extras para flutter build web (ex.: --no-wasm-dry-run economiza ~30-60s)
 FLUTTER_WEB_BUILD_FLAGS="${FLUTTER_WEB_BUILD_FLAGS:---no-wasm-dry-run}"
 
-FITFLOW_VERCEL_PROJECT_ID="${FITFLOW_VERCEL_PROJECT_ID:-prj_2x82NYXQ31mrbPjfkvp1PIrABLBM}"
-FITFLOW_VERCEL_ORG_ID="${FITFLOW_VERCEL_ORG_ID:-team_SZO3A6xJmtO9q2QCTS1KNODa}"
+VERCEL_ORG_ID="${VERCEL_ORG_ID:-team_SZO3A6xJmtO9q2QCTS1KNODa}"
+
+# IDs dos projetos Vercel (mesmos dos workflows .github/workflows/deploy-*-vercel.yml)
+declare -A APP_VERCEL_PROJECT_ID=(
+  [barber]="prj_bZVWudIfyAUSvKiUcZa6sjMjS39e"
+  [tracker]="prj_lLl9AWWBlIgw6Jvtt0wQHS22Mlcw"
+  [grillflow]="prj_7sPCDLZIhAgWcssIyrE5hWLRGGJY"
+  [admin]="prj_oT8kX32jRoTnNtsApAvMa1M0SFmi"
+  [fitflow]="prj_2x82NYXQ31mrbPjfkvp1PIrABLBM"
+)
+
+declare -A APP_VERCEL_URL=(
+  [barber]="https://barberflow.vercel.app"
+  [tracker]="https://sentinelagps.vercel.app"
+  [grillflow]="https://grillflow.vercel.app"
+  [admin]="https://fgaos.vercel.app"
+  [fitflow]="https://fitflow-mu-ten.vercel.app"
+)
+
+FITFLOW_VERCEL_PROJECT_ID="${FITFLOW_VERCEL_PROJECT_ID:-${APP_VERCEL_PROJECT_ID[fitflow]}}"
+FITFLOW_VERCEL_ORG_ID="${FITFLOW_VERCEL_ORG_ID:-$VERCEL_ORG_ID}"
+
+ADMIN_VERCEL_PROJECT_ID="${ADMIN_VERCEL_PROJECT_ID:-${APP_VERCEL_PROJECT_ID[admin]}}"
+ADMIN_VERCEL_ORG_ID="${ADMIN_VERCEL_ORG_ID:-$VERCEL_ORG_ID}"
+ADMIN_VERCEL_URL="${ADMIN_VERCEL_URL:-${APP_VERCEL_URL[admin]}}"
+
+PAGINA_VERCEL_PROJECT_ID="${PAGINA_VERCEL_PROJECT_ID:-prj_F5Gs2PTbccXrg4HYRs6P021izmed}"
+PAGINA_VERCEL_URL="${PAGINA_VERCEL_URL:-https://www.openitapipoca.com.br}"
+
+# Ordem do deploy completo (Flutter → Vercel)
+DEPLOY_ALL_FLUTTER_MODULES=(admin fitflow barber tracker grillflow)

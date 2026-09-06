@@ -37,19 +37,24 @@ class LeadDetailSheet extends StatefulWidget {
 
 class _LeadDetailSheetState extends State<LeadDetailSheet> {
   late String _status;
+  late String _niche;
   late TextEditingController _notesController;
+  late TextEditingController _nicheController;
   bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
     _status = widget.lead['status']?.toString() ?? 'novo';
+    _niche = widget.lead['niche']?.toString() ?? '';
     _notesController = TextEditingController(text: widget.lead['notes']?.toString() ?? '');
+    _nicheController = TextEditingController(text: _niche);
   }
 
   @override
   void dispose() {
     _notesController.dispose();
+    _nicheController.dispose();
     super.dispose();
   }
 
@@ -65,6 +70,7 @@ class _LeadDetailSheetState extends State<LeadDetailSheet> {
     try {
       await widget.onSave({
         'status': _status,
+        'niche': _nicheController.text.trim(),
         'notes': _notesController.text.trim(),
       });
       if (mounted) Navigator.pop(context);
@@ -156,6 +162,34 @@ class _LeadDetailSheetState extends State<LeadDetailSheet> {
               onChanged: (v) {
                 if (v != null) setState(() => _status = v);
               },
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: LeadsConstants.niches.map((n) {
+                final selected = _nicheController.text.trim().toLowerCase() == n.toLowerCase();
+                return FilterChip(
+                  label: Text(n),
+                  selected: selected,
+                  onSelected: (_) {
+                    setState(() {
+                      _niche = n;
+                      _nicheController.text = n;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nicheController,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Nicho',
+                labelStyle: TextStyle(color: Colors.white54),
+                enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(

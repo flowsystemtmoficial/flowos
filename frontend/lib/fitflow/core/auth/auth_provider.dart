@@ -506,7 +506,7 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> register({
     required String name,
     required String phone,
-    required String email,
+    String? email,
     String? birthDate,
     required String password,
     String? ctCode,
@@ -539,7 +539,9 @@ class AuthNotifier extends Notifier<AuthState> {
 
       return await _finalizeSession(
         token: token,
-        email: email,
+        email: (email != null && email.trim().isNotEmpty)
+            ? email.trim()
+            : '${phone.replaceAll(RegExp(r'\D'), '')}@phone.fitflow.local',
         globalRole: 'fitflow_user',
       );
     } catch (e) {
@@ -595,6 +597,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String birthDate,
     required String planId,
     required List<String> categoryIds,
+    String? email,
   }) async {
     state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
@@ -602,11 +605,27 @@ class AuthNotifier extends Notifier<AuthState> {
         birthDate: birthDate,
         planId: planId,
         categoryIds: categoryIds,
+        email: email,
       );
       await checkAuth();
       return true;
     } catch (e) {
       debugPrint('AuthNotifier: completeStudentOnboarding error: $e');
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        errorMessage: ErrorHandler.getFriendlyMessage(e),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> updateMyEmail(String email) async {
+    try {
+      await _authService.updateMyEmail(email);
+      await _refreshCurrentUser();
+      return true;
+    } catch (e) {
+      debugPrint('AuthNotifier: updateMyEmail error: $e');
       state = state.copyWith(
         status: AuthStatus.authenticated,
         errorMessage: ErrorHandler.getFriendlyMessage(e),

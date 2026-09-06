@@ -32,7 +32,6 @@ enum _RegistrationStep {
   ctCode,
   name,
   phone,
-  whatsapp,
   modalities,
   ctName,
   subdomain,
@@ -60,6 +59,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   _RegistrationStep _step = _RegistrationStep.roleSelection;
   bool _showTyping = false;
   double _lastViewInsetBottom = 0;
+  /// Incrementado ao reiniciar — cancela `_botSays` / handlers em voo.
+  int _flowGeneration = 0;
 
   // Collected data
   bool _isOwner = false;
@@ -99,7 +100,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       case _RegistrationStep.ctCode:
         return TextInputType.number;
       case _RegistrationStep.phone:
-      case _RegistrationStep.whatsapp:
         return TextInputType.phone;
       case _RegistrationStep.email:
         return TextInputType.emailAddress;
@@ -115,9 +115,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       case _RegistrationStep.name:
         return 'Seu nome completo';
       case _RegistrationStep.phone:
-        return '(88) 99999-9999';
-      case _RegistrationStep.whatsapp:
-        return '(88) 99999-9999';
+        return '(88) 9 9999-9999';
       case _RegistrationStep.modalities:
         return 'Escolha as opções abaixo';
       case _RegistrationStep.ctName:
@@ -147,11 +145,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         QuickReply(label: 'Sou Dono de CT', value: 'owner'),
       ];
     }
-    if (_step == _RegistrationStep.whatsapp) {
-      return const [
-        QuickReply(label: 'O mesmo do celular', value: 'same', isPrimary: true),
-      ];
-    }
     if (_step == _RegistrationStep.modalities) {
       final List<QuickReply> replies = [];
       for (final mod in _ctModalities) {
@@ -176,6 +169,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _step != _RegistrationStep.submitting &&
       _step != _RegistrationStep.done &&
       _step != _RegistrationStep.error;
+
+  bool get _canRestartRegistration =>
+      _step != _RegistrationStep.submitting &&
+      _step != _RegistrationStep.done &&
+      (_messages.isNotEmpty || _step != _RegistrationStep.roleSelection);
 
   Future<void> _loadCtBySlug(String slug) async {
     setState(() => _isLoadingCt = true);
@@ -249,13 +247,84 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _botSays(String text, {int delayMs = 800}) async {
-    // Show typing indicator
+    final gen = _flowGeneration;
     setState(() => _showTyping = true);
     _scrollToBottom();
     await Future.delayed(Duration(milliseconds: delayMs));
-    if (!mounted) return;
+    if (!mounted || gen != _flowGeneration) return;
     setState(() => _showTyping = false);
     _addMessage(_ChatMessage(text: text, sender: _MessageSender.bot));
+  }
+
+  void _clearRegistrationData() {
+    _isOwner = false;
+    _isInstructor = false;
+    _name = '';
+    _phone = '';
+    _whatsapp = '';
+    _selectedModalities.clear();
+    _email = '';
+    _isCorrectingEmail = false;
+    _password = '';
+    if (!_isCtBranded) {
+      _ctCode = '';
+      _ctName = '';
+      _subdomain = '';
+      _ctModalities = [];
+    }
+  }
+
+  Future<void> _restartRegistration() async {
+    if (!_canRestartRegistration) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        title: const Text(
+          'Reiniciar cadastro?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          'O progresso atual será apagado e o chat começará do zero.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              'Reiniciar',
+              style: TextStyle(
+                color: _primaryColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    _flowGeneration++;
+    setState(() {
+      _messages.clear();
+      _showTyping = false;
+      _step = _RegistrationStep.roleSelection;
+      _clearRegistrationData();
+    });
+
+    if (_isCtBranded) {
+      await _loadCustomClientCt();
+    }
+    if (!mounted) return;
+    await _sendFirstMessage();
   }
 
   // ─── Flow ─────────────────────────────────────────────────────────────────
@@ -272,8 +341,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
   }
 
-  void _sendFirstMessage() async {
+  Future<void> _sendFirstMessage() async {
+    final gen = _flowGeneration;
     final offline = await _isOffline();
+    if (!mounted || gen != _flowGeneration) return;
     if (offline) {
       await _botSays(
         'Parece que você está sem conexão com a internet. 📶\n\nPor favor, verifique sua conexão para podermos realizar o seu cadastro.',
@@ -291,9 +362,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         while (_isLoadingCt && attempts < 15) {
           await Future.delayed(const Duration(milliseconds: 200));
           attempts++;
+          if (!mounted || gen != _flowGeneration) return;
         }
+        if (!mounted || gen != _flowGeneration) return;
         setState(() => _showTyping = false);
       }
+      if (!mounted || gen != _flowGeneration) return;
       setState(() => _step = _RegistrationStep.name);
       await _botSays(
         'Excelente! Vamos iniciar o seu cadastro na $_ctName.\n\nQual é o seu nome completo?',
@@ -320,9 +394,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         break;
       case _RegistrationStep.phone:
         await _handlePhone(input);
-        break;
-      case _RegistrationStep.whatsapp:
-        await _handleWhatsapp(input);
         break;
       case _RegistrationStep.modalities:
         await _handleModalities(input);
@@ -447,34 +518,16 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       return;
     }
     _phone = input.trim();
+    _whatsapp = _phone; // WhatsApp = mesmo celular, sem pergunta extra
     _userSaid(_phone);
 
     if (_isOwner) {
       setState(() => _step = _RegistrationStep.ctName);
       await _botSays('Qual é o nome da sua academia / CT?');
     } else {
-      setState(() => _step = _RegistrationStep.whatsapp);
-      await _botSays('Qual é o seu WhatsApp?\n(Se for o mesmo do celular, você pode clicar na opção abaixo)');
+      setState(() => _step = _RegistrationStep.password);
+      await _botSays('Quase lá! 🔐\n\nCrie uma senha de acesso para o app.\n(Mínimo 6 caracteres)');
     }
-  }
-
-  Future<void> _handleWhatsapp(String input) async {
-    if (input == 'same') {
-      _whatsapp = _phone;
-      _userSaid('Mesmo do celular ($_phone)');
-    } else {
-      final digits = input.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 10) {
-        _userSaid(input);
-        await _botSays('Informe um número de WhatsApp válido com DDD.');
-        return;
-      }
-      _whatsapp = input.trim();
-      _userSaid(_whatsapp);
-    }
-
-    setState(() => _step = _RegistrationStep.email);
-    await _botSays('Qual é o seu e-mail?');
   }
 
   Future<void> _handleModalities(String input) async {
@@ -612,7 +665,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       success = await authProvider.register(
         name: _name,
         phone: _phone,
-        email: _email,
+        email: _email.isNotEmpty ? _email : null,
         birthDate: null,
         password: _password,
         ctCode: _isCtBranded ? null : _ctCode,
@@ -637,7 +690,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final isEmailError = errorMsg.toLowerCase().contains('e-mail') ||
         errorMsg.toLowerCase().contains('email');
 
-    if (isEmailError) {
+    if (isEmailError && (_isOwner || _email.isNotEmpty)) {
       setState(() {
         _isCorrectingEmail = true;
         _step = _RegistrationStep.email;
@@ -713,6 +766,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     isLoading: _step == _RegistrationStep.submitting,
                     obscureText: _isObscure,
                     keyboardType: _keyboardType,
+                    inputFormatters: _step == _RegistrationStep.phone
+                        ? const [BrazilianPhoneInputFormatter()]
+                        : const [],
                     quickReplies: _quickRepliesForStep,
                     onSend: _handleInput,
                     onQuickReply: (r) => _handleInput(r.value),
@@ -859,6 +915,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     isLoading: _step == _RegistrationStep.submitting,
                     obscureText: _isObscure,
                     keyboardType: _keyboardType,
+                    inputFormatters: _step == _RegistrationStep.phone
+                        ? const [BrazilianPhoneInputFormatter()]
+                        : const [],
                     quickReplies: _quickRepliesForStep,
                     onSend: _handleInput,
                     onQuickReply: (r) => _handleInput(r.value),
@@ -999,6 +1058,49 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             ],
           ),
           const Spacer(),
+          if (_canRestartRegistration) ...[
+            Tooltip(
+              message: 'Apaga o progresso e começa o cadastro do zero',
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _restartRegistration,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.refresh_rounded,
+                          color: _primaryColor,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Reiniciar',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           _buildStepIndicator(),
         ],
       ),
@@ -1022,8 +1124,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             if (!_isCtBranded) _RegistrationStep.ctCode,
             _RegistrationStep.name,
             _RegistrationStep.phone,
-            _RegistrationStep.whatsapp,
-            _RegistrationStep.email,
             _RegistrationStep.password,
             _RegistrationStep.confirmPassword,
           ];

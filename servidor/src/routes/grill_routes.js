@@ -721,6 +721,57 @@ export const grillMutations = {
     return result.rows[0].id;
   },
 
+  'grill:setTableWaiter': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const { tableNumber, waiterName } = args;
+    const name = typeof waiterName === 'string' && waiterName.trim() ? waiterName.trim() : null;
+    const result = await grillPool.query(
+      `UPDATE grill_tables SET waiter_name = $3, updated_at = NOW(),
+       version = COALESCE(version, 0) + 1
+       WHERE organization_slug = $1 AND table_number = $2
+       RETURNING id`,
+      [grillUser.orgSlug, tableNumber, name]
+    );
+    if (result.rows.length === 0) throw new Error('Mesa não encontrada');
+    return true;
+  },
+
+  'grill:cancelTable': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await ensureGrillPdvSchema();
+    await requireOpenCaixa(grillUser.orgSlug);
+
+    const { tableNumber } = args;
+    if (tableNumber == null) throw new Error('Informe o número da mesa');
+
+    const tableRes = await grillPool.query(
+      'SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      [grillUser.orgSlug, tableNumber]
+    );
+    if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
+    const tableId = tableRes.rows[0].id;
+
+    await grillPool.query(
+      `UPDATE grill_orders SET status = 'cancelado', updated_at = NOW()
+       WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
+      [tableId]
+    );
+    await grillPool.query(
+      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW(),
+       version = COALESCE(version, 0) + 1
+       WHERE id = $1`,
+      [tableId]
+    );
+    await grillPool.query(
+      `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
+       WHERE organization_slug = $1 AND status::text = $2`,
+      [grillUser.orgSlug, 'agrupada_' + tableNumber]
+    );
+    return true;
+  },
+
   'grill:closeTable': async (req, args) => {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
@@ -805,14 +856,35 @@ export const grillMutations = {
     );
     if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
     const tableId = tableRes.rows[0].id;
+
+    // Garante imageUrl no JSON do pedido (clientes antigos não enviavam).
+    const enrichedItems = [];
+    for (const item of items || []) {
+      const copy = { ...item };
+      if (!copy.imageUrl && (copy.id || copy.nome)) {
+        const menuRes = copy.id
+          ? await grillPool.query(
+              'SELECT image_url FROM grill_menu_items WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+              [copy.id, grillUser.orgSlug]
+            )
+          : await grillPool.query(
+              'SELECT image_url FROM grill_menu_items WHERE nome = $1 AND organization_slug = $2 LIMIT 1',
+              [copy.nome, grillUser.orgSlug]
+            );
+        if (menuRes.rows[0]?.image_url) {
+          copy.imageUrl = menuRes.rows[0].image_url;
+        }
+      }
+      enrichedItems.push(copy);
+    }
     
     const orderRes = await grillPool.query(
       `INSERT INTO grill_orders (id, table_id, items, status, created_at)
        VALUES (uuid_generate_v4(), $1, $2, 'preparando', NOW())
        RETURNING id`,
-      [tableId, JSON.stringify(items)]
+      [tableId, JSON.stringify(enrichedItems)]
     );
-    const total = items.reduce((sum, i) => sum + (i.preco * i.qtd), 0);
+    const total = enrichedItems.reduce((sum, i) => sum + (i.preco * i.qtd), 0);
     await grillPool.query(
       `UPDATE grill_tables SET current_total = current_total + $1, updated_at = NOW() WHERE id = $2`,
       [total, tableId]
@@ -1055,7 +1127,7 @@ export const grillMutations = {
       `INSERT INTO grill_caixas (id, organization_slug, status, opened_by, opened_at, initial_balance, current_balance)
        VALUES (uuid_generate_v4(), $1, 'aberto', $2, NOW(), $3, $3)
        RETURNING *`,
-      [grillUser.orgSlug, openedBy, initialBalance || 0]
+      [grillUser.orgSlug, openedBy, Number(initialBalance) || 0]
     );
     return toConvex(result.rows[0]);
   },

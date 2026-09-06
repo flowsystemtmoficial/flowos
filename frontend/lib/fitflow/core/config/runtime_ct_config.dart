@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -59,8 +60,13 @@ class RuntimeCtConfig {
       secondaryColorHex: (json['secondary_color'] as String? ?? 'FF8C00')
           .replaceAll('#', '')
           .trim(),
-      logoUrl: (json['logo_url'] as String? ?? '').trim(),
-      loginVideoUrl: (json['login_video_url'] as String?)?.trim(),
+      logoUrl: normalizeUrl(json['logo_url'] as String? ?? ''),
+      loginVideoUrl: () {
+        final raw = (json['login_video_url'] as String?)?.trim();
+        if (raw == null || raw.isEmpty) return null;
+        final normalized = normalizeUrl(raw);
+        return normalized.isEmpty ? null : normalized;
+      }(),
     );
   }
 }
@@ -81,16 +87,28 @@ class RuntimeCtBootstrap {
     final cleanSlug = slug.trim().toLowerCase();
     if (cleanSlug.isEmpty) return null;
 
-    final endpoints = [
-      '/api/fitflow/whitelabel/config?slug=${Uri.encodeQueryComponent(cleanSlug)}',
-      'https://api.fgaos.com.br/api/fitflow/whitelabel/config?slug=${Uri.encodeQueryComponent(cleanSlug)}',
+    final encoded = Uri.encodeQueryComponent(cleanSlug);
+    final serverBase = ClientConfig.serverUrl.trim().replaceAll(RegExp(r'/$'), '');
+    final endpoints = <String>[
+      if (kIsWeb)
+        '/api/fitflow/whitelabel/config?slug=$encoded',
+      if (serverBase.isNotEmpty)
+        '$serverBase/api/fitflow/whitelabel/config?slug=$encoded',
+      'https://api.fgaos.com.br/api/fitflow/whitelabel/config?slug=$encoded',
     ];
 
+    // Evita tentar o mesmo host duas vezes
+    final seen = <String>{};
     for (final endpoint in endpoints) {
+      final key = endpoint.replaceFirst(RegExp(r'^http://'), 'https://');
+      if (!seen.add(key)) continue;
       try {
-        final response = await http
-            .get(Uri.parse(endpoint))
-            .timeout(const Duration(seconds: 8));
+        final uri = Uri.parse(
+          endpoint.startsWith('http')
+              ? normalizeUrl(endpoint)
+              : endpoint,
+        );
+        final response = await http.get(uri).timeout(const Duration(seconds: 8));
 
         if (response.statusCode != 200) continue;
 

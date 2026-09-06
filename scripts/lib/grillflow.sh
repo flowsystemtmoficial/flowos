@@ -188,8 +188,9 @@ configure_grillflow_backend() {
     export FLOWOS_API_URL="$LOCAL_API_URL"
     export FLOWOS_SERVER_URL="$LOCAL_API_URL"
   else
+    # API de fetch de config pode ser o IP legado; o app usa o domínio HTTPS.
     export FLOWOS_API_URL="$VPS_API_URL_LEGACY"
-    unset FLOWOS_SERVER_URL
+    export FLOWOS_SERVER_URL="$VPS_API_URL"
   fi
 }
 
@@ -201,7 +202,7 @@ configure_grillflow_whitelabel_backend() {
     export FLOWOS_SERVER_URL="$LOCAL_API_URL"
   else
     export FLOWOS_API_URL="$VPS_API_URL_LEGACY"
-    unset FLOWOS_SERVER_URL
+    export FLOWOS_SERVER_URL="$VPS_API_URL"
   fi
 }
 

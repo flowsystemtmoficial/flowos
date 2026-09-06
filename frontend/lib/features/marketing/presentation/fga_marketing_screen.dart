@@ -47,6 +47,14 @@ class FgaMarketingScreen extends StatelessWidget {
         glowColor: const Color(0xFFFF2A55), // Vermelho Neon/Rosa
         coverPath: 'assets/capas/guardian/marketing_cover.jpg', 
       ),
+      _FgaModuleItem(
+        title: 'Redes Sociais',
+        subtitle: 'Perfis Instagram, posts, prompts e stats',
+        eyebrow: 'CONTEÚDO',
+        route: '/admin/social',
+        glowColor: const Color(0xFFE1306C),
+        coverPath: 'assets/capas/guardian/marketing_cover.jpg',
+      ),
     ];
 
     return Scaffold(

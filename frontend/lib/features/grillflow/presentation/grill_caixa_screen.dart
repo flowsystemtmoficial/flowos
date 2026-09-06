@@ -107,6 +107,8 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> with Single
       ),
       body: SafeArea(
         child: caixaAsync.when(
+          skipLoadingOnReload: true,
+          skipLoadingOnRefresh: true,
           data: (caixa) {
             final isOpen = caixa != null && caixa.status == 'aberto';
             if (!isOpen) {

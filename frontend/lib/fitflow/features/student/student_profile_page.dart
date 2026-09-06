@@ -437,8 +437,7 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
     final name = member['name'] ?? 'Aluno';
     final email = member['email'] ?? '—';
     final phone = member['phone'] ?? '—';
-    final cpf = member['cpf'] ?? '—';
-    final birthDate = member['birthDate'] ?? '—';
+    final birthDate = _formatBirthDate(member['birthDate']);
 
     final ct = member['ct'] ?? {};
     final ctName = ct['name'] ?? '—';
@@ -570,8 +569,6 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
                   _buildDetailRow('E-mail', email),
                   const Divider(color: Colors.white10),
                   _buildDetailRow('WhatsApp', phone),
-                  const Divider(color: Colors.white10),
-                  _buildDetailRow('CPF', cpf),
                   const Divider(color: Colors.white10),
                   _buildDetailRow('Nascimento', birthDate),
                 ],
@@ -791,6 +788,26 @@ class _StudentProfilePageState extends ConsumerState<StudentProfilePage> {
         ],
       ),
     );
+  }
+
+  String _formatBirthDate(dynamic raw) {
+    if (raw == null) return '—';
+    if (raw is num) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(raw.toInt(), isUtc: true);
+      return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+    }
+    final s = raw.toString().trim();
+    if (s.isEmpty || s == '—') return '—';
+    if (s.contains('/')) {
+      final parts = s.split('/');
+      if (parts.length == 3) return s;
+    }
+    final datePart = s.contains('T') ? s.split('T').first : s.split(' ').first;
+    final parts = datePart.split('-');
+    if (parts.length == 3) {
+      return '${parts[2].padLeft(2, '0')}/${parts[1].padLeft(2, '0')}/${parts[0]}';
+    }
+    return s;
   }
 
   Widget _buildDetailRow(String title, String value) {

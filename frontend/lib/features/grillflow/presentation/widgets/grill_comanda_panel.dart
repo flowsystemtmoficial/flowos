@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../data/models/mesa_model.dart';
 import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_pdv_config_provider.dart';
+import '../providers/grill_menu_provider.dart';
 import '../../../../core/providers/settings_provider.dart';
 import 'grill_add_order_sheet.dart';
 import '../providers/grill_employee_provider.dart';
@@ -362,54 +363,85 @@ class _ComandaItemRow extends ConsumerStatefulWidget {
 class _ComandaItemRowState extends ConsumerState<_ComandaItemRow> {
   bool _isRemoving = false;
 
+  String? _resolveImageUrl(ItemComanda item) {
+    if (item.imageUrl != null && item.imageUrl!.trim().isNotEmpty) {
+      return item.imageUrl;
+    }
+    final menu = ref.read(grillMenuProvider).valueOrNull ?? const <Produto>[];
+    for (final p in menu) {
+      if (p.nome == item.descricao &&
+          p.imageUrl != null &&
+          p.imageUrl!.trim().isNotEmpty) {
+        return p.imageUrl;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    // Rebuild when menu arrives so pedidos antigos (sem imageUrl) ganham foto.
+    ref.watch(grillMenuProvider);
+    final imageUrl = _resolveImageUrl(item);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Quantidade badge
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: grillPrimary(context).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: grillPrimary(context).withValues(alpha: 0.3), width: 1),
-            ),
-            child: Center(
-              child: Text(
-                '${item.quantidade}x',
-                style: TextStyle(
-                  color: grillPrimary(context),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
+          // Foto do produto com quantidade
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: GrillProductImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.cover,
+                      placeholder: Container(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.fastfood_outlined,
+                          size: 20,
+                          color: _kTextSec,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: grillPrimary(context),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kBackground, width: 1.5),
+                    ),
+                    child: Text(
+                      '${item.quantidade}x',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 12),
-          
-          // Foto do Item
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: item.imageUrl != null && item.imageUrl!.isNotEmpty
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: GrillProductImage(imageUrl: item.imageUrl),
-                  )
-                : const Icon(Icons.fastfood_outlined, size: 20, color: _kTextSec),
-          ),
-          const SizedBox(width: 12),
-          
+
           // Nome e valor unitário
           Expanded(
             child: Column(

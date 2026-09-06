@@ -83,6 +83,7 @@ import '../../features/student/student_events_page.dart';
 import '../../features/student/student_store_page.dart';
 import '../../features/student/student_profile_page.dart';
 import '../../features/student/student_invoices_page.dart';
+import '../../features/student/student_plans_page.dart';
 import '../../features/student/face_registration_page.dart';
 // assuming student uses same or there is a student onboarding
 import '../../features/student/student_onboarding_page.dart';
@@ -734,8 +735,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => const StudentProfilePage(),
                 routes: [
                   GoRoute(
+                    path: 'planos',
+                    builder: (context, state) => const StudentPlansPage(),
+                  ),
+                  GoRoute(
                     path: 'faturas',
-                    builder: (context, state) => const StudentInvoicesPage(),
+                    redirect: (context, state) => '/aluno/perfil/planos',
                   ),
                   GoRoute(
                     path: 'biometria',

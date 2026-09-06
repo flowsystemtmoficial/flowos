@@ -44,6 +44,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
   List<Map<String, dynamic>> _categories = [];
 
   String _birthDate = '';
+  String _email = '';
+  final TextEditingController _emailController = TextEditingController();
   Map<String, dynamic>? _selectedPlan;
   final List<Map<String, dynamic>> _selectedCategories = [];
   /// Modalities explicitly chosen by the student in the modality step.
@@ -244,6 +246,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     _faceEngine?.dispose();
     _pageController.dispose();
     _animationController.dispose();
+    _emailController.dispose();
     super.dispose();
   }
 
@@ -274,6 +277,16 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
       final memberAvatarUrl = authProvider.currentUser?['avatarUrl'] as String?;
 
       final pages = [0]; // Intro is always first
+
+      final memberEmail = (authProvider.currentUser?['email'] as String?) ?? '';
+      final needsEmail = authProvider.currentUser?['needsEmail'] == true ||
+          memberEmail.toLowerCase().endsWith('@phone.fitflow.local');
+      if (needsEmail) {
+        pages.add(8); // E-mail (após cadastro só com telefone)
+      } else if (memberEmail.isNotEmpty) {
+        _email = memberEmail;
+        _emailController.text = memberEmail;
+      }
 
       if (memberBirthDate == null || memberBirthDate.isEmpty) {
         pages.add(1);
@@ -314,11 +327,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         pages.add(5);
       }
 
-      if (!kIsWeb) {
-        pages.add(6); // Face registration (mobile only)
-      } else {
-        _faceSkipped = true;
-      }
+      // Facial oculta por enquanto — reativar: pages.add(6) no mobile e _faceSkipped = false
+      _faceSkipped = true;
       pages.add(7); // Confirmation
 
       setState(() {
@@ -438,7 +448,16 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     } else {
       // Setup Wizard Validation & Transitions
       final realStep = _visiblePages[_currentPage];
-      if (realStep == 1) {
+      if (realStep == 8) {
+        final email = _emailController.text.trim();
+        final emailOk = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$').hasMatch(email);
+        if (!emailOk) {
+          _showSnackBar('Por favor, informe um e-mail válido.');
+          return;
+        }
+        _saveEmailAndContinue(email);
+        return;
+      } else if (realStep == 1) {
         if (_birthDate.isEmpty) {
           _showSnackBar('Por favor, informe sua data de nascimento.');
           return;
@@ -512,6 +531,25 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
+  }
+
+  Future<void> _saveEmailAndContinue(String email) async {
+    setState(() => _isSubmitting = true);
+    final authProvider = ref.read(authNotifierProvider.notifier);
+    final ok = await authProvider.updateMyEmail(email);
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    if (!ok) {
+      _showSnackBar(authProvider.errorMessage ?? 'Não foi possível salvar o e-mail.');
+      return;
+    }
+    _email = email;
+    if (_currentPage < _visiblePages.length - 1) {
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeInOutCubic,
+      );
+    }
   }
 
   @override
@@ -837,6 +875,8 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
     switch (realStep) {
       case 0:
         return _buildIntroStep();
+      case 8:
+        return _buildEmailStep();
       case 1:
         return _buildBirthDateStep();
       case 2:
@@ -897,7 +937,96 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                     height: 1.5,
                   ),
                 ),
+                if ((ref.watch(authNotifierProvider).currentUser?['username'] as String?)
+                        ?.trim()
+                        .isNotEmpty ==
+                    true) ...[
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          'Seu usuário de login',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          (ref.watch(authNotifierProvider).currentUser?['username'] as String?)
+                                  ?.trim() ??
+                              '',
+                          style: TextStyle(
+                            color: ClientConfig.primaryColor,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmailStep() {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Icon(Icons.email_outlined, size: 80, color: ClientConfig.primaryColor),
+          const SizedBox(height: 24),
+          const Text(
+            'Seu e-mail',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Usamos o e-mail para recuperação de senha e avisos importantes da academia.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 15, height: 1.4),
+          ),
+          const SizedBox(height: 32),
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            style: const TextStyle(color: Colors.white, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: 'seu@email.com',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.06),
+              prefixIcon: const Icon(Icons.alternate_email, color: Colors.white54),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide(color: ClientConfig.primaryColor, width: 1.5),
+              ),
             ),
           ),
         ],
@@ -1803,6 +1932,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    _buildSummaryRow('E-mail', _email.isNotEmpty ? _email : '—'),
                     _buildSummaryRow('Nascimento', birthDateStr),
                     const Divider(color: Colors.white10, height: 24),
                     _buildSummaryRow('Plano', '$planName ($planPriceStr)'),

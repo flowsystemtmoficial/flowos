@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/desktop/velopack_api.dart';
+import '../../../../core/desktop/velopack_update_dialog.dart';
 import '../../../../core/router/flow_navigation.dart';
 import '../../../../core/auth/auth_service.dart';
 import '../../../../core/widgets/flow_header.dart';
@@ -139,6 +141,25 @@ class SettingsScreen extends ConsumerWidget {
           route: '/grillflow/suporte',
           glowColor: primary,
         ),
+        if (velopackSupported)
+          _ModuleInfo(
+            title: 'Atualizações',
+            subtitle: 'Verificar e instalar nova versão',
+            eyebrow: 'WINDOWS',
+            coverPath: 'assets/capas/grillflow/cover_preferencias.jpg',
+            glowColor: primary,
+            onTap: (ctx) async {
+              final ok = await VelopackUpdateDialog.showIfAvailable(ctx);
+              if (!ctx.mounted) return;
+              if (!ok) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Você já está na versão mais recente.'),
+                  ),
+                );
+              }
+            },
+          ),
       ];
     } else {
       modules = [

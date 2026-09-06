@@ -65,12 +65,20 @@ List<MesaModel> buildMesasFromLocal({
 
   final mesasParsed = tables.map((t) {
     final tNum = (t['table_number'] as num).toInt();
+    final itens = itensPorMesa[tNum] ?? const <ItemComanda>[];
+    final totalFromItems = itens.fold<double>(
+      0,
+      (sum, i) => sum + (i.valorUnitario * i.quantidade),
+    );
+    final storedTotal = (t['current_total'] as num?)?.toDouble() ?? 0;
+    // Items are source of truth when present (avoids card vs panel mismatch).
+    final valorAtual = itens.isNotEmpty ? totalFromItems : storedTotal;
     return MesaModel(
       id: tNum,
       numero: tNum,
       status: parseTableStatus(t['status'] as String? ?? 'livre'),
-      valorAtual: (t['current_total'] as num?)?.toDouble() ?? 0,
-      itens: itensPorMesa[tNum] ?? const [],
+      valorAtual: valorAtual,
+      itens: itens,
       horaAbertura: horaAberturaPorMesa[tNum],
       nomeCliente: 'Mesa $tNum',
       garcom: t['waiter_name'] as String?,

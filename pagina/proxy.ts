@@ -15,6 +15,16 @@ export function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  // Rotas globais FGA (não são páginas do evento OPEN)
+  if (
+    pathname === "/baixar" ||
+    pathname.startsWith("/baixar/") ||
+    pathname === "/app-download" ||
+    pathname.startsWith("/app-download/")
+  ) {
+    return NextResponse.next();
+  }
+
   if (pathname === OPEM_PREFIX || pathname.startsWith(`${OPEM_PREFIX}/`)) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(OPEM_PREFIX.length) || "/";

@@ -180,6 +180,24 @@ class _FgaCommandCenterScreenState extends ConsumerState<FgaCommandCenterScreen>
           glowColor: const Color(0xFFFF2A55), // Vermelho Neon/Rosa
           coverPath: 'assets/capas/guardian/marketing_cover.jpg',
         ),
+      if (permissions.hasMarketing)
+        _FgaModuleItem(
+          title: 'Redes Sociais',
+          subtitle: 'Perfis, posts, prompts e métricas',
+          eyebrow: 'CONTEÚDO',
+          route: '/admin/social',
+          glowColor: const Color(0xFFE1306C),
+          coverPath: 'assets/capas/guardian/marketing_cover.jpg',
+        ),
+      if (permissions.hasFullAdmin || permissions.hasMarketing)
+        _FgaModuleItem(
+          title: 'FGA Sites',
+          subtitle: 'Playbook do dia: leads, Zap, PIX e entrega',
+          eyebrow: 'RECEITA LOCAL',
+          route: '/admin/sites',
+          glowColor: const Color(0xFF10B981),
+          coverPath: 'assets/imagens/fga_clients_cover.jpg',
+        ),
     ];
 
     return Scaffold(

@@ -4,9 +4,12 @@
 
 ---
 
-R# 👤 Usuário
-- [user] Gabriel — SeniorvOps & Software Architect (`gabriel@gmail.com`) → `user-preferences.md`
+## 👤 Usuário
+- [user] Gabriel — sócio operador CTO + receita B2B (SaaS/white-label) → `user-preferences.md`
 - [user] Idioma de comunicação padrão: Português (pt-BR) → `user-preferences.md`
+- [user] Modo sócio estratégico alwaysApply; hierarquia caixa > build → `socio-estrategico.md`
+- [project] Alavanca OPEN Itapipoca (patrocínio ~30%, WhatsApp); triagem 2026-09-03 → `socio-estrategico.md`
+- [project] Entrega FitFlow CT anti–Lobo Mau; Fenix `ct_code` 4892 + msgs WhatsApp → `fitflow-ct-delivery.md`
 
 ---
 
@@ -44,10 +47,15 @@ R# 👤 Usuário
 ## ⚠️ Regras Críticas / Feedback do Usuário
 - [feedback] **NUNCA** usar `deploy_vps.sh` para alterações de backend — interfere no IDE. Usar sempre o MCP `fgaos-vps` diretamente → `user-preferences.md`
 
+- [project] GrillFlow Windows auto-update via Velopack (`wl-velopack`, releases em `/downloads/windows/{slug}/`) → `velopack-windows.md`
+
 ---
 
 ## 📎 Arquivos de Origem
 | Arquivo | Conteúdo |
 |---|---|
+| `velopack-windows.md` | Velopack Windows GrillFlow: pack, publish, CI |
 | `user-preferences.md` | Dados do usuário e preferências de fluxo de trabalho |
+| `socio-estrategico.md` | Papel CTO+receita, produtos, OPEN, hierarquia, triagem semanal |
+| `fitflow-ct-delivery.md` | Playbook entrega APK CT + kit WhatsApp Fenix |
 | `tech-decisions.md` | Decisões técnicas, arquitetura e procedimentos operacionais |

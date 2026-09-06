@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/visibility_provider.dart';
-import '../student_invoices_page.dart';
+import '../student_plans_page.dart';
 
 class FinancialCard extends ConsumerWidget {
   final Map<String, dynamic> member;
@@ -19,10 +19,12 @@ class FinancialCard extends ConsumerWidget {
     final paymentStatus = member['paymentStatus'] ?? 'pending';
     final amount = (member['finalAmount'] ?? 0.0).toDouble();
     final dueDay = member['dueDay'] ?? 10;
-    
+    // Sem valor de mensalidade = aluno avulso / sem plano mensal
+    final isDailyOnly = amount <= 0;
+
     final isPaid = paymentStatus == 'paid';
     final isLate = paymentStatus == 'late';
-    
+
     Color statusColor;
     IconData statusIcon;
     String statusText;
@@ -30,7 +32,12 @@ class FinancialCard extends ConsumerWidget {
 
     final hideValues = ref.watch(hideValuesProvider);
 
-    if (isPaid) {
+    if (isDailyOnly) {
+      statusColor = const Color(0xFF00BCD4);
+      statusIcon = Icons.today_rounded;
+      statusText = 'Treinos avulsos';
+      statusSubText = 'Sem mensalidade — pague a diária quando for treinar.';
+    } else if (isPaid) {
       statusColor = Colors.greenAccent;
       statusIcon = Icons.check_circle_outline_rounded;
       statusText = 'Faturas em dia';
@@ -44,7 +51,9 @@ class FinancialCard extends ConsumerWidget {
       statusColor = Colors.orangeAccent;
       statusIcon = Icons.schedule_outlined;
       statusText = 'Mensalidade pendente';
-      statusSubText = hideValues ? 'Valor: R\$ •••• • Vence dia $dueDay' : 'Valor: R\$ ${amount.toStringAsFixed(2)} • Vence dia $dueDay';
+      statusSubText = hideValues
+          ? 'Valor: R\$ •••• • Vence dia $dueDay'
+          : 'Valor: R\$ ${amount.toStringAsFixed(2)} • Vence dia $dueDay';
     }
 
     return ClipRRect(
@@ -132,12 +141,12 @@ class FinancialCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              if (!isPaid) ...[
+              if (isDailyOnly || !isPaid) ...[
                 ElevatedButton(
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (context) => const StudentInvoicesPage(),
+                        builder: (context) => const StudentPlansPage(),
                       ),
                     ).then((_) {
                       onRefresh();
@@ -153,14 +162,17 @@ class FinancialCard extends ConsumerWidget {
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.payment_rounded, size: 20, fontWeight: FontWeight.bold),
-                      SizedBox(width: 10),
+                      Icon(
+                        isDailyOnly ? Icons.pix : Icons.payment_rounded,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
                       Text(
-                        'Pagar Agora',
-                        style: TextStyle(
+                        isDailyOnly ? 'Pagar diária' : 'Pagar Agora',
+                        style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
@@ -178,4 +190,3 @@ class FinancialCard extends ConsumerWidget {
     );
   }
 }
-

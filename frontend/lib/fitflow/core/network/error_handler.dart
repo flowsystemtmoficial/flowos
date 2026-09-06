@@ -1,13 +1,17 @@
 class ErrorHandler {
   static String extractMessage(dynamic error) {
-    final raw = error.toString().replaceAll('Exception: ', '').trim();
-    final jsonMatch = RegExp(
-      r'"errorMessage"\s*:\s*"([^"\\]+)"',
-    ).firstMatch(raw);
-    if (jsonMatch != null) {
-      return jsonMatch.group(1)!.trim();
+    final raw = extractRawMessage(error);
+    if (raw.isNotEmpty && raw != error.toString()) {
+      return getFriendlyMessage(raw);
     }
     return getFriendlyMessage(error);
+  }
+
+  static bool isPlanLimitError(dynamic error) {
+    final lower = extractRawMessage(error).toLowerCase();
+    return lower.contains('limite do plano') ||
+        lower.contains('faça upgrade') ||
+        lower.contains('faca upgrade');
   }
 
   static String getFriendlyMessage(dynamic error) {
@@ -17,6 +21,27 @@ class ErrorHandler {
     }
 
     final lowerError = rawError.toLowerCase();
+
+    if (isPlanLimitError(rawError)) {
+      final students = RegExp(
+        r'até\s+(\d+)\s+alunos',
+        caseSensitive: false,
+      ).firstMatch(rawError);
+      if (students != null) {
+        return 'Seu plano permite até ${students.group(1)} alunos ativos. '
+            'Para cadastrar mais, faça upgrade em Planos e Assinatura.';
+      }
+      final instructors = RegExp(
+        r'até\s+(\d+)\s+instrutores',
+        caseSensitive: false,
+      ).firstMatch(rawError);
+      if (instructors != null) {
+        return 'Seu plano permite até ${instructors.group(1)} instrutores. '
+            'Para cadastrar mais, faça upgrade em Planos e Assinatura.';
+      }
+      return 'Você atingiu o limite do plano atual. '
+          'Faça upgrade em Planos e Assinatura para continuar.';
+    }
 
     if (lowerError.contains('email ou senha incorretos') ||
         lowerError.contains('senha incorreta') ||
@@ -59,10 +84,10 @@ class ErrorHandler {
   static String extractRawMessage(dynamic error) {
     var raw = error.toString().replaceAll('Exception: ', '').trim();
     final jsonMatch = RegExp(
-      r'"errorMessage"\s*:\s*"([^"\\]+)"',
+      r'"errorMessage"\s*:\s*"((?:\\.|[^"\\])*)"',
     ).firstMatch(raw);
     if (jsonMatch != null) {
-      raw = jsonMatch.group(1)!.trim();
+      return jsonMatch.group(1)!.replaceAll(r'\"', '"').trim();
     }
     return raw;
   }

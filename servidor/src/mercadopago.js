@@ -3,6 +3,7 @@ import { pool } from './db.js';
 import { fitflowPool } from './db_fitflow.js';
 import { processFitflowInvoicePaid } from './fitflow_fga_billing_helpers.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from './fitflow_billing_helpers.js';
+import { notifyAdminsPaymentPaid } from './fitflow_notifications.js';
 // Importa helper de geração automática de faturas
 import { generateNextMonthlyInvoice } from './billing_helpers.js';
 
@@ -281,6 +282,19 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
         );
         console.log(`[MercadoPago Webhook] Pagamento do aluno ${invoice.member_id} marcado como pago (Fatura: ${invoice.id})`);
       }
+
+      const memberRes = await fitflowPool.query(
+        'SELECT name FROM members WHERE id = $1 LIMIT 1',
+        [invoice.member_id]
+      );
+      notifyAdminsPaymentPaid({
+        organizationId: invoice.organization_id,
+        paymentId: invoice.id,
+        memberName: memberRes.rows[0]?.name,
+        amountCents: invoice.expected_amount || invoice.paid_amount || 0,
+        paymentType: invoice.type || 'monthly',
+        paymentMethod: 'pix',
+      }).catch((err) => console.error('[FitFlow Notif] PIX pago (webhook):', err.message));
     } else if (status === 'cancelled' || status === 'rejected') {
       await fitflowPool.query(
         "UPDATE payments SET status = 'cancelled', updated_at = NOW() WHERE id = $1",

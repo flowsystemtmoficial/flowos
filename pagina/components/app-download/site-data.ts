@@ -5,7 +5,10 @@ export const DESCRIPTION =
 export const APP_NAME = "JOHNTOP TEAM";
 export const APP_TAGLINE = "Centro de Treinamento de Artes Marciais";
 export const FEATURED_APP_SLUG = "ctjhowntopteam";
-export const MANIFEST_URL = "/downloads/manifest.json";
+/** Fonte única: VPS (upload HTTPS atualiza aqui). Fallback local só em dev. */
+export const MANIFEST_URL =
+  process.env.NEXT_PUBLIC_APK_MANIFEST_URL ||
+  "https://api.fgaos.com.br/downloads/manifest.json";
 
 /** Cores da organização — paleta só dourado/amarelo (sem azul) */
 export const brand = {

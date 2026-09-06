@@ -4,8 +4,10 @@
 # 🚀 FGA OS - CLI de Inicialização Rápida
 # ==========================================
 
-cd "$(dirname "$0")"
-ROOT_DIR="$(pwd)"
+# Resolve a raiz do repo mesmo quando chamado via symlink (~/.local/bin/fgaos)
+ROOT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+cd "$ROOT_DIR"
+FGAOS_INVOKED_AS="$(basename "$0")"
 RESTART_CMD=""
 
 if [ -s "$HOME/.nvm/nvm.sh" ]; then
@@ -31,6 +33,8 @@ source "${ROOT_DIR}/scripts/lib/cleanup.sh"
 source "${ROOT_DIR}/scripts/lib/flutter.sh"
 # shellcheck source=scripts/lib/apk_downloads.sh
 source "${ROOT_DIR}/scripts/lib/apk_downloads.sh"
+# shellcheck source=scripts/lib/velopack.sh
+source "${ROOT_DIR}/scripts/lib/velopack.sh"
 # shellcheck source=scripts/lib/vercel.sh
 source "${ROOT_DIR}/scripts/lib/vercel.sh"
 # shellcheck source=scripts/lib/fitflow.sh
@@ -48,8 +52,9 @@ if [ $# -gt 0 ]; then
   parse_cli_args "$@"
   if [ -n "$CLI_MODULE" ]; then
     run_cli_mode
+    cli_exit=$?
     handle_post_run_menu
-    exit 0
+    exit "$cli_exit"
   fi
 fi
 

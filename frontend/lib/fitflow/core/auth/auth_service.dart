@@ -205,7 +205,7 @@ class AuthService {
   Future<String> register({
     required String name,
     required String phone,
-    required String email,
+    String? email,
     String? birthDate,
     required String password,
     String? ctCode,
@@ -220,9 +220,11 @@ class AuthService {
     final Map<String, dynamic> args = {
       'name': name,
       'phone': phone,
-      'email': email,
       'password': password,
     };
+    if (email != null && email.trim().isNotEmpty) {
+      args['email'] = email.trim();
+    }
     if (birthDate != null) args['birthDate'] = birthDate;
     if (ctCode != null) args['ctCode'] = ctCode;
     if (subdomain != null) args['subdomain'] = subdomain;
@@ -278,16 +280,40 @@ class AuthService {
     required String birthDate,
     required String planId,
     required List<String> categoryIds,
+    String? email,
   }) async {
     final token = await getToken();
     if (token == null) throw Exception('Token de autenticação não encontrado.');
 
-    await client.mutation('students:completeStudentOnboarding', {
+    final args = <String, dynamic>{
       'token': token,
       'birthDate': birthDate,
       'planId': planId,
       'categoryIds': categoryIds,
+    };
+    if (email != null && email.trim().isNotEmpty) {
+      args['email'] = email.trim();
+    }
+
+    await client.mutation('students:completeStudentOnboarding', args);
+  }
+
+  /// Atualiza o e-mail do aluno (usado no onboarding quando o cadastro foi só com telefone).
+  Future<String?> updateMyEmail(String email) async {
+    final token = await getToken();
+    if (token == null) throw Exception('Token de autenticação não encontrado.');
+
+    final result = await client.mutation('students:updateMyEmail', {
+      'token': token,
+      'email': email.trim(),
     });
+    final newToken = result is Map ? result['token']?.toString() : null;
+    if (newToken != null && newToken.isNotEmpty) {
+      client.setToken(newToken);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, newToken);
+    }
+    return newToken;
   }
 
   /// Bypasses the student onboarding if they are pre-registered.

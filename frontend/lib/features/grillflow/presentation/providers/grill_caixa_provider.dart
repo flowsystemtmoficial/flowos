@@ -20,15 +20,49 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
   @override
   Future<CaixaModel?> build() async {
     ref.watch(grillOfflineOrgBootstrapProvider);
-    final orgSlug = await ref.watch(grillOrgSlugProvider.future);
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
     if (orgSlug == null) return null;
 
-    _timer ??= Timer.periodic(const Duration(seconds: 5), (_) {
-      ref.invalidateSelf();
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshQuiet());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _timer = null;
     });
-    ref.onDispose(() => _timer?.cancel());
 
+    return _load(orgSlug);
+  }
+
+  Future<void> _refreshQuiet() async {
+    final orgSlug = await ref.read(grillOrgSlugProvider.future);
+    if (orgSlug == null) return;
+    try {
+      state = AsyncData(await _load(orgSlug));
+    } catch (_) {}
+  }
+
+  Future<CaixaModel?> _load(String orgSlug) async {
     final db = await ref.read(grillLocalDatabaseProvider.future);
+    final isOnline = ref.read(grillConnectivityServiceProvider).isOnline;
+
+    if (isOnline) {
+      try {
+        final convex = ref.read(convexClientProvider);
+        final result = await convex.query('grill:getCaixa', <String, dynamic>{});
+        if (result != null) {
+          final map = Map<String, dynamic>.from(result as Map);
+          await db.upsertCaixa(orgSlug, map);
+          return CaixaModel.fromJson(map);
+        }
+        final pending = await db.pendingOutbox(orgSlug);
+        final opening = pending.any((row) => row['path'] == 'grill:abrirCaixa');
+        if (!opening) {
+          await db.upsertCaixa(orgSlug, null);
+          return null;
+        }
+      } catch (_) {}
+    }
+
     final row = await db.getOpenCaixa(orgSlug);
     if (row == null) return null;
     return CaixaModel.fromJson(_mapCaixaRow(row));
@@ -106,8 +140,8 @@ class GrillCaixaNotifier extends AutoDisposeAsyncNotifier<CaixaModel?> {
 
 final grillCaixaMovementsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   ref.watch(grillOfflineOrgBootstrapProvider);
-  final isOnline = ref.watch(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
-  final orgSlug = await ref.watch(grillOrgSlugProvider.future);
+  final isOnline = ref.read(grillConnectivityServiceProvider).isOnline;
+  final orgSlug = await ref.read(grillOrgSlugProvider.future);
   if (orgSlug == null) return [];
 
   if (!isOnline) {
@@ -126,8 +160,8 @@ final grillCaixaMovementsProvider = FutureProvider<List<Map<String, dynamic>>>((
 
 final grillCaixaHistoryProvider = FutureProvider<List<CaixaModel>>((ref) async {
   ref.watch(grillOfflineOrgBootstrapProvider);
-  final isOnline = ref.watch(grillIsOnlineProvider).maybeWhen(data: (v) => v, orElse: () => true);
-  final orgSlug = await ref.watch(grillOrgSlugProvider.future);
+  final isOnline = ref.read(grillConnectivityServiceProvider).isOnline;
+  final orgSlug = await ref.read(grillOrgSlugProvider.future);
   if (orgSlug == null) return [];
 
   if (!isOnline) {

@@ -116,13 +116,12 @@ class GrillSyncEngine {
   }
 
   Future<void> _pullRemote(String orgSlug) async {
-    final state = await db.getSyncState(orgSlug, deviceId);
-    final since = state?['last_pull_at'] as String?;
+    // Full pull always: incremental `since` skipped table updates across
+    // devices (card total stale while comanda items refreshed).
     dynamic result;
     try {
       result = await convex.query('grill:sync:pull', {
         'deviceId': deviceId,
-        if (since != null) 'since': since,
       });
     } catch (_) {
       await _pullLegacy(orgSlug);
@@ -142,21 +141,18 @@ class GrillSyncEngine {
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
 
-    if (tables.isNotEmpty) await db.replaceTablesFromServer(orgSlug, tables);
+    await db.replaceTablesFromServer(orgSlug, tables);
     if (map.containsKey('orders')) {
       final orders = (map['orders'] as List<dynamic>? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
       await db.replaceOrdersFromServer(orgSlug, orders);
+    } else {
+      await db.replaceOrdersFromServer(orgSlug, const []);
     }
-    if (comandas.isNotEmpty) await db.replaceComandasFromServer(orgSlug, comandas);
+    await db.replaceComandasFromServer(orgSlug, comandas);
 
-    if (map['caixa'] != null) {
-      await db.upsertCaixa(
-        orgSlug,
-        Map<String, dynamic>.from(map['caixa'] as Map),
-      );
-    }
+    await _applyPulledCaixa(orgSlug, map['caixa']);
     if (map['menu'] != null) {
       await db.setCache(orgSlug, 'menu', map['menu']);
     }
@@ -199,6 +195,18 @@ class GrillSyncEngine {
     );
   }
 
+  Future<void> _applyPulledCaixa(String orgSlug, dynamic caixaRaw) async {
+    final pending = await db.pendingOutbox(orgSlug);
+    final opening = pending.any((row) => row['path'] == 'grill:abrirCaixa');
+    if (caixaRaw != null) {
+      await db.upsertCaixa(orgSlug, Map<String, dynamic>.from(caixaRaw as Map));
+      return;
+    }
+    if (!opening) {
+      await db.upsertCaixa(orgSlug, null);
+    }
+  }
+
   Future<void> _pullLegacy(String orgSlug) async {
     final tablesResult =
         await convex.query('grill:getTables', <String, dynamic>{});
@@ -215,9 +223,7 @@ class GrillSyncEngine {
 
     if (tables.isNotEmpty) await db.replaceTablesFromServer(orgSlug, tables);
     await db.replaceOrdersFromServer(orgSlug, orders);
-    if (caixaResult != null) {
-      await db.upsertCaixa(orgSlug, Map<String, dynamic>.from(caixaResult as Map));
-    }
+    await _applyPulledCaixa(orgSlug, caixaResult);
 
     try {
       final menu = await convex.query('grill:getMenuItems', <String, dynamic>{});

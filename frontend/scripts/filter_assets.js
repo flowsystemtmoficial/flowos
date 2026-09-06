@@ -3,6 +3,7 @@ const path = require('path');
 
 const PUBSPEC_PATH = path.join(__dirname, '..', 'pubspec.yaml');
 const BACKUP_PATH = path.join(__dirname, '..', 'pubspec.yaml.bak');
+const ASSETS_ROOT = path.join(__dirname, '..', 'assets');
 
 const flavor = process.argv[2];
 
@@ -11,7 +12,6 @@ if (!flavor) {
   process.exit(1);
 }
 
-// Se o comando for 'restore', apenas restaura o backup e sai
 if (flavor === 'restore') {
   if (fs.existsSync(BACKUP_PATH)) {
     fs.copyFileSync(BACKUP_PATH, PUBSPEC_PATH);
@@ -28,7 +28,6 @@ if (!fs.existsSync(PUBSPEC_PATH)) {
   process.exit(1);
 }
 
-// Cria backup do pubspec.yaml se ainda não existir
 if (!fs.existsSync(BACKUP_PATH)) {
   fs.copyFileSync(PUBSPEC_PATH, BACKUP_PATH);
   console.log('Backup do pubspec.yaml criado.');
@@ -36,23 +35,19 @@ if (!fs.existsSync(BACKUP_PATH)) {
 
 const pubspecContent = fs.readFileSync(PUBSPEC_PATH, 'utf8');
 const lines = pubspecContent.split('\n');
-
-let inAssetsSection = false;
 const filteredLines = [];
+let inAssetsSection = false;
 
-// Regras de inclusão por flavor
 const commonPatterns = ['fonts/', 'icons/', 'suporte/'];
 
 const flavorPatterns = {
-  // Sentinela GPS
   tracker: [
     'logos/sentinelagps/',
     'capas/guardian/',
     'capas/guardiantracker/',
     'MOTOS/',
-    'abertura-sentinelaGPS.mp4'
+    'abertura-sentinelaGPS.mp4',
   ],
-  // BarberFlow / Agenda OS
   barberflow: [
     'logos/agendaos/',
     'capas/barberflow/',
@@ -60,23 +55,33 @@ const flavorPatterns = {
     'cortes/',
     'abertura-agendaOS.mp4',
     'flowos_login.mp4',
-    'video_login.mp4'
+    'video_login.mp4',
+    'images/',
   ],
-  // GrillFlow
   grillflow: [
     'capas/grillflow/',
-    'grillflow_login.mp4'
+    'grillflow/biblioteca/',
+    'cardapio/',
+    'grillflow_login.mp4',
+    'images/',
   ],
-  // FGA OS Admin
   admin: [
     'logos/FGA OS/',
-    'imagens/'
+    'imagens/',
+    'capas/',
+    'patrocinios.png',
+    'planoseassinatura.png',
+    'preferenciasapp.png',
+    'mercadopago.png',
   ],
-  // FitFlow (web: sem vídeos de outros apps; capas/ ampla é expandida abaixo)
   fitflow: [
     'capas/fitflow/',
-    'images/'
-  ]
+    'images/',
+    'patrocinios.png',
+    'preferenciasapp.png',
+    'planoseassinatura.png',
+    'mercadopago.png',
+  ],
 };
 
 const FITFLOW_EXCLUDED_CAPAS_DIRS = new Set([
@@ -87,43 +92,55 @@ const FITFLOW_EXCLUDED_CAPAS_DIRS = new Set([
   'grillflow',
 ]);
 
-function expandFitflowCapasAssets() {
-  const capasDir = path.join(__dirname, '..', 'assets', 'capas');
-  const lines = [];
-
-  if (!fs.existsSync(capasDir)) {
-    return lines;
-  }
-
-  for (const entry of fs.readdirSync(capasDir)) {
-    if (FITFLOW_EXCLUDED_CAPAS_DIRS.has(entry)) {
-      continue;
-    }
-
-    const fullPath = path.join(capasDir, entry);
-    const stat = fs.statSync(fullPath);
-
-    if (stat.isFile()) {
-      lines.push(`    - assets/capas/${entry}`);
-    }
-  }
-
-  return lines;
+function yamlAssetLine(relPath) {
+  return relPath.includes(' ') || /[^a-zA-Z0-9_./-]/.test(relPath)
+    ? `    - "${relPath}"`
+    : `    - ${relPath}`;
 }
 
-// Aliases para compatibilidade de nomes
+function expandDirFiles(relDir, { excludeSuffixes = [] } = {}) {
+  const abs = path.join(__dirname, '..', relDir);
+  const out = [];
+  if (!fs.existsSync(abs)) return out;
+
+  for (const entry of fs.readdirSync(abs)) {
+    if (excludeSuffixes.some((s) => entry.endsWith(s))) continue;
+    const full = path.join(abs, entry);
+    if (!fs.statSync(full).isFile()) continue;
+    out.push(yamlAssetLine(`${relDir.replace(/\\/g, '/')}/${entry}`));
+  }
+  return out;
+}
+
+function expandFitflowCapasAssets() {
+  const capasDir = path.join(ASSETS_ROOT, 'capas');
+  const out = [];
+  if (!fs.existsSync(capasDir)) return out;
+
+  for (const entry of fs.readdirSync(capasDir)) {
+    if (FITFLOW_EXCLUDED_CAPAS_DIRS.has(entry)) continue;
+    const full = path.join(capasDir, entry);
+    const stat = fs.statSync(full);
+    if (stat.isFile()) {
+      out.push(yamlAssetLine(`assets/capas/${entry}`));
+    } else if (stat.isDirectory() && entry === 'fitflow') {
+      out.push('    - assets/capas/fitflow/');
+    }
+  }
+  return out;
+}
+
 let activeFlavor = flavor.toLowerCase();
 if (activeFlavor === 'barber' || activeFlavor === 'barberflow') {
   activeFlavor = 'barberflow';
 } else if (activeFlavor === 'tracker' || activeFlavor === 'sentinelagps' || activeFlavor === 'sentinela') {
   activeFlavor = 'tracker';
-} else if (activeFlavor === 'admin' || activeFlavor === 'flowos-admin') {
+} else if (activeFlavor === 'admin' || activeFlavor === 'flowos-admin' || activeFlavor === 'fgaos') {
   activeFlavor = 'admin';
 }
 
 const patterns = flavorPatterns[activeFlavor] || [];
-
-if (patterns.length === 0 && activeFlavor !== 'restore') {
+if (patterns.length === 0) {
   console.warn(`Aviso: flavor '${flavor}' desconhecido. Usando padrões comuns apenas.`);
 }
 
@@ -132,43 +149,55 @@ console.log('Padrões ativos:', [...commonPatterns, ...patterns]);
 
 for (let i = 0; i < lines.length; i++) {
   const line = lines[i];
-  
-  // Detecta se entramos na seção flutter: assets:
+
   if (line.trim() === 'assets:') {
     inAssetsSection = true;
     filteredLines.push(line);
     continue;
   }
-  
-  // Se sairmos da seção de assets (uma linha com menor endentação que não seja item de lista)
-  if (inAssetsSection && line.length > 0 && !line.startsWith('    -') && !line.startsWith('  assets:') && line.trim().length > 0 && !line.startsWith(' ')) {
+
+  if (
+    inAssetsSection &&
+    line.length > 0 &&
+    !line.startsWith('    -') &&
+    !line.startsWith('  assets:') &&
+    line.trim().length > 0 &&
+    !line.startsWith(' ')
+  ) {
     inAssetsSection = false;
   }
-  
+
   if (inAssetsSection && line.trim().startsWith('-')) {
-    // É uma linha de asset. Vamos verificar se deve ser mantida.
     const assetPath = line.replace(/^\s*-\s*["']?/, '').replace(/["']?\s*$/, '');
-    
-    // Verifica se bate com algum padrão comum ou padrão do flavor
-    const isCommon = commonPatterns.some(p => assetPath.includes(p));
-    const isFlavorSpecific = patterns.some(p => assetPath.includes(p));
-    
-    // Se o flavor for fitflow e o padrão for 'capas/', precisamos garantir que NÃO inclua capas de outros flavors
-    // como capas/guardian, capas/barberflow, capas/grillflow etc.
+    const isCommon = commonPatterns.some((p) => assetPath.includes(p));
+    const isFlavorSpecific = patterns.some((p) => assetPath.includes(p));
     let shouldKeep = isCommon || isFlavorSpecific;
-    
-    if (activeFlavor === 'fitflow' && assetPath.includes('capas/')) {
-      const otherFlavorsCapas = ['capas/guardian/', 'capas/guardiantracker/', 'capas/barberflow/', 'capas/tattooflow/', 'capas/grillflow/'];
-      const isOtherFlavorCapa = otherFlavorsCapas.some(p => assetPath.includes(p));
-      if (assetPath === 'assets/capas/' || assetPath === 'assets/capas') {
-        shouldKeep = false;
-        for (const expandedLine of expandFitflowCapasAssets()) {
-          filteredLines.push(expandedLine);
-          console.log(`  [Mantido] ${expandedLine.trim().replace(/^- /, '')}`);
-        }
-        continue;
+
+    if (activeFlavor === 'fitflow' && (assetPath === 'assets/capas/' || assetPath === 'assets/capas')) {
+      for (const expandedLine of expandFitflowCapasAssets()) {
+        filteredLines.push(expandedLine);
+        console.log(`  [Mantido] ${expandedLine.trim().replace(/^-\s*/, '')}`);
       }
-      if (isOtherFlavorCapa) {
+      continue;
+    }
+
+    if (activeFlavor === 'fitflow' && (assetPath === 'assets/images/' || assetPath === 'assets/images')) {
+      for (const expandedLine of expandDirFiles('assets/images', { excludeSuffixes: ['.backup'] })) {
+        filteredLines.push(expandedLine);
+        console.log(`  [Mantido] ${expandedLine.trim().replace(/^-\s*/, '')}`);
+      }
+      continue;
+    }
+
+    if (activeFlavor === 'fitflow' && assetPath.includes('capas/')) {
+      const otherFlavorsCapas = [
+        'capas/guardian/',
+        'capas/guardiantracker/',
+        'capas/barberflow/',
+        'capas/tattooflow/',
+        'capas/grillflow/',
+      ];
+      if (otherFlavorsCapas.some((p) => assetPath.includes(p))) {
         shouldKeep = false;
       }
     }

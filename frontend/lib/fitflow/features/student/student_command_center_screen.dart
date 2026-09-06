@@ -260,10 +260,10 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
           coverPath: 'assets/capas/Loja.png',
         ),
       _ModuleItem(
-        title: 'Minhas Faturas',
-        subtitle: 'Histórico de pagamentos, mensalidades e faturas',
+        title: 'Meus Planos',
+        subtitle: 'Trocar plano, PIX, liberação e histórico de faturas',
         eyebrow: 'FINANCEIRO',
-        route: '/aluno/perfil/faturas',
+        route: '/aluno/perfil/planos',
         glowColor: ClientConfig.primaryColor,
         coverPath: 'assets/capas/faturas.png',
       ),
@@ -414,6 +414,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                     return TouchScaleEffect(
                       onTap: () {
                         if (mod.route.startsWith('/aluno/painel/') ||
+                            mod.route == '/aluno/perfil/planos' ||
                             mod.route == '/aluno/perfil/faturas') {
                           context.push(mod.route);
                         } else {
@@ -478,6 +479,7 @@ class _StudentCommandCenterScreenState extends ConsumerState<StudentCommandCente
                                     child: InkWell(
                                       onTap: () {
                                         if (mod.route.startsWith('/aluno/painel/') ||
+                                            mod.route == '/aluno/perfil/planos' ||
                                             mod.route == '/aluno/perfil/faturas') {
                                           context.push(mod.route);
                                         } else {

@@ -217,6 +217,10 @@ final convexClientProvider = Provider<ConvexClient>((ref) {
 
 /// Provider para controlar qual banco de dados o Admin está olhando
 final convexUrlProvider = StateProvider<String>((ref) {
+  const definedServer = String.fromEnvironment('SERVER_URL', defaultValue: '');
+  final wlServer = _normalizeWhiteLabelServerUrl(definedServer);
+  if (wlServer != null) return wlServer;
+
   if (kIsWeb) {
     // Se estiver rodando em produção/Vercel (não localhost), usamos URL relativa
     // para passar pelo proxy de rewrite da Vercel e evitar Mixed Content.
@@ -229,3 +233,15 @@ final convexUrlProvider = StateProvider<String>((ref) {
   }
   return kDebugMode ? "http://10.0.2.2:4000" : "https://api.fgaos.com.br";
 });
+
+String? _normalizeWhiteLabelServerUrl(String raw) {
+  var url = raw.trim().replaceAll(RegExp(r'/$'), '');
+  if (url.isEmpty) return null;
+  if (url.contains('167.172.136.42')) {
+    return 'https://api.fgaos.com.br';
+  }
+  if (url.startsWith('http://api.fgaos.com.br')) {
+    return url.replaceFirst('http://', 'https://');
+  }
+  return url;
+}

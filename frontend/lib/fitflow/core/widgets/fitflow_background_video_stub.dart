@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 /// Vídeo de fundo (login/splash) em plataformas nativas.
@@ -88,7 +89,23 @@ class _FitflowBackgroundVideoState extends State<FitflowBackgroundVideo> {
     }
   }
 
+  Future<bool> _assetExists(String path) async {
+    try {
+      await rootBundle.load(path);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _loadAssetFallback() async {
+    if (!await _assetExists(widget.assetPath)) {
+      debugPrint(
+        'FitflowBackgroundVideo: asset ${widget.assetPath} ausente — mantém fundo estático.',
+      );
+      if (mounted) setState(() => _controller = null);
+      return;
+    }
     final controller = VideoPlayerController.asset(widget.assetPath);
     _controller = controller;
     _activeSource = widget.assetPath;

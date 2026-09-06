@@ -126,6 +126,9 @@ import '../../features/marketing/presentation/fga_marketing_screen.dart';
 import '../../features/marketing/presentation/fga_marketing_images_screen.dart';
 import '../../features/leads/presentation/fga_leads_screen.dart';
 import '../../features/leads/presentation/fga_leads_search_screen.dart';
+import '../../features/social/presentation/fga_social_profiles_screen.dart';
+import '../../features/social/presentation/fga_social_profile_detail_screen.dart';
+import '../../features/sites/presentation/fga_sites_playbook_screen.dart';
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
 
@@ -568,9 +571,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'grill_pdv',
             pageBuilder: (context, state) {
               final tab = state.uri.queryParameters['tab'];
-              final initialSection = tab == 'comandas'
-                  ? GrillMesasSection.comandas
-                  : GrillMesasSection.mapa;
+              final initialSection = switch (tab) {
+                'comandas' => GrillMesasSection.comandas,
+                'historico' => GrillMesasSection.historico,
+                _ => GrillMesasSection.mapa,
+              };
               return buildGrillPage(
                 state: state,
                 child: GrillCashierDashboard(initialSection: initialSection),
@@ -623,7 +628,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'grill_report_detail',
             pageBuilder: (context, state) {
               final type = state.pathParameters['type']!;
-              final title = state.extra as String? ?? 'Relatório';
+              final title = state.uri.queryParameters['title'] ??
+                  state.extra as String? ??
+                  'Relatório';
               return buildGrillPage(
                 state: state,
                 child: GrillReportDetailScreen(reportType: type, title: title),
@@ -1232,6 +1239,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/marketing',
             name: 'admin_marketing',
             builder: (context, state) => const FgaMarketingScreen(),
+          ),
+          GoRoute(
+            path: '/admin/social',
+            name: 'admin_social',
+            builder: (context, state) => const FgaSocialProfilesScreen(),
+          ),
+          GoRoute(
+            path: '/admin/sites',
+            name: 'admin_sites',
+            builder: (context, state) => const FgaSitesPlaybookScreen(),
+          ),
+          GoRoute(
+            path: '/admin/social/:profileId',
+            name: 'admin_social_profile',
+            builder: (context, state) {
+              final profileId = state.pathParameters['profileId'] ?? '';
+              return FgaSocialProfileDetailScreen(profileId: profileId);
+            },
           ),
           GoRoute(
             path: '/admin/marketing/images',

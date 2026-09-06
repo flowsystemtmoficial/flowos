@@ -19,6 +19,7 @@ class _AssistedSaleBottomSheetState extends ConsumerState<AssistedSaleBottomShee
   String? _error;
   List<dynamic> _students = [];
   List<dynamic> _products = [];
+  bool _mpConfigured = false;
   
   String _searchQuery = '';
   Map<String, dynamic>? _selectedStudent;
@@ -49,12 +50,15 @@ class _AssistedSaleBottomSheetState extends ConsumerState<AssistedSaleBottomShee
       final results = await Future.wait([
         client.query('members:listAllActiveStudents', {'token': token}),
         client.query('store:listAdminProducts', {'token': token}),
+        client.query('cts:getMercadoPagoStatus', {'token': token}),
       ]);
 
       if (mounted) {
+        final mpStatus = results[2];
         setState(() {
           _students = results[0] ?? [];
           _products = results[1] ?? [];
+          _mpConfigured = mpStatus is Map && mpStatus['configured'] == true;
           _isLoading = false;
         });
       }
@@ -79,6 +83,14 @@ class _AssistedSaleBottomSheetState extends ConsumerState<AssistedSaleBottomShee
 
   Future<void> _submitOrder() async {
     if (_selectedStudent == null || _selectedProduct == null) return;
+
+    if (!_mpConfigured) {
+      _showSnackBar(
+        'Conecte o Mercado Pago em Integrações antes de gerar PIX da loja.',
+        isError: true,
+      );
+      return;
+    }
     
     // Validar estoque no front
     final stock = _selectedProduct!['stockQty'] as num?;

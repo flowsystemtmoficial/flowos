@@ -164,11 +164,28 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
   Widget _buildNotificationItem(dynamic notification, int index) {
     final title = notification['title'] ?? 'Sem título';
     final body = notification['message'] ?? '';
+    final type = notification['type']?.toString() ?? '';
     final createdAt = notification['_creationTime'] != null 
         ? DateTime.fromMillisecondsSinceEpoch(notification['_creationTime'].toInt())
         : DateTime.now();
     final timeStr = DateFormat('dd/MM HH:mm').format(createdAt);
     final isRead = notification['status'] == 'read';
+    final iconData = switch (type) {
+      'billing_late' => Icons.warning_amber_rounded,
+      'billing_pending' => Icons.payments_outlined,
+      'admin_new_student' => Icons.person_add_alt_1_rounded,
+      'admin_payment_paid' => Icons.pix_rounded,
+      'admin_billing_digest' => Icons.insights_rounded,
+      _ => isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
+    };
+    final iconColor = switch (type) {
+      'billing_late' => Colors.redAccent,
+      'billing_pending' => const Color(0xFFFF9100),
+      'admin_new_student' => ClientConfig.primaryColor,
+      'admin_payment_paid' => const Color(0xFF00E676),
+      'admin_billing_digest' => const Color(0xFFFF9100),
+      _ => isRead ? Colors.white54 : ClientConfig.primaryColor,
+    };
 
     return AnimatedBuilder(
       animation: _animationController,
@@ -215,12 +232,12 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> with Sing
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isRead ? Colors.white.withValues(alpha: 0.05) : ClientConfig.primaryColor.withValues(alpha: 0.15),
+                        color: iconColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
-                        isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
-                        color: isRead ? Colors.white54 : ClientConfig.primaryColor,
+                        iconData,
+                        color: iconColor,
                         size: 22,
                       ),
                     ),

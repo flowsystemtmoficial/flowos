@@ -119,6 +119,13 @@ SERVER_URL=$(read_config "server_url")
 if [ -n "$FLOWOS_SERVER_URL" ]; then
   SERVER_URL="$FLOWOS_SERVER_URL"
 fi
+# Chrome/APK devem falar com o domínio HTTPS, não com o IP:4000 do fetch de config.
+if [[ "$SERVER_URL" == *"167.172.136.42"* ]]; then
+  SERVER_URL="https://api.fgaos.com.br"
+fi
+if [[ "$SERVER_URL" == http://api.fgaos.com.br* ]]; then
+  SERVER_URL="https://api.fgaos.com.br"
+fi
 VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
 LOGIN_VIDEO_URL_ORIGINAL=$(read_config "login_video_url")
@@ -149,6 +156,14 @@ if [ -z "$SECONDARY_COLOR" ]; then
   case "$WL_ECOSYSTEM" in
     grillflow) SECONDARY_COLOR="FFB300" ;;
     *) SECONDARY_COLOR="0B0C10" ;;
+  esac
+fi
+if [ -z "$APP_NAME" ]; then
+  case "$WL_ECOSYSTEM" in
+    grillflow) APP_NAME="GrillFlow" ;;
+    barberflow) APP_NAME="Agenda OS" ;;
+    fitflow) APP_NAME="FitFlow" ;;
+    *) APP_NAME="FlowOS" ;;
   esac
 fi
 
@@ -225,8 +240,101 @@ LAUNCHER_YAML_BACKUP="${LAUNCHER_ICONS_YAML}.whitelabel.backup"
 HAS_CUSTOM_FIREBASE=false
 TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
 HAS_CUSTOM_FLAVOR_RES=false
+HAS_DESKTOP_BRANDING=false
+DESKTOP_BINARY_NAME="flow_os"
+WIN_MAIN_CPP="windows/runner/main.cpp"
+WIN_RUNNER_RC="windows/runner/Runner.rc"
+WIN_CMAKE="windows/CMakeLists.txt"
+LINUX_APP_CC="linux/runner/my_application.cc"
+LINUX_CMAKE="linux/CMakeLists.txt"
+
+sanitize_binary_name() {
+  local raw="${1:-flow_os}"
+  local cleaned
+  cleaned=$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_]/_/g' | sed 's/__*/_/g' | sed 's/^_//;s/_$//')
+  if [ -z "$cleaned" ]; then
+    echo "flow_os"
+  else
+    echo "$cleaned"
+  fi
+}
+
+backup_desktop_file() {
+  local file="$1"
+  if [ -f "$file" ] && [ ! -f "${file}.whitelabel.backup" ]; then
+    cp "$file" "${file}.whitelabel.backup"
+  fi
+}
+
+restore_desktop_file() {
+  local file="$1"
+  if [ -f "${file}.whitelabel.backup" ]; then
+    mv "${file}.whitelabel.backup" "$file"
+  fi
+}
+
+apply_desktop_branding() {
+  local display_name="$1"
+  local binary_name="$2"
+  local package_id="$3"
+
+  echo "🖥️  Branding desktop: $display_name ($binary_name.exe)"
+
+  backup_desktop_file "$WIN_MAIN_CPP"
+  backup_desktop_file "$WIN_RUNNER_RC"
+  backup_desktop_file "$WIN_CMAKE"
+  backup_desktop_file "$LINUX_APP_CC"
+  backup_desktop_file "$LINUX_CMAKE"
+  HAS_DESKTOP_BRANDING=true
+  DESKTOP_BINARY_NAME="$binary_name"
+
+  node -e '
+    const fs = require("fs");
+    const displayName = process.argv[1];
+    const binaryName = process.argv[2];
+    const packageId = process.argv[3];
+
+    const patch = (file, pairs) => {
+      if (!fs.existsSync(file)) return;
+      let content = fs.readFileSync(file, "utf8");
+      for (const [from, to] of pairs) content = content.split(from).join(to);
+      fs.writeFileSync(file, content);
+    };
+
+    patch("windows/runner/main.cpp", [
+      ["L\"flow_os\"", `L"${displayName.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}"`],
+    ]);
+
+    patch("windows/runner/Runner.rc", [
+      ["VALUE \"FileDescription\", \"flow_os\"", `VALUE "FileDescription", "${displayName}"`],
+      ["VALUE \"InternalName\", \"flow_os\"", `VALUE "InternalName", "${binaryName}"`],
+      ["VALUE \"OriginalFilename\", \"flow_os.exe\"", `VALUE "OriginalFilename", "${binaryName}.exe"`],
+      ["VALUE \"ProductName\", \"flow_os\"", `VALUE "ProductName", "${displayName}"`],
+    ]);
+
+    patch("windows/CMakeLists.txt", [
+      ["project(flow_os LANGUAGES CXX)", `project(${binaryName} LANGUAGES CXX)`],
+      ["set(BINARY_NAME \"flow_os\")", `set(BINARY_NAME "${binaryName}")`],
+    ]);
+
+    patch("linux/runner/my_application.cc", [
+      ["gtk_header_bar_set_title(header_bar, \"flow_os\")", `gtk_header_bar_set_title(header_bar, "${displayName.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}")`],
+      ["gtk_window_set_title(window, \"flow_os\")", `gtk_window_set_title(window, "${displayName.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}")`],
+    ]);
+
+    patch("linux/CMakeLists.txt", [
+      ["set(BINARY_NAME \"flow_os\")", `set(BINARY_NAME "${binaryName}")`],
+      ["set(APPLICATION_ID \"com.example.flow_os\")", `set(APPLICATION_ID "${packageId}")`],
+    ]);
+  ' "$display_name" "$binary_name" "$package_id"
+}
 
 restore_whitelabel_artifacts() {
+  if [ "${FILTER_ASSETS_APPLIED:-false}" = true ]; then
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    FILTER_ASSETS_APPLIED=false
+  fi
+
   if [ "$HAS_CUSTOM_FLAVOR_RES" = true ] && [ -d "$FLAVOR_RES_BACKUP" ]; then
     echo "↩️ Restaurando recursos Android do flavor $FLAVOR..."
     rm -rf "$FLAVOR_RES_DIR"
@@ -252,6 +360,17 @@ restore_whitelabel_artifacts() {
   if [ -f "$LOGIN_VIDEO_BACKUP" ]; then
     mv "$LOGIN_VIDEO_BACKUP" "$LOGIN_VIDEO_PATH"
   fi
+
+  if [ "$HAS_DESKTOP_BRANDING" = true ]; then
+    echo "↩️ Restaurando branding desktop..."
+    restore_desktop_file "$WIN_MAIN_CPP"
+    restore_desktop_file "$WIN_RUNNER_RC"
+    restore_desktop_file "$WIN_CMAKE"
+    restore_desktop_file "$LINUX_APP_CC"
+    restore_desktop_file "$LINUX_CMAKE"
+    HAS_DESKTOP_BRANDING=false
+    DESKTOP_BINARY_NAME="flow_os"
+  fi
 }
 
 ensure_google_services_package() {
@@ -259,8 +378,20 @@ ensure_google_services_package() {
     return 0
   fi
   if [ ! -f "$DEFAULT_GOOGLE_SERVICES" ]; then
-    echo "⚠️  google-services.json ausente; o build Android pode falhar."
-    return 0
+    # Restaura do HEAD se alguém apagou o arquivo no working tree
+    REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    if git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      git -C "$REPO_ROOT" checkout HEAD -- "frontend/android/app/google-services.json" 2>/dev/null || true
+    fi
+  fi
+  if [ ! -f "$DEFAULT_GOOGLE_SERVICES" ] && [ -f "$(cd "$(dirname "$0")/.." && pwd)/infra/google-services.json" ]; then
+    cp "$(cd "$(dirname "$0")/.." && pwd)/infra/google-services.json" "$DEFAULT_GOOGLE_SERVICES"
+    echo "⚠️  google-services.json restaurado de infra/ (registre o package FitFlow abaixo)."
+  fi
+  if [ ! -f "$DEFAULT_GOOGLE_SERVICES" ]; then
+    echo "❌ google-services.json ausente em android/app/."
+    echo "   Restaure com: git checkout HEAD -- frontend/android/app/google-services.json"
+    exit 1
   fi
 
   local already
@@ -370,7 +501,7 @@ flutter_launcher_icons:
 EOT
   else
     case "$WL_ECOSYSTEM" in
-      grillflow) ICON_BG="#$PRIMARY_COLOR" ;;
+      grillflow) ICON_BG="#000000" ;;
       barberflow) ICON_BG="#0A0A0A" ;;
       *) ICON_BG="#00000000" ;;
     esac
@@ -393,8 +524,29 @@ EOT
   fi
 fi
 
+if [ "$BUILD_TYPE" = "linux" ] || [ "$BUILD_TYPE" = "windows" ]; then
+  DESKTOP_BINARY_NAME=$(sanitize_binary_name "${ORG_SLUG:-$CLIENT_NAME}")
+  apply_desktop_branding "$APP_NAME" "$DESKTOP_BINARY_NAME" "$PACKAGE_ID"
+fi
+
+# Filtra assets por flavor (FitFlow não leva cardápio/Grill/Barber/etc.)
+FILTER_ASSETS_APPLIED=false
+if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ] || [ "$BUILD_TYPE" = "run-web" ] || [ "$IS_DESKTOP_BUILD" = true ]; then
+  echo "🧹 Filtrando assets para flavor '$FLAVOR'..."
+  node scripts/filter_assets.js "$FLAVOR" || exit 1
+  FILTER_ASSETS_APPLIED=true
+fi
+
 if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ] || [ "$IS_DESKTOP_BUILD" = true ]; then
   flutter clean || exit 1
+  flutter pub get || exit 1
+fi
+
+# run-web não faz flutter clean (lento), mas precisa de package_config.json
+if [ "$BUILD_TYPE" = "run-web" ]; then
+  if [ ! -f .dart_tool/package_config.json ]; then
+    echo "📦 .dart_tool ausente — rodando flutter pub get..."
+  fi
   flutter pub get || exit 1
 fi
 
@@ -406,6 +558,22 @@ DART_DEFINES=(
   --dart-define=SERVER_URL="$SERVER_URL"
   --dart-define=LOGO_URL="$LOGO_URL"
 )
+
+# Velopack: URL de updates por cliente (Windows) — usa pasta do cliente (slug do build), não só org_slug
+if [ "$BUILD_TYPE" = "windows" ] && [ "$WL_ECOSYSTEM" = "grillflow" ]; then
+  VELOPACK_SLUG=$(printf '%s' "$CLIENT_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')
+  VELOPACK_API_BASE="${VELOPACK_API_BASE:-${FLOWOS_SERVER_URL:-${SERVER_URL:-https://api.fgaos.com.br}}}"
+  VELOPACK_API_BASE="${VELOPACK_API_BASE%/}"
+  VELOPACK_UPDATE_URL="${VELOPACK_UPDATE_URL:-${VELOPACK_API_BASE}/downloads/windows/${VELOPACK_SLUG}/}"
+  DART_DEFINES+=(
+    --dart-define=VELOPACK_UPDATE_URL="$VELOPACK_UPDATE_URL"
+    --dart-define=VELOPACK_API_BASE="$VELOPACK_API_BASE"
+  )
+  echo "🔄 Velopack update URL: $VELOPACK_UPDATE_URL"
+fi
+
+# APK white-label: só arm64 (celulares reais). Override: APK_TARGET_PLATFORM=android-arm,android-arm64
+APK_TARGET_PLATFORM="${APK_TARGET_PLATFORM:-android-arm64}"
 
 if [ "$BUILD_TYPE" = "run-web" ]; then
   flutter run -d chrome -t "$ENTRYPOINT" "${DART_DEFINES[@]}"
@@ -422,6 +590,17 @@ elif [ "$BUILD_TYPE" = "run" ]; then
 elif [ "$BUILD_TYPE" = "linux" ] || [ "$BUILD_TYPE" = "windows" ]; then
   flutter build "$BUILD_TYPE" --release \
     -t "$ENTRYPOINT" \
+    --build-name="$VERSION_NAME" \
+    --build-number="$VERSION_CODE" \
+    "${DART_DEFINES[@]}"
+  BUILD_EXIT_CODE=$?
+elif [ "$BUILD_TYPE" = "apk" ]; then
+  echo "📦 APK target-platform: $APK_TARGET_PLATFORM"
+  flutter build apk \
+    --flavor "$FLAVOR" \
+    -t "$ENTRYPOINT" \
+    --release \
+    --target-platform="$APK_TARGET_PLATFORM" \
     --build-name="$VERSION_NAME" \
     --build-number="$VERSION_CODE" \
     "${DART_DEFINES[@]}"
@@ -444,15 +623,19 @@ if [ "${BUILD_EXIT_CODE:-1}" -eq 0 ]; then
   if [ "$BUILD_TYPE" = "apk" ]; then
     echo "📂 APK: build/app/outputs/flutter-apk/app-${FLAVOR}-release.apk"
     SCRIPT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    ROOT_DIR="${ROOT_DIR:-$SCRIPT_ROOT}"
+    export ROOT_DIR
     source "${SCRIPT_ROOT}/scripts/lib/colors.sh" 2>/dev/null || true
+    source "${SCRIPT_ROOT}/scripts/lib/config.sh" 2>/dev/null || true
     source "${SCRIPT_ROOT}/scripts/lib/apk_downloads.sh" 2>/dev/null || true
     featured="false"
     [ "$CLIENT_NAME" = "ctjhowntopteam" ] && featured="true"
-    publish_apk_outputs "${SCRIPT_ROOT}/frontend/build/app/outputs/flutter-apk" "$CLIENT_NAME" "$APP_NAME" "$WL_ECOSYSTEM" "$VERSION_NAME" "$VERSION_CODE" "$featured" 2>/dev/null || true
+    publish_apk_outputs "${SCRIPT_ROOT}/frontend/build/app/outputs/flutter-apk" "$CLIENT_NAME" "$APP_NAME" "$WL_ECOSYSTEM" "$VERSION_NAME" "$VERSION_CODE" "$featured" || true
   elif [ "$BUILD_TYPE" = "linux" ]; then
-    echo "📂 Linux: build/linux/x64/release/bundle/flow_os"
+    echo "📂 Linux: build/linux/x64/release/bundle/${DESKTOP_BINARY_NAME}"
   elif [ "$BUILD_TYPE" = "windows" ]; then
-    echo "📂 Windows: build/windows/x64/runner/Release/flow_os.exe"
+    echo "📂 Windows: build/windows/x64/runner/Release/${DESKTOP_BINARY_NAME}.exe"
+    echo "🏷️  Nome do app: $APP_NAME"
   fi
 else
   printf 'Build falhou com codigo %s.\n' "${BUILD_EXIT_CODE:-1}"

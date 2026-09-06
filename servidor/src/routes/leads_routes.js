@@ -1,7 +1,7 @@
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 
-const LEAD_STATUSES = ['novo', 'contatado', 'interessado', 'demo', 'cliente', 'perdido'];
+const LEAD_STATUSES = ['novo', 'contatado', 'interessado', 'demo', 'cliente', 'perdido', 'numero_invalido'];
 const DEFAULT_MAPS_KEY = 'AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA';
 
 const PLACES_FIELD_MASK = [
@@ -215,6 +215,7 @@ export const leadsMutations = {
     const createdBy = getUserEmailFromRequest(req) || args.createdBy || null;
     let imported = 0;
     let skipped = 0;
+    const saved = [];
 
     for (const lead of leads) {
       if (!lead.name) {
@@ -224,16 +225,17 @@ export const leadsMutations = {
 
       if (lead.googlePlaceId) {
         const dup = await pool.query(
-          'SELECT id FROM gt_leads WHERE google_place_id = $1 LIMIT 1',
+          'SELECT * FROM gt_leads WHERE google_place_id = $1 LIMIT 1',
           [lead.googlePlaceId]
         );
         if (dup.rows.length > 0) {
           skipped++;
+          saved.push(toConvex(dup.rows[0]));
           continue;
         }
       }
 
-      await pool.query(
+      const inserted = await pool.query(
         `INSERT INTO gt_leads (
           name, phone, whatsapp, email, address, city, website,
           google_place_id, google_rating, google_maps_url,
@@ -244,7 +246,7 @@ export const leadsMutations = {
           $8, $9, $10,
           $11, $12, $13, $14, $15, $16,
           $17, $18, $19, NOW(), NOW()
-        )`,
+        ) RETURNING *`,
         [
           lead.name,
           lead.phone || null,
@@ -268,9 +270,50 @@ export const leadsMutations = {
         ]
       );
       imported++;
+      saved.push(toConvex(inserted.rows[0]));
     }
 
-    return { imported, skipped };
+    return { imported, skipped, leads: saved };
+  },
+
+  'gt_leads:markContacted': async (req, args) => {
+    let row = null;
+    if (args.id) {
+      const found = await pool.query('SELECT * FROM gt_leads WHERE id = $1 LIMIT 1', [args.id]);
+      row = found.rows[0] || null;
+    }
+    if (!row && args.googlePlaceId) {
+      const found = await pool.query(
+        'SELECT * FROM gt_leads WHERE google_place_id = $1 LIMIT 1',
+        [args.googlePlaceId]
+      );
+      row = found.rows[0] || null;
+    }
+    if (!row) {
+      const wa = normalizeWhatsApp(args.whatsapp || args.phone);
+      if (wa) {
+        const found = await pool.query(
+          `SELECT * FROM gt_leads
+           WHERE whatsapp = $1 OR phone = $2
+           ORDER BY updated_at DESC
+           LIMIT 1`,
+          [wa, args.phone || null]
+        );
+        row = found.rows[0] || null;
+      }
+    }
+    if (!row) return { updated: false };
+
+    const keep = new Set(['interessado', 'demo', 'cliente', 'perdido']);
+    if (keep.has(row.status)) {
+      return { updated: false, _id: row.id, status: row.status };
+    }
+
+    await pool.query(
+      `UPDATE gt_leads SET status = 'contatado', updated_at = NOW() WHERE id = $1`,
+      [row.id]
+    );
+    return { updated: true, _id: row.id, status: 'contatado' };
   },
 
   'gt_leads:create': async (req, args) => {
@@ -308,7 +351,15 @@ export const leadsMutations = {
   },
 
   'gt_leads:update': async (req, args) => {
-    if (!args.id) throw new Error('ID do lead é obrigatório.');
+    let leadId = args.id;
+    if (!leadId && args.googlePlaceId) {
+      const found = await pool.query(
+        'SELECT id FROM gt_leads WHERE google_place_id = $1 LIMIT 1',
+        [args.googlePlaceId]
+      );
+      leadId = found.rows[0]?.id;
+    }
+    if (!leadId) throw new Error('ID do lead é obrigatório.');
 
     const fields = [];
     const params = [];
@@ -343,7 +394,7 @@ export const leadsMutations = {
     if (fields.length === 0) return true;
 
     fields.push('updated_at = NOW()');
-    params.push(args.id);
+    params.push(leadId);
 
     await pool.query(
       `UPDATE gt_leads SET ${fields.join(', ')} WHERE id = $${idx}`,

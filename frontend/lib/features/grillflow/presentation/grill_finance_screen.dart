@@ -394,15 +394,15 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
     final primaryColor = primary;
 
     final reports = [
-      {'title': 'Relatório de Vendas', 'icon': Icons.point_of_sale, 'type': 'sales'},
-      {'title': 'Relatório de Vendas por Produto', 'icon': Icons.fastfood, 'type': 'byProduct'},
-      {'title': 'Relatório de Cancelamento de Vendas', 'icon': Icons.cancel_presentation, 'type': 'cancellations'},
-      {'title': 'Curva ABC das Vendas', 'icon': Icons.sort, 'type': 'abc'},
+      {'title': 'Vendas', 'icon': Icons.point_of_sale, 'type': 'sales'},
+      {'title': 'Por Produto', 'icon': Icons.fastfood, 'type': 'byProduct'},
+      {'title': 'Cancelamentos', 'icon': Icons.cancel_presentation, 'type': 'cancellations'},
+      {'title': 'Curva ABC', 'icon': Icons.sort, 'type': 'abc'},
       {'title': 'Mapa de Vendas', 'icon': Icons.map, 'type': 'salesMap'},
-      {'title': 'Relatório de Taxas por Funcionário', 'icon': Icons.people, 'type': 'employeeFees'},
-      {'title': 'Relatório de Caixa', 'icon': Icons.account_balance_wallet, 'type': 'cashRegister'},
-      {'title': 'Relatório de Pagamentos', 'icon': Icons.payment, 'type': 'payments'},
-      {'title': 'Relatório de Produtos', 'icon': Icons.inventory_2, 'type': 'products'},
+      {'title': 'Taxas Funcionário', 'icon': Icons.people, 'type': 'employeeFees'},
+      {'title': 'Caixa', 'icon': Icons.account_balance_wallet, 'type': 'cashRegister'},
+      {'title': 'Pagamentos', 'icon': Icons.payment, 'type': 'payments'},
+      {'title': 'Produtos', 'icon': Icons.inventory_2, 'type': 'products'},
     ];
 
     return Column(
@@ -413,9 +413,9 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
         LayoutBuilder(
           builder: (context, constraints) {
             int crossAxisCount = 2;
-            if (constraints.maxWidth > 800) {
+            if (constraints.maxWidth > 900) {
               crossAxisCount = 4;
-            } else if (constraints.maxWidth > 500) {
+            } else if (constraints.maxWidth > 560) {
               crossAxisCount = 3;
             }
 
@@ -424,19 +424,23 @@ class _GrillFinanceScreenState extends ConsumerState<GrillFinanceScreen> {
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 1.1,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                mainAxisExtent: 72,
               ),
               itemCount: reports.length,
               itemBuilder: (context, index) {
                 final report = reports[index];
+                final type = report['type'] as String;
+                final title = report['title'] as String;
                 return _ReportCard(
-                  title: report['title'] as String,
+                  title: title,
                   icon: report['icon'] as IconData,
                   primaryColor: primaryColor,
                   onTap: () {
-                    context.push('/grillflow/relatorio/${report['type']}', extra: report['title']);
+                    context.push(
+                      '/grillflow/relatorio/$type?title=${Uri.encodeComponent(title)}',
+                    );
                   },
                 );
               },
@@ -938,34 +942,45 @@ class _ReportCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         splashColor: primaryColor.withValues(alpha: 0.2),
         highlightColor: primaryColor.withValues(alpha: 0.1),
-        child: _GlassCard(
-          borderColor: primaryColor.withValues(alpha: 0.18),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: const Color(0xFF16161C).withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: primaryColor.withValues(alpha: 0.2)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: primaryColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: primaryColor, size: 18),
                 ),
-                child: Icon(icon, color: primaryColor, size: 28),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                Icon(Icons.chevron_right, color: Colors.white.withValues(alpha: 0.35), size: 18),
+              ],
+            ),
           ),
         ),
       ),

@@ -365,11 +365,45 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
     );
   }
 
+  int? _parseLimit(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
+  /// Limites conhecidos por plano — fallback se a API não mandar `usage.max*`.
+  ({int? maxStudents, int? maxInstructors}) _limitsForPlan(String planName) {
+    switch (planName.toLowerCase().trim()) {
+      case 'starter':
+      case 'basico':
+        return (maxStudents: 50, maxInstructors: 3);
+      case 'growth':
+        return (maxStudents: 100, maxInstructors: 5);
+      case 'pro':
+        return (maxStudents: 200, maxInstructors: 10);
+      case 'elite':
+      case 'white-label':
+        return (maxStudents: null, maxInstructors: null);
+      default:
+        return (maxStudents: 50, maxInstructors: 3);
+    }
+  }
+
   Widget _buildUsageCard(Map<String, dynamic> usage) {
     final students = (usage['activeStudents'] as num?)?.toInt() ?? 0;
     final instructors = (usage['instructors'] as num?)?.toInt() ?? 0;
-    final maxStudents = usage['maxStudents'];
-    final maxInstructors = usage['maxInstructors'];
+    final planName = (_planData?['planName'] as String?) ?? 'basico';
+    final planInfo = _planData?['planInfo'];
+    final planInfoMap = planInfo is Map ? Map<String, dynamic>.from(planInfo) : null;
+    final fallback = _limitsForPlan(planName);
+
+    // Prefer usage → planInfo → tabela local do plano (nunca tratar “ausente” como ilimitado)
+    final maxStudents = _parseLimit(usage['maxStudents']) ??
+        _parseLimit(planInfoMap?['maxStudents']) ??
+        fallback.maxStudents;
+    final maxInstructors = _parseLimit(usage['maxInstructors']) ??
+        _parseLimit(planInfoMap?['maxInstructors']) ??
+        fallback.maxInstructors;
 
     return _glassCard(
       child: Column(
@@ -378,14 +412,14 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage>
             icon: Icons.groups_outlined,
             label: 'Alunos ativos',
             current: students,
-            max: maxStudents is num ? maxStudents.toInt() : null,
+            max: maxStudents,
           ),
           const SizedBox(height: 18),
           _buildUsageRow(
             icon: Icons.sports_martial_arts_outlined,
             label: 'Instrutores',
             current: instructors,
-            max: maxInstructors is num ? maxInstructors.toInt() : null,
+            max: maxInstructors,
           ),
         ],
       ),

@@ -8,6 +8,7 @@ class LeadsConstants {
     'demo',
     'cliente',
     'perdido',
+    'numero_invalido',
   ];
 
   static const statusLabels = {
@@ -17,6 +18,7 @@ class LeadsConstants {
     'demo': 'Demo',
     'cliente': 'Cliente',
     'perdido': 'Perdido',
+    'numero_invalido': 'Número inválido',
   };
 
   static const statusColors = {
@@ -26,9 +28,25 @@ class LeadsConstants {
     'demo': Color(0xFFD946EF),
     'cliente': Color(0xFF10B981),
     'perdido': Color(0xFF6B7280),
+    'numero_invalido': Color(0xFFF59E0B),
   };
 
+  static const niches = [
+    'barbearias',
+    'salão de beleza',
+    'depilação',
+    'estética',
+    'manicure',
+    'studio de unhas',
+  ];
+
   static const allProducts = [
+    {
+      'id': 'sites',
+      'name': 'FGA Sites',
+      'color': Color(0xFF10B981),
+      'icon': Icons.language,
+    },
     {
       'id': 'barberflow',
       'name': 'Agenda OS',
@@ -71,10 +89,12 @@ class LeadsConstants {
     return productById(id)?['color'] as Color? ?? Colors.white54;
   }
 
-  static String whatsAppUrl(String? whatsapp) {
+  static String whatsAppUrl(String? whatsapp, {String? text}) {
     if (whatsapp == null || whatsapp.isEmpty) return '';
     final digits = whatsapp.replaceAll(RegExp(r'\D'), '');
     if (digits.isEmpty) return '';
-    return 'https://wa.me/$digits';
+    final base = 'https://wa.me/$digits';
+    if (text == null || text.trim().isEmpty) return base;
+    return '$base?text=${Uri.encodeComponent(text)}';
   }
 }

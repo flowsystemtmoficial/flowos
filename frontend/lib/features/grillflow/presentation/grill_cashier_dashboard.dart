@@ -15,6 +15,7 @@ import '../data/models/mesa_model.dart';
 import 'widgets/grill_mesa_card.dart';
 import 'widgets/grill_comanda_panel.dart';
 import 'widgets/grill_comandas_avulsas_view.dart';
+import 'widgets/grill_mesas_historico_view.dart';
 import 'widgets/grill_salao_header.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_offline_banner.dart';
@@ -26,7 +27,7 @@ import 'grill_mesa_details_screen.dart';
 const _kSurface = Color(0xFF1F2833);
 const _kTextSec = Color(0xFFC5C6C7);
 
-enum GrillMesasSection { mapa, comandas }
+enum GrillMesasSection { mapa, comandas, historico }
 
 /// Tela principal do PDV GrillFlow — mapa de mesas + comandas avulsas.
 class GrillCashierDashboard extends ConsumerStatefulWidget {
@@ -58,9 +59,11 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
   void _selectSection(GrillMesasSection section) {
     if (_section == section) return;
     setState(() => _section = section);
-    final path = section == GrillMesasSection.comandas
-        ? '/grillflow/mesas?tab=comandas'
-        : '/grillflow/mesas';
+    final path = switch (section) {
+      GrillMesasSection.comandas => '/grillflow/mesas?tab=comandas',
+      GrillMesasSection.historico => '/grillflow/mesas?tab=historico',
+      GrillMesasSection.mapa => '/grillflow/mesas',
+    };
     context.go(path);
   }
 
@@ -75,6 +78,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
 
     return GrillPageScaffold(
           body: pdvAsync.when(
+          skipLoadingOnReload: true,
           loading: () => Center(
             child: CircularProgressIndicator(color: grillPrimary(context)),
           ),
@@ -97,7 +101,9 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
           ),
           data: (pdvState) {
             if (!garcomMode &&
-                (section == GrillMesasSection.comandas || pdvState.mesas.isEmpty)) {
+                (section == GrillMesasSection.comandas ||
+                    section == GrillMesasSection.historico ||
+                    pdvState.mesas.isEmpty)) {
               return Column(
                 children: [
                   const GrillOfflineBanner(compact: true),
@@ -116,14 +122,16 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                   ),
                   const GrillCaixaClosedBanner(compact: true),
                   Expanded(
-                    child: section == GrillMesasSection.comandas
-                        ? const GrillComandasAvulsasView()
-                        : const Center(
-                            child: Text(
-                              'Nenhuma mesa encontrada.',
-                              style: TextStyle(color: _kTextSec, fontSize: 18),
-                            ),
+                    child: switch (section) {
+                      GrillMesasSection.comandas => const GrillComandasAvulsasView(),
+                      GrillMesasSection.historico => const GrillMesasHistoricoView(),
+                      GrillMesasSection.mapa => const Center(
+                          child: Text(
+                            'Nenhuma mesa encontrada.',
+                            style: TextStyle(color: _kTextSec, fontSize: 18),
                           ),
+                        ),
+                    },
                   ),
                 ],
               );
@@ -259,7 +267,7 @@ class _GrillMesasTabBar extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.15),
         border: const Border(bottom: BorderSide(color: Colors.white10)),
@@ -281,6 +289,13 @@ class _GrillMesasTabBar extends StatelessWidget {
             selected: section == GrillMesasSection.comandas,
             color: grillSecondary(context),
             onTap: () => onSectionChanged(GrillMesasSection.comandas),
+          ),
+          _tabChip(
+            label: 'Histórico',
+            icon: Icons.history,
+            selected: section == GrillMesasSection.historico,
+            color: Colors.tealAccent.shade400,
+            onTap: () => onSectionChanged(GrillMesasSection.historico),
           ),
         ],
       ),

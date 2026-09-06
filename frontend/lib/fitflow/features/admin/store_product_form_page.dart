@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
 import 'package:go_router/go_router.dart';
 
 class StoreProductFormPage extends ConsumerStatefulWidget {
@@ -151,6 +153,10 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.product != null;
+    final brand = OrgBrandColors.fromRef(ref);
+    final primary = brand.primary;
+    final secondary = brand.secondary;
+    final onPrimary = brand.onPrimary;
 
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
@@ -171,7 +177,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: primary.withValues(alpha: 0.18),
                     width: 1.0,
                   ),
                 ),
@@ -179,20 +185,17 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
             ),
           ),
         ),
-        title: Text(
-          isEdit ? 'Editar Produto' : 'Novo Produto',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
+        title: FlowAppBarTitle(
+          title: isEdit ? 'Editar Produto' : 'Novo Produto',
+          icon: Icons.shopping_bag_outlined,
+          gradientColors: [primary, secondary],
         ),
       ),
       body: AnimatedBackground(
         child: _isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF6D00)),
+                  valueColor: AlwaysStoppedAnimation<Color>(primary),
                 ),
               )
             : SafeArea(
@@ -260,7 +263,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                   color: Colors.white.withValues(alpha: 0.03),
                                   borderRadius: BorderRadius.circular(24),
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.08),
+                                    color: primary.withValues(alpha: 0.18),
                                     width: 1.0,
                                   ),
                                 ),
@@ -278,6 +281,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                       decoration: _inputDecoration(
                                         'Nome do Produto',
                                         Icons.shopping_bag_outlined,
+                                        primary,
                                       ),
                                       validator: (v) =>
                                           v == null || v.trim().isEmpty
@@ -297,12 +301,13 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                       decoration: _inputDecoration(
                                         'Descrição (Opcional)',
                                         Icons.description_outlined,
+                                        primary,
                                       ),
                                     ),
                                     const SizedBox(height: 20),
 
                                     // Photo Picker Card
-                                    _buildImagePicker(),
+                                    _buildImagePicker(primary),
                                     const SizedBox(height: 20),
 
                                     Row(
@@ -322,6 +327,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                             decoration: _inputDecoration(
                                               'Preço (R\$)',
                                               Icons.payments_outlined,
+                                              primary,
                                             ),
                                             validator: (v) {
                                               if (v == null || v.isEmpty) {
@@ -347,6 +353,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                             decoration: _inputDecoration(
                                               'Qtd. Estoque',
                                               Icons.inventory_2_outlined,
+                                              primary,
                                             ),
                                             validator: (v) {
                                               if (v == null || v.isEmpty) {
@@ -387,12 +394,9 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                           ),
                                         ),
                                         value: _isActive,
-                                        activeThumbColor: const Color(
-                                          0xFFFF6D00,
-                                        ),
-                                        activeTrackColor: const Color(
-                                          0xFFFF6D00,
-                                        ).withValues(alpha: 0.3),
+                                        activeThumbColor: primary,
+                                        activeTrackColor:
+                                            primary.withValues(alpha: 0.3),
                                         onChanged: (val) =>
                                             setState(() => _isActive = val),
                                       ),
@@ -412,16 +416,14 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFFFF6D00), Color(0xFFFF3D00)],
+                              gradient: LinearGradient(
+                                colors: [primary, secondary],
                                 begin: Alignment.centerLeft,
                                 end: Alignment.centerRight,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(
-                                    0xFFFF6D00,
-                                  ).withValues(alpha: 0.3),
+                                  color: primary.withValues(alpha: 0.35),
                                   blurRadius: 16,
                                   offset: const Offset(0, 6),
                                 ),
@@ -443,10 +445,10 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                                 isEdit
                                     ? 'Salvar Alterações'
                                     : 'Adicionar Produto',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  color: onPrimary,
                                 ),
                               ),
                             ),
@@ -461,7 +463,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
     );
   }
 
-  InputDecoration _inputDecoration(String label, IconData icon) {
+  InputDecoration _inputDecoration(String label, IconData icon, Color primary) {
     return InputDecoration(
       prefixIcon: Icon(icon, color: Colors.white54, size: 20),
       labelText: label,
@@ -475,7 +477,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFFF6D00), width: 1.5),
+        borderSide: BorderSide(color: primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -488,7 +490,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
     );
   }
 
-  Widget _buildImagePicker() {
+  Widget _buildImagePicker(Color primary) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -503,7 +505,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
         ),
         const SizedBox(height: 10),
         GestureDetector(
-          onTap: _isUploadingImage ? null : _pickProductImage,
+          onTap: _isUploadingImage ? null : () => _pickProductImage(primary),
           child: Container(
             width: double.infinity,
             height: 160,
@@ -511,7 +513,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
               color: Colors.white.withValues(alpha: 0.04),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: primary.withValues(alpha: 0.22),
                 width: 1,
               ),
             ),
@@ -593,7 +595,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                       ),
                     ),
                   ] else if (_isUploadingImage) ...[
-                    const Center(
+                    Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -602,13 +604,11 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                             height: 28,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Color(0xFFFF6D00),
-                              ),
+                              valueColor: AlwaysStoppedAnimation<Color>(primary),
                             ),
                           ),
-                          SizedBox(height: 12),
-                          Text(
+                          const SizedBox(height: 12),
+                          const Text(
                             'Enviando imagem...',
                             style: TextStyle(
                               color: Colors.white54,
@@ -625,9 +625,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                         children: [
                           Icon(
                             Icons.add_a_photo_outlined,
-                            color: const Color(
-                              0xFFFF6D00,
-                            ).withValues(alpha: 0.8),
+                            color: primary.withValues(alpha: 0.85),
                             size: 32,
                           ),
                           const SizedBox(height: 8),
@@ -660,8 +658,7 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
     );
   }
 
-  Future<void> _pickProductImage() async {
-    final navigator = Navigator.of(context);
+  Future<void> _pickProductImage(Color primary) async {
     final scaffoldMessenger = ScaffoldMessenger.of(context);
     final authProvider = ref.read(authNotifierProvider.notifier);
     final ImagePicker picker = ImagePicker();
@@ -697,9 +694,9 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                 ),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library_outlined,
-                  color: Color(0xFFFF6D00),
+                  color: primary,
                 ),
                 title: const Text(
                   'Escolher da Galeria',
@@ -708,9 +705,9 @@ class _StoreProductFormPageState extends ConsumerState<StoreProductFormPage>
                 onTap: () => context.pop(ImageSource.gallery),
               )),
               Material(color: Colors.transparent, child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: Color(0xFFFF6D00),
+                  color: primary,
                 ),
                 title: const Text(
                   'Tirar Foto',
