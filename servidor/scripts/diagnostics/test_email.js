@@ -1,4 +1,4 @@
-import { sendEmail } from '../src/email.js';
+import { sendEmail } from '../../src/email.js';
 
 async function main() {
   // Lê o e-mail de destino como argumento da linha de comando, ou usa um padrão

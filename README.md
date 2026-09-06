@@ -5,14 +5,14 @@
 
 ---
 
-## 📦 Estrutura do Repositóriosss
+## 📦 Estrutura do Repositório
 
 ```
 fgaos/
 ├── frontend/          → Flutter multi-flavor (BarberFlow, SentinelaGPS, GrillFlow, FitFlow, Admin)
 ├── servidor/          → Backend Node.js (API REST + Traccar + PostgreSQL)
 ├── pagina/            → Landing page (Next.js)
-├── admin_react/       → Painel admin legado (React + Convex) — ver README interno
+├── grillflow-csharp/  → GrillFlow desktop .NET (PDV Windows)
 ├── infra/             → Configurações de infraestrutura Firebase e Google Services
 ├── docs/              → Documentação, manuais e templates do negócio
 ├── arquivos/          → Arquivos operacionais diversos

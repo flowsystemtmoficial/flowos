@@ -1,2 +1,0 @@
-export const PIX_EXPIRATION_MINUTES = 30;
-export const PIX_ADMIN_EXPIRATION_DAYS = 7;

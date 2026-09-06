@@ -1,4 +1,4 @@
-import { fitflowPool } from '../src/db_fitflow.js';
+import { fitflowPool } from '../../src/db_fitflow.js';
 
 async function main() {
   try {

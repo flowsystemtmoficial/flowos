@@ -1,5 +1,5 @@
-import { pool } from '../src/db.js';
-import { barberPool } from '../src/db_barber.js';
+import { pool } from '../../src/db.js';
+import { barberPool } from '../../src/db_barber.js';
 
 async function main() {
   const targetEmail = 'gabriel@gmail.com';

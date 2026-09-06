@@ -9,7 +9,7 @@ import 'package:barcode/barcode.dart';
 /// Tamanho do cartaz PDF
 enum PosterPageSize { a4, a3 }
 
-/// Serviço para geração do PDF do portal do aluno, espelhando a lógica do admin_react.
+/// Serviço para geração do PDF do portal do aluno.
 class PdfGeneratorService {
   static const double a4Width = 595.28;
   static const double a4Height = 841.89;

@@ -506,7 +506,7 @@ fgaos/
 ├── frontend/          → Flutter multi-flavor (BarberFlow, SentinelaGPS, GrillFlow, FitFlow, Admin)
 ├── servidor/          → Backend Node.js (fonte local espelhado em /root/servidor_tcp/ na VPS)
 ├── pagina/            → Landing page Next.js
-├── admin_react/       → ⚠️ LEGADO — não editar, não fazer deploy
+├── grillflow-csharp/  → GrillFlow desktop .NET (PDV Windows)
 ├── infra/             → Configs Firebase: google-services.json, sentinelaGPS.json, grillflow.json
 ├── docs/              → manuais/, conteúdo/, templates/ (documentação de negócio)
 ├── arquivos/          → arquivos operacionais diversos

@@ -113,7 +113,7 @@ Exemplos:
   ${cmd} fitflow aab
   ${cmd} grillflow linux
   ${cmd} grillflow windows
-  ${cmd} grillflow wl-linux -s braga --backend vps
+  ${cmd} grillflow wl-linux -s bragas --backend vps
   ${cmd} barber run --web
   ${cmd} tracker apk
   ${cmd} pagina dev

@@ -1,4 +1,4 @@
-import { grillPool } from '../src/db_grill.js';
+import { grillPool } from '../../src/db_grill.js';
 
 async function run() {
   try {
