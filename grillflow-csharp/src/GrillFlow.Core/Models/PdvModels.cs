@@ -1,0 +1,329 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace GrillFlow.Core.Models;
+
+public sealed class GrillTable
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("tableNumber")]
+    public int TableNumber { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "livre";
+
+    /// <summary>API Postgres usa current_total → currentTotal.</summary>
+    [JsonPropertyName("currentTotal")]
+    public decimal CurrentTotal { get; set; }
+
+    [JsonPropertyName("total")]
+    public decimal TotalAlias { get; set; }
+
+    [JsonIgnore]
+    public decimal Total
+    {
+        get => CurrentTotal != 0 ? CurrentTotal : TotalAlias;
+        set => CurrentTotal = value;
+    }
+
+    [JsonPropertyName("openedAt")]
+    public long? OpenedAt { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public long? UpdatedAt { get; set; }
+
+    [JsonPropertyName("waiterName")]
+    public string? WaiterName { get; set; }
+
+    [JsonPropertyName("organizationSlug")]
+    public string? OrganizationSlug { get; set; }
+
+    /// <summary>Preenchido no cliente a partir dos pedidos ativos.</summary>
+    [JsonIgnore]
+    public int ItemCount { get; set; }
+
+    public bool IsOccupied =>
+        string.Equals(Status, "ocupada", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "aberta", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "fechando", StringComparison.OrdinalIgnoreCase) ||
+        Total > 0;
+
+    [JsonIgnore]
+    public string StatusKey
+    {
+        get
+        {
+            var s = Status?.Trim().ToLowerInvariant() ?? "livre";
+            if (s.StartsWith("agrupada")) return "agrupada";
+            if (s is "ocupada" or "aberta") return "ocupada";
+            if (s is "fechando") return "fechando";
+            return "livre";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusLabel => StatusKey switch
+    {
+        "ocupada" => "Ocupada",
+        "fechando" => "Pediu Conta",
+        "agrupada" => "Agrupada",
+        _ => "Livre",
+    };
+
+    [JsonIgnore]
+    public bool CanSelect => StatusKey != "agrupada";
+
+    [JsonIgnore]
+    public string? CardFooter
+    {
+        get
+        {
+            if (StatusKey is "livre" or "agrupada")
+                return string.IsNullOrWhiteSpace(WaiterName) ? null : WaiterName;
+
+            var parts = new List<string>();
+            if (ItemCount > 0)
+                parts.Add(ItemCount == 1 ? "1 item" : $"{ItemCount} itens");
+
+            var since = OpenedAt ?? UpdatedAt;
+            if (since is long ms && ms > 0)
+            {
+                // API envia Date.getTime() (ms); valores pequenos ≈ segundos
+                var opened = ms > 10_000_000_000L
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime
+                    : DateTimeOffset.FromUnixTimeSeconds(ms).LocalDateTime;
+                var elapsed = DateTime.Now - opened;
+                if (elapsed.TotalHours >= 1)
+                    parts.Add($"{(int)elapsed.TotalHours}h{elapsed.Minutes:D2}");
+                else if (elapsed.TotalMinutes >= 1)
+                    parts.Add($"{(int)elapsed.TotalMinutes} min");
+                else if (elapsed.TotalSeconds >= 0)
+                    parts.Add("agora");
+            }
+
+            if (!string.IsNullOrWhiteSpace(WaiterName))
+                parts.Add(WaiterName!);
+
+            return parts.Count == 0 ? null : string.Join(" · ", parts);
+        }
+    }
+}
+
+public sealed class GrillOrder
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("tableId")]
+    public string? TableId { get; set; }
+
+    [JsonPropertyName("tableNumber")]
+    public int? TableNumber { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    [JsonPropertyName("total")]
+    public decimal Total { get; set; }
+
+    [JsonPropertyName("items")]
+    public JsonElement Items { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public long? CreatedAt { get; set; }
+
+    public IReadOnlyList<OrderLineItem> ParsedItems()
+    {
+        try
+        {
+            var jsonOpts = GrillFlow.Core.Api.ConvexClient.CreateJsonOptions();
+            var kind = Items.ValueKind;
+            if (kind == JsonValueKind.Undefined || kind == JsonValueKind.Null)
+                return [];
+
+            if (kind == JsonValueKind.String)
+            {
+                var raw = Items.GetString();
+                if (string.IsNullOrWhiteSpace(raw)) return [];
+                using var doc = JsonDocument.Parse(raw);
+                return ParseItemsElement(doc.RootElement, jsonOpts);
+            }
+
+            return ParseItemsElement(Items, jsonOpts);
+        }
+        catch
+        {
+            // ignore malformed payloads
+        }
+        return [];
+    }
+
+    private static IReadOnlyList<OrderLineItem> ParseItemsElement(JsonElement el, JsonSerializerOptions jsonOpts)
+    {
+        if (el.ValueKind == JsonValueKind.Array)
+            return el.Deserialize<List<OrderLineItem>>(jsonOpts) ?? [];
+
+        // Alguns drivers devolvem objeto indexado {"0":{...},"1":{...}}
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            var list = new List<OrderLineItem>();
+            foreach (var prop in el.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.Object) continue;
+                var item = prop.Value.Deserialize<OrderLineItem>(jsonOpts);
+                if (item != null) list.Add(item);
+            }
+            return list;
+        }
+
+        return [];
+    }
+
+    [JsonIgnore]
+    public decimal ComputedTotal
+    {
+        get
+        {
+            var items = ParsedItems();
+            if (items.Count > 0) return items.Sum(i => i.LineTotal);
+            return Total;
+        }
+    }
+}
+
+public sealed class OrderLineItem
+{
+    [JsonPropertyName("lineId")]
+    public string? LineId { get; set; }
+
+    [JsonPropertyName("menuItemId")]
+    public string? MenuItemId { get; set; }
+
+    [JsonPropertyName("nome")]
+    public string Nome { get; set; } = "";
+
+    /// <summary>Alias legado / payloads em inglês.</summary>
+    [JsonPropertyName("name")]
+    public string? NameAlias
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(Nome))
+                Nome = value;
+        }
+    }
+
+    [JsonPropertyName("quantidade")]
+    public int Quantidade { get; set; }
+
+    /// <summary>Legado Flutter / backend placeOrder.</summary>
+    [JsonPropertyName("qtd")]
+    public int? Qtd { get; set; }
+
+    [JsonPropertyName("preco")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Preco { get; set; }
+
+    [JsonPropertyName("price")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? PriceAlias
+    {
+        get => null;
+        set
+        {
+            if (value is decimal d && Preco == 0) Preco = d;
+        }
+    }
+
+    [JsonPropertyName("observacao")]
+    public string? Observacao { get; set; }
+
+    [JsonIgnore]
+    public int EffectiveQty
+    {
+        get
+        {
+            if (Quantidade > 0) return Quantidade;
+            if (Qtd is > 0) return Qtd.Value;
+            return 1;
+        }
+    }
+
+    [JsonIgnore]
+    public decimal LineTotal => EffectiveQty * Preco;
+}
+
+/// <summary>Linha flattenada para o painel de pedidos da mesa.</summary>
+public sealed class MesaOrderLine
+{
+    public string? OrderId { get; init; }
+    public string? LineId { get; init; }
+    public string Nome { get; init; } = "";
+    public int Quantidade { get; init; } = 1;
+    public decimal UnitPrice { get; init; }
+    public decimal LineTotal { get; init; }
+    public string Status { get; init; } = "";
+    public long SortKey { get; init; }
+
+    public string Title => $"{Quantidade}× {Nome}";
+    public string StatusLabel => string.IsNullOrWhiteSpace(Status) ? "" : Status;
+    public bool CanRemove => !string.IsNullOrWhiteSpace(Nome);
+}
+
+public sealed class MenuItem
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("nome")]
+    public string Nome { get; set; } = "";
+
+    [JsonPropertyName("descricao")]
+    public string? Descricao { get; set; }
+
+    [JsonPropertyName("preco")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Preco { get; set; }
+
+    [JsonPropertyName("categoria")]
+    public string Categoria { get; set; } = "Geral";
+
+    [JsonPropertyName("ativo")]
+    public bool Ativo { get; set; } = true;
+
+    /// <summary>API toConvex: image_url → imageUrl (Flutter usa o mesmo nome).</summary>
+    [JsonPropertyName("imageUrl")]
+    public string? ImagemUrl { get; set; }
+
+    /// <summary>Fallback se o payload vier sem camelCase.</summary>
+    [JsonPropertyName("image_url")]
+    public string? ImagemUrlSnake
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(ImagemUrl))
+                ImagemUrl = value;
+        }
+    }
+
+    /// <summary>API toConvex: estoque_atual → estoqueAtual.</summary>
+    [JsonPropertyName("estoqueAtual")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? Estoque { get; set; }
+}
+
+public sealed class MenuCategory
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("nome")]
+    public string Nome { get; set; } = "";
+
+    [JsonPropertyName("ativo")]
+    public bool Ativo { get; set; } = true;
+}

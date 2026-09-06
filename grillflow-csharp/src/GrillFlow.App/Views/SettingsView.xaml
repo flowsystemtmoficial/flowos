@@ -1,0 +1,98 @@
+<UserControl x:Class="GrillFlow.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                Padding="8">
+    <DockPanel Margin="8,8,8,16" LastChildFill="True">
+      <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Margin="0,0,0,16"
+              HorizontalAlignment="Stretch">
+        <StackPanel>
+          <TextBlock Text="Configurações" FontSize="22" FontWeight="Bold" Margin="0,0,0,12" />
+          <WrapPanel>
+            <StackPanel Margin="0,0,32,8" MinWidth="180">
+              <TextBlock Text="E-mail" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding Email}" />
+            </StackPanel>
+            <StackPanel Margin="0,0,32,8" MinWidth="140">
+              <TextBlock Text="Perfil" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding Role}" />
+            </StackPanel>
+            <StackPanel Margin="0,0,32,8" MinWidth="180">
+              <TextBlock Text="Organização" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+              <TextBlock Text="{Binding Org}" />
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                     Margin="0,8,0,0" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Visibility="{Binding CanShowGestaoCards, Converter={StaticResource BoolToVis}}">
+        <TextBlock Text="GESTÃO" FontSize="11" FontWeight="SemiBold"
+                   Foreground="{StaticResource AccentAmberBrush}"
+                   Margin="4,0,0,10" />
+
+        <ItemsControl ItemsSource="{Binding GestaoCards}"
+                      HorizontalContentAlignment="Stretch">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="3" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource EpicModuleCard}" Height="168" Margin="6"
+                      Tag="{Binding Key}"
+                      MouseLeftButtonUp="GestaoCard_OnMouseLeftButtonUp">
+                <Grid ClipToBounds="True">
+                  <Border Background="#FF16161C" IsHitTestVisible="False" />
+                  <Grid IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="0.35*" />
+                      <ColumnDefinition Width="0.65*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="1">
+                      <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                          <GradientStop Color="#00000000" Offset="0" />
+                          <GradientStop Color="#FF000000" Offset="0.28" />
+                          <GradientStop Color="#FF000000" Offset="1" />
+                        </LinearGradientBrush>
+                      </Border.OpacityMask>
+                      <Border.Background>
+                        <ImageBrush ImageSource="{Binding CoverImage}"
+                                    Stretch="UniformToFill"
+                                    AlignmentX="Center"
+                                    AlignmentY="Center" />
+                      </Border.Background>
+                    </Border>
+                  </Grid>
+                  <Border Background="#660C0D12" IsHitTestVisible="False" />
+                  <DockPanel Margin="18" LastChildFill="False">
+                    <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="12"
+                              Background="#33FFFFFF" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding Icon}" FontSize="18"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{Binding AccentHex, Converter={StaticResource HexToBrush}}" />
+                      </Border>
+                      <TextBlock Text="{Binding Eyebrow}" FontSize="10" FontWeight="Bold"
+                                 VerticalAlignment="Center"
+                                 Foreground="{Binding AccentHex, Converter={StaticResource HexToBrush}}" />
+                    </DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom">
+                      <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold"
+                                 Foreground="White" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Subtitle}" FontSize="12" Margin="0,4,0,0"
+                                 Foreground="#99FFFFFF" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DockPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </DockPanel>
+  </ScrollViewer>
+</UserControl>

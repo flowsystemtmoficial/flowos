@@ -1,0 +1,98 @@
+namespace GrillFlow.App.ViewModels;
+
+public sealed class SyncEngineAdapter
+{
+    private readonly GrillFlow.Offline.SyncEngine _engine;
+    private System.Windows.Threading.DispatcherTimer? _timer;
+    private bool _syncing;
+    private bool _networkHooked;
+
+    public SyncEngineAdapter(GrillFlow.Offline.SyncEngine engine)
+    {
+        _engine = engine;
+        _engine.QueueChanged += () => QueueChanged?.Invoke();
+        _engine.SnapshotUpdated += () => SnapshotUpdated?.Invoke();
+        _engine.ConflictsChanged += _ => QueueChanged?.Invoke();
+    }
+
+    public event Action? QueueChanged;
+    public event Action? SnapshotUpdated;
+
+    public int PendingCount => _engine.PendingCount;
+    public int FailedCount => _engine.FailedCount;
+
+    public Task<GrillFlow.Offline.SyncResult> SyncAsync(CancellationToken ct = default) =>
+        _engine.SyncAsync(ct);
+
+    public IReadOnlyList<GrillFlow.Core.Models.SyncConflict> GetConflicts() => _engine.GetConflicts();
+    public void Retry(string id) => _engine.RetryConflict(id);
+    public void Enqueue(string path, object args) => _engine.Enqueue(path, args);
+
+    public Task<GrillFlow.Offline.OfflineMutationResult> MutateAsync(
+        string path,
+        object args,
+        Func<CancellationToken, Task> onlineCall,
+        CancellationToken ct = default) =>
+        _engine.ExecuteOrEnqueueAsync(path, args, onlineCall, ct);
+
+    public Task<List<GrillFlow.Core.Models.GrillTable>> GetTablesAsync(CancellationToken ct = default) =>
+        _engine.GetTablesAsync(ct);
+
+    public Task<List<GrillFlow.Core.Models.GrillOrder>> GetActiveOrdersAsync(CancellationToken ct = default) =>
+        _engine.GetActiveOrdersAsync(ct);
+
+    public Task<List<GrillFlow.Core.Models.MenuItem>> GetMenuItemsAsync(CancellationToken ct = default) =>
+        _engine.GetMenuItemsAsync(ct);
+
+    public List<GrillFlow.Core.Models.Comanda> GetCachedComandas() => _engine.GetCachedComandas();
+    public List<GrillFlow.Core.Models.DeliveryOrder> GetCachedDeliveries() => _engine.GetCachedDeliveries();
+    public GrillFlow.Core.Models.CaixaSession? GetCachedCaixa() => _engine.GetCachedCaixa();
+    public List<GrillFlow.Core.Models.Employee> GetCachedEmployees() => _engine.GetCachedEmployees();
+
+    public void StartBackgroundSync()
+    {
+        if (!_networkHooked)
+        {
+            _networkHooked = true;
+            System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) =>
+            {
+                if (e.IsAvailable) _ = SafeSyncAsync();
+            };
+        }
+
+        if (_timer != null) return;
+        _timer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(30),
+        };
+        _timer.Tick += async (_, _) => await SafeSyncAsync();
+        _timer.Start();
+        _ = SafeSyncAsync();
+    }
+
+    public void StopBackgroundSync()
+    {
+        if (_timer == null) return;
+        _timer.Stop();
+        _timer = null;
+    }
+
+    private async Task SafeSyncAsync()
+    {
+        if (_syncing) return;
+        _syncing = true;
+        try
+        {
+            await _engine.SyncAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+            // silencioso — próximo ciclo tenta de novo
+        }
+        finally
+        {
+            _syncing = false;
+            QueueChanged?.Invoke();
+        }
+    }
+}

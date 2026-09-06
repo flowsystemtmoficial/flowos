@@ -1,0 +1,227 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using GrillFlow.App.Services;
+using GrillFlow.Core.Services;
+using System.Windows.Media.Imaging;
+
+namespace GrillFlow.App.ViewModels;
+
+public sealed partial class ShellViewModel : ViewModelBase
+{
+    private readonly AuthService _auth;
+    private readonly INavigationService _nav;
+    private readonly SyncEngineAdapter _sync;
+    private readonly BrandingService _branding;
+    private readonly OrgSettingsService _orgSettings;
+
+    [ObservableProperty]
+    private string title = "GrillFlow";
+
+    [ObservableProperty]
+    private string userDisplay = "";
+
+    [ObservableProperty]
+    private string currentModule = "Login";
+
+    [ObservableProperty]
+    private object? currentContent;
+
+    [ObservableProperty]
+    private BitmapImage? logoImage;
+
+    [ObservableProperty]
+    private bool isLoggedIn;
+
+    [ObservableProperty]
+    private bool passwordChangeRequired;
+
+    public ObservableCollection<NavItem> PrimaryNav { get; } = new();
+    public ObservableCollection<NavItem> SecondaryNav { get; } = new();
+
+    [ObservableProperty]
+    private bool hasSecondaryNav;
+
+    public bool DeliveryEnabled => _orgSettings.DeliveryEnabled;
+
+    public ShellViewModel(
+        AuthService auth,
+        INavigationService nav,
+        SyncEngineAdapter sync,
+        BrandingService branding,
+        OrgSettingsService orgSettings,
+        Func<string, object?> contentFactory)
+    {
+        _auth = auth;
+        _nav = nav;
+        _sync = sync;
+        _branding = branding;
+        _orgSettings = orgSettings;
+        ContentFactory = contentFactory;
+        _nav.Navigated += key =>
+        {
+            CurrentModule = key;
+            IsLoggedIn = !string.Equals(key, "Login", StringComparison.OrdinalIgnoreCase);
+            PasswordChangeRequired = GrillAccess.NeedsPasswordChange(_auth.Session) &&
+                !string.Equals(key, "Login", StringComparison.OrdinalIgnoreCase);
+            CurrentContent = ContentFactory(key);
+            RefreshHeader();
+            RebuildNav();
+            if (IsLoggedIn && !PasswordChangeRequired) _sync.StartBackgroundSync();
+        };
+        _branding.Changed += RefreshHeader;
+        _orgSettings.Changed += OnOrgSettingsChanged;
+        _sync.QueueChanged += OnSyncQueueChanged;
+        CurrentModule = _nav.CurrentKey;
+        IsLoggedIn = !string.Equals(CurrentModule, "Login", StringComparison.OrdinalIgnoreCase);
+        PasswordChangeRequired = GrillAccess.NeedsPasswordChange(_auth.Session) && IsLoggedIn;
+        RefreshHeader();
+        RebuildNav();
+        CurrentContent = ContentFactory(_nav.CurrentKey);
+        if (IsLoggedIn && !PasswordChangeRequired) _sync.StartBackgroundSync();
+    }
+
+    private void OnSyncQueueChanged()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+            RefreshSyncBadges();
+        else
+            dispatcher.Invoke(RefreshSyncBadges);
+    }
+
+    private void RefreshSyncBadges()
+    {
+        foreach (var item in SecondaryNav)
+        {
+            if (!string.Equals(item.Key, "Settings", StringComparison.OrdinalIgnoreCase)) continue;
+            var failed = _sync.FailedCount;
+            var pending = _sync.PendingCount;
+            if (failed > 0)
+            {
+                item.HasBadge = true;
+                item.BadgeText = failed > 9 ? "9+" : failed.ToString();
+            }
+            else if (pending > 0)
+            {
+                item.HasBadge = true;
+                item.BadgeText = pending > 9 ? "9+" : pending.ToString();
+            }
+            else
+            {
+                item.HasBadge = false;
+                item.BadgeText = null;
+            }
+        }
+    }
+
+    public Func<string, object?> ContentFactory { get; }
+
+    public bool CanShowAdminModules =>
+        GrillAccess.IsAdmin(_auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role);
+
+    private void OnOrgSettingsChanged()
+    {
+        RebuildNav();
+        if (!_orgSettings.DeliveryEnabled &&
+            string.Equals(CurrentModule, "Delivery", StringComparison.OrdinalIgnoreCase))
+        {
+            _nav.Navigate("CommandCenter");
+        }
+    }
+
+    private void RebuildNav()
+    {
+        PrimaryNav.Clear();
+        SecondaryNav.Clear();
+        if (!IsLoggedIn) return;
+
+        if (GrillAccess.NeedsPasswordChange(_auth.Session))
+        {
+            HasSecondaryNav = false;
+            return;
+        }
+
+        var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
+
+        PrimaryNav.Add(new NavItem
+        {
+            Key = "CommandCenter",
+            Label = "Início PDV",
+            Icon = "⌂",
+            IsActive = CurrentModule == "CommandCenter",
+        });
+
+        foreach (var item in new NavItem[]
+                 {
+                     new() { Key = "Caixa", Label = "Caixa & Balcão", Icon = "▣", IsActive = CurrentModule == "Caixa" },
+                     new() { Key = "Mesas", Label = "Mesas", Icon = "▦", IsActive = CurrentModule == "Mesas" },
+                     new() { Key = "Comandas", Label = "Comandas", Icon = "☰", IsActive = CurrentModule == "Comandas" },
+                     new() { Key = "Delivery", Label = "Delivery", Icon = "➤", IsActive = CurrentModule == "Delivery" },
+                 })
+        {
+            if (item.Key == "Delivery" && !_orgSettings.DeliveryEnabled) continue;
+            if (GrillAccess.CanAccessModule(role, item.Key))
+                PrimaryNav.Add(item);
+        }
+
+        foreach (var item in new NavItem[]
+                 {
+                     new() { Key = "Settings", Label = "Configurações", Icon = "⚙", IsActive = CurrentModule == "Settings" },
+                 })
+        {
+            if (GrillAccess.CanAccessModule(role, item.Key))
+                SecondaryNav.Add(item);
+        }
+
+        HasSecondaryNav = SecondaryNav.Count > 0;
+        RefreshSyncBadges();
+    }
+
+    private void RefreshHeader()
+    {
+        var ctx = _auth.Session.Context;
+        var org = ctx?.Organization?.Name;
+        var brand = _branding.AppName;
+        Title = !string.IsNullOrWhiteSpace(org)
+            ? org!
+            : (!string.IsNullOrWhiteSpace(brand) ? brand : "GrillFlow");
+        LogoImage = _branding.LogoImage;
+        UserDisplay = GrillAccess.FormatDisplayName(
+            ctx?.User?.Username ?? _auth.Session.User?.Email,
+            _auth.Session.User?.Email ?? ctx?.User?.Email);
+    }
+
+    [RelayCommand]
+    private void Navigate(string key)
+    {
+        if (GrillAccess.NeedsPasswordChange(_auth.Session) &&
+            !string.Equals(key, "ChangePassword", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(key, "Login", StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessage = "Altere a senha antes de continuar.";
+            _nav.Navigate("ChangePassword");
+            return;
+        }
+        var role = _auth.Session.User?.Role ?? _auth.Session.Context?.User?.Role;
+        if (string.Equals(key, "Delivery", StringComparison.OrdinalIgnoreCase) && !_orgSettings.DeliveryEnabled)
+        {
+            ErrorMessage = "Delivery está desativado nas configurações.";
+            return;
+        }
+        if (!GrillAccess.CanAccessModule(role, key))
+        {
+            ErrorMessage = "Sem permissão para este módulo.";
+            return;
+        }
+        _nav.Navigate(key);
+    }
+
+    [RelayCommand]
+    private void Logout()
+    {
+        _sync.StopBackgroundSync();
+        _auth.Logout();
+        _nav.Navigate("Login");
+    }
+}

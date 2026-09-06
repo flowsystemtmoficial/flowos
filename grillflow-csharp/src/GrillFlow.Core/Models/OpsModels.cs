@@ -1,0 +1,387 @@
+using System.Text.Json.Serialization;
+
+namespace GrillFlow.Core.Models;
+
+public sealed class CaixaSession
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    [JsonPropertyName("openingBalance")]
+    public decimal OpeningBalance { get; set; }
+
+    /// <summary>API toConvex: initial_balance → initialBalance.</summary>
+    [JsonPropertyName("initialBalance")]
+    public decimal InitialBalanceAlias
+    {
+        get => OpeningBalance;
+        set
+        {
+            if (value != 0 || OpeningBalance == 0)
+                OpeningBalance = value;
+        }
+    }
+
+    [JsonPropertyName("currentBalance")]
+    public decimal CurrentBalance { get; set; }
+
+    [JsonPropertyName("openedAt")]
+    public long? OpenedAt { get; set; }
+
+    [JsonPropertyName("closedAt")]
+    public long? ClosedAt { get; set; }
+
+    [JsonPropertyName("openedBy")]
+    public string? OpenedBy { get; set; }
+
+    public bool IsOpen => string.Equals(Status, "aberto", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class CaixaMovement
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "";
+
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public long? CreatedAt { get; set; }
+}
+
+public sealed class Comanda
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("comandaNumber")]
+    public int ComandaNumber { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    [JsonPropertyName("total")]
+    public decimal TotalAlias { get; set; }
+
+    [JsonPropertyName("currentTotal")]
+    public decimal CurrentTotal { get; set; }
+
+    [JsonIgnore]
+    public decimal Total
+    {
+        get => CurrentTotal != 0 ? CurrentTotal : TotalAlias;
+        set => CurrentTotal = value;
+    }
+
+    [JsonPropertyName("customerName")]
+    public string? CustomerName { get; set; }
+
+    [JsonIgnore]
+    public bool IsOpen =>
+        string.IsNullOrWhiteSpace(Status) ||
+        string.Equals(Status, "aberta", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Status, "open", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public string DisplayName =>
+        string.IsNullOrWhiteSpace(CustomerName) ? "Sem nome" : CustomerName!;
+
+    [JsonIgnore]
+    public string StatusLabel => IsOpen ? "ABERTA" : "FECHADA";
+}
+
+public sealed class DeliveryOrder
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("customerName")]
+    public string CustomerName { get; set; } = "";
+
+    [JsonPropertyName("phone")]
+    public string? Phone { get; set; }
+
+    [JsonPropertyName("address")]
+    public string? Address { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "pendente";
+
+    [JsonPropertyName("total")]
+    public decimal Total { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public long? CreatedAt { get; set; }
+}
+
+public sealed class Employee
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("nome")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("cargo")]
+    public string Role { get; set; } = "Garçom";
+
+    [JsonPropertyName("ativo")]
+    public bool Active { get; set; } = true;
+
+    [JsonPropertyName("avatarUrl")]
+    public string? AvatarUrl { get; set; }
+
+    [JsonPropertyName("corCargo")]
+    public string? CorCargo { get; set; }
+}
+
+public sealed class FinanceData
+{
+    [JsonPropertyName("revenue")]
+    public decimal Revenue { get; set; }
+
+    [JsonPropertyName("expenses")]
+    public decimal Expenses { get; set; }
+
+    [JsonPropertyName("profit")]
+    public decimal Profit { get; set; }
+
+    [JsonPropertyName("transactions")]
+    public List<FinanceTransaction> Transactions { get; set; } = [];
+}
+
+/// <summary>Resumo estratégico do dia (grill:getStrategicData).</summary>
+public sealed class StrategicData
+{
+    [JsonPropertyName("totalRevenue")]
+    public decimal TotalRevenue { get; set; }
+
+    [JsonPropertyName("ticketMedio")]
+    public decimal TicketMedio { get; set; }
+
+    [JsonPropertyName("customersServed")]
+    public int CustomersServed { get; set; }
+
+    [JsonPropertyName("salesByHour")]
+    public List<double> SalesByHour { get; set; } = [];
+
+    [JsonPropertyName("categories")]
+    public StrategicCategories? Categories { get; set; }
+}
+
+public sealed class StrategicCategories
+{
+    [JsonPropertyName("carnes")]
+    public decimal Carnes { get; set; }
+
+    [JsonPropertyName("bebidas")]
+    public decimal Bebidas { get; set; }
+
+    [JsonPropertyName("extras")]
+    public decimal Extras { get; set; }
+}
+
+public sealed class ProductRankRow
+{
+    [JsonPropertyName("product_name")]
+    public string ProductName { get; set; } = "";
+
+    [JsonPropertyName("qty")]
+    public int Qty { get; set; }
+
+    [JsonPropertyName("revenue")]
+    public decimal Revenue { get; set; }
+}
+
+public sealed class EmployeeFeeRow
+{
+    [JsonPropertyName("closed_by")]
+    public string ClosedBy { get; set; } = "";
+
+    [JsonPropertyName("sales_count")]
+    public int SalesCount { get; set; }
+
+    [JsonPropertyName("total")]
+    public decimal Total { get; set; }
+}
+
+public sealed class SalesMapCell
+{
+    [JsonPropertyName("hour")]
+    public int Hour { get; set; }
+
+    [JsonPropertyName("dow")]
+    public int Dow { get; set; }
+
+    [JsonPropertyName("count")]
+    public int Count { get; set; }
+
+    [JsonPropertyName("total")]
+    public decimal Total { get; set; }
+}
+
+public sealed class FinanceTransaction
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "";
+
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public long? CreatedAt { get; set; }
+}
+
+public sealed class AccountReceivable
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("customerName")]
+    public string CustomerName { get; set; } = "";
+
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("paidAmount")]
+    public decimal PaidAmount { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "open";
+
+    [JsonPropertyName("dueDate")]
+    public long? DueDate { get; set; }
+}
+
+public sealed class Customer
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("phone")]
+    public string? Phone { get; set; }
+
+    [JsonPropertyName("email")]
+    public string? Email { get; set; }
+}
+
+public sealed class PaymentMethod
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "other";
+
+    [JsonPropertyName("active")]
+    public bool Active { get; set; } = true;
+
+    public bool IsOnCredit =>
+        string.Equals(Type, "credit_account", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class Sector
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+}
+
+public sealed class PdvConfig
+{
+    [JsonPropertyName("serviceFeePercent")]
+    public decimal ServiceFeePercent { get; set; }
+
+    [JsonPropertyName("serviceFeeEnabled")]
+    public bool ServiceFeeEnabled { get; set; } = true;
+
+    [JsonPropertyName("tableCount")]
+    public int TableCount { get; set; } = 12;
+
+    [JsonPropertyName("tableNumbers")]
+    public List<int> TableNumbers { get; set; } = [];
+
+    [JsonPropertyName("deliveryEnabled")]
+    public bool DeliveryEnabled { get; set; } = true;
+
+    [JsonPropertyName("paymentMethods")]
+    public List<PaymentMethod> PaymentMethods { get; set; } = [];
+
+    [JsonPropertyName("sectors")]
+    public List<Sector> Sectors { get; set; } = [];
+}
+
+public sealed class SubscriptionInfo
+{
+    [JsonPropertyName("_id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "inactive";
+
+    [JsonPropertyName("isBlocked")]
+    public bool IsBlocked { get; set; }
+
+    [JsonPropertyName("hasPendingInvoice")]
+    public bool HasPendingInvoice { get; set; }
+
+    [JsonPropertyName("isFirstAccess")]
+    public bool IsFirstAccess { get; set; }
+
+    [JsonPropertyName("daysOverdue")]
+    public int DaysOverdue { get; set; }
+}
+
+public sealed class InvoiceDto
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "";
+
+    [JsonPropertyName("amount")]
+    public decimal Amount { get; set; }
+
+    [JsonPropertyName("dueDate")]
+    public long? DueDate { get; set; }
+
+    [JsonPropertyName("qrCode")]
+    public string? QrCode { get; set; }
+
+    [JsonPropertyName("qrCodeBase64")]
+    public string? QrCodeBase64 { get; set; }
+}
+
+public sealed class SyncConflict
+{
+    public string ClientMutationId { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Message { get; set; } = "";
+}
