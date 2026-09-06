@@ -2,7 +2,7 @@
 // 1. Adicionar coluna site_enabled (boolean, default false) na tabela organizations do db_fitflow
 // 2. Verificar as colunas existentes
 
-import { createPool } from '../src/db/pools.js';
+import { createPool } from '../../src/db/pools.js';
 
 // Reutilizamos a string de conexão do fitflowPool
 const { fitflowPool } = await import('../src/db/pools.js').catch(() => {

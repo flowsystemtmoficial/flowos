@@ -1,6 +1,11 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '../../.env') });
 import fetch from 'node-fetch';
 
-const TOKEN = "eae1fe78ec30d09eb1c483ec9d2820dfcda1badc23711044968b938ac9a526fe";
+const TOKEN = process.env.MCP_SECRET_TOKEN;
 
 const res = await fetch('https://api.fgaos.com.br/mcp/exec', {
   method: 'POST',

@@ -1,6 +1,11 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '../../.env') });
 import fetch from 'node-fetch';
 
-const MCP_SECRET_TOKEN = "eae1fe78ec30d09eb1c483ec9d2820dfcda1badc23711044968b938ac9a526fe";
+const MCP_SECRET_TOKEN = process.env.MCP_SECRET_TOKEN;
 
 async function runVpsCommand(command) {
   try {

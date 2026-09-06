@@ -19,7 +19,7 @@ export const WRITE_PATH_PREFIXES = [
 
 export const ADMIN_NODE_SCRIPTS = {
   'patch_members_list.js': { restartApi: true },
-  'patch_partnership_mutations.cjs': { restartApi: true },
+  'patch_partnership_mutations.js': { restartApi: true },
   'patch_partnership_sync.cjs': { restartApi: true },
   'patch_member_username.cjs': { restartApi: true },
   'migrate_imeis_to_traccar.js': { restartApi: false },

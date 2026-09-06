@@ -1,5 +1,5 @@
-import { fitflowPool } from '../src/db_fitflow.js';
-import { pool } from '../src/db.js';
+import { fitflowPool } from '../../src/db_fitflow.js';
+import { pool } from '../../src/db.js';
 
 async function diagnose() {
   try {
