@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/auth/auth_service.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/convex_client.dart';
 import '../../../../core/providers/settings_provider.dart';
+import '../../core/grill_access.dart';
 import '../../core/offline/grill_device_id.dart';
 import '../../core/offline/grill_offline_mappers.dart';
 import '../../core/offline/grill_offline_providers.dart';
@@ -166,9 +168,97 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     await _mutate('grill:openTable', args);
   }
 
-  Future<void> adicionarItensMesa(int tableNumber, List<Map<String, dynamic>> items) async {
+  Future<void> adicionarItensMesa(
+    int tableNumber,
+    List<Map<String, dynamic>> items, {
+    bool printKitchen = true,
+  }) async {
     final enriched = enrichItemsWithLineIds(items);
     await _mutate('grill:placeOrder', {'tableNumber': tableNumber, 'items': enriched});
+    if (printKitchen) {
+      await imprimirCozinha(tableNumber: tableNumber, items: enriched);
+    }
+  }
+
+  Future<void> imprimirContaNaImpressora({
+    required MesaModel mesa,
+    double serviceFee = 0,
+    double discount = 0,
+    String? storeName,
+  }) async {
+    final lines = mesa.itens
+        .map((i) => {
+              'name': i.descricao,
+              'qty': i.quantidade,
+              'unitPrice': i.valorUnitario,
+              'lineTotal': i.subtotal,
+            })
+        .toList();
+    final subtotal = mesa.valorAtual;
+    await _mutate('grill:printJobs:enqueue', {
+      'jobType': 'receipt',
+      'payload': {
+        if (storeName != null && storeName.isNotEmpty) 'storeName': storeName,
+        'tableNumber': mesa.numero,
+        'waiterName': mesa.garcom,
+        'customerName': mesa.nomeCliente,
+        if (mesa.horaAbertura != null) 'openedAt': mesa.horaAbertura!.toIso8601String(),
+        'lines': lines,
+        'subtotal': subtotal,
+        'serviceFee': serviceFee,
+        'discount': discount,
+        'total': subtotal + serviceFee - discount,
+      },
+    });
+  }
+
+  Future<void> imprimirCozinha({
+    required int tableNumber,
+    required List<Map<String, dynamic>> items,
+    String? orderId,
+    int? pedidoNumero,
+  }) async {
+    final user = ref.read(currentUserProvider);
+    final waiter = formatGrillWaiterName(user?.username, email: user?.email);
+    final lines = kitchenLinesFromItems(items);
+    if (lines.isEmpty) return;
+    final header = pedidoNumero != null
+        ? 'Mesa $tableNumber · Pedido #$pedidoNumero'
+        : 'Mesa $tableNumber';
+    try {
+      await _mutate('grill:printJobs:enqueue', {
+        'jobType': 'kitchen',
+        'payload': {
+          'header': header,
+          'waiter': waiter,
+          'tableNumber': tableNumber,
+          if (orderId != null) 'orderId': orderId,
+          if (pedidoNumero != null) 'pedidoNumero': pedidoNumero,
+          'lines': lines,
+        },
+      });
+    } catch (_) {
+      // Pedido já foi lançado; impressão tenta de novo no próximo sync se ficar na outbox.
+    }
+  }
+
+  Future<void> imprimirPedidoCozinha({
+    required MesaModel mesa,
+    required PedidoMesa pedido,
+    required int pedidoNumero,
+  }) async {
+    await imprimirCozinha(
+      tableNumber: mesa.numero,
+      items: pedido.itens
+          .map((i) => {
+                'nome': i.descricao,
+                'qtd': i.quantidade,
+                if (i.observacao != null) 'observacao': i.observacao,
+              })
+          .toList(),
+      orderId: pedido.id,
+      pedidoNumero: pedidoNumero,
+    );
   }
 
   Future<void> removerItemMesa(

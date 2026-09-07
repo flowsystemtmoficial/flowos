@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,11 +11,8 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/fga_permissions.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
-import '../../../core/utils/clipboard_image.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'providers/pomodoro_provider.dart';
-
-enum _KanbanViewMode { focus, board }
 
 enum _DueFilter { all, withDue, overdue, thisWeek }
 
@@ -26,22 +23,21 @@ class FlowOSKanbanScreen extends ConsumerStatefulWidget {
   ConsumerState<FlowOSKanbanScreen> createState() => _FlowOSKanbanScreenState();
 }
 
-class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
+class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen>
+    with WidgetsBindingObserver {
   static const _accent = Color(0xFF007788);
+  static const _pollInterval = Duration(seconds: 4);
 
   List<dynamic> _tasks = [];
   bool _isLoading = true;
   String? _errorMsg;
+  StreamSubscription<dynamic>? _tasksWatch;
 
-  _KanbanViewMode _viewMode = _KanbanViewMode.focus;
   String? _selectedProductId;
   String _priorityFilter = 'all';
   _DueFilter _dueFilter = _DueFilter.all;
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
-
-  StreamSubscription<Uint8List>? _pasteSub;
-  bool _captureSheetOpen = false;
 
   final List<Map<String, dynamic>> _allProducts = [
     {
@@ -104,18 +100,93 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchTasks();
-    _pasteSub = listenClipboardImages((bytes) {
-      if (!mounted || _captureSheetOpen) return;
-      _showTaskSheet(initialStatus: 'todo', initialImageBytes: bytes);
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _startTasksWatch();
   }
 
   @override
   void dispose() {
-    _pasteSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _tasksWatch?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _fetchTasks(silent: true);
+    }
+  }
+
+  void _startTasksWatch() {
+    _tasksWatch?.cancel();
+    final convex = ref.read(convexClientProvider);
+    _tasksWatch = convex
+        .watchQuery('gt_tasks:list', {}, interval: _pollInterval)
+        .listen((result) {
+      if (!mounted) return;
+      setState(() {
+        _tasks = List<dynamic>.from((result as List?) ?? []);
+        _isLoading = false;
+        _errorMsg = null;
+      });
+    });
+  }
+
+  Future<void> _fetchTasks({bool silent = false}) async {
+    if (!silent && _tasks.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _errorMsg = null;
+      });
+    }
+    try {
+      final convex = ref.read(convexClientProvider);
+      final result = await convex.query('gt_tasks:list', {});
+      if (!mounted) return;
+      setState(() {
+        _tasks = List<dynamic>.from((result as List?) ?? []);
+        _isLoading = false;
+        _errorMsg = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (_tasks.isEmpty) {
+        setState(() {
+          _errorMsg = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _updateTaskStatus(String id, String status) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('gt_tasks:updateStatus', {'id': id, 'status': status});
+      await _fetchTasks(silent: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao atualizar status: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteTask(String id) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('gt_tasks:remove', {'id': id});
+      await _fetchTasks(silent: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao excluir tarefa: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+    }
   }
 
   DateTime? _parseDueAt(dynamic raw) {
@@ -223,73 +294,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     return open;
   }
 
-  Future<void> _fetchTasks() async {
-    setState(() {
-      _isLoading = true;
-      _errorMsg = null;
-    });
-    try {
-      final convex = ref.read(convexClientProvider);
-      final result = await convex.query('gt_tasks:list', {});
-      if (!mounted) return;
-      setState(() {
-        _tasks = (result as List?) ?? [];
-        _isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorMsg = e.toString();
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _updateTaskStatus(String id, String status) async {
-    setState(() => _isLoading = true);
-    try {
-      final convex = ref.read(convexClientProvider);
-      await convex.mutation('gt_tasks:updateStatus', {'id': id, 'status': status});
-      await _fetchTasks();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao atualizar status: $e'), backgroundColor: Colors.redAccent),
-        );
-      }
-      setState(() => _isLoading = false);
-    }
-  }
-
-  String _nextStatus(String status) {
-    switch (status) {
-      case 'todo':
-        return 'in_progress';
-      case 'in_progress':
-        return 'review';
-      case 'review':
-        return 'done';
-      default:
-        return 'done';
-    }
-  }
-
-  Future<void> _deleteTask(String id) async {
-    setState(() => _isLoading = true);
-    try {
-      final convex = ref.read(convexClientProvider);
-      await convex.mutation('gt_tasks:remove', {'id': id});
-      await _fetchTasks();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao excluir tarefa: $e'), backgroundColor: Colors.redAccent),
-        );
-      }
-      setState(() => _isLoading = false);
-    }
-  }
-
   Future<String?> _uploadAttachment(Uint8List bytes) async {
     final token = ref.read(authTokenProvider);
     if (token == null || token.isEmpty) {
@@ -316,7 +320,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     String? attachmentUrl,
     bool clearAttachment = false,
   }) async {
-    setState(() => _isLoading = true);
     try {
       final convex = ref.read(convexClientProvider);
       if (taskId == null) {
@@ -343,14 +346,13 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
             'attachmentUrl': clearAttachment ? null : attachmentUrl,
         });
       }
-      await _fetchTasks();
+      await _fetchTasks(silent: true);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erro ao salvar tarefa: $e'), backgroundColor: Colors.redAccent),
         );
       }
-      setState(() => _isLoading = false);
     }
   }
 
@@ -390,7 +392,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     final id = task['_id']?.toString();
     if (id == null || id.isEmpty) return;
     await context.push('/admin/tasks/$id', extra: task);
-    if (mounted) await _fetchTasks();
+    if (mounted) await _fetchTasks(silent: true);
   }
 
   Future<void> _showTaskSheet({
@@ -403,6 +405,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     final titleController = TextEditingController(text: task?['title']?.toString() ?? '');
     final descController = TextEditingController(text: task?['description']?.toString() ?? '');
     String priority = task?['priority']?.toString() ?? (initialImageBytes != null ? 'high' : 'medium');
+    String status = task?['status']?.toString() ?? initialStatus;
     DateTime? dueAt = _parseDueAt(task?['dueAt']);
     bool clearDue = false;
 
@@ -426,7 +429,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         _selectedProductId ??
         (_products.isNotEmpty ? _products.first['id'] as String : 'fitflow');
 
-    _captureSheetOpen = true;
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -463,7 +465,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                     height: 140,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
+                    errorBuilder: (_, _, _) => Container(
                       height: 80,
                       alignment: Alignment.center,
                       color: Colors.black26,
@@ -480,9 +482,9 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                   border: Border.all(color: Colors.white12),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  kIsWeb ? 'Ctrl+V para colar print · ou anexar' : 'Anexe um print da reclamação/bug',
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                child: const Text(
+                  'Anexe um print (opcional)',
+                  style: TextStyle(color: Colors.white38, fontSize: 12),
                   textAlign: TextAlign.center,
                 ),
               );
@@ -509,9 +511,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                     Text(
                       isEdit
                           ? 'EDITAR TAREFA'
-                          : (initialImageBytes != null
-                              ? 'CAPTURA RÁPIDA'
-                              : (parentId != null ? 'NOVA SUBTAREFA' : 'NOVA TAREFA')),
+                          : (parentId != null ? 'NOVA SUBTAREFA' : 'NOVA TAREFA'),
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
                     ),
                     const SizedBox(height: 12),
@@ -545,7 +545,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: titleController,
-                      autofocus: initialImageBytes != null,
+                      autofocus: true,
                       style: const TextStyle(color: Colors.white),
                       decoration: _fieldDecoration('Título (ex: bug login FitFlow)'),
                     ),
@@ -554,9 +554,41 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                       controller: descController,
                       maxLines: 3,
                       style: const TextStyle(color: Colors.white),
-                      decoration: _fieldDecoration('Descrição / Detalhes'),
+                      decoration: _fieldDecoration('Descrição / Detalhes').copyWith(
+                        suffixIcon: IconButton(
+                          tooltip: 'Copiar descrição',
+                          onPressed: () {
+                            final text = descController.text;
+                            if (text.trim().isEmpty) return;
+                            Clipboard.setData(ClipboardData(text: text));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Descrição copiada.'), duration: Duration(seconds: 1)),
+                            );
+                          },
+                          icon: const Icon(Icons.copy_outlined, color: Colors.white54, size: 18),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Status', style: TextStyle(color: Colors.white70))),
+                        DropdownButton<String>(
+                          value: status,
+                          dropdownColor: const Color(0xFF1F2833),
+                          style: const TextStyle(color: Colors.white),
+                          items: const [
+                            DropdownMenuItem(value: 'todo', child: Text('A Fazer')),
+                            DropdownMenuItem(value: 'in_progress', child: Text('Em Progresso')),
+                            DropdownMenuItem(value: 'review', child: Text('Em Revisão')),
+                            DropdownMenuItem(value: 'done', child: Text('Concluído')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) setSheetState(() => status = val);
+                          },
+                        ),
+                      ],
+                    ),
                     Row(
                       children: [
                         const Expanded(child: Text('Prioridade', style: TextStyle(color: Colors.white70))),
@@ -731,7 +763,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         );
       },
     );
-    _captureSheetOpen = false;
 
     if (result == 'delete' && task != null) {
       await _deleteTask(task['_id'] as String);
@@ -741,11 +772,12 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     }
 
     if (result == 'save') {
+      final taskId = task?['_id'] as String?;
       await _saveTask(
-        taskId: task?['_id'] as String?,
+        taskId: taskId,
         title: titleController.text.trim(),
         description: descController.text.trim(),
-        status: task?['status']?.toString() ?? initialStatus,
+        status: status,
         priority: priority,
         productId: dialogProductId,
         dueAt: dueAt,
@@ -754,6 +786,9 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         attachmentUrl: clearAttachment ? null : existingAttachmentUrl,
         clearAttachment: clearAttachment,
       );
+      if (taskId != null && status != (task?['status']?.toString() ?? initialStatus)) {
+        await _updateTaskStatus(taskId, status);
+      }
     }
 
     titleController.dispose();
@@ -770,19 +805,16 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     );
   }
 
-  Widget _attachmentThumb(String? url, {double height = 72}) {
+  Widget _attachmentThumb(String? url, {double height = 72, double? width}) {
     if (url == null || url.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.network(
-          url,
-          height: height,
-          width: double.infinity,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        url,
+        height: height,
+        width: width ?? double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       ),
     );
   }
@@ -792,13 +824,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     return FlowBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _showTaskSheet(initialStatus: 'todo'),
-          backgroundColor: _accent,
-          foregroundColor: Colors.black,
-          icon: const Icon(Icons.flash_on),
-          label: Text(kIsWeb ? 'Captura (Ctrl+V)' : 'Captura rápida'),
-        ),
         appBar: FlowHeader(
           title: 'KANBAN DE TAREFAS',
           icon: Icons.assignment_rounded,
@@ -836,26 +861,13 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildPomodoroBanner(),
-                          _buildViewToggle(),
-                          const SizedBox(height: 10),
                           _buildCounters(),
                           const SizedBox(height: 10),
                           _buildSearchField(),
                           const SizedBox(height: 10),
-                          _buildProductFilterBar(),
-                          const SizedBox(height: 8),
-                          _buildPriorityDueFilters(),
-                          if (kIsWeb) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              'Dica: na tela do Kanban, Ctrl+V cola o print e abre captura rápida.',
-                              style: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 11),
-                            ),
-                          ],
+                          _buildFilterDropdowns(),
                           const SizedBox(height: 12),
-                          Expanded(
-                            child: _viewMode == _KanbanViewMode.focus ? _buildFocusView() : _buildBoardView(),
-                          ),
+                          Expanded(child: _buildFocusView()),
                         ],
                       ),
                     ),
@@ -870,7 +882,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
         session.phase == PomodoroPhase.focus &&
         session.remainingSeconds == PomodoroController.focusSeconds &&
         session.completedFocus == 0 &&
-        (session.taskId == null);
+        session.linkedTasks.isEmpty;
     if (idleFresh) return const SizedBox.shrink();
 
     final color = session.phase == PomodoroPhase.focus ? const Color(0xFFFF6B4A) : const Color(0xFF2DD4BF);
@@ -898,8 +910,7 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${session.phaseLabel} · ${session.mmss}'
-                    '${session.taskTitle != null && session.taskTitle!.isNotEmpty ? ' · ${session.taskTitle}' : ''}',
+                    '${session.phaseLabel} · ${session.mmss} · ${session.sessionLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
@@ -914,73 +925,76 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     );
   }
 
-  Widget _buildViewToggle() {
+  Widget _buildFilterDropdowns() {
+    InputDecoration deco(String label) => InputDecoration(
+          labelText: label,
+          labelStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+          filled: true,
+          fillColor: const Color(0xFF0B0C10),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+        );
+
     return Row(
       children: [
-        Expanded(child: _viewChip('Foco', _KanbanViewMode.focus, Icons.bolt_outlined)),
-        const SizedBox(width: 8),
-        Expanded(child: _viewChip('Board', _KanbanViewMode.board, Icons.view_column_outlined)),
-        const SizedBox(width: 8),
         Expanded(
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => context.push('/admin/tasks/week'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0B0C10),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.monitor_heart_outlined, size: 16, color: Colors.white54),
-                    SizedBox(width: 6),
-                    Text(
-                      'Semana',
-                      style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ],
+          child: DropdownButtonFormField<String?>(
+            value: _selectedProductId,
+            isExpanded: true,
+            dropdownColor: const Color(0xFF1F2833),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: deco('Produto'),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('Todos')),
+              ..._products.map(
+                (p) => DropdownMenuItem<String?>(
+                  value: p['id'] as String,
+                  child: Text(p['name'] as String, overflow: TextOverflow.ellipsis),
                 ),
               ),
-            ),
+            ],
+            onChanged: (v) => setState(() => _selectedProductId = v),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            value: _priorityFilter,
+            isExpanded: true,
+            dropdownColor: const Color(0xFF1F2833),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: deco('Prioridade'),
+            items: const [
+              DropdownMenuItem(value: 'all', child: Text('Todas')),
+              DropdownMenuItem(value: 'high', child: Text('Alta')),
+              DropdownMenuItem(value: 'medium', child: Text('Média')),
+              DropdownMenuItem(value: 'low', child: Text('Baixa')),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _priorityFilter = v);
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonFormField<_DueFilter>(
+            value: _dueFilter,
+            isExpanded: true,
+            dropdownColor: const Color(0xFF1F2833),
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            decoration: deco('Prazo'),
+            items: const [
+              DropdownMenuItem(value: _DueFilter.all, child: Text('Todos')),
+              DropdownMenuItem(value: _DueFilter.withDue, child: Text('Com prazo')),
+              DropdownMenuItem(value: _DueFilter.overdue, child: Text('Atrasadas')),
+              DropdownMenuItem(value: _DueFilter.thisWeek, child: Text('Esta semana')),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _dueFilter = v);
+            },
           ),
         ),
       ],
-    );
-  }
-
-  Widget _viewChip(String label, _KanbanViewMode mode, IconData icon) {
-    final selected = _viewMode == mode;
-    return InkWell(
-      onTap: () => setState(() => _viewMode = mode),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? _accent.withValues(alpha: 0.2) : const Color(0xFF0B0C10),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? _accent : Colors.white12),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 16, color: selected ? _accent : Colors.white54),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? _accent : Colors.white70,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1033,81 +1047,6 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     );
   }
 
-  Widget _buildProductFilterBar() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          _productChip(null, 'Todos', Icons.apps, Colors.white54),
-          ..._products.map(
-            (p) => Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: _productChip(p['id'] as String, p['name'] as String, p['icon'] as IconData, p['color'] as Color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _productChip(String? id, String label, IconData icon, Color color) {
-    final selected = _selectedProductId == id;
-    return InkWell(
-      onTap: () => setState(() => _selectedProductId = id),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.2) : const Color(0xFF0B0C10),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? color : Colors.white12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: selected ? color : Colors.white54),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: selected ? color : Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPriorityDueFilters() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _filterChip('Prio: todas', _priorityFilter == 'all', () => setState(() => _priorityFilter = 'all')),
-        _filterChip('Alta', _priorityFilter == 'high', () => setState(() => _priorityFilter = 'high'), color: Colors.redAccent),
-        _filterChip('Média', _priorityFilter == 'medium', () => setState(() => _priorityFilter = 'medium'), color: Colors.blueAccent),
-        _filterChip('Baixa', _priorityFilter == 'low', () => setState(() => _priorityFilter = 'low'), color: Colors.greenAccent),
-        _filterChip('Com prazo', _dueFilter == _DueFilter.withDue, () => setState(() => _dueFilter = _DueFilter.withDue)),
-        _filterChip('Atrasadas', _dueFilter == _DueFilter.overdue, () => setState(() => _dueFilter = _DueFilter.overdue), color: Colors.redAccent),
-        _filterChip('Esta semana', _dueFilter == _DueFilter.thisWeek, () => setState(() => _dueFilter = _DueFilter.thisWeek)),
-        if (_dueFilter != _DueFilter.all)
-          _filterChip('Limpar prazo', true, () => setState(() => _dueFilter = _DueFilter.all), color: Colors.white54),
-      ],
-    );
-  }
-
-  Widget _filterChip(String label, bool selected, VoidCallback onTap, {Color color = _accent}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.15) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: selected ? color : Colors.white12),
-        ),
-        child: Text(label, style: TextStyle(color: selected ? color : Colors.white54, fontSize: 11, fontWeight: FontWeight.w600)),
-      ),
-    );
-  }
-
   Widget _buildFocusView() {
     final tasks = _focusTasks;
     if (tasks.isEmpty) {
@@ -1148,11 +1087,79 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
     final status = task['status']?.toString() ?? 'todo';
     final prod = _productMeta(task['productId'] as String?);
     final attachmentUrl = task['attachmentUrl']?.toString();
+    final hasAttachment = attachmentUrl != null && attachmentUrl.isNotEmpty;
+    final description = task['description']?.toString() ?? '';
     final priorityColor = priority == 'high'
         ? Colors.redAccent
         : priority == 'low'
             ? Colors.greenAccent
             : Colors.blueAccent;
+
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: priorityColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                priority == 'high' ? 'ALTA' : priority == 'low' ? 'BAIXA' : 'MÉDIA',
+                style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (prod != null) ...[
+              const SizedBox(width: 6),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (prod['color'] as Color).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    (prod['name'] as String).toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: prod['color'] as Color, fontSize: 9, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+            if (due != null) ...[
+              const SizedBox(width: 6),
+              Text(
+                _dueBadgeLabel(due, overdue: overdue),
+                style: TextStyle(
+                  color: overdue ? Colors.redAccent : Colors.white54,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          task['title']?.toString() ?? '',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+        ),
+        if (description.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            description,
+            maxLines: hasAttachment ? 2 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white54, fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text(_statusLabel(status), style: const TextStyle(color: Colors.white38, fontSize: 11)),
+      ],
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1170,351 +1177,17 @@ class _FlowOSKanbanScreenState extends ConsumerState<FlowOSKanbanScreen> {
           onTap: () => _openTaskDetails(task),
           child: Padding(
             padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: priorityColor.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        priority == 'high' ? 'ALTA' : priority == 'low' ? 'BAIXA' : 'MÉDIA',
-                        style: TextStyle(color: priorityColor, fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    if (prod != null) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (prod['color'] as Color).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          (prod['name'] as String).toUpperCase(),
-                          style: TextStyle(color: prod['color'] as Color, fontSize: 9, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    if (due != null)
-                      Text(
-                        _dueBadgeLabel(due, overdue: overdue),
-                        style: TextStyle(
-                          color: overdue ? Colors.redAccent : Colors.white54,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  task['title']?.toString() ?? '',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                if ((task['description']?.toString() ?? '').isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    task['description'].toString(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white54, fontSize: 12),
-                  ),
-                ],
-                _attachmentThumb(attachmentUrl),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Text(_statusLabel(status), style: const TextStyle(color: Colors.white38, fontSize: 11)),
-                    const Spacer(),
-                    if (status != 'done')
-                      TextButton.icon(
-                        onPressed: () => _updateTaskStatus(task['_id'] as String, _nextStatus(status)),
-                        icon: const Icon(Icons.arrow_forward, size: 14, color: _accent),
-                        label: Text(
-                          status == 'review' ? 'Concluir' : 'Avançar',
-                          style: const TextStyle(color: _accent, fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBoardView() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth > 900;
-        if (isWide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _buildKanbanColumn('A Fazer', 'todo', Colors.blueGrey)),
-              const SizedBox(width: 12),
-              Expanded(child: _buildKanbanColumn('Em Progresso', 'in_progress', Colors.amber)),
-              const SizedBox(width: 12),
-              Expanded(child: _buildKanbanColumn('Em Revisão', 'review', Colors.purpleAccent)),
-              const SizedBox(width: 12),
-              Expanded(child: _buildKanbanColumn('Concluído', 'done', _accent)),
-            ],
-          );
-        }
-        return ListView(
-          children: [
-            _buildKanbanVerticalSection('A Fazer', 'todo', Colors.blueGrey),
-            const SizedBox(height: 16),
-            _buildKanbanVerticalSection('Em Progresso', 'in_progress', Colors.amber),
-            const SizedBox(height: 16),
-            _buildKanbanVerticalSection('Em Revisão', 'review', Colors.purpleAccent),
-            const SizedBox(height: 16),
-            _buildKanbanVerticalSection('Concluído', 'done', _accent),
-          ],
-        );
-      },
-    );
-  }
-
-  List<dynamic> _columnTasks(String status) {
-    return _filteredTasks.where((t) {
-      final parent = t['parentId'];
-      final isRoot = parent == null || parent.toString().isEmpty;
-      return isRoot && (t['status']?.toString() ?? 'todo') == status;
-    }).toList();
-  }
-
-  Widget _buildKanbanColumn(String title, String status, Color color) {
-    final tasks = _columnTasks(status);
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0B0C10).withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
-            child: Row(
-              children: [
-                Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '$title (${tasks.length})',
-                    style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Nova nesta coluna',
-                  onPressed: () => _showTaskSheet(initialStatus: status),
-                  icon: Icon(Icons.add, color: color.withValues(alpha: 0.8), size: 18),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              itemCount: tasks.length,
-              itemBuilder: (context, index) {
-                return _buildBoardCard(Map<String, dynamic>.from(tasks[index] as Map), color);
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildKanbanVerticalSection(String title, String status, Color color) {
-    final tasks = _columnTasks(status);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-            const SizedBox(width: 8),
-            Text('$title (${tasks.length})', style: TextStyle(color: color, fontWeight: FontWeight.bold)),
-            const Spacer(),
-            IconButton(
-              onPressed: () => _showTaskSheet(initialStatus: status),
-              icon: Icon(Icons.add, color: color, size: 18),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ...tasks.map((t) => _buildBoardCard(Map<String, dynamic>.from(t as Map), color)),
-      ],
-    );
-  }
-
-  Widget _buildBoardCard(Map<String, dynamic> task, Color color) {
-    final id = task['_id'] as String;
-    final currentStatus = task['status']?.toString() ?? 'todo';
-    final due = _parseDueAt(task['dueAt']);
-    final overdue = _isOverdue(task);
-    final prod = _productMeta(task['productId'] as String?);
-    final attachmentUrl = task['attachmentUrl']?.toString();
-    final subtasks = _filteredTasks.where((t) => t['parentId'] == id).toList();
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1F2833),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: overdue ? Colors.redAccent.withValues(alpha: 0.4) : Colors.white.withValues(alpha: 0.06),
-        ),
-      ),
-      child: InkWell(
-        onTap: () => _openTaskDetails(task),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+            child: hasAttachment
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (prod != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: (prod['color'] as Color).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            prod['name'] as String,
-                            style: TextStyle(color: prod['color'] as Color, fontSize: 9, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      if (due != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: (overdue ? Colors.redAccent : color).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            _dueBadgeLabel(due, overdue: overdue),
-                            style: TextStyle(
-                              color: overdue ? Colors.redAccent : color,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
+                      Expanded(child: textColumn),
+                      const SizedBox(width: 12),
+                      _attachmentThumb(attachmentUrl, height: 88, width: 88),
                     ],
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.move_up, color: Colors.white54, size: 16),
-                      color: const Color(0xFF1F2833),
-                      tooltip: 'Mover Tarefa',
-                      onSelected: (newStatus) => _updateTaskStatus(id, newStatus),
-                      itemBuilder: (context) => [
-                        if (currentStatus != 'todo')
-                          const PopupMenuItem(value: 'todo', child: Text('A Fazer', style: TextStyle(color: Colors.white))),
-                        if (currentStatus != 'in_progress')
-                          const PopupMenuItem(value: 'in_progress', child: Text('Em Progresso', style: TextStyle(color: Colors.white))),
-                        if (currentStatus != 'review')
-                          const PopupMenuItem(value: 'review', child: Text('Em Revisão', style: TextStyle(color: Colors.white))),
-                        if (currentStatus != 'done')
-                          const PopupMenuItem(value: 'done', child: Text('Concluído', style: TextStyle(color: Colors.white))),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.add_task, color: Colors.white54, size: 16),
-                      tooltip: 'Adicionar Subtarefa',
-                      onPressed: () => _showTaskSheet(initialStatus: currentStatus, parentId: id),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white30, size: 16),
-                      tooltip: 'Excluir Tarefa',
-                      onPressed: () => _deleteTask(id),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              task['title'] ?? '',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-            ),
-            if (task['description'] != null && task['description'].toString().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                task['description'],
-                style: const TextStyle(color: Colors.white54, fontSize: 11),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            _attachmentThumb(attachmentUrl, height: 64),
-            if (subtasks.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Divider(color: Colors.white10, height: 1),
-              const SizedBox(height: 8),
-              const Text('Subtarefas', style: TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              ...subtasks.map((subtask) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 4.0),
-                  child: Row(
-                    children: [
-                      Icon(
-                        subtask['status'] == 'done' ? Icons.check_circle : Icons.circle_outlined,
-                        color: subtask['status'] == 'done' ? _accent : Colors.white30,
-                        size: 14,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _openTaskDetails(Map<String, dynamic>.from(subtask as Map)),
-                          child: Text(
-                            subtask['title'] ?? '',
-                            style: TextStyle(
-                              color: subtask['status'] == 'done' ? Colors.white54 : Colors.white,
-                              fontSize: 12,
-                              decoration: subtask['status'] == 'done' ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Colors.white30, size: 14),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                        onPressed: () => _deleteTask(subtask['_id'] as String),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
-          ],
+                  )
+                : textColumn,
+          ),
         ),
       ),
     );

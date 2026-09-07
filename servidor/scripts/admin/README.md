@@ -11,6 +11,7 @@ Scripts utilitários para tarefas administrativas pontuais. Executar localmente 
 | `create_admin.js` | Cria um usuário admin na plataforma | `node create_admin.js` |
 | `migrate_imeis_to_traccar.js` | Migra IMEIs de rastreadores para o Traccar | `node migrate_imeis_to_traccar.js` |
 | `mcp-bridge.js` | Ponte HTTP para comandos MCP na VPS (deploy alternativo em redes corporativas) | `node mcp-bridge.js` |
+| `register_telegram_tasks_webhook.js` | Registra webhook do bot Telegram → `gt_tasks` | `node register_telegram_tasks_webhook.js` |
 
 ## Sobre o `mcp-bridge.js`
 

@@ -142,7 +142,7 @@ build_flutter_apk() {
 
   clean_flutter_project || return 1
 
-  [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+  [ -n "$flavor" ] && ASSET_FILTER_OWNER_PID="$$" node scripts/filter_assets.js "$flavor" 2>/dev/null || true
 
   local build_number
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
@@ -179,7 +179,7 @@ build_flutter_aab() {
 
   clean_flutter_project || return 1
 
-  [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+  [ -n "$flavor" ] && ASSET_FILTER_OWNER_PID="$$" node scripts/filter_assets.js "$flavor" 2>/dev/null || true
 
   local build_number
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
@@ -356,7 +356,7 @@ build_flutter_desktop() {
 
   clean_flutter_project || return 1
 
-  [ -n "$flavor" ] && node scripts/filter_assets.js "$flavor" 2>/dev/null || true
+  [ -n "$flavor" ] && ASSET_FILTER_OWNER_PID="$$" node scripts/filter_assets.js "$flavor" 2>/dev/null || true
 
   local build_number
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")

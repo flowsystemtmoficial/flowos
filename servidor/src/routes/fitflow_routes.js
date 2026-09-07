@@ -1298,7 +1298,6 @@ async function ensureMemberAppAccess({ email, name, password, organizationId, me
   }
 
   return {
-    email: normalizedEmail,
     username: resolvedUsername,
     password: plainPassword,
     created: true,
@@ -1841,6 +1840,16 @@ function isProvisionalPhoneEmail(email) {
   return String(email || '').toLowerCase().endsWith('@phone.fitflow.local');
 }
 
+function isSyntheticMemberEmail(email) {
+  const value = String(email || '').toLowerCase().trim();
+  return value.endsWith('@member.fitflow') || value.endsWith('@phone.fitflow.local');
+}
+
+/** E-mail visível ao admin — esconde provisórios usados só para auth. */
+function publicMemberEmail(email) {
+  return isSyntheticMemberEmail(email) ? null : (email || null);
+}
+
 function generateUsernameFromName(fullName) {
   const parts = String(fullName || '')
     .trim()
@@ -2260,6 +2269,7 @@ export const fitflowQueries = {
     }
     result.username = username;
     result.hasAppAccess = Boolean(username);
+    result.email = publicMemberEmail(member.email);
     result.avatarUrl = member.photo_url || null;
     result.photoUrl = member.photo_url || null;
 
@@ -3425,6 +3435,7 @@ export const fitflowQueries = {
       page: pageRows.map(r => {
         const conv = toConvex(r);
         conv.avatarUrl = r.photo_url;
+        conv.email = publicMemberEmail(r.email);
         if (canViewMemberBilling(user)) {
           conv.paymentStatus = r.resolved_payment_status || r.payment_status || 'pending';
           conv.partnershipApprovalStatus = r.partnership_approval_status || 'none';
@@ -4898,7 +4909,7 @@ export const fitflowMutations = {
     const { email, password } = args;
     const normalizedEmail = await resolveAuthEmailFromIdentifier(email);
     if (!normalizedEmail) {
-      throw new Error('Email ou senha incorretos.');
+      throw new Error('Usuário ou senha incorretos.');
     }
     const subdomain = args.subdomain || req.headers['x-org-slug'] || null;
     const isFitflowMain = !subdomain || subdomain === 'fitflow';
@@ -4910,13 +4921,13 @@ export const fitflowMutations = {
     );
 
     if (authRes.rows.length === 0) {
-      throw new Error('Email ou senha incorretos.');
+      throw new Error('Usuário ou senha incorretos.');
     }
 
     const authUser = authRes.rows[0];
     const passwordOk = await bcrypt.compare(password, authUser.password_hash);
     if (!passwordOk) {
-      throw new Error('Email ou senha incorretos.');
+      throw new Error('Usuário ou senha incorretos.');
     }
 
     let targetOrgId = null;
@@ -5444,12 +5455,13 @@ export const fitflowMutations = {
       ? String(username).trim().toLowerCase()
       : null;
     const contactPhone = whatsapp || phone || null;
-    const memberEmail = normalizedEmail
-      || (resolvedUsername ? buildMemberAuthEmail(resolvedUsername, organizationId) : null);
 
     const formattedBirthDate = parseFitflowBirthDate(birthDate);
     const memberRoles = roles || ['student'];
-    const shouldCreateAppAccess = createAppAccess !== false && Boolean(resolvedUsername);
+    // Só gera e-mail sintético (@member.fitflow) quando há login no app.
+    const shouldCreateAppAccess = createAppAccess === true && Boolean(resolvedUsername);
+    const memberEmail = normalizedEmail
+      || (shouldCreateAppAccess ? buildMemberAuthEmail(resolvedUsername, organizationId) : null);
     const memberDueDay = Math.min(Math.max(Number(dueDay) || 10, 1), 28);
 
     if (memberIsStudent(memberRoles)) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/utils/url_helper.dart';
 import '../config/client_config.dart';
 import '../services/error_reporter.dart';
 
@@ -99,7 +100,13 @@ class ConvexClient {
         AppErrorReporter.instance.captureConvexStatusError(path: path, errorMessage: msg.toString());
         throw Exception(msg);
       }
-      return data['value'] ?? data;
+      final value = data['value'] ?? data;
+      // Upload/foto no PWA: nunca devolver http://IP (Mixed Content).
+      if (value is String &&
+          (path == 'auth:generateUploadUrl' || path == 'files:getUrl')) {
+        return normalizeUrl(value);
+      }
+      return value;
     } catch (e, stack) {
       final msg = e.toString();
       if (!msg.contains('Failed to execute') && !msg.contains('Error executing')) {

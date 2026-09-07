@@ -45,10 +45,22 @@ const GRILL_PLAN_ENUM = {
 async function fetchGrillAuthRow(email) {
   if (!email) return null;
   const result = await pool.query(
-    'SELECT id, username, photo_url, grill_os_plan, grill_os_paid_until, role FROM auth_users WHERE email = $1 LIMIT 1',
+    'SELECT id, username, name, phone, photo_url, grill_os_plan, grill_os_paid_until, role FROM auth_users WHERE email = $1 LIMIT 1',
     [email.toLowerCase().trim()]
   );
   return result.rows[0] || null;
+}
+
+function buildGrillUserProfile(grillUser, authRow, planFields) {
+  return {
+    email: grillUser.email,
+    role: grillUser.role,
+    name: authRow?.name || null,
+    phone: authRow?.phone || '',
+    username: authRow?.username || null,
+    photoUrl: authRow?.photo_url || null,
+    ...planFields,
+  };
 }
 
 function buildGrillPlanFields(authRow) {
@@ -69,6 +81,18 @@ function mapCargoToAuthRole(cargo) {
   if (normalized.includes('caixa')) return 'grill_caixa';
   if (normalized.includes('churrasqueiro') || normalized.includes('cozinha')) return 'grill_cozinheiro';
   return 'grill_garcom';
+}
+
+function authAppLabel(app) {
+  switch (app) {
+    case 'fitflow': return 'FitFlow';
+    case 'grillflow': return 'GrillFlow';
+    case 'barberflow': return 'Agenda OS';
+    case 'guardian':
+    case 'tracker': return 'Sentinela GPS';
+    case 'flowos': return 'FlowOS';
+    default: return app || 'outro produto';
+  }
 }
 
 function generateUsernameFromName(fullName) {
@@ -161,11 +185,8 @@ export const grillQueries = {
     if (isGlobalGrillAdmin) {
       return {
         user: {
-          email: grillUser.email,
+          ...buildGrillUserProfile({ ...grillUser, role: 'admin' }, authRow, planFields),
           role: 'admin',
-          username: authRow?.username || null,
-          photoUrl: authRow?.photo_url || null,
-          ...planFields,
         },
         organization: null,
       };
@@ -173,11 +194,8 @@ export const grillQueries = {
     if (!grillUser.orgSlug) {
       return {
         user: {
-          email: grillUser.email,
+          ...buildGrillUserProfile({ ...grillUser, role: null }, authRow, planFields),
           role: null,
-          username: authRow?.username || null,
-          photoUrl: authRow?.photo_url || null,
-          ...planFields,
         },
         organization: null,
       };
@@ -189,13 +207,7 @@ export const grillQueries = {
     );
     const org = orgRes.rows[0] || null;
     return {
-      user: {
-        email: grillUser.email,
-        role: grillUser.role,
-        username: authRow?.username || null,
-        photoUrl: authRow?.photo_url || null,
-        ...planFields,
-      },
+      user: buildGrillUserProfile(grillUser, authRow, planFields),
       orgSlug: grillUser.orgSlug,
       organization: org
         ? { _id: org.id, name: org.name, slug: org.slug }
@@ -1313,6 +1325,64 @@ export const grillMutations = {
     console.log(`[GrillBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);
     return { success: true, plan: planEnum };
   },
+
+  'grill:printJobs:enqueue': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await ensureGrillPdvSchema();
+    const jobType = (args.jobType || args.type || '').toString().trim().toLowerCase();
+    if (jobType !== 'kitchen' && jobType !== 'receipt') {
+      throw new Error('Tipo de impressão inválido. Use kitchen ou receipt.');
+    }
+    const payload = args.payload && typeof args.payload === 'object' ? args.payload : {};
+    const result = await grillPool.query(
+      `INSERT INTO grill_print_jobs (id, organization_slug, job_type, payload, status, created_by, created_at)
+       VALUES (uuid_generate_v4(), $1, $2, $3::jsonb, 'pending', $4, NOW())
+       RETURNING *`,
+      [grillUser.orgSlug, jobType, JSON.stringify(payload), grillUser.email || null]
+    );
+    return toConvex(result.rows[0]);
+  },
+
+  'grill:printJobs:claim': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await ensureGrillPdvSchema();
+    const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 20);
+    const result = await grillPool.query(
+      `UPDATE grill_print_jobs
+       SET status = 'printing', claimed_at = NOW()
+       WHERE id IN (
+         SELECT id FROM grill_print_jobs
+         WHERE organization_slug = $1
+           AND (
+             status = 'pending'
+             OR (status = 'printing' AND claimed_at < NOW() - INTERVAL '2 minutes')
+           )
+         ORDER BY created_at ASC
+         LIMIT $2
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING *`,
+      [grillUser.orgSlug, limit]
+    );
+    return result.rows.map(toConvex);
+  },
+
+  'grill:printJobs:ack': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    const id = args.id;
+    if (!id) throw new Error('id é obrigatório.');
+    const ok = args.status !== 'failed';
+    await grillPool.query(
+      `UPDATE grill_print_jobs
+       SET status = $3, error = $4, printed_at = NOW()
+       WHERE id = $1 AND organization_slug = $2 AND status = 'printing'`,
+      [id, grillUser.orgSlug, ok ? 'printed' : 'failed', ok ? null : (args.error || 'falha ao imprimir')]
+    );
+    return { success: true };
+  },
 };
 
 export const grillActions = {
@@ -1322,7 +1392,7 @@ export const grillActions = {
       throw new Error('Não autenticado ou organização não associada.');
     }
 
-    const { name, username, password, cargo, avatarUrl, corCargo } = args;
+    const { name, username, password, cargo, avatarUrl, corCargo, employeeId } = args;
     if (!name?.trim()) {
       throw new Error('Nome é obrigatório.');
     }
@@ -1330,7 +1400,19 @@ export const grillActions = {
       throw new Error('Usuário e senha são obrigatórios.');
     }
 
-    const email = `${username.toLowerCase().trim()}@${grillUser.orgSlug.toLowerCase()}.com`;
+    const usernameNorm = username.toLowerCase().trim();
+    const email = `${usernameNorm}@${grillUser.orgSlug.toLowerCase()}.com`;
+
+    let employeeResultId = employeeId || null;
+    if (employeeResultId) {
+      const existing = await grillPool.query(
+        'SELECT id FROM grill_employees WHERE id = $1 AND organization_slug = $2 LIMIT 1',
+        [employeeResultId, grillUser.orgSlug]
+      );
+      if (existing.rows.length === 0) {
+        throw new Error('Colaborador não encontrado.');
+      }
+    }
 
     const bcrypt = (await import('bcrypt')).default;
     const BCRYPT_ROUNDS = 12;
@@ -1339,11 +1421,15 @@ export const grillActions = {
     const roleInAuth = mapCargoToAuthRole(cargo);
 
     const userExists = await pool.query(
-      'SELECT id FROM auth_users WHERE email = $1 OR username = $2 LIMIT 1',
-      [email, username.toLowerCase().trim()]
+      'SELECT id, username, email, app FROM auth_users WHERE LOWER(email) = $1 OR LOWER(username) = $2 LIMIT 1',
+      [email, usernameNorm]
     );
     if (userExists.rows.length > 0) {
-      throw new Error('Este usuário ou e-mail já está em uso.');
+      const match = userExists.rows[0];
+      if ((match.username || '').toLowerCase() === usernameNorm) {
+        throw new Error(`O usuário "${usernameNorm}" já está em uso no ${authAppLabel(match.app)}. Escolha outro.`);
+      }
+      throw new Error('Este e-mail já está em uso.');
     }
 
     const insertedAuth = await pool.query(
@@ -1351,7 +1437,7 @@ export const grillActions = {
        VALUES ($1, $2, $3, $4, 'grillflow', $5, $6, true, true)
        RETURNING id`,
       [
-        username.toLowerCase().trim(),
+        usernameNorm,
         email,
         passwordHash,
         roleInAuth,
@@ -1368,24 +1454,35 @@ export const grillActions = {
       [email, authUserId.toString(), grillUser.orgSlug]
     );
 
-    const employeeResult = await grillPool.query(
-      `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
-       RETURNING id`,
-      [
-        grillUser.orgSlug,
-        name.trim(),
-        cargo || 'Garçom',
-        avatarUrl || null,
-        corCargo || null,
-      ]
-    );
+    let resolvedEmployeeId = employeeResultId;
+    if (resolvedEmployeeId) {
+      await grillPool.query(
+        `UPDATE grill_employees
+         SET nome = $1, cargo = $2, avatar_url = COALESCE($3, avatar_url), cor_cargo = COALESCE($4, cor_cargo), updated_at = NOW()
+         WHERE id = $5 AND organization_slug = $6`,
+        [name.trim(), cargo || 'Garçom', avatarUrl || null, corCargo || null, resolvedEmployeeId, grillUser.orgSlug]
+      );
+    } else {
+      const employeeResult = await grillPool.query(
+        `INSERT INTO grill_employees (id, organization_slug, nome, cargo, ativo, avatar_url, cor_cargo, created_at, updated_at)
+         VALUES (uuid_generate_v4(), $1, $2, $3, true, $4, $5, NOW(), NOW())
+         RETURNING id`,
+        [
+          grillUser.orgSlug,
+          name.trim(),
+          cargo || 'Garçom',
+          avatarUrl || null,
+          corCargo || null,
+        ]
+      );
+      resolvedEmployeeId = employeeResult.rows[0].id;
+    }
 
-    console.log(`[Convex Emu] Employee Account created: ${username} / ${email} (Auth ID: ${authUserId})`);
+    console.log(`[Convex Emu] Employee Account created: ${usernameNorm} / ${email} (Auth ID: ${authUserId})`);
     return {
       uid: authUserId.toString(),
-      employeeId: employeeResult.rows[0].id,
-      username: username.toLowerCase().trim(),
+      employeeId: resolvedEmployeeId,
+      username: usernameNorm,
       email,
       role: roleInAuth,
     };

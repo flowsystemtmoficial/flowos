@@ -1,17 +1,22 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/fga_permissions.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/theme/flow_background.dart';
+import '../../../core/utils/clipboard_image.dart';
 import '../../../core/widgets/flow_header.dart';
+import 'providers/pomodoro_provider.dart';
 
 const Color _accent = Color(0xFF007788);
 const Color _surface = Color(0xFF1F2833);
@@ -36,6 +41,7 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isEditing = false;
+  bool _isCopyingAttachment = false;
   String? _errorMessage;
 
   late final TextEditingController _titleCtrl;
@@ -304,29 +310,103 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
     }
   }
 
+  Future<void> _copyAttachment(String url) async {
+    if (_isCopyingAttachment) return;
+    setState(() => _isCopyingAttachment = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final response = await http.get(Uri.parse(url));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        throw Exception('Falha ao baixar a imagem.');
+      }
+      final png = await _toPngBytes(response.bodyBytes);
+      final copied = await copyImageBytesToClipboard(png);
+      if (!mounted) return;
+      if (copied) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Imagem copiada. Cole com Ctrl+V.'), duration: Duration(seconds: 2)),
+        );
+      } else {
+        await Clipboard.setData(ClipboardData(text: url));
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Não copiou a imagem. Link do anexo copiado.')),
+        );
+      }
+    } catch (e) {
+      try {
+        await Clipboard.setData(ClipboardData(text: url));
+      } catch (_) {}
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Não copiou a imagem. Link copiado. $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isCopyingAttachment = false);
+    }
+  }
+
+  Future<Uint8List> _toPngBytes(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final image = frame.image;
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return bytes;
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
   Future<void> _addSubtask() async {
     final titleCtrl = TextEditingController();
+    String status = 'todo';
     final created = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: _surface,
-        title: const Text('Nova subtarefa', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: titleCtrl,
-          autofocus: true,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(
-            hintText: 'Título',
-            hintStyle: TextStyle(color: Colors.white38),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Criar', style: TextStyle(color: _accent)),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            backgroundColor: _surface,
+            title: const Text('Nova subtarefa', style: TextStyle(color: Colors.white)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    hintText: 'Título',
+                    hintStyle: TextStyle(color: Colors.white38),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: status,
+                  dropdownColor: _surface,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(labelText: 'Status', labelStyle: TextStyle(color: Colors.white54)),
+                  items: const [
+                    DropdownMenuItem(value: 'todo', child: Text('A Fazer')),
+                    DropdownMenuItem(value: 'in_progress', child: Text('Em Progresso')),
+                    DropdownMenuItem(value: 'review', child: Text('Em Revisão')),
+                    DropdownMenuItem(value: 'done', child: Text('Concluído')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => status = v);
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Criar', style: TextStyle(color: _accent)),
+              ),
+            ],
+          );
+        },
       ),
     );
     final title = titleCtrl.text.trim();
@@ -339,7 +419,7 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
       await convex.mutation('gt_tasks:create', {
         'title': title,
         'description': '',
-        'status': 'todo',
+        'status': status,
         'priority': _priority,
         'productId': _productId,
         'parentId': widget.taskId,
@@ -405,16 +485,32 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
           actions: [
             if (task != null && !_isEditing) ...[
               IconButton(
-                tooltip: 'Pomodoro',
-                onPressed: () => context.push(
-                  '/admin/tasks/pomodoro',
-                  extra: {
-                    'taskId': widget.taskId,
-                    'taskTitle': task['title']?.toString() ?? '',
-                    'autoStart': true,
-                  },
+                tooltip: ref.watch(pomodoroProvider).hasTask(widget.taskId)
+                    ? 'Remover do Pomodoro'
+                    : 'Incluir no Pomodoro',
+                onPressed: () {
+                  final pomo = ref.read(pomodoroProvider);
+                  if (pomo.hasTask(widget.taskId)) {
+                    pomo.removeTask(widget.taskId);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Removida da sessão de foco.'), duration: Duration(seconds: 1)),
+                    );
+                  } else {
+                    pomo.addTask(
+                      id: widget.taskId,
+                      title: task['title']?.toString() ?? 'Tarefa',
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Incluída na sessão de foco.'), duration: Duration(seconds: 1)),
+                    );
+                  }
+                },
+                icon: Icon(
+                  ref.watch(pomodoroProvider).hasTask(widget.taskId)
+                      ? Icons.timer_off_outlined
+                      : Icons.timer_outlined,
+                  color: const Color(0xFFFF6B4A),
                 ),
-                icon: const Icon(Icons.timer_outlined, color: Color(0xFFFF6B4A)),
               ),
               IconButton(
                 tooltip: 'Editar',
@@ -577,34 +673,56 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
           ],
         ),
         const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: ElevatedButton.icon(
-            onPressed: () => context.push(
-              '/admin/tasks/pomodoro',
-              extra: {
-                'taskId': widget.taskId,
-                'taskTitle': task['title']?.toString() ?? '',
-                'autoStart': true,
-              },
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF6B4A),
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.timer_outlined),
-            label: Text(
-              'FOCO POMODORO · 25 MIN',
-              style: GoogleFonts.inter(fontWeight: FontWeight.bold, letterSpacing: 0.4),
-            ),
-          ),
+        Builder(
+          builder: (context) {
+            final inSession = ref.watch(pomodoroProvider).hasTask(widget.taskId);
+            return SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  final pomo = ref.read(pomodoroProvider);
+                  if (!inSession) {
+                    pomo.addTask(
+                      id: widget.taskId,
+                      title: task['title']?.toString() ?? 'Tarefa',
+                    );
+                  }
+                  context.push('/admin/tasks/pomodoro');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF6B4A),
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: Icon(inSession ? Icons.timer : Icons.playlist_add_check),
+                label: Text(
+                  inSession ? 'ABRIR SESSÃO POMODORO' : 'INCLUIR NO POMODORO',
+                  style: GoogleFonts.inter(fontWeight: FontWeight.bold, letterSpacing: 0.4),
+                ),
+              ),
+            );
+          },
         ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text('DESCRIÇÃO', style: _sectionLabel),
-          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: Text('DESCRIÇÃO', style: _sectionLabel)),
+              IconButton(
+                tooltip: 'Copiar descrição',
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: description));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Descrição copiada.'), duration: Duration(seconds: 1)),
+                  );
+                },
+                icon: const Icon(Icons.copy_outlined, color: Colors.white54, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -621,19 +739,42 @@ class _FlowOSTaskDetailsScreenState extends ConsumerState<FlowOSTaskDetailsScree
         ],
         if (attachment != null && attachment.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text('ANEXO', style: _sectionLabel),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              attachment,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                height: 80,
-                alignment: Alignment.center,
-                color: Colors.black26,
-                child: const Text('Falha ao carregar anexo', style: TextStyle(color: Colors.white54)),
+          Row(
+            children: [
+              Expanded(child: Text('ANEXO', style: _sectionLabel)),
+              IconButton(
+                tooltip: 'Copiar imagem',
+                onPressed: _isCopyingAttachment ? null : () => _copyAttachment(attachment),
+                icon: _isCopyingAttachment
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white54),
+                      )
+                    : const Icon(Icons.copy_outlined, color: Colors.white54, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220, maxHeight: 140),
+                child: Image.network(
+                  attachment,
+                  fit: BoxFit.cover,
+                  width: 220,
+                  height: 140,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 220,
+                    height: 80,
+                    alignment: Alignment.center,
+                    color: Colors.black26,
+                    child: const Text('Falha ao carregar anexo', style: TextStyle(color: Colors.white54)),
+                  ),
+                ),
               ),
             ),
           ),

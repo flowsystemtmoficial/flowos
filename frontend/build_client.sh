@@ -330,10 +330,10 @@ apply_desktop_branding() {
 }
 
 restore_whitelabel_artifacts() {
-  if [ "${FILTER_ASSETS_APPLIED:-false}" = true ]; then
-    node scripts/filter_assets.js restore 2>/dev/null || true
-    FILTER_ASSETS_APPLIED=false
-  fi
+  # Sempre tenta restaurar: o lock do Node morre ao sair do script e o
+  # trap do run.sh pode pular o restore se achar o pid ainda "vivo".
+  node scripts/filter_assets.js restore 2>/dev/null || true
+  FILTER_ASSETS_APPLIED=false
 
   if [ "$HAS_CUSTOM_FLAVOR_RES" = true ] && [ -d "$FLAVOR_RES_BACKUP" ]; then
     echo "↩️ Restaurando recursos Android do flavor $FLAVOR..."
@@ -485,20 +485,46 @@ fi
 
 if [ "$SKIP_ANDROID_SETUP" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
   cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
+  # Remove fundo sólido das bordas (preto/branco) sem apagar silhuetas pretas do logo.
+  if command -v convert >/dev/null 2>&1; then
+    _icon_w=$(identify -format %w "$TEMP_ICON_PATH" 2>/dev/null || echo 0)
+    _icon_h=$(identify -format %h "$TEMP_ICON_PATH" 2>/dev/null || echo 0)
+    if [ "${_icon_w:-0}" -gt 1 ] && [ "${_icon_h:-0}" -gt 1 ]; then
+      convert "$TEMP_ICON_PATH" -alpha set -bordercolor black -border 1x1 \
+        -fuzz 10% -fill none \
+        -draw "color 0,0 floodfill" \
+        -draw "color ${_icon_w},0 floodfill" \
+        -draw "color 0,${_icon_h} floodfill" \
+        -draw "color ${_icon_w},${_icon_h} floodfill" \
+        -shave 1x1 \
+        "$TEMP_ICON_PATH" 2>/dev/null || true
+      convert "$TEMP_ICON_PATH" -alpha set -bordercolor white -border 1x1 \
+        -fuzz 10% -fill none \
+        -draw "color 0,0 floodfill" \
+        -draw "color ${_icon_w},0 floodfill" \
+        -draw "color 0,${_icon_h} floodfill" \
+        -draw "color ${_icon_w},${_icon_h} floodfill" \
+        -shave 1x1 \
+        "$TEMP_ICON_PATH" 2>/dev/null || true
+    fi
+  fi
   if [ -f "$LAUNCHER_ICONS_YAML" ] && [ ! -f "$LAUNCHER_YAML_BACKUP" ]; then
     cp "$LAUNCHER_ICONS_YAML" "$LAUNCHER_YAML_BACKUP"
   fi
   if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
+    # Sem adaptive: launchers OEM (Samsung) pintam fundo branco em adaptive transparente.
     cat <<EOT > "$LAUNCHER_ICONS_YAML"
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
   image_path: "$TEMP_ICON_PATH"
-  adaptive_icon_background: "#00000000"
-  adaptive_icon_foreground: "$TEMP_ICON_PATH"
   min_sdk_android: 24
   flavor: $FLAVOR
 EOT
+    # Limpa adaptive residual do flavor para não sobrar plate branca.
+    rm -rf "android/app/src/$FLAVOR/res/mipmap-anydpi-v26" \
+           "android/app/src/$FLAVOR/res/drawable-*/ic_launcher_foreground.png" \
+           "android/app/src/$FLAVOR/res/drawable/ic_launcher_background.xml" 2>/dev/null || true
   else
     case "$WL_ECOSYSTEM" in
       grillflow) ICON_BG="#000000" ;;
@@ -533,6 +559,7 @@ fi
 FILTER_ASSETS_APPLIED=false
 if [ "$BUILD_TYPE" = "apk" ] || [ "$BUILD_TYPE" = "appbundle" ] || [ "$BUILD_TYPE" = "run" ] || [ "$BUILD_TYPE" = "run-web" ] || [ "$IS_DESKTOP_BUILD" = true ]; then
   echo "🧹 Filtrando assets para flavor '$FLAVOR'..."
+  export ASSET_FILTER_OWNER_PID="$$"
   node scripts/filter_assets.js "$FLAVOR" || exit 1
   FILTER_ASSETS_APPLIED=true
 fi
@@ -574,6 +601,14 @@ fi
 
 # APK white-label: só arm64 (celulares reais). Override: APK_TARGET_PLATFORM=android-arm,android-arm64
 APK_TARGET_PLATFORM="${APK_TARGET_PLATFORM:-android-arm64}"
+
+# Reaplica o filtro imediatamente antes do compilador. O trap do run.sh
+# (e o IDE) podem restaurar o pubspec entre o flutter pub get e o build.
+if [ "${FILTER_ASSETS_APPLIED:-false}" = true ]; then
+  echo "🧹 Reaplicando filtro de assets antes do compilador..."
+  export ASSET_FILTER_OWNER_PID="$$"
+  node scripts/filter_assets.js "$FLAVOR" || exit 1
+fi
 
 if [ "$BUILD_TYPE" = "run-web" ]; then
   flutter run -d chrome -t "$ENTRYPOINT" "${DART_DEFINES[@]}"

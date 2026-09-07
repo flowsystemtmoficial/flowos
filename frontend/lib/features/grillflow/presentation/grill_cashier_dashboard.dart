@@ -20,7 +20,6 @@ import 'widgets/grill_salao_header.dart';
 import 'widgets/grill_caixa_closed_banner.dart';
 import 'widgets/grill_offline_banner.dart';
 import 'widgets/grill_page_scaffold.dart';
-import 'grill_mesa_details_screen.dart';
 
 
 // ─── Design Tokens GrillFlow ─────────────────────────────────────────────────
@@ -196,11 +195,7 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                                 mesaSelecionadaId: isMobile ? null : pdvState.mesaSelecionadaId,
                                 onMesaTap: (id) {
                                   if (isMobile) {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => GrillMesaDetailsScreen(mesaId: id),
-                                      ),
-                                    );
+                                    context.push('/grillflow/mesas/$id');
                                   } else {
                                     if (pdvState.mesaSelecionadaId == id) {
                                       pdvNotifier.deselecionarMesa();
@@ -806,17 +801,29 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () async {
-                        final bill = BillData(
-                          title: 'Conferência de Conta',
-                          subtitle: 'Mesa ${widget.mesa.numero.toString().padLeft(2, '0')}',
-                          items: widget.mesa.itens
-                              .map((i) => BillItem(name: i.descricao, qty: i.quantidade, unitPrice: i.valorUnitario))
-                              .toList(),
-                          subtotal: subtotal,
-                          serviceFee: serviceFee,
-                          total: total,
-                        );
-                        await GrillPrintService.shareBillPdf(bill);
+                        try {
+                          await ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(
+                            mesa: widget.mesa,
+                            serviceFee: serviceFee,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Enviado para a impressora do computador')),
+                            );
+                          }
+                        } catch (e) {
+                          final bill = BillData(
+                            title: 'Conferência de Conta',
+                            subtitle: 'Mesa ${widget.mesa.numero.toString().padLeft(2, '0')}',
+                            items: widget.mesa.itens
+                                .map((i) => BillItem(name: i.descricao, qty: i.quantidade, unitPrice: i.valorUnitario))
+                                .toList(),
+                            subtotal: subtotal,
+                            serviceFee: serviceFee,
+                            total: total,
+                          );
+                          await GrillPrintService.shareBillPdf(bill);
+                        }
                       },
                       child: const Icon(Icons.print_outlined, size: 20),
                     ),

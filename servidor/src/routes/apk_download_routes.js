@@ -8,15 +8,18 @@ const router = express.Router();
 
 const DOWNLOADS_ROOT = path.resolve('public/downloads');
 const APKS_DIR = path.join(DOWNLOADS_ROOT, 'apks');
+const ICONS_DIR = path.join(DOWNLOADS_ROOT, 'icons');
 const WINDOWS_DIR = path.join(DOWNLOADS_ROOT, 'windows');
 const ANDROID_DIR = path.join(DOWNLOADS_ROOT, 'android');
 const MANIFEST_PATH = path.join(DOWNLOADS_ROOT, 'manifest.json');
 const WINDOWS_MANIFEST_PATH = path.join(DOWNLOADS_ROOT, 'windows-manifest.json');
 const MAX_APK_BYTES = 350 * 1024 * 1024;
 const MAX_WINDOWS_BYTES = 500 * 1024 * 1024;
+const MAX_ICON_BYTES = 5 * 1024 * 1024;
 
 function ensureDirs() {
   fs.mkdirSync(APKS_DIR, { recursive: true });
+  fs.mkdirSync(ICONS_DIR, { recursive: true });
   fs.mkdirSync(WINDOWS_DIR, { recursive: true });
   fs.mkdirSync(ANDROID_DIR, { recursive: true });
 }
@@ -42,6 +45,12 @@ function requireUploadToken(req, res, next) {
 function safeApkFilename(raw) {
   const base = path.basename(String(raw || '')).toLowerCase();
   if (!/^[a-z0-9][a-z0-9._-]{0,120}\.apk$/.test(base)) return null;
+  return base;
+}
+
+function safeIconFilename(raw) {
+  const base = path.basename(String(raw || '')).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{0,80}\.(png|jpe?g|webp|svg|ico)$/.test(base)) return null;
   return base;
 }
 
@@ -98,6 +107,8 @@ function writeWindowsManifest(manifest) {
 
 function upsertManifestEntry(entry) {
   const manifest = readManifest();
+  const previous = (manifest.apps || []).find((app) => app.id === entry.id);
+  if (previous?.logo && !entry.logo) entry.logo = previous.logo;
   manifest.apps = (manifest.apps || []).filter((app) => app.id !== entry.id);
   manifest.apps.push(entry);
   manifest.apps.sort((a, b) => {
@@ -174,6 +185,26 @@ const androidOtaUpload = multer({
   },
 });
 
+const iconUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      ensureDirs();
+      cb(null, ICONS_DIR);
+    },
+    filename: (_req, _file, cb) => {
+      cb(null, `.tmp-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`);
+    },
+  }),
+  limits: { fileSize: MAX_ICON_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const name = (file.originalname || '').toLowerCase();
+    const ok =
+      /^image\/(png|jpe?g|webp|svg\+xml|x-icon|vnd.microsoft.icon)$/.test(file.mimetype || '') ||
+      /\.(png|jpe?g|webp|svg|ico)$/.test(name);
+    cb(ok ? null : new Error('Apenas imagens de ícone'), ok);
+  },
+});
+
 function publicBase(req) {
   const envBase = (process.env.APK_PUBLIC_BASE_URL || process.env.VPS_API_URL || '').replace(/\/$/, '');
   if (envBase) return envBase;
@@ -240,6 +271,37 @@ router.post('/apk', requireUploadToken, (req, res) => {
       sizeBytes,
       manifestUpdated: Boolean(entry),
     });
+  });
+});
+
+router.post('/icon', requireUploadToken, (req, res) => {
+  iconUpload.single('file')(req, res, (err) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ error: err.message || 'Falha no upload' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Campo file obrigatório' });
+
+    const filename =
+      safeIconFilename(req.body?.filename) ||
+      safeIconFilename(req.file.originalname);
+    if (!filename) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+      return res.status(400).json({ error: 'filename inválido (use slug.png)' });
+    }
+
+    const finalPath = path.join(ICONS_DIR, filename);
+    try {
+      if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
+      fs.renameSync(req.file.path, finalPath);
+    } catch (e) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+      return res.status(500).json({ error: `Falha ao salvar ícone: ${e.message}` });
+    }
+
+    const fileUrl = `${publicBase(req)}/downloads/icons/${filename}`;
+    const sizeBytes = fs.statSync(finalPath).size;
+    return res.json({ ok: true, filename, url: fileUrl, sizeBytes });
   });
 });
 

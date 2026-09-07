@@ -14,6 +14,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     private readonly SyncEngineAdapter _sync;
     private readonly BrandingService _branding;
     private readonly OrgSettingsService _orgSettings;
+    private readonly PrintAgentService _printAgent;
 
     [ObservableProperty]
     private string title = "GrillFlow";
@@ -50,6 +51,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         SyncEngineAdapter sync,
         BrandingService branding,
         OrgSettingsService orgSettings,
+        PrintAgentService printAgent,
         Func<string, object?> contentFactory)
     {
         _auth = auth;
@@ -57,6 +59,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         _sync = sync;
         _branding = branding;
         _orgSettings = orgSettings;
+        _printAgent = printAgent;
         ContentFactory = contentFactory;
         _nav.Navigated += key =>
         {
@@ -67,7 +70,15 @@ public sealed partial class ShellViewModel : ViewModelBase
             CurrentContent = ContentFactory(key);
             RefreshHeader();
             RebuildNav();
-            if (IsLoggedIn && !PasswordChangeRequired) _sync.StartBackgroundSync();
+            if (IsLoggedIn && !PasswordChangeRequired)
+            {
+                _sync.StartBackgroundSync();
+                _printAgent.Start();
+            }
+            else
+            {
+                _printAgent.Stop();
+            }
         };
         _branding.Changed += RefreshHeader;
         _orgSettings.Changed += OnOrgSettingsChanged;
@@ -78,7 +89,11 @@ public sealed partial class ShellViewModel : ViewModelBase
         RefreshHeader();
         RebuildNav();
         CurrentContent = ContentFactory(_nav.CurrentKey);
-        if (IsLoggedIn && !PasswordChangeRequired) _sync.StartBackgroundSync();
+        if (IsLoggedIn && !PasswordChangeRequired)
+        {
+            _sync.StartBackgroundSync();
+            _printAgent.Start();
+        }
     }
 
     private void OnSyncQueueChanged()
@@ -220,6 +235,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     [RelayCommand]
     private void Logout()
     {
+        _printAgent.Stop();
         _sync.StopBackgroundSync();
         _auth.Logout();
         _nav.Navigate("Login");

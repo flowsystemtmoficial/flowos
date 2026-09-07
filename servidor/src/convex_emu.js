@@ -57,9 +57,11 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
 
   try {
     await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS photo_url TEXT');
-    console.log('[MasterDB] Coluna photo_url verificada na tabela auth_users.');
+    await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS name VARCHAR(255)');
+    await pool.query('ALTER TABLE auth_users ADD COLUMN IF NOT EXISTS phone VARCHAR(50)');
+    console.log('[MasterDB] Colunas photo_url/name/phone verificadas na tabela auth_users.');
   } catch (err) {
-    console.error('[MasterDB] Erro ao adicionar coluna photo_url na tabela auth_users:', err.message);
+    console.error('[MasterDB] Erro ao adicionar colunas de perfil na tabela auth_users:', err.message);
   }
 
   try {
@@ -214,11 +216,33 @@ import { getAppFlavorFromRequest } from './routes/convex_emu_core.js';
 
 const router = express.Router();
 
-// Helper to resolve base URL with correct HTTP/HTTPS protocol
+// Helper to resolve base URL with correct HTTP/HTTPS protocol.
+// PWA em HTTPS bloqueia Mixed Content se devolvermos http://IP.
 function getBaseUrl(req) {
-  const host = req.get('host') || 'localhost:5000';
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-  return `${protocol}://${host}`;
+  const host = String(req.get('host') || 'localhost:5000').toLowerCase();
+  const isLocal =
+    host.includes('localhost') ||
+    host.startsWith('127.') ||
+    host.startsWith('10.') ||
+    host.startsWith('192.168.');
+
+  if (
+    host.includes('167.172.136.42') ||
+    host.includes('api.fgaos.com.br') ||
+    host.includes('fgaos.com.br') ||
+    host.includes('vercel.app') ||
+    host.includes('fightflow') ||
+    host.includes('fitflow')
+  ) {
+    return 'https://api.fgaos.com.br';
+  }
+
+  if (isLocal) {
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    return `${protocol}://${host}`;
+  }
+
+  return `https://${host.split(':')[0]}`;
 }
 
 // Combine all queries, mutations, and actions

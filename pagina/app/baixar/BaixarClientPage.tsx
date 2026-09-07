@@ -23,15 +23,55 @@ function formatDate(iso: string) {
   });
 }
 
+function logoCandidates(app: DownloadApp) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const src of [app.logo, `/downloads/icons/${app.slug}.png`]) {
+    if (!src || seen.has(src)) continue;
+    seen.add(src);
+    out.push(src);
+  }
+  return out;
+}
+
+function AppLogo({ app }: { app: DownloadApp }) {
+  const candidates = logoCandidates(app);
+  const [index, setIndex] = useState(0);
+  const src = candidates[index];
+  const initial = (app.name || app.slug || "?").trim().charAt(0).toUpperCase();
+
+  if (!src) {
+    return (
+      <div
+        aria-hidden
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-zinc-800 text-lg font-black text-orange-400"
+      >
+        {initial}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      onError={() => setIndex((i) => i + 1)}
+      className="h-14 w-14 shrink-0 rounded-2xl bg-zinc-800 object-contain p-0.5"
+    />
+  );
+}
+
 export default function BaixarClientPage() {
   const [apps, setApps] = useState<DownloadApp[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [datesReady, setDatesReady] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setHighlight(params.get("app"));
+    setDatesReady(true);
   }, []);
 
   useEffect(() => {
@@ -50,11 +90,8 @@ export default function BaixarClientPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return apps;
-    return apps.filter(
-      (a) =>
-        a.name.toLowerCase().includes(q) ||
-        a.slug.toLowerCase().includes(q) ||
-        a.id.toLowerCase().includes(q),
+    return apps.filter((a) =>
+      [a.name, a.slug, a.id].some((value) => (value || "").toLowerCase().includes(q)),
     );
   }, [apps, query]);
 
@@ -115,15 +152,18 @@ export default function BaixarClientPage() {
                       : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold">{app.name}</div>
-                    <div className="mt-0.5 text-xs text-zinc-500">
-                      {app.slug}
-                      {version ? ` · ${version}` : ""}
-                      {app.abi ? ` · ${app.abi}` : ""}
-                    </div>
-                    <div className="mt-1 text-[11px] text-zinc-600">
-                      Atualizado {formatDate(app.updatedAt)}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AppLogo app={app} />
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{app.name || app.slug}</div>
+                      <div className="mt-0.5 text-xs text-zinc-500">
+                        {app.slug}
+                        {version ? ` · ${version}` : ""}
+                        {app.abi ? ` · ${app.abi}` : ""}
+                      </div>
+                      <div className="mt-1 text-[11px] text-zinc-600">
+                        {datesReady ? `Atualizado ${formatDate(app.updatedAt)}` : "\u00a0"}
+                      </div>
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">

@@ -59,6 +59,30 @@ public sealed class ConvexClient
     public Task<T?> ActionAsync<T>(string path, object? args = null, CancellationToken ct = default) =>
         SendAsync<T>("/api/action", path, args, ct);
 
+    public async Task<T?> GetJsonAsync<T>(string relativeUrl, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl.TrimStart('/'));
+        ApplyHeaders(request);
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        var payload = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = TryReadConvexError(payload)
+                         ?? GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(payload, (int)response.StatusCode);
+            throw new ConvexApiException(detail, (int)response.StatusCode);
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<T>(payload, JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new ConvexApiException(
+                GrillFlow.Core.Json.ApiErrorParser.ToUserMessage(ex.Message),
+                (int)response.StatusCode);
+        }
+    }
+
     public async Task<T?> PostJsonAsync<T>(string relativeUrl, object body, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, relativeUrl.TrimStart('/'));

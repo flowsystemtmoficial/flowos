@@ -39,6 +39,41 @@ public class GrillAccessTests
         Assert.Equal("Joao", GrillAccess.FormatDisplayName(null, "joao@bar.com"));
 }
 
+public class GrillUsernamesTests
+{
+    [Theory]
+    [InlineData("João Silva", "joao.silva")]
+    [InlineData("José", "jose")]
+    [InlineData("Maria da Conceição", "maria.conceicao")]
+    [InlineData("  Ana  ", "ana")]
+    [InlineData("", "")]
+    public void SuggestFromName_Works(string name, string expected) =>
+        Assert.Equal(expected, GrillUsernames.SuggestFromName(name));
+
+    [Theory]
+    [InlineData("Garçom", "garcom123")]
+    [InlineData("Churrasqueiro", "churrasqueiro123")]
+    [InlineData("Caixa", "caixa123")]
+    [InlineData("Gerente", "gerente123")]
+    public void SuggestPassword_Works(string cargo, string expected) =>
+        Assert.Equal(expected, GrillUsernames.SuggestPassword(cargo));
+
+    [Fact]
+    public void FormatTaken_IncludesProductAndSuggestions()
+    {
+        var check = new UsernameCheckResult
+        {
+            Available = false,
+            App = "fitflow",
+            Product = "FitFlow",
+            Suggestions = ["joao.silva1", "joao.silva2"],
+        };
+        var msg = GrillUsernames.FormatTaken("joao.silva", check);
+        Assert.Contains("joao.silva", msg);
+        Assert.Contains("FitFlow", msg);
+        Assert.Contains("joao.silva1", msg);
+    }
+
 public class LocalDatabaseTests
 {
     [Fact]
@@ -133,4 +168,32 @@ public class MediaUrlTests
     [InlineData(null, null)]
     public void Normalize_Works(string? input, string? expected) =>
         Assert.Equal(expected, MediaUrl.Normalize(input));
+}
+
+public class PrintJobJsonTests
+{
+    [Fact]
+    public void Deserializes_Kitchen_Job()
+    {
+        const string json = """
+            {
+              "_id": "job-1",
+              "jobType": "kitchen",
+              "payload": {
+                "header": "Mesa 5",
+                "waiter": "Joao Silva",
+                "lines": [{ "name": "Picanha", "qty": 2, "obs": "ao ponto" }]
+              }
+            }
+            """;
+        var job = JsonSerializer.Deserialize<PrintJob>(json, ConvexClient.CreateJsonOptions());
+        Assert.NotNull(job);
+        Assert.True(job!.IsKitchen);
+        Assert.Equal("Mesa 5", job.Payload.Header);
+        Assert.Equal("Joao Silva", job.Payload.ResolvedWaiter);
+        Assert.Single(job.Payload.Lines);
+        Assert.Equal("Picanha", job.Payload.Lines[0].Name);
+        Assert.Equal(2m, job.Payload.Lines[0].Qty);
+        Assert.Equal("ao ponto", job.Payload.Lines[0].Obs);
+    }
 }

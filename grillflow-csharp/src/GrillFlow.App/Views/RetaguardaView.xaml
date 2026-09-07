@@ -73,8 +73,11 @@
             <TextBox Text="{Binding TcpHost}" Width="160" Margin="0,0,8,0" />
             <TextBox Text="{Binding TcpPort}" Width="80" />
           </StackPanel>
-          <CheckBox Content="Imprimir comanda automática ao lançar item"
+          <CheckBox Content="Imprimir comanda automática ao lançar item neste computador"
                     IsChecked="{Binding AutoPrintKitchen}" Foreground="White" Margin="0,0,0,8" />
+          <TextBlock Text="O app do garçom imprime nesta máquina enquanto o GrillFlow desktop estiver aberto e logado."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,8" />
           <Button Content="Testar impressão" Style="{StaticResource GhostButton}"
                   Command="{Binding TestPrintCommand}" HorizontalAlignment="Left" />
         </StackPanel>

@@ -494,7 +494,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
-            hintText: 'E-mail ou usuário',
+            hintText: 'Usuário',
             hintStyle: const TextStyle(color: Colors.white30),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.05),
@@ -512,7 +512,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           onChanged: (_) => setState(() {}),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
-              return 'Informe seu e-mail ou usuário';
+              return 'Informe seu usuário';
             }
             return null;
           },
@@ -1488,7 +1488,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       const SizedBox(height: 8),
                       Text(
                         _useCombinedLogin(context)
-                            ? 'Informe seu e-mail ou usuário e senha'
+                            ? 'Informe seu usuário e senha'
                             : 'Informe seu e-mail para continuar',
                         textAlign: TextAlign.center,
                         style: TextStyle(

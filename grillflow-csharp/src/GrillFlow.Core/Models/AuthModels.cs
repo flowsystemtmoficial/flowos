@@ -98,3 +98,21 @@ public sealed class OrganizationDto
     [JsonPropertyName("slug")]
     public string? Slug { get; set; }
 }
+
+public sealed class UsernameCheckResult
+{
+    [JsonPropertyName("available")]
+    public bool Available { get; set; }
+
+    [JsonPropertyName("app")]
+    public string? App { get; set; }
+
+    [JsonPropertyName("product")]
+    public string? Product { get; set; }
+
+    [JsonPropertyName("suggestions")]
+    public List<string> Suggestions { get; set; } = [];
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}

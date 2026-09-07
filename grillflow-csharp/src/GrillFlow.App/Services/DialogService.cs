@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using GrillFlow.App.Views;
 using GrillFlow.Core.Models;
+using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.Services;
 
@@ -48,6 +49,9 @@ public sealed record PaymentSelection(
 
 public sealed class DialogService : IDialogService
 {
+    private readonly GrillApiService _api;
+
+    public DialogService(GrillApiService api) => _api = api;
     public void Info(string message, string title = "GrillFlow") =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
@@ -174,7 +178,7 @@ public sealed class DialogService : IDialogService
 
     public EmployeeEditorResult? EditEmployee(Employee? employee = null)
     {
-        var window = new EmployeeEditorWindow(employee)
+        var window = new EmployeeEditorWindow(employee, _api.CheckUsernameAsync)
         {
             Owner = Application.Current?.MainWindow,
         };

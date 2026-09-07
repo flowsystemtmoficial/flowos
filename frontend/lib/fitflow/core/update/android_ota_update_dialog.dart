@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../router/app_router.dart';
 import 'android_ota_service.dart';
 
 /// Diálogo OTA Android (APK sideload white-label).
@@ -7,6 +9,16 @@ class AndroidOtaUpdateDialog extends StatefulWidget {
   const AndroidOtaUpdateDialog({super.key, required this.release});
 
   final AndroidOtaRelease release;
+
+  /// Contexto com Navigator (MaterialApp.builder fica ACIMA do Navigator).
+  static BuildContext? _navigatorContext(BuildContext fallback) {
+    final fromKey = rootNavigatorKey.currentContext;
+    if (fromKey != null && fromKey.mounted) return fromKey;
+    if (Navigator.maybeOf(fallback, rootNavigator: true) != null) {
+      return fallback;
+    }
+    return null;
+  }
 
   /// Retorna true se o fluxo de update foi iniciado com sucesso.
   static Future<bool> showIfAvailable(
@@ -18,9 +30,12 @@ class AndroidOtaUpdateDialog extends StatefulWidget {
     AndroidOtaRelease? release;
     try {
       release = await AndroidOtaService.fetchAvailableUpdate();
-    } catch (_) {
-      if (!silentOnError && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+    } catch (e, st) {
+      // ignore: avoid_print
+      print('[AndroidOta] fetch falhou: $e\n$st');
+      final messengerCtx = _navigatorContext(context) ?? context;
+      if (!silentOnError && messengerCtx.mounted) {
+        ScaffoldMessenger.maybeOf(messengerCtx)?.showSnackBar(
           const SnackBar(
             content: Text('Não foi possível verificar atualizações.'),
           ),
@@ -29,12 +44,28 @@ class AndroidOtaUpdateDialog extends StatefulWidget {
       return false;
     }
 
-    if (release == null || !context.mounted) return false;
+    if (release == null) {
+      // ignore: avoid_print
+      print('[AndroidOta] sem update (já atualizado ou feed ausente)');
+      return false;
+    }
+
+    final dialogContext = _navigatorContext(context);
+    if (dialogContext == null || !dialogContext.mounted) {
+      // ignore: avoid_print
+      print('[AndroidOta] Navigator indisponível para showDialog');
+      return false;
+    }
 
     final update = release;
     final force = update.force;
+    // ignore: avoid_print
+    print(
+      '[AndroidOta] oferecendo ${update.versionName} (${update.versionCode})',
+    );
     final applied = await showDialog<bool>(
-      context: context,
+      context: dialogContext,
+      useRootNavigator: true,
       barrierDismissible: !force,
       builder: (ctx) => PopScope(
         canPop: !force,

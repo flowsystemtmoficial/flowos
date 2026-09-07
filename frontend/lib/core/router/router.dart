@@ -60,6 +60,8 @@ import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
 import '../../features/grillflow/presentation/grill_employee_detail_screen.dart';
 import '../../features/grillflow/data/models/funcionario_model.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
+import '../../features/grillflow/presentation/grill_mesa_details_screen.dart';
+import '../../features/grillflow/presentation/grill_add_order_screen.dart';
 import '../../features/grillflow/presentation/grill_delivery_screen.dart';
 import '../../features/grillflow/presentation/grill_backoffice_screen.dart';
 import '../../features/grillflow/presentation/grill_fiado_screen.dart';
@@ -584,6 +586,32 @@ final routerProvider = Provider<GoRouter>((ref) {
                 child: GrillCashierDashboard(initialSection: initialSection),
               );
             },
+            routes: [
+              GoRoute(
+                path: ':numero',
+                name: 'grill_mesa_details',
+                pageBuilder: (context, state) {
+                  final numero = int.tryParse(state.pathParameters['numero'] ?? '') ?? 0;
+                  return buildGrillPage(
+                    state: state,
+                    child: GrillMesaDetailsScreen(mesaId: numero),
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'adicionar',
+                    name: 'grill_mesa_add_order',
+                    pageBuilder: (context, state) {
+                      final numero = int.tryParse(state.pathParameters['numero'] ?? '') ?? 0;
+                      return buildGrillPage(
+                        state: state,
+                        child: GrillAddOrderScreen(mesaNumero: numero),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
           GoRoute(
             path: '/grillflow/comandas',
@@ -1231,8 +1259,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ? Map<String, dynamic>.from(state.extra as Map)
                   : null;
               return FlowOSPomodoroScreen(
-                taskId: extra?['taskId']?.toString() ?? state.uri.queryParameters['taskId'],
-                taskTitle: extra?['taskTitle']?.toString() ?? state.uri.queryParameters['title'],
+                addTaskId: extra?['taskId']?.toString() ?? state.uri.queryParameters['taskId'],
+                addTaskTitle: extra?['taskTitle']?.toString() ?? state.uri.queryParameters['title'],
                 autoStart: extra?['autoStart'] == true ||
                     state.uri.queryParameters['autoStart'] == '1',
               );

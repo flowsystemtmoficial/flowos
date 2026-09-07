@@ -398,3 +398,19 @@ model GrillTransaction {
   @@index([organizationSlug, type])
   @@map("grill_transactions")
 }
+
+model GrillPrintJob {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationSlug String    @map("organization_slug") @db.VarChar(100)
+  jobType          String    @map("job_type") @db.VarChar(30)
+  payload          Json      @default("{}")
+  status           String    @default("pending") @db.VarChar(20)
+  error            String?   @db.Text
+  createdBy        String?   @map("created_by") @db.VarChar(255)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  claimedAt        DateTime? @map("claimed_at")
+  printedAt        DateTime? @map("printed_at")
+
+  @@index([organizationSlug, status, createdAt])
+  @@map("grill_print_jobs")
+}

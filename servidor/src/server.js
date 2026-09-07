@@ -31,6 +31,7 @@ import authRouter from './auth.js';
 import marketingRouter from './marketing.js';
 import convexEmu from './convex_emu.js';
 import { traccarWebhookRouter } from './traccar_webhook.js';
+import { telegramTasksWebhookRouter } from './telegram_tasks_webhook.js';
 import { createMcpRouter } from './mcp_server.js';
 import apkDownloadRoutes from './routes/apk_download_routes.js';
 import desktopReleasesRouter from './routes/desktop_releases.js';
@@ -101,7 +102,8 @@ app.use((req, res, next) => {
     req.path.startsWith('/mcp') ||
     req.path.startsWith('/admin/downloads/apk') ||
     req.path.startsWith('/admin/downloads/windows') ||
-    req.path.startsWith('/admin/downloads/android')
+    req.path.startsWith('/admin/downloads/android') ||
+    req.path.startsWith('/admin/downloads/icon')
   ) {
     next();
   } else {
@@ -114,7 +116,8 @@ app.use((req, res, next) => {
     req.path.startsWith('/mcp') ||
     req.path.startsWith('/admin/downloads/apk') ||
     req.path.startsWith('/admin/downloads/windows') ||
-    req.path.startsWith('/admin/downloads/android')
+    req.path.startsWith('/admin/downloads/android') ||
+    req.path.startsWith('/admin/downloads/icon')
   ) {
     next();
   } else {
@@ -645,6 +648,9 @@ app.post('/internal/migrate-imeis-to-traccar', requireLocalhost, async (req, res
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
+
+// ── Webhook Telegram → tarefas FGA (uso pessoal) ─────────────────────────────
+app.use('/webhook/telegram/tasks', telegramTasksWebhookRouter);
 
 // ── Webhook do Mercado Pago ──────────────────────────────────────────────────
 app.post('/webhook/mercadopago', async (req, res) => {

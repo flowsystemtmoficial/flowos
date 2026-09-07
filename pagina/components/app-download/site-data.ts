@@ -32,6 +32,7 @@ export type DownloadApp = {
   abi: string | null;
   sizeBytes: number;
   featured: boolean;
+  logo?: string | null;
   updatedAt: string;
 };
 

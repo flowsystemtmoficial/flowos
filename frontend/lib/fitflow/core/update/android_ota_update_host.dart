@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/config/app_config.dart';
+import '../config/client_config.dart';
 import 'android_ota_config.dart';
 import 'android_ota_update_dialog.dart';
 
@@ -19,29 +20,45 @@ class AndroidOtaUpdateHost extends ConsumerStatefulWidget {
 }
 
 class _AndroidOtaUpdateHostState extends ConsumerState<AndroidOtaUpdateHost> {
-  bool _checked = false;
+  bool _scheduled = false;
+
+  void _scheduleCheck() {
+    if (_scheduled) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final config = ref.read(appConfigProvider);
+    final enabled = AndroidOtaConfig.enabledForFlavor(config.flavor);
+    // ignore: avoid_print
+    print(
+      '[AndroidOta] host schedule flavor=${config.flavor} '
+      'slug=${ClientConfig.orgSlug} custom=${ClientConfig.isCustomClient} '
+      'enabled=$enabled',
+    );
+    if (!enabled) return;
+    _scheduled = true;
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      if (!mounted) return;
+      // ignore: avoid_print
+      print('[AndroidOta] checando update…');
+      try {
+        await AndroidOtaUpdateDialog.showIfAvailable(context);
+      } catch (e, st) {
+        // ignore: avoid_print
+        print('[AndroidOta] check falhou: $e\n$st');
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_checked) return;
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    final config = ref.read(appConfigProvider);
-    if (!AndroidOtaConfig.enabledForFlavor(config.flavor)) return;
-    _checked = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runCheck());
-  }
-
-  Future<void> _runCheck() async {
-    await Future<void>.delayed(const Duration(seconds: 4));
-    if (!mounted) return;
-    try {
-      await AndroidOtaUpdateDialog.showIfAvailable(context);
-    } catch (_) {}
+    _scheduleCheck();
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleCheck());
+    return widget.child;
+  }
 }
 
 /// Tile para checagem manual (Sobre / Perfil).

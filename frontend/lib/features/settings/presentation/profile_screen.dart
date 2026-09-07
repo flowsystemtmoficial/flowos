@@ -227,7 +227,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       });
       ref.invalidate(userContextProvider);
     } catch (e) {
-      debugPrint("Erro ao salvar perfil no servidor: \$e");
+      debugPrint('Erro ao salvar perfil no servidor: $e');
       rethrow;
     }
     ref.read(profileUpdateProvider.notifier).state++;
@@ -371,7 +371,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final member   = userContextAsync.value!['member'];
       final gtClient = userContextAsync.value!['gtClient'];
       final dynamic source = member ?? gtClient ?? user;
-      roleName = (source?['name'] as String?) ?? 'Usuário';
+      final serverName = (source?['name'] as String?)?.trim();
+      final serverUsername = (source?['username'] as String?)?.trim();
+      if (serverName != null && serverName.isNotEmpty) {
+        roleName = serverName;
+      } else if (_nameController.text.trim().isNotEmpty) {
+        roleName = _nameController.text.trim();
+      } else if (serverUsername != null && serverUsername.isNotEmpty) {
+        roleName = serverUsername;
+      } else {
+        roleName = 'Usuário';
+      }
     } else {
       if (userContextAsync.isLoading) {
         roleName = _nameController.text.isNotEmpty ? _nameController.text : 'Carregando...';

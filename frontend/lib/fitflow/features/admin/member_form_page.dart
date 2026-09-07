@@ -971,7 +971,8 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
 
       final email = _emailController.text.trim();
       if (widget.member != null && email.isNotEmpty) args['email'] = email;
-      if (username.isNotEmpty) args['username'] = username;
+      // Username só entra no payload quando o admin pediu acesso ao app.
+      if (_createAppAccess && username.isNotEmpty) args['username'] = username;
       final whatsapp = _whatsappController.text.trim();
       args['whatsapp'] = whatsapp;
       args['phone'] = whatsapp;
@@ -1619,7 +1620,7 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
                       ),
                       subtitle: Text(
                         _createAppAccess
-                            ? 'Será criado um usuário com login e senha para o app.'
+                            ? 'Login com usuário e senha (sem e-mail).'
                             : 'Apenas cadastro interno, sem login no app.',
                         style: const TextStyle(color: Colors.white38, fontSize: 12),
                       ),

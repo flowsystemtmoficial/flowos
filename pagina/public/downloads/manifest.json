@@ -1,53 +1,44 @@
 {
-  "updatedAt": "2026-09-04T20:04:45.611Z",
+  "updatedAt": "2026-09-07T03:41:58.074Z",
   "apps": [
     {
       "id": "ctjhowntopteam",
       "slug": "ctjhowntopteam",
       "name": "JOHNTOPTEAM",
       "file": "https://api.fgaos.com.br/downloads/apks/ctjhowntopteam.apk",
+      "versionName": "1.0.5",
+      "buildNumber": "6",
+      "abi": null,
+      "sizeBytes": 92510937,
+      "featured": true,
+      "logo": "https://api.fgaos.com.br/downloads/icons/ctjhowntopteam.png",
+      "updatedAt": "2026-09-06T23:50:49.850Z"
+    },
+    {
+      "id": "braga",
+      "slug": "braga",
+      "name": "",
+      "file": "https://api.fgaos.com.br/downloads/apks/braga.apk",
       "versionName": "1.0.0",
       "buildNumber": "1",
       "abi": null,
-      "sizeBytes": 209775758,
-      "featured": true,
-      "updatedAt": "2026-09-03T13:04:59.448Z"
+      "sizeBytes": 47999929,
+      "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/braga.png",
+      "updatedAt": "2026-09-07T03:41:57.985Z"
     },
     {
       "id": "ctfenix",
       "slug": "ctfenix",
-      "name": "",
+      "name": "CT FENIX",
       "file": "https://api.fgaos.com.br/downloads/apks/ctfenix.apk",
       "versionName": "1.0.0",
       "buildNumber": "1",
       "abi": null,
       "sizeBytes": 93068346,
       "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/ctfenix.png",
       "updatedAt": "2026-09-04T20:04:45.561Z"
-    },
-    {
-      "id": "braga",
-      "slug": "braga",
-      "name": "Espetinhos Bragas",
-      "file": "https://api.fgaos.com.br/downloads/apks/braga.apk",
-      "versionName": "1.0.0",
-      "buildNumber": "1",
-      "abi": null,
-      "sizeBytes": 213570170,
-      "featured": false,
-      "updatedAt": "2026-09-03T21:30:17.880Z"
-    },
-    {
-      "id": "bragas",
-      "slug": "bragas",
-      "name": "Espetinhos Bragas",
-      "file": "https://api.fgaos.com.br/downloads/apks/bragas.apk",
-      "versionName": "1.0.0",
-      "buildNumber": "1",
-      "abi": null,
-      "sizeBytes": 158045752,
-      "featured": false,
-      "updatedAt": "2026-08-30T16:02:59.416Z"
     },
     {
       "id": "lobomauteam",
@@ -59,6 +50,7 @@
       "abi": null,
       "sizeBytes": 157866244,
       "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/lobomauteam.png",
       "updatedAt": "2026-08-29T20:19:57.055Z"
     }
   ]

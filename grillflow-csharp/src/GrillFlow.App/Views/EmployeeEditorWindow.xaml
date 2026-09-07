@@ -1,7 +1,7 @@
 <Window x:Class="GrillFlow.App.Views.EmployeeEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="420" Height="620"
+        Width="420" Height="680"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -12,7 +12,7 @@
     <DockPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
         <TextBlock x:Name="ErrorText" Foreground="#FFFFB300" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <Button Content="Salvar" Style="{StaticResource PrimaryButton}" Click="Save_Click" Margin="0,0,0,6" Height="40" />
+        <Button x:Name="SaveButton" Content="Salvar" Style="{StaticResource PrimaryButton}" Click="Save_Click" Margin="0,0,0,6" Height="40" />
         <Button x:Name="ToggleButton" Content="Ativar/Desativar" Style="{StaticResource GhostButton}"
                 Click="Toggle_Click" Margin="0,0,0,6" Height="36" />
         <Button x:Name="CreateAccountButton" Content="Criar conta login" Style="{StaticResource GhostButton}"
@@ -41,13 +41,17 @@
           <TextBox x:Name="NomeBox" Margin="0,0,0,12" TextChanged="NomeBox_OnTextChanged" />
 
           <TextBlock Text="Cargo" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
-          <ComboBox x:Name="CargoBox" Margin="0,0,0,12" />
+          <ComboBox x:Name="CargoBox" Margin="0,0,0,12" SelectionChanged="CargoBox_OnSelectionChanged" />
 
           <StackPanel x:Name="AccountPanel" Visibility="Collapsed">
-            <TextBlock Text="Usuário de login" Margin="0,4,0,4" Foreground="#FF9AA0A6" />
-            <TextBox x:Name="UsernameBox" Margin="0,0,0,12" />
+            <TextBlock Text="Acesso ao app" Margin="0,4,0,4" FontWeight="SemiBold" />
+            <TextBlock Text="Usuário único em todos os produtos FlowOS. Com ele o colaborador entra no app."
+                       TextWrapping="Wrap" Foreground="#FF9AA0A6" FontSize="12" Margin="0,0,0,10" />
+            <TextBlock Text="Usuário de login" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
+            <TextBox x:Name="UsernameBox" Margin="0,0,0,4" TextChanged="UsernameBox_OnTextChanged" />
+            <TextBlock x:Name="UsernameStatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,12" />
             <TextBlock Text="Senha inicial" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
-            <TextBox x:Name="PasswordBox" Margin="0,0,0,4" />
+            <TextBox x:Name="PasswordBox" Margin="0,0,0,4" TextChanged="PasswordBox_OnTextChanged" />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

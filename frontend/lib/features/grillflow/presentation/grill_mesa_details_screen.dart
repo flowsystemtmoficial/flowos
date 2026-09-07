@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -42,8 +43,18 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
         textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
         progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
       ),
-      child: GrillPageScaffold(
-        appBar: AppBar(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.black,
+          systemNavigationBarDividerColor: Colors.black,
+          statusBarIconBrightness: Brightness.light,
+          systemNavigationBarIconBrightness: Brightness.light,
+          systemStatusBarContrastEnforced: false,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: GrillPageScaffold(
+          appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           flexibleSpace: Container(
@@ -76,7 +87,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
           ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => context.pop(),
           ),
           actions: garcomMode
               ? [
@@ -145,6 +156,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
               ],
             );
           },
+        ),
         ),
       ),
     );

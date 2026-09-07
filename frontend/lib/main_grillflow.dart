@@ -23,12 +23,17 @@ Future<void> main(List<String> args) async {
     ),
     body: () async {
       await initializeDateFormatting('pt_BR', null);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      // edgeToEdge + contraste desligado evita a faixa branca na barra de
+      // navegação ao abrir teclado / bottom sheet (comum no fluxo do garçom).
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-        statusBarColor: Colors.black,
+        statusBarColor: Colors.transparent,
         systemNavigationBarColor: Colors.black,
+        systemNavigationBarDividerColor: Colors.black,
         statusBarIconBrightness: Brightness.light,
         systemNavigationBarIconBrightness: Brightness.light,
+        systemStatusBarContrastEnforced: false,
+        systemNavigationBarContrastEnforced: false,
       ));
       await WhiteLabelSessionGuard.ensureCleanSessionForClient();
       await AppConfig.initEnv(Flavor.grillflow);

@@ -51,6 +51,8 @@ frontend/android/app/src/fitflow/strings.xml.backup
 frontend/android/app/google-services.json.backup
 frontend/assets/images/video_login.mp4.backup
 frontend/assets/whitelabel_icon_temp.png
+frontend/.asset_filter_stash/
+frontend/.asset_filter.lock
 *.swp
 *.swo
 .DS_Store

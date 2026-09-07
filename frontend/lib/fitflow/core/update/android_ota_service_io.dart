@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -41,6 +41,9 @@ class AndroidOtaRelease {
 class AndroidOtaService {
   AndroidOtaService._();
 
+  static const MethodChannel _installer =
+      MethodChannel('fitflow/ota_installer');
+
   static bool get isSupported => !kIsWeb && Platform.isAndroid;
 
   static Future<AndroidOtaRelease?> fetchAvailableUpdate({String? orgSlug}) async {
@@ -62,7 +65,17 @@ class AndroidOtaService {
 
     final release = AndroidOtaRelease.fromJson(body);
     if (release.versionCode < 1 || release.apkUrl.isEmpty) return null;
-    if (release.versionCode <= localCode) return null;
+    if (release.versionCode <= localCode) {
+      // ignore: avoid_print
+      print(
+        '[AndroidOta] local=$localCode remoto=${release.versionCode} — sem update',
+      );
+      return null;
+    }
+    // ignore: avoid_print
+    print(
+      '[AndroidOta] update disponível local=$localCode → ${release.versionCode}',
+    );
     return release;
   }
 
@@ -116,16 +129,15 @@ class AndroidOtaService {
       }
     }
 
-    final result = await OpenFilex.open(
-      path,
-      type: 'application/vnd.android.package-archive',
-    );
-    if (result.type != ResultType.done) {
-      throw Exception(
-        result.message.isNotEmpty
-            ? result.message
-            : 'Não foi possível abrir o instalador.',
-      );
+    final file = File(path);
+    if (!await file.exists()) {
+      throw Exception('APK baixado não encontrado.');
+    }
+
+    try {
+      await _installer.invokeMethod<void>('installApk', {'path': path});
+    } on PlatformException catch (e) {
+      throw Exception(e.message ?? 'Falha ao abrir o instalador.');
     }
   }
 }

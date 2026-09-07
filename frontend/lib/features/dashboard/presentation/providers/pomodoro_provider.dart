@@ -5,9 +5,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum PomodoroPhase { focus, shortBreak, longBreak }
 
+class PomodoroLinkedTask {
+  final String id;
+  final String title;
+
+  const PomodoroLinkedTask({required this.id, required this.title});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is PomodoroLinkedTask && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
 class PomodoroSession {
-  final String? taskId;
-  final String? taskTitle;
+  final List<PomodoroLinkedTask> linkedTasks;
   final PomodoroPhase phase;
   final int remainingSeconds;
   final int phaseTotalSeconds;
@@ -16,8 +29,7 @@ class PomodoroSession {
   final bool justFinishedPhase;
 
   const PomodoroSession({
-    this.taskId,
-    this.taskTitle,
+    this.linkedTasks = const [],
     this.phase = PomodoroPhase.focus,
     this.remainingSeconds = PomodoroController.focusSeconds,
     this.phaseTotalSeconds = PomodoroController.focusSeconds,
@@ -48,20 +60,23 @@ class PomodoroSession {
     }
   }
 
+  String get sessionLabel {
+    if (linkedTasks.isEmpty) return 'Sessão geral';
+    if (linkedTasks.length == 1) return linkedTasks.first.title;
+    return '${linkedTasks.length} tarefas na sessão';
+  }
+
   PomodoroSession copyWith({
-    String? taskId,
-    String? taskTitle,
+    List<PomodoroLinkedTask>? linkedTasks,
     PomodoroPhase? phase,
     int? remainingSeconds,
     int? phaseTotalSeconds,
     int? completedFocus,
     bool? isRunning,
     bool? justFinishedPhase,
-    bool clearTask = false,
   }) {
     return PomodoroSession(
-      taskId: clearTask ? null : (taskId ?? this.taskId),
-      taskTitle: clearTask ? null : (taskTitle ?? this.taskTitle),
+      linkedTasks: linkedTasks ?? this.linkedTasks,
       phase: phase ?? this.phase,
       remainingSeconds: remainingSeconds ?? this.remainingSeconds,
       phaseTotalSeconds: phaseTotalSeconds ?? this.phaseTotalSeconds,
@@ -83,22 +98,43 @@ class PomodoroController extends ChangeNotifier {
 
   PomodoroSession get session => _session;
 
-  void bindTask({String? taskId, String? taskTitle}) {
+  bool hasTask(String id) => _session.linkedTasks.any((t) => t.id == id);
+
+  void addTask({required String id, required String title}) {
+    if (id.isEmpty) return;
+    if (hasTask(id)) {
+      // update title if already linked
+      final next = _session.linkedTasks
+          .map((t) => t.id == id ? PomodoroLinkedTask(id: id, title: title) : t)
+          .toList();
+      _session = _session.copyWith(linkedTasks: next, justFinishedPhase: false);
+      notifyListeners();
+      return;
+    }
     _session = _session.copyWith(
-      taskId: taskId,
-      taskTitle: taskTitle,
+      linkedTasks: [
+        ..._session.linkedTasks,
+        PomodoroLinkedTask(id: id, title: title.trim().isEmpty ? 'Tarefa' : title.trim()),
+      ],
       justFinishedPhase: false,
     );
     notifyListeners();
   }
 
-  void start({String? taskId, String? taskTitle}) {
-    if (taskId != null || taskTitle != null) {
-      _session = _session.copyWith(
-        taskId: taskId ?? _session.taskId,
-        taskTitle: taskTitle ?? _session.taskTitle,
-      );
-    }
+  void removeTask(String id) {
+    _session = _session.copyWith(
+      linkedTasks: _session.linkedTasks.where((t) => t.id != id).toList(),
+      justFinishedPhase: false,
+    );
+    notifyListeners();
+  }
+
+  void clearTasks() {
+    _session = _session.copyWith(linkedTasks: const [], justFinishedPhase: false);
+    notifyListeners();
+  }
+
+  void start() {
     if (_session.remainingSeconds <= 0) {
       _enterPhase(_session.phase, keepCompleted: true);
     }
@@ -176,11 +212,9 @@ class PomodoroController extends ChangeNotifier {
     var completed = _session.completedFocus;
     if (wasFocus && !fromSkip) {
       completed += 1;
-    } else if (wasFocus && fromSkip) {
-      // skip mid-focus does not count as completed
     }
 
-    PomodoroPhase next;
+    final PomodoroPhase next;
     if (wasFocus) {
       final shouldLong = completed > 0 && completed % focusesPerLongBreak == 0;
       next = shouldLong ? PomodoroPhase.longBreak : PomodoroPhase.shortBreak;
@@ -204,8 +238,7 @@ class PomodoroController extends ChangeNotifier {
       PomodoroPhase.longBreak => longBreakSeconds,
     };
     _session = PomodoroSession(
-      taskId: _session.taskId,
-      taskTitle: _session.taskTitle,
+      linkedTasks: _session.linkedTasks,
       phase: phase,
       remainingSeconds: total,
       phaseTotalSeconds: total,

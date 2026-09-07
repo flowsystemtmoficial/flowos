@@ -157,6 +157,12 @@ public sealed class GrillApiService
     public Task CreateEmployeeAccountAsync(object args, CancellationToken ct = default) =>
         _client.ActionAsync<object>("adminAuth:createEmployeeAccount", args, ct);
 
+    public Task<UsernameCheckResult?> CheckUsernameAsync(string username, CancellationToken ct = default)
+    {
+        var encoded = Uri.EscapeDataString(username.Trim().ToLowerInvariant());
+        return _client.GetJsonAsync<UsernameCheckResult>($"/auth/check-username?username={encoded}", ct);
+    }
+
     public Task ChangeEmployeePasswordAsync(object args, CancellationToken ct = default) =>
         _client.ActionAsync<object>("adminAuth:changeEmployeePassword", args, ct);
 
@@ -246,4 +252,15 @@ public sealed class GrillApiService
 
     public Task<object?> SyncPushAsync(object args, CancellationToken ct = default) =>
         _client.MutationAsync<object>("grill:sync:push", args, ct);
+
+    public Task<List<PrintJob>> ClaimPrintJobsAsync(int limit = 5, CancellationToken ct = default) =>
+        ListAsync(_client.MutationAsync<List<PrintJob>>("grill:printJobs:claim", new { limit }, ct));
+
+    public Task AckPrintJobAsync(string id, bool printed, string? error = null, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:printJobs:ack", new
+        {
+            id,
+            status = printed ? "printed" : "failed",
+            error,
+        }, ct);
 }

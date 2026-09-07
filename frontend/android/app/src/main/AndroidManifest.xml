@@ -38,6 +38,16 @@
         <!-- Chave do Google Maps -->
         <meta-data android:name="com.google.android.geo.API_KEY"
             android:value="AIzaSyDMd6E1EffyWCQG9lCOrnRxI3hB_r5WzSA"/>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.ota.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

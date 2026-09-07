@@ -85,6 +85,19 @@ const APP_ROLES = {
 
 export { APP_ROLES };
 
+const APP_PRODUCT = {
+  flowos: 'FlowOS',
+  barberflow: 'Agenda OS',
+  grillflow: 'GrillFlow',
+  fitflow: 'FitFlow',
+  guardian: 'Sentinela GPS',
+  tracker: 'Sentinela GPS',
+};
+
+function productLabel(app) {
+  return APP_PRODUCT[app] || app || 'outro produto';
+}
+
 // Role → qual pool/banco de dados usar para salvar o usuário
 const ROLE_APP = {
   flowos_admin: 'flowos',
@@ -271,7 +284,7 @@ router.get('/check-username', async (req, res) => {
 
   try {
     const exists = await pool.query(
-      'SELECT id FROM auth_users WHERE username = $1 LIMIT 1',
+      'SELECT id, username, app FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
       [username]
     );
 
@@ -279,13 +292,13 @@ router.get('/check-username', async (req, res) => {
       return res.json({ available: true });
     }
 
-    // Sugere nomes disponíveis
+    const taken = exists.rows[0];
     const suggestions = [];
     let suffix = 1;
     while (suggestions.length < 3 && suffix < 100) {
       const candidate = `${username}${suffix}`;
       const checkCand = await pool.query(
-        'SELECT id FROM auth_users WHERE username = $1 LIMIT 1',
+        'SELECT id FROM auth_users WHERE LOWER(username) = $1 LIMIT 1',
         [candidate]
       );
       if (checkCand.rows.length === 0) {
@@ -294,7 +307,12 @@ router.get('/check-username', async (req, res) => {
       suffix++;
     }
 
-    return res.json({ available: false, suggestions });
+    return res.json({
+      available: false,
+      app: taken.app || null,
+      product: productLabel(taken.app),
+      suggestions,
+    });
   } catch (err) {
     console.error('[Auth] Erro ao verificar username:', err.message);
     res.status(500).json({ error: 'Erro ao verificar disponibilidade.' });

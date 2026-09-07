@@ -8,7 +8,7 @@ import '../providers/grill_pdv_provider.dart';
 import '../providers/grill_pdv_config_provider.dart';
 import '../providers/grill_menu_provider.dart';
 import '../../../../core/providers/settings_provider.dart';
-import 'grill_add_order_sheet.dart';
+import 'grill_comanda_pedidos.dart';
 import '../providers/grill_employee_provider.dart';
 import '../../core/grill_access.dart';
 import 'grill_product_image.dart';
@@ -70,7 +70,7 @@ class GrillComandaPanel extends ConsumerWidget {
                         caixaAberto: caixaAberto,
                         garcomMode: garcomMode,
                       )
-                    : _ComandaItens(mesa: mesa!),
+                    : GrillComandaPedidosList(mesa: mesa!),
           ),
 
           // ── Footer: Totais + Botão ────────────────────────────────────
@@ -558,11 +558,13 @@ class _ComandaFooter extends ConsumerWidget {
     final serviceFee = feeEnabled ? total * (feePct / 100) : 0.0;
     final grandTotal = total + serviceFee;
 
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.25),
-        border: const Border(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      decoration: const BoxDecoration(
+        color: Color(0xFF09090B),
+        border: Border(
           top: BorderSide(color: Colors.white10, width: 1),
         ),
       ),
@@ -627,6 +629,37 @@ class _ComandaFooter extends ConsumerWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: caixaAberto
+                    ? () async {
+                  try {
+                    await ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(
+                      mesa: mesa,
+                      serviceFee: garcomMode ? 0 : serviceFee,
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Conta enviada para a impressora do computador')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+                    }
+                  }
+                }
+                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('Imprimir no computador'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+              ),
+            ),
           ],
           if (isFechando && garcomMode) ...[
             const SizedBox(height: 10),
@@ -654,6 +687,36 @@ class _ComandaFooter extends ConsumerWidget {
                 ],
               ),
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: caixaAberto
+                    ? () async {
+                  try {
+                    await ref.read(grillPdvProvider.notifier).imprimirContaNaImpressora(
+                      mesa: mesa,
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Conta enviada para a impressora do computador')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+                    }
+                  }
+                }
+                    : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('Imprimir no computador'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                ),
+              ),
+            ),
           ],
           const SizedBox(height: 16),
 
@@ -673,14 +736,7 @@ class _ComandaFooter extends ConsumerWidget {
                   ),
                 ),
                 onPressed: caixaAberto
-                    ? () {
-                        showModalBottomSheet(
-                          context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
-                          builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
-                        );
-                      }
+                    ? () => openGrillAddOrderScreen(context, mesa.numero)
                     : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                 icon: Icon(Icons.add_shopping_cart, color: grillPrimary(context)),
                 label: const Text(
@@ -706,14 +762,7 @@ class _ComandaFooter extends ConsumerWidget {
                       ),
                     ),
                     onPressed: caixaAberto
-                        ? () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) => GrillAddOrderSheet(mesaNumero: mesa.numero),
-                      );
-                    }
+                        ? () => openGrillAddOrderScreen(context, mesa.numero)
                         : () => showGrillCaixaFechadoSnackBar(context, showOpenAction: !garcomMode),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,

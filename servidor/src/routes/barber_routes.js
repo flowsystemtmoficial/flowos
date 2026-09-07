@@ -1002,29 +1002,41 @@ export const barberMutations = {
     if (!email) throw new Error('Não autenticado.');
     const { name, email: newEmail, phone, username, photoUrl, primaryTrackerId } = args;
     const appFlavor = getAppFlavorFromRequest(req);
+    const finalEmail = (newEmail || email).toLowerCase().trim();
+    const finalName = (name || '').trim() || null;
+    const finalPhone = (phone || '').trim() || null;
+    const finalUsername = (username || '').trim().toLowerCase() || null;
 
-    // 1. Atualizar auth_users
+    // 1. Atualizar auth_users (nome/telefone ficam aqui para GrillFlow e demais flavors)
     await pool.query(
-      'UPDATE auth_users SET email = $1, username = $2, photo_url = $3, updated_at = NOW() WHERE email = $4',
-      [newEmail || email, username || null, photoUrl || null, email]
+      `UPDATE auth_users
+       SET email = $1, username = $2, photo_url = $3, name = $4, phone = $5, updated_at = NOW()
+       WHERE email = $6`,
+      [finalEmail, finalUsername, photoUrl || null, finalName, finalPhone, email]
     );
 
-    // 2. Sempre sincroniza com a tabela global de clientes do Tracker (gt_clients) se o email existir lá
+    // 2. Sempre sincroniza com a tabela global de clientes (billing/tracker) quando fizer sentido
     try {
       const gtCheck = await pool.query('SELECT 1 FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
       if (gtCheck.rows.length > 0) {
         await pool.query(
           'UPDATE gt_clients SET name = $1, email = $2, phone = $3, photo_url = $4, primary_tracker_id = $5, updated_at = NOW() WHERE email = $6',
-          [name, newEmail || email, phone || null, photoUrl || null, primaryTrackerId || null, email]
+          [finalName || email.split('@')[0], finalEmail, finalPhone, photoUrl || null, primaryTrackerId || null, email]
         );
       } else {
-        const authUser = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [email]);
-        if (appFlavor === 'tracker' || (authUser.rows.length > 0 && authUser.rows[0].role.startsWith('tracker'))) {
+        const authUser = await pool.query('SELECT role FROM auth_users WHERE email = $1 LIMIT 1', [finalEmail]);
+        const role = authUser.rows[0]?.role || '';
+        const shouldCreateGtClient =
+          appFlavor === 'tracker' ||
+          appFlavor === 'grillflow' ||
+          role.startsWith('tracker') ||
+          role.startsWith('grill');
+        if (shouldCreateGtClient) {
           const tempDoc = `GT_${email.split('@')[0]}_${Math.floor(1000 + Math.random() * 9000)}`.substring(0, 20);
           await pool.query(
             `INSERT INTO gt_clients (id, name, document, email, phone, status, photo_url, primary_tracker_id, created_at, updated_at)
              VALUES (uuid_generate_v4(), $1, $2, $3, $4, 'active', $5, $6, NOW(), NOW())`,
-            [name || email.split('@')[0], tempDoc, newEmail || email, phone || '', photoUrl || null, primaryTrackerId || null]
+            [finalName || email.split('@')[0], tempDoc, finalEmail, finalPhone || '', photoUrl || null, primaryTrackerId || null]
           );
         }
       }
@@ -1039,13 +1051,13 @@ export const barberMutations = {
       if (userCheck.rows.length > 0) {
         await barberPool.query(
           'UPDATE users SET name = $1, email = $2 WHERE email = $3',
-          [name, newEmail || email, email]
+          [finalName, finalEmail, email]
         );
       } else {
         await barberPool.query(
           `INSERT INTO users (id, name, email, role, organization_id, needs_password_change, created_at)
            VALUES (uuid_generate_v4(), $1, $2, $3, $4, false, NOW())`,
-          [name, newEmail || email, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', orgId]
+          [finalName, finalEmail, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', orgId]
         );
       }
 
@@ -1053,13 +1065,13 @@ export const barberMutations = {
       if (memberCheck.rows.length > 0) {
         await barberPool.query(
           'UPDATE members SET name = $1, email = $2, phone = $3, photo_url = $4 WHERE email = $5',
-          [name, newEmail || email, phone || null, photoUrl || null, email]
+          [finalName, finalEmail, finalPhone, photoUrl || null, email]
         );
       } else if (orgId) {
         await barberPool.query(
           `INSERT INTO members (id, organization_id, name, email, phone, username, role, photo_url, needs_password_change, created_at)
            VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, false, NOW())`,
-          [orgId, name, newEmail || email, phone || null, username || null, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', photoUrl || null]
+          [orgId, finalName, finalEmail, finalPhone, finalUsername, barberUser?.role === 'barber_admin' ? 'Admin' : 'Employee', photoUrl || null]
         );
       }
     }

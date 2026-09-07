@@ -190,6 +190,20 @@ export async function ensureGrillPdvSchema() {
     )`,
     `ALTER TABLE grill_tables ADD COLUMN IF NOT EXISTS version INTEGER DEFAULT 0`,
     `ALTER TABLE grill_orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()`,
+    `CREATE TABLE IF NOT EXISTS grill_print_jobs (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      organization_slug VARCHAR(100) NOT NULL,
+      job_type VARCHAR(30) NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}',
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      error TEXT,
+      created_by VARCHAR(255),
+      created_at TIMESTAMP DEFAULT NOW(),
+      claimed_at TIMESTAMP,
+      printed_at TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_grill_print_jobs_pending
+       ON grill_print_jobs(organization_slug, status, created_at)`,
   ];
 
   for (const sql of statements) {

@@ -385,3 +385,93 @@ public sealed class SyncConflict
     public string Path { get; set; } = "";
     public string Message { get; set; } = "";
 }
+
+public sealed class PrintJob
+{
+    [JsonPropertyName("_id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("jobType")]
+    public string JobType { get; set; } = "";
+
+    [JsonPropertyName("payload")]
+    public PrintJobPayload Payload { get; set; } = new();
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "pending";
+
+    [JsonIgnore]
+    public bool IsKitchen =>
+        string.Equals(JobType, "kitchen", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool IsReceipt =>
+        string.Equals(JobType, "receipt", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class PrintJobPayload
+{
+    [JsonPropertyName("header")]
+    public string? Header { get; set; }
+
+    [JsonPropertyName("waiter")]
+    public string? Waiter { get; set; }
+
+    [JsonPropertyName("waiterName")]
+    public string? WaiterName { get; set; }
+
+    [JsonPropertyName("storeName")]
+    public string? StoreName { get; set; }
+
+    [JsonPropertyName("tableNumber")]
+    public int TableNumber { get; set; }
+
+    [JsonPropertyName("customerName")]
+    public string? CustomerName { get; set; }
+
+    [JsonPropertyName("openedAt")]
+    public DateTime? OpenedAt { get; set; }
+
+    [JsonPropertyName("guestCount")]
+    public int GuestCount { get; set; } = 1;
+
+    [JsonPropertyName("lines")]
+    public List<PrintJobLine> Lines { get; set; } = [];
+
+    [JsonPropertyName("subtotal")]
+    public decimal Subtotal { get; set; }
+
+    [JsonPropertyName("serviceFee")]
+    public decimal ServiceFee { get; set; }
+
+    [JsonPropertyName("discount")]
+    public decimal Discount { get; set; }
+
+    [JsonPropertyName("total")]
+    public decimal Total { get; set; }
+
+    [JsonPropertyName("paymentMethodName")]
+    public string? PaymentMethodName { get; set; }
+
+    [JsonIgnore]
+    public string ResolvedWaiter =>
+        !string.IsNullOrWhiteSpace(Waiter) ? Waiter! : (WaiterName ?? "");
+}
+
+public sealed class PrintJobLine
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("qty")]
+    public decimal Qty { get; set; } = 1;
+
+    [JsonPropertyName("obs")]
+    public string? Obs { get; set; }
+
+    [JsonPropertyName("unitPrice")]
+    public decimal UnitPrice { get; set; }
+
+    [JsonPropertyName("lineTotal")]
+    public decimal LineTotal { get; set; }
+}

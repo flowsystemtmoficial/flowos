@@ -40,6 +40,7 @@ public partial class App : Application
         services.AddSingleton<AppUpdateService>();
         services.AddSingleton<PrinterSettingsService>();
         services.AddSingleton<PrintService>();
+        services.AddSingleton<PrintAgentService>();
         services.AddSingleton<SyncEngineAdapter>();
         services.AddSingleton<OrgSettingsService>();
         // Branding DEVE ser singleton: AddHttpClient<T> cria instância nova a cada resolve
@@ -99,6 +100,7 @@ public partial class App : Application
                 sp.GetRequiredService<SyncEngineAdapter>(),
                 sp.GetRequiredService<BrandingService>(),
                 sp.GetRequiredService<OrgSettingsService>(),
+                sp.GetRequiredService<PrintAgentService>(),
                 key => ResolveContent(sp, key));
         });
 

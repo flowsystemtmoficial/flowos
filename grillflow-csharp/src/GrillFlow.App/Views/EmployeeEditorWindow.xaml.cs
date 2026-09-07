@@ -1,11 +1,10 @@
-using System.Globalization;
-using System.Linq;
-using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GrillFlow.Core;
 using GrillFlow.Core.Models;
+using GrillFlow.Core.Services;
 
 namespace GrillFlow.App.Views;
 
@@ -29,15 +28,32 @@ public partial class EmployeeEditorWindow : Window
     private readonly bool _isEdit;
     private readonly string? _avatarUrl;
     private readonly string? _corCargo;
+    private readonly Func<string, CancellationToken, Task<UsernameCheckResult?>>? _checkUsername;
+    private readonly DispatcherTimer _usernameTimer;
+    private bool _usernameTouched;
+    private bool _passwordTouched;
+    private bool _suppressUsernameTouch;
+    private bool _suppressPasswordTouch;
+    private bool _usernameAvailable = true;
 
     public EmployeeEditorResult? Result { get; private set; }
 
-    public EmployeeEditorWindow(Employee? employee = null)
+    public EmployeeEditorWindow(
+        Employee? employee = null,
+        Func<string, CancellationToken, Task<UsernameCheckResult?>>? checkUsername = null)
     {
         InitializeComponent();
         _isEdit = employee != null;
         _avatarUrl = employee?.AvatarUrl;
         _corCargo = employee?.CorCargo;
+        _checkUsername = checkUsername;
+
+        _usernameTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _usernameTimer.Tick += async (_, _) =>
+        {
+            _usernameTimer.Stop();
+            await CheckUsernameNowAsync();
+        };
 
         Title = _isEdit ? "Editar colaborador" : "Novo colaborador";
         TitleText.Text = Title;
@@ -49,10 +65,17 @@ public partial class EmployeeEditorWindow : Window
         ToggleButton.Visibility = _isEdit ? Visibility.Visible : Visibility.Collapsed;
         CreateAccountButton.Visibility = _isEdit ? Visibility.Visible : Visibility.Collapsed;
         DeleteButton.Visibility = _isEdit ? Visibility.Visible : Visibility.Collapsed;
-        AccountPanel.Visibility = _isEdit ? Visibility.Visible : Visibility.Collapsed;
+        AccountPanel.Visibility = Visibility.Visible;
 
         if (_isEdit)
-            UsernameBox.Text = SuggestUsername(employee!.Name);
+        {
+            SetUsername(GrillUsernames.SuggestFromName(employee!.Name));
+        }
+        else
+        {
+            SaveButton.Content = "Cadastrar colaborador e conta";
+            SetPassword(GrillUsernames.SuggestPassword(role));
+        }
 
         ApplyPhoto();
         UpdateInitials();
@@ -89,8 +112,41 @@ public partial class EmployeeEditorWindow : Window
     private void NomeBox_OnTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
         UpdateInitials();
-        if (_isEdit && string.IsNullOrWhiteSpace(UsernameBox.Text))
-            UsernameBox.Text = SuggestUsername(NomeBox.Text);
+        if (!_usernameTouched)
+            SetUsername(GrillUsernames.SuggestFromName(NomeBox.Text));
+    }
+
+    private void CargoBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (PasswordBox == null || _isEdit || _passwordTouched) return;
+        var role = CargoBox.SelectedItem as string ?? "Garçom";
+        SetPassword(GrillUsernames.SuggestPassword(role));
+    }
+
+    private void UsernameBox_OnTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_suppressUsernameTouch) _usernameTouched = true;
+        _usernameTimer.Stop();
+        _usernameTimer.Start();
+    }
+
+    private void PasswordBox_OnTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_suppressPasswordTouch) _passwordTouched = true;
+    }
+
+    private void SetUsername(string value)
+    {
+        _suppressUsernameTouch = true;
+        UsernameBox.Text = value;
+        _suppressUsernameTouch = false;
+    }
+
+    private void SetPassword(string value)
+    {
+        _suppressPasswordTouch = true;
+        PasswordBox.Text = value;
+        _suppressPasswordTouch = false;
     }
 
     private void UpdateInitials()
@@ -116,11 +172,19 @@ public partial class EmployeeEditorWindow : Window
         InitialsText.Text = a == '\0' && b == '\0' ? "?" : $"{(a == '\0' ? b : a)}{(b == '\0' ? "" : b.ToString())}";
     }
 
-    private void Save_Click(object sender, RoutedEventArgs e)
+    private async void Save_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(NomeBox.Text))
         {
             ErrorText.Text = "Nome obrigatório";
+            return;
+        }
+
+        if (!_isEdit)
+        {
+            if (!await ValidateAccountFieldsAsync()) return;
+            Result = BuildAccountResult();
+            DialogResult = true;
             return;
         }
 
@@ -141,34 +205,16 @@ public partial class EmployeeEditorWindow : Window
         DialogResult = true;
     }
 
-    private void CreateAccount_Click(object sender, RoutedEventArgs e)
+    private async void CreateAccount_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(NomeBox.Text))
         {
             ErrorText.Text = "Nome obrigatório";
             return;
         }
-        if (string.IsNullOrWhiteSpace(UsernameBox.Text))
-        {
-            ErrorText.Text = "Informe o usuário de login";
-            return;
-        }
-        if (string.IsNullOrWhiteSpace(PasswordBox.Text))
-        {
-            ErrorText.Text = "Informe a senha inicial";
-            return;
-        }
+        if (!await ValidateAccountFieldsAsync()) return;
 
-        Result = new EmployeeEditorResult
-        {
-            CreateAccount = true,
-            Name = NomeBox.Text.Trim(),
-            Role = CargoBox.SelectedItem as string ?? "Garçom",
-            Username = UsernameBox.Text.Trim(),
-            Password = PasswordBox.Text,
-            AvatarUrl = _avatarUrl,
-            CorCargo = _corCargo,
-        };
+        Result = BuildAccountResult();
         DialogResult = true;
     }
 
@@ -184,17 +230,73 @@ public partial class EmployeeEditorWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
-    private static string SuggestUsername(string fullName)
+    private EmployeeEditorResult BuildAccountResult() => new()
     {
-        var parts = fullName.Trim().ToLowerInvariant()
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0) return "";
-        static string Norm(string s) =>
-            string.Concat(s.Normalize(NormalizationForm.FormD)
-                .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                .Where(char.IsLetterOrDigit));
-        var baseName = Norm(parts[0]);
-        if (parts.Length > 1) baseName += "." + Norm(parts[^1]);
-        return baseName;
+        CreateAccount = true,
+        Name = NomeBox.Text.Trim(),
+        Role = CargoBox.SelectedItem as string ?? "Garçom",
+        Username = UsernameBox.Text.Trim().ToLowerInvariant(),
+        Password = PasswordBox.Text,
+        AvatarUrl = _avatarUrl,
+        CorCargo = _corCargo,
+    };
+
+    private async Task<bool> ValidateAccountFieldsAsync()
+    {
+        _usernameTimer.Stop();
+        var username = UsernameBox.Text.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            ErrorText.Text = "Informe o usuário de login";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(PasswordBox.Text))
+        {
+            ErrorText.Text = "Informe a senha inicial";
+            return false;
+        }
+
+        await CheckUsernameNowAsync();
+        if (!_usernameAvailable)
+        {
+            ErrorText.Text = UsernameStatusText.Text;
+            return false;
+        }
+
+        ErrorText.Text = "";
+        return true;
+    }
+
+    private async Task CheckUsernameNowAsync()
+    {
+        var username = UsernameBox.Text.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(username) || _checkUsername == null)
+        {
+            _usernameAvailable = !string.IsNullOrWhiteSpace(username);
+            UsernameStatusText.Text = "";
+            return;
+        }
+
+        try
+        {
+            var check = await _checkUsername(username, CancellationToken.None);
+            if (check == null || check.Available)
+            {
+                _usernameAvailable = true;
+                UsernameStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x4C, 0xAF, 0x50));
+                UsernameStatusText.Text = "Usuário disponível";
+                return;
+            }
+
+            _usernameAvailable = false;
+            UsernameStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x00));
+            UsernameStatusText.Text = GrillUsernames.FormatTaken(username, check);
+        }
+        catch (Exception ex)
+        {
+            _usernameAvailable = false;
+            UsernameStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x00));
+            UsernameStatusText.Text = "Não foi possível validar o usuário. " + ex.Message;
+        }
     }
 }

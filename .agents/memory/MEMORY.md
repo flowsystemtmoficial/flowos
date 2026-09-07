@@ -48,6 +48,7 @@
 - [feedback] **NUNCA** usar `deploy_vps.sh` para alterações de backend — interfere no IDE. Usar sempre o MCP `fgaos-vps` diretamente → `user-preferences.md`
 
 - [project] GrillFlow Windows auto-update via Velopack (`wl-velopack`, releases em `/downloads/windows/{slug}/`) → `velopack-windows.md`
+- [project] APK white-label (GrillFlow/FitFlow) publica em `/baixar` via `publish_apk_outputs`; logo = `frontend/clients/{slug}/icon.png` → `scripts/lib/apk_downloads.sh`
 
 ---
 

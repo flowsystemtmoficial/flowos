@@ -16,12 +16,12 @@ fetch_organizations() {
   local err_file
   err_file=$(mktemp)
   local org_list
-  org_list=$(FLOWOS_API_URL="${FLOWOS_API_URL:-$VPS_API_URL}" node "${ROOT_DIR}/servidor/scripts/get_orgs.js" 2>"$err_file")
+  org_list=$(FLOWOS_API_URL="${FLOWOS_API_URL:-$VPS_API_URL}" node "${ROOT_DIR}/servidor/scripts/diagnostics/get_orgs.js" 2>"$err_file")
   local exit_status=$?
 
   if [ $exit_status -ne 0 ] || [ -z "$org_list" ]; then
     if [ -s "$err_file" ]; then
-      echo -e "${YELLOW}$(cat "$err_file")${NC}"
+      echo -e "${YELLOW}$(cat "$err_file")${NC}" >&2
     fi
     rm -f "$err_file"
     return 1
@@ -209,8 +209,9 @@ configure_fitflow_whitelabel_backend() {
 fitflow_build_whitelabel_apk() {
   resolve_organization_slug || return 1
   configure_fitflow_whitelabel_backend || return 1
+  prompt_client_apk_version "$WL_SLUG" || return 1
 
-  echo -e "${GREEN}Gerando APK white label para '${WL_SLUG}'...${NC}"
+  echo -e "${GREEN}Gerando APK white label para '${WL_SLUG}' (→ /baixar + OTA)...${NC}"
   cd "${ROOT_DIR}/frontend" || return 1
   ./build_client.sh "$WL_SLUG" apk
   local build_status=$?
@@ -228,14 +229,7 @@ fitflow_build_whitelabel_apk() {
       cp "$apk_path" "$HOME/Desktop/${WL_SLUG}.apk"
       echo -e "${GREEN}APK copiado: $HOME/Desktop/${WL_SLUG}.apk${NC}"
     fi
-
-    local wl_app_name wl_version wl_build
-    wl_app_name=$(read_whitelabel_app_name "$WL_SLUG")
-    wl_version=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${WL_SLUG}/config.json','utf8')).version_name||'')}catch(e){console.log('')}")
-    wl_build=$(node -e "try{console.log(JSON.parse(require('fs').readFileSync('${ROOT_DIR}/frontend/clients/${WL_SLUG}/config.json','utf8')).version_code||'')}catch(e){console.log('')}")
-    local featured="false"
-    [ "$WL_SLUG" = "ctjhowntopteam" ] && featured="true"
-    publish_apk_outputs "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk" "$WL_SLUG" "$wl_app_name" "fitflow" "$wl_version" "$wl_build" "$featured"
+    # build_client.sh já chama publish_apk_outputs (/baixar + OTA)
   fi
   pause_menu
 }

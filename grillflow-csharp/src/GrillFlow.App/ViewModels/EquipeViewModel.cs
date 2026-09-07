@@ -21,11 +21,7 @@ public sealed partial class EquipeViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task LoadAsync() => await RunBusyAsync(async () =>
-    {
-        Employees.Clear();
-        foreach (var e in await _api.GetEmployeesAsync()) Employees.Add(e);
-    });
+    private async Task LoadAsync() => await RunBusyAsync(ReloadEmployeesAsync);
 
     [RelayCommand]
     private async Task NewAsync() => await OpenEditorAsync(null);
@@ -35,6 +31,12 @@ public sealed partial class EquipeViewModel : ViewModelBase
     {
         if (employee == null) return;
         await OpenEditorAsync(employee);
+    }
+
+    private async Task ReloadEmployeesAsync()
+    {
+        Employees.Clear();
+        foreach (var e in await _api.GetEmployeesAsync()) Employees.Add(e);
     }
 
     private async Task OpenEditorAsync(Employee? employee)
@@ -54,41 +56,39 @@ public sealed partial class EquipeViewModel : ViewModelBase
             }
             else if (result.CreateAccount)
             {
+                var username = result.Username?.Trim().ToLowerInvariant() ?? "";
+                var password = result.Password ?? "";
+                var check = await _api.CheckUsernameAsync(username);
+                if (check is { Available: false })
+                {
+                    throw new InvalidOperationException(GrillUsernames.FormatTaken(username, check));
+                }
+
                 await _api.CreateEmployeeAccountAsync(new
                 {
                     name = result.Name,
-                    username = result.Username,
-                    password = result.Password,
+                    username,
+                    password,
                     cargo = result.Role,
                     avatarUrl = result.AvatarUrl ?? employee?.AvatarUrl,
                     corCargo = result.CorCargo ?? employee?.CorCargo,
+                    employeeId = employee?.Id,
                 });
-                _dialogs.Info("Conta criada.");
+                _dialogs.Info(GrillUsernames.FormatCredentials(username, password), "Conta criada");
             }
-            else if (result.Saved)
+            else if (result.Saved && employee != null)
             {
-                if (employee == null)
+                await _api.EditEmployeeAsync(new
                 {
-                    await _api.CreateEmployeeAsync(new
-                    {
-                        nome = result.Name,
-                        cargo = result.Role,
-                    });
-                }
-                else
-                {
-                    await _api.EditEmployeeAsync(new
-                    {
-                        id = employee.Id,
-                        nome = result.Name,
-                        cargo = result.Role,
-                        avatarUrl = result.AvatarUrl ?? employee.AvatarUrl,
-                        corCargo = result.CorCargo ?? employee.CorCargo,
-                    });
-                }
+                    id = employee.Id,
+                    nome = result.Name,
+                    cargo = result.Role,
+                    avatarUrl = result.AvatarUrl ?? employee.AvatarUrl,
+                    corCargo = result.CorCargo ?? employee.CorCargo,
+                });
             }
 
-            await LoadAsync();
+            await ReloadEmployeesAsync();
         });
     }
 }

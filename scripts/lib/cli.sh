@@ -69,11 +69,11 @@ Deploy completo:
 
 FitFlow white label:
   ${cmd} fitflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ${cmd} fitflow wl-apk -s <slug> [--backend local|vps]
+  ${cmd} fitflow wl-apk -s <slug> [--backend local|vps]   # build + /baixar + OTA
 
 GrillFlow white label:
   ${cmd} grillflow emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ${cmd} grillflow wl-apk -s <slug> [--backend local|vps]
+  ${cmd} grillflow wl-apk -s <slug> [--backend local|vps]   # build + /baixar + OTA
   ${cmd} grillflow wl-linux -s <slug> [--backend local|vps]
   ${cmd} grillflow wl-windows -s <slug> [--backend local|vps]
   ${cmd} grillflow wl-velopack -s <slug> [--backend local|vps]   # Windows+Velopack (host Windows)
@@ -85,7 +85,7 @@ GrillFlow white label:
 
 Agenda OS white label:
   ${cmd} barber emulate -s <slug> [--web|--mobile] [--backend local|vps]
-  ${cmd} barber wl-apk -s <slug> [--backend local|vps]
+  ${cmd} barber wl-apk -s <slug> [--backend local|vps]   # build + /baixar + OTA
   ${cmd} barber wl-linux -s <slug> [--backend local|vps]
   ${cmd} barber wl-windows -s <slug> [--backend local|vps]
 
@@ -460,7 +460,7 @@ run_module_menu() {
     echo -e "  ${CYAN}[3]${NC} 📦 Build AAB"
     echo -e "  ${CYAN}[4]${NC} 💻 Build executável (Linux/Windows)"
   elif [ "$module" = "grillflow" ] || [ "$module" = "barber" ]; then
-    echo -e "  ${CYAN}[3]${NC} 🏷️  Build APK white label"
+    echo -e "  ${CYAN}[3]${NC} 🏷️  Build APK white label → /baixar + OTA"
     echo -e "  ${CYAN}[4]${NC} ⚡ Emular white label"
     echo -e "  ${CYAN}[5]${NC} 💻 Build executável (Linux/Windows)"
     echo -e "  ${CYAN}[6]${NC} 🏷️  Build executável white label (Linux/Windows)"
@@ -541,7 +541,7 @@ run_fitflow_menu() {
   echo -e "  ${CYAN}[2]${NC} 🚀 Build + deploy Vercel"
   echo -e "  ${CYAN}[9]${NC} ⚡ Deploy rápido (sem rebuild)"
   echo -e "  ${CYAN}[3]${NC} 📦 Build APK padrão"
-  echo -e "  ${CYAN}[4]${NC} 🏷️  Build APK white label"
+  echo -e "  ${CYAN}[4]${NC} 🏷️  Build APK white label → /baixar + OTA"
   echo -e "  ${CYAN}[5]${NC} ⚡ Emular white label"
   echo -e "  ${CYAN}[6]${NC} 📦 Build AAB (Play Store)"
   echo -e "  ${CYAN}[7]${NC} 💻 Build executável (Linux/Windows)"

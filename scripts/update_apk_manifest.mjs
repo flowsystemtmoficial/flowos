@@ -13,6 +13,9 @@ const manifest = fs.existsSync(manifestPath)
   ? JSON.parse(fs.readFileSync(manifestPath, "utf8"))
   : { updatedAt: new Date().toISOString(), apps: [] };
 
+const previous = (manifest.apps || []).find((app) => app.id === entry.id);
+if (previous?.logo && !entry.logo) entry.logo = previous.logo;
+
 manifest.apps = (manifest.apps || []).filter((app) => app.id !== entry.id);
 manifest.apps.push(entry);
 manifest.apps.sort((a, b) => {

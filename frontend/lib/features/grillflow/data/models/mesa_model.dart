@@ -7,6 +7,7 @@ class ItemComanda {
   final int quantidade;
   final double valorUnitario;
   final String? imageUrl;
+  final String? observacao;
 
   const ItemComanda({
     this.lineId,
@@ -14,9 +15,31 @@ class ItemComanda {
     required this.quantidade,
     required this.valorUnitario,
     this.imageUrl,
+    this.observacao,
   });
 
   double get subtotal => quantidade * valorUnitario;
+}
+
+/// Um lançamento (rodada) na mesa — mapeia 1:1 com `grill_orders`.
+class PedidoMesa {
+  final String id;
+  final DateTime createdAt;
+  final String status;
+  final List<ItemComanda> itens;
+
+  const PedidoMesa({
+    required this.id,
+    required this.createdAt,
+    required this.status,
+    this.itens = const [],
+  });
+
+  double get total =>
+      itens.fold<double>(0, (sum, i) => sum + i.subtotal);
+
+  int get quantidadeItens =>
+      itens.fold<int>(0, (sum, i) => sum + i.quantidade);
 }
 
 class MesaModel {
@@ -25,6 +48,7 @@ class MesaModel {
   final StatusMesa status;
   final double valorAtual;
   final List<ItemComanda> itens;
+  final List<PedidoMesa> pedidos;
   final String? nomeCliente;
   final String? garcom;
   final DateTime? horaAbertura;
@@ -35,6 +59,7 @@ class MesaModel {
     required this.status,
     required this.valorAtual,
     this.itens = const [],
+    this.pedidos = const [],
     this.nomeCliente,
     this.garcom,
     this.horaAbertura,
