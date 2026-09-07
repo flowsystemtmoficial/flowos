@@ -211,27 +211,33 @@ fitflow_build_whitelabel_apk() {
   configure_fitflow_whitelabel_backend || return 1
   prompt_client_apk_version "$WL_SLUG" || return 1
 
-  echo -e "${GREEN}Gerando APK white label para '${WL_SLUG}' (→ /baixar + OTA)...${NC}"
-  cd "${ROOT_DIR}/frontend" || return 1
-  ./build_client.sh "$WL_SLUG" apk
-  local build_status=$?
-  cd "${ROOT_DIR}" || true
+  while true; do
+    echo -e "${GREEN}Gerando APK white label para '${WL_SLUG}' (→ /baixar + OTA)...${NC}"
+    cd "${ROOT_DIR}/frontend" || return 1
+    ./build_client.sh "$WL_SLUG" apk
+    local build_status=$?
+    cd "${ROOT_DIR}" || true
 
-  if [ $build_status -eq 0 ]; then
-    mkdir -p "$HOME/Desktop"
-    local apk_path=""
-    if [ -f "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-arm64-v8a-release.apk" ]; then
-      apk_path="${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-arm64-v8a-release.apk"
-    elif [ -f "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk" ]; then
-      apk_path="${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk"
+    if [ $build_status -eq 0 ]; then
+      mkdir -p "$HOME/Desktop"
+      local apk_path=""
+      if [ -f "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-arm64-v8a-release.apk" ]; then
+        apk_path="${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-arm64-v8a-release.apk"
+      elif [ -f "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk" ]; then
+        apk_path="${ROOT_DIR}/frontend/build/app/outputs/flutter-apk/app-fitflow-release.apk"
+      fi
+      if [ -n "$apk_path" ]; then
+        cp "$apk_path" "$HOME/Desktop/${WL_SLUG}.apk"
+        echo -e "${GREEN}APK copiado: $HOME/Desktop/${WL_SLUG}.apk${NC}"
+      fi
+      # build_client.sh já chama publish_apk_outputs (/baixar + OTA)
+      pause_menu
+      return 0
     fi
-    if [ -n "$apk_path" ]; then
-      cp "$apk_path" "$HOME/Desktop/${WL_SLUG}.apk"
-      echo -e "${GREEN}APK copiado: $HOME/Desktop/${WL_SLUG}.apk${NC}"
-    fi
-    # build_client.sh já chama publish_apk_outputs (/baixar + OTA)
-  fi
-  pause_menu
+
+    offer_retry_build || return "$build_status"
+    echo -e "${YELLOW}Reiniciando build white label FitFlow...${NC}"
+  done
 }
 
 fitflow_build_whitelabel_desktop() {
@@ -243,18 +249,24 @@ fitflow_build_whitelabel_desktop() {
   resolve_organization_slug || return 1
   configure_fitflow_whitelabel_backend || return 1
 
-  echo -e "${GREEN}Gerando executável ${platform} white label FitFlow para '${WL_SLUG}'...${NC}"
-  cd "${ROOT_DIR}/frontend" || return 1
-  ./build_client.sh "$WL_SLUG" "$platform"
-  local build_status=$?
-  cd "${ROOT_DIR}" || true
+  while true; do
+    echo -e "${GREEN}Gerando executável ${platform} white label FitFlow para '${WL_SLUG}'...${NC}"
+    cd "${ROOT_DIR}/frontend" || return 1
+    ./build_client.sh "$WL_SLUG" "$platform"
+    local build_status=$?
+    cd "${ROOT_DIR}" || true
 
-  if [ $build_status -eq 0 ]; then
-    local wl_app_name
-    wl_app_name=$(read_whitelabel_app_name "$WL_SLUG")
-    move_whitelabel_desktop_bundle "$platform" "$WL_SLUG" "$wl_app_name"
-  fi
-  pause_menu
+    if [ $build_status -eq 0 ]; then
+      local wl_app_name
+      wl_app_name=$(read_whitelabel_app_name "$WL_SLUG")
+      move_whitelabel_desktop_bundle "$platform" "$WL_SLUG" "$wl_app_name"
+      pause_menu
+      return 0
+    fi
+
+    offer_retry_build || return "$build_status"
+    echo -e "${YELLOW}Reiniciando build desktop FitFlow...${NC}"
+  done
 }
 
 fitflow_emulate_whitelabel() {

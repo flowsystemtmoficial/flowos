@@ -111,7 +111,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: () => context.go('/grillflow/plans'),
+                  onPressed: () => context.push('/grillflow/plans'),
                   style: ElevatedButton.styleFrom(backgroundColor: primary),
                   child: Text('Renovar Plano', style: TextStyle(color: primary.computeLuminance() > 0.5 ? Colors.black : Colors.white)),
                 ),

@@ -148,20 +148,31 @@ build_flutter_apk() {
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
   local build_status=0
 
-  if [ -n "$flavor" ]; then
-    flutter build apk --split-per-abi --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
-  else
-    flutter build apk --split-per-abi -t "$target_file" --build-number="$build_number" || build_status=$?
-  fi
+  while true; do
+    build_status=0
+    if [ -n "$flavor" ]; then
+      flutter build apk --split-per-abi --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
+    else
+      flutter build apk --split-per-abi -t "$target_file" --build-number="$build_number" || build_status=$?
+    fi
+
+    if [ $build_status -eq 0 ]; then
+      break
+    fi
+
+    echo -e "${RED}Erro: falha na compilação do APK.${NC}"
+    if offer_retry_build; then
+      echo -e "${YELLOW}Reiniciando build do APK...${NC}"
+      continue
+    fi
+
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    cd "${ROOT_DIR}" || true
+    return 1
+  done
 
   node scripts/filter_assets.js restore 2>/dev/null || true
   cd "${ROOT_DIR}" || true
-
-  if [ $build_status -ne 0 ]; then
-    echo -e "${RED}Erro: falha na compilação do APK.${NC}"
-    pause_menu
-    return 1
-  fi
 
   move_apk_to_desktop "$app_name" "$flavor"
   publish_apk_outputs "${ROOT_DIR}/frontend/build/app/outputs/flutter-apk" "$module_id" "$app_name" "$flavor" "" "$build_number" "false"
@@ -185,20 +196,31 @@ build_flutter_aab() {
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
   local build_status=0
 
-  if [ -n "$flavor" ]; then
-    flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
-  else
-    flutter build appbundle -t "$target_file" --build-number="$build_number" || build_status=$?
-  fi
+  while true; do
+    build_status=0
+    if [ -n "$flavor" ]; then
+      flutter build appbundle --flavor "$flavor" -t "$target_file" --build-number="$build_number" || build_status=$?
+    else
+      flutter build appbundle -t "$target_file" --build-number="$build_number" || build_status=$?
+    fi
+
+    if [ $build_status -eq 0 ]; then
+      break
+    fi
+
+    echo -e "${RED}Erro: falha na compilação do AAB.${NC}"
+    if offer_retry_build; then
+      echo -e "${YELLOW}Reiniciando build do AAB...${NC}"
+      continue
+    fi
+
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    cd "${ROOT_DIR}" || true
+    return 1
+  done
 
   node scripts/filter_assets.js restore 2>/dev/null || true
   cd "${ROOT_DIR}" || true
-
-  if [ $build_status -ne 0 ]; then
-    echo -e "${RED}Erro: falha na compilação do AAB.${NC}"
-    pause_menu
-    return 1
-  fi
 
   local output_dir="${ROOT_DIR}/frontend/build/app/outputs/bundle/${flavor}Release"
   local dest_dir="$HOME/Desktop"
@@ -362,18 +384,29 @@ build_flutter_desktop() {
   build_number=$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo "3")
   local build_status=0
 
-  flutter build "$platform" --release \
-    -t "$target_file" \
-    --build-number="$build_number" || build_status=$?
+  while true; do
+    build_status=0
+    flutter build "$platform" --release \
+      -t "$target_file" \
+      --build-number="$build_number" || build_status=$?
+
+    if [ $build_status -eq 0 ]; then
+      break
+    fi
+
+    echo -e "${RED}Erro: falha na compilação desktop (${platform}).${NC}"
+    if offer_retry_build; then
+      echo -e "${YELLOW}Reiniciando build desktop...${NC}"
+      continue
+    fi
+
+    node scripts/filter_assets.js restore 2>/dev/null || true
+    cd "${ROOT_DIR}" || true
+    return 1
+  done
 
   node scripts/filter_assets.js restore 2>/dev/null || true
   cd "${ROOT_DIR}" || true
-
-  if [ $build_status -ne 0 ]; then
-    echo -e "${RED}Erro: falha na compilação desktop (${platform}).${NC}"
-    pause_menu
-    return 1
-  fi
 
   move_desktop_bundle "$platform" "$app_name"
   pause_menu

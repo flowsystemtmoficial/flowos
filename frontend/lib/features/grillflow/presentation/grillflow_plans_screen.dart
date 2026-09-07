@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/auth/auth_provider.dart';
 import 'grillflow_plans_provider.dart';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -66,6 +67,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
             ref.read(grillOsPlanProvider.notifier).setPlan(GrillOsPlan.pdvOnly);
             ref.invalidate(grillSubscriptionProvider);
             ref.invalidate(grillInvoicesProvider);
+            ref.invalidate(userContextProvider);
             ScaffoldMessenger.of(context).showSnackBar(
               _buildSuccessSnackBar('Plano Básico'),
             );
@@ -121,11 +123,18 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activePlan = ref.watch(grillOsPlanProvider);
     final pricing = ref.watch(grillOsPricingProvider);
     final basicPrice = pricing['basic'] ?? kGrillDefaultBasicPrice;
     final subscriptionAsync = ref.watch(grillSubscriptionProvider);
     final invoicesAsync = ref.watch(grillInvoicesProvider);
+    final planExpired = ref.watch(grillOsPlanExpiredProvider);
+    final sub = subscriptionAsync.valueOrNull;
+    // Plano "ativo" no botão = pago e válido no servidor. O estado local
+    // (grillOsPlanProvider) sempre fica em pdvOnly e não pode travar o PIX.
+    final isPaidActive = !planExpired &&
+        sub != null &&
+        sub['status'] == 'active' &&
+        sub['isBlocked'] != true;
     final double screenWidth = MediaQuery.of(context).size.width;
     final bool isWide = screenWidth >= 700;
 
@@ -210,7 +219,10 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                     subscriptionAsync.when(
                       loading: () => const SizedBox.shrink(),
                       error: (e, st) => const SizedBox.shrink(),
-                      data: (sub) => _buildSubscriptionStatusCard(sub),
+                      data: (sub) => _buildSubscriptionStatusCard(
+                        sub,
+                        planExpired: planExpired,
+                      ),
                     ),
 
                     const SizedBox(height: 28),
@@ -227,7 +239,8 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                           price: _formatCurrency(basicPrice),
                           subtitle:
                               'Mesas, comandas, cardápio, equipe, caixa, financeiro e relatórios.',
-                          isActive: activePlan == GrillOsPlan.pdvOnly,
+                          isActive: isPaidActive,
+                          renewMode: planExpired || !isPaidActive,
                           glowColor: _kOrange,
                           amount: basicPrice,
                           features: _basicFeatures,
@@ -303,12 +316,15 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
   }
 
   // ─── Card de Status da Assinatura ─────────────────────────────────────────
-  Widget _buildSubscriptionStatusCard(Map<String, dynamic>? sub) {
+  Widget _buildSubscriptionStatusCard(
+    Map<String, dynamic>? sub, {
+    required bool planExpired,
+  }) {
     if (sub == null) return const SizedBox.shrink();
 
     final status = sub['status'] as String? ?? 'inactive';
-    final isActive = status == 'active';
-    final isBlocked = sub['isBlocked'] == true;
+    final isActive = status == 'active' && !planExpired;
+    final isBlocked = sub['isBlocked'] == true || planExpired;
     final daysOverdue = (sub['daysOverdue'] as num?)?.toInt() ?? 0;
     final expiresAt = isActive
         ? _formatDate((sub['expiresAt'] as num?)?.toInt())
@@ -320,7 +336,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
 
     if (isBlocked) {
       statusColor = Colors.red;
-      statusLabel = 'BLOQUEADO';
+      statusLabel = planExpired ? 'EXPIRADO' : 'BLOQUEADO';
       statusIcon = Icons.lock_rounded;
     } else if (isActive) {
       statusColor = _kGreen;
@@ -402,9 +418,19 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                           fontSize: 12,
                         ),
                       )
+                    else if (planExpired)
+                      Text(
+                        'Plano expirado — toque em Renovar via PIX abaixo',
+                        style: GoogleFonts.inter(
+                          color: Colors.red.withValues(alpha: 0.85),
+                          fontSize: 12,
+                        ),
+                      )
                     else if (isBlocked)
                       Text(
-                        '$daysOverdue dias de atraso — regularize para reativar',
+                        daysOverdue > 0
+                            ? '$daysOverdue dias de atraso — regularize para reativar'
+                            : 'Regularize o pagamento via PIX abaixo',
                         style: GoogleFonts.inter(
                           color: Colors.red.withValues(alpha: 0.8),
                           fontSize: 12,
@@ -441,7 +467,12 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
     required double amount,
     required List<_FeatureRow> features,
     bool isRecommended = false,
+    bool renewMode = false,
   }) {
+    final canPay = !isActive && !_isProcessing;
+    final buttonLabel = isActive
+        ? '✓ Plano Ativo'
+        : (renewMode ? 'Renovar via PIX' : 'Pagar via PIX');
     return Container(
       decoration: BoxDecoration(
         color: _kBg.withValues(alpha: 0.85),
@@ -603,6 +634,9 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                               : glowColor,
                           foregroundColor: Colors.white,
                           elevation: 0,
+                          disabledBackgroundColor:
+                              Colors.white.withValues(alpha: 0.06),
+                          disabledForegroundColor: Colors.white54,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                             side: isActive
@@ -612,9 +646,8 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                 : BorderSide.none,
                           ),
                         ),
-                        onPressed: isActive || _isProcessing
-                            ? null
-                            : () => _handleSelectPlan(amount),
+                        onPressed:
+                            canPay ? () => _handleSelectPlan(amount) : null,
                         child: _isProcessing && !isActive
                             ? const SizedBox(
                                 width: 18,
@@ -632,7 +665,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                                     const SizedBox(width: 8),
                                   ],
                                   Text(
-                                    isActive ? '✓ Plano Ativo' : 'Pagar via PIX',
+                                    buttonLabel,
                                     style: GoogleFonts.inter(
                                       fontSize: 14,
                                       fontWeight: FontWeight.bold,
@@ -690,6 +723,7 @@ class _GrillflowPlansScreenState extends ConsumerState<GrillflowPlansScreen> {
                     if (paid == true && mounted) {
                       ref.invalidate(grillSubscriptionProvider);
                       ref.invalidate(grillInvoicesProvider);
+                      ref.invalidate(userContextProvider);
                       ref.read(grillOsPlanProvider.notifier).setPlan(GrillOsPlan.pdvOnly);
                     }
                   });
