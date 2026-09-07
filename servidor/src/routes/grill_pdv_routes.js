@@ -963,6 +963,17 @@ export async function closeTableWithSale(grillUser, args) {
     serviceFee, discount, isOnCredit, customerId, notes,
   } = args;
 
+  const tableMeta = await grillPool.query(
+    `SELECT id, waiter_name, status FROM grill_tables
+     WHERE organization_slug = $1 AND table_number = $2 LIMIT 1`,
+    [orgSlug, tableNumber]
+  );
+  if (tableMeta.rows.length === 0) throw new Error('Mesa não encontrada');
+  const waiterName = (tableMeta.rows[0].waiter_name || '').trim();
+  if (!waiterName) {
+    throw new Error('Defina o garçom da mesa antes de finalizar');
+  }
+
   const { items, subtotal, tableId } = await collectTableItems(orgSlug, tableNumber);
   if (!tableId) throw new Error('Mesa não encontrada');
 
@@ -987,7 +998,7 @@ export async function closeTableWithSale(grillUser, args) {
     paymentType,
     isOnCredit: isCredit,
     closedBy: grillUser.email,
-    notes,
+    notes: notes || `Garçom: ${waiterName}`,
   });
 
   await grillPool.query(
@@ -1018,6 +1029,33 @@ export async function closeCaixaWithSummary(grillUser, args) {
   );
   if (caixaRes.rows.length === 0) throw new Error('Caixa não encontrado');
   const caixa = caixaRes.rows[0];
+  if (caixa.status !== 'aberto') throw new Error('Este caixa já está fechado');
+
+  const openTablesRes = await grillPool.query(
+    `SELECT COUNT(*)::int AS count FROM grill_tables
+     WHERE organization_slug = $1
+       AND status::text NOT IN ('livre')
+       AND status::text NOT LIKE 'agrupada%'`,
+    [orgSlug]
+  );
+  const openTables = openTablesRes.rows[0]?.count || 0;
+  if (openTables > 0) {
+    throw new Error(
+      `Não é possível fechar o caixa: há ${openTables} mesa(s) aberta(s). Finalize ou cancele antes.`
+    );
+  }
+
+  const openComandasRes = await grillPool.query(
+    `SELECT COUNT(*)::int AS count FROM grill_comandas
+     WHERE organization_slug = $1 AND status = 'aberta'`,
+    [orgSlug]
+  );
+  const openComandas = openComandasRes.rows[0]?.count || 0;
+  if (openComandas > 0) {
+    throw new Error(
+      `Não é possível fechar o caixa: há ${openComandas} comanda(s) aberta(s). Finalize antes.`
+    );
+  }
 
   const salesRes = await grillPool.query(
     `SELECT modality, payment_method_name, payment_type, SUM(total)::float as total, COUNT(*)::int as count

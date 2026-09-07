@@ -106,6 +106,54 @@ public sealed class PrintService
         }
     }
 
+    /// <summary>Mesmo layout tipográfico enviado à impressora de cozinha.</summary>
+    public static IReadOnlyList<string> FormatKitchenTicket(
+        string header,
+        IEnumerable<KitchenTicketLine> lines,
+        string? waiter = null) =>
+        BuildKitchenLines(header, lines, waiter).ToList();
+
+    public static IReadOnlyList<string> SampleKitchenTicket() =>
+        FormatKitchenTicket(
+            "MESA 5  PEDIDO #2",
+            [
+                new KitchenTicketLine("Picanha (porção)", 1, "ao ponto"),
+                new KitchenTicketLine("Farofa bacon", 1),
+                new KitchenTicketLine("Água sem gás", 2),
+            ],
+            "João");
+
+    public static ConsumptionReceipt SampleConsumptionReceipt(string? storeName = null)
+    {
+        var closed = DateTime.Now;
+        var opened = closed.AddHours(-1).AddMinutes(-12);
+        var lines = new List<ConsumptionLine>
+        {
+            new("Picanha (porção)", 1, 89.90m, 89.90m),
+            new("Farofa bacon", 1, 18.00m, 18.00m),
+            new("Água sem gás", 2, 6.00m, 12.00m),
+        };
+        var subtotal = lines.Sum(l => l.LineTotal);
+        const decimal fee = 12.50m;
+        const decimal discount = 5.00m;
+        return new ConsumptionReceipt
+        {
+            StoreName = string.IsNullOrWhiteSpace(storeName) ? "GrillFlow" : storeName.Trim(),
+            TableNumber = 5,
+            WaiterName = "João",
+            CustomerName = "Mesa família",
+            OpenedAt = opened,
+            ClosedAt = closed,
+            GuestCount = 2,
+            Lines = lines,
+            Subtotal = subtotal,
+            ServiceFee = fee,
+            Discount = discount,
+            Total = subtotal + fee - discount,
+            PaymentMethodName = "PIX",
+        };
+    }
+
     private static IEnumerable<string> BuildKitchenLines(
         string header,
         IEnumerable<KitchenTicketLine> lines,

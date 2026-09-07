@@ -88,6 +88,7 @@ class _GrillCounterSalePanelState extends ConsumerState<GrillCounterSalePanel> {
         'paymentMethodId': payment.id,
         'paymentMethodName': payment.name,
         'paymentType': payment.type,
+        'discount': payment.discount,
         'isOnCredit': payment.type == 'credit_account',
       });
     } else {
@@ -97,6 +98,7 @@ class _GrillCounterSalePanelState extends ConsumerState<GrillCounterSalePanel> {
         'paymentMethodId': payment.id,
         'paymentMethodName': payment.name,
         'paymentType': payment.type,
+        'discount': payment.discount,
         'isOnCredit': payment.type == 'credit_account',
       });
     }
@@ -131,6 +133,7 @@ class _GrillCounterSalePanelState extends ConsumerState<GrillCounterSalePanel> {
             error: (error, _) => Center(child: Text('Erro: $error', style: const TextStyle(color: Colors.white70))),
             data: (produtos) {
               final filtered = produtos
+                  .where((p) => p.ativo)
                   .where((p) => p.nome.toLowerCase().contains(_search.toLowerCase()))
                   .toList();
 

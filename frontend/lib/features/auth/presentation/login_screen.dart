@@ -10,6 +10,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart';
+import '../../../core/utils/email_validator.dart';
 import '../../../core/widgets/flow_logo.dart';
 import '../../../fitflow/core/config/client_config.dart';
 import '../../../grillflow/core/config/client_config.dart' as grill_config;
@@ -79,7 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _onForgotEmailChanged() {
     final email = _forgotEmailController.text.trim();
     _emailCheckDebounce?.cancel();
-    if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+    if (email.isEmpty || !isValidEmail(email)) {
       setState(() { _emailExists = null; _emailChecking = false; });
       return;
     }
@@ -144,6 +145,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (rawLogin.isEmpty || password.isEmpty) return;
 
+    final identifierError = validateLoginIdentifier(rawLogin);
+    if (identifierError != null) {
+      setState(() => _errorMsg = identifierError);
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMsg = null;
@@ -177,8 +184,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (rawEmail.isEmpty || password.isEmpty) return;
 
-    // Para registro (cadastro), precisamos de um e-mail válido. Se digitou apenas username, cria fallback.
-    final email = rawEmail.contains('@') ? rawEmail : '$rawEmail@flowos.com';
+    // Cadastro exige e-mail real (não username solto).
+    if (!isValidEmail(rawEmail)) {
+      setState(() => _errorMsg = 'Informe um e-mail válido para cadastro.');
+      return;
+    }
+    final email = rawEmail;
 
     setState(() {
       _isLoading = true;
@@ -222,7 +233,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    if (!email.contains('@') || !email.contains('.')) {
+    if (!isValidEmail(email)) {
       setState(() { _errorMsg = 'Informe um e-mail válido.'; });
       return;
     }

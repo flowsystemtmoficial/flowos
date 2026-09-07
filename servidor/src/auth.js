@@ -18,6 +18,7 @@ import { pool } from './db.js';
 import { sendEmail } from './email.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
+import { isValidEmail } from './lib/email_validator.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -329,6 +330,10 @@ router.post('/register', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Email, senha e role são obrigatórios.' });
   }
 
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
+  }
+
   // Se username não foi passado, gera a partir do email
   if (!username) {
     username = email.split('@')[0];
@@ -627,6 +632,10 @@ router.put('/users/:id', requireAuth, async (req, res) => {
 
   if (!email || !role) {
     return res.status(400).json({ error: 'Email e role são obrigatórios.' });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
   }
 
   try {
@@ -932,6 +941,10 @@ router.post('/check-email', async (req, res) => {
     return res.status(400).json({ error: 'E-mail e app são obrigatórios.' });
   }
 
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
+  }
+
   try {
     const result = await pool.query(
       'SELECT id FROM auth_users WHERE email = $1 AND app = $2 AND active = true LIMIT 1',
@@ -950,6 +963,10 @@ router.post('/forgot-password', async (req, res) => {
 
   if (!email) {
     return res.status(400).json({ error: 'O e-mail é obrigatório.' });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
   }
 
   try {
@@ -1016,6 +1033,10 @@ router.post('/reset-password', async (req, res) => {
 
   if (!email || !code || !newPassword) {
     return res.status(400).json({ error: 'E-mail, código e nova senha são obrigatórios.' });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
   }
 
   if (newPassword.length < 6) {

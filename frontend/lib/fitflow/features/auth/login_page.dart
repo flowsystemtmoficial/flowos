@@ -8,6 +8,7 @@ import '../../core/config/client_config.dart';
 import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
 import '../../core/network/error_handler.dart';
+import '../../../core/utils/email_validator.dart';
 import '../shared/widgets/pwa_install_banner.dart';
 import 'widgets/login_arena_background.dart';
 import 'widgets/login_creative_ui.dart';
@@ -258,26 +259,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   void _showLoginError(String message) {
     final friendly = ErrorHandler.getFriendlyMessage(message);
-    setState(() => _loginErrorMessage = friendly);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        padding: EdgeInsets.zero,
-        content: LoginErrorBanner(
-          message: friendly,
-          accentColor: const Color(0xFFFF6B6B),
-          onDismiss: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            if (mounted) setState(() => _loginErrorMessage = null);
-          },
-        ),
-        duration: const Duration(seconds: 5),
-      ),
-    );
+    setState(() => _loginErrorMessage = friendly);
   }
 
   void _clearLoginError() {
@@ -514,7 +497,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             if (value == null || value.trim().isEmpty) {
               return 'Informe seu usuário';
             }
-            return null;
+            return validateLoginIdentifier(
+              value,
+              emptyMessage: 'Informe seu usuário',
+            );
           },
         ),
         const SizedBox(height: 16),
@@ -661,15 +647,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           onChanged: (val) {
             setState(() {});
           },
-          validator: (value) {
-            if (value == null || value.trim().isEmpty) {
-              return 'Informe seu e-mail';
-            }
-            if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
-              return 'E-mail inválido';
-            }
-            return null;
-          },
+          validator: validateEmail,
         ),
         const SizedBox(height: 24),
         // Lembrar e-mail Switch
@@ -1059,9 +1037,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ? null
                 : () async {
                     FocusScope.of(context).unfocus();
+                    final email = _emailController.text.trim();
+                    if (!isValidEmail(email)) {
+                      _showErrorSnackBar('Informe um e-mail válido.');
+                      return;
+                    }
                     final success = await ref
                         .read(authNotifierProvider.notifier)
-                        .sendPasswordResetCode(_emailController.text);
+                        .sendPasswordResetCode(email);
                     if (success && mounted) {
                       setState(() {
                         _loginStep = 5;

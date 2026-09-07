@@ -62,9 +62,9 @@ public sealed class PrintAgentService
         try
         {
             if (job.IsReceipt)
-                PrintReceipt(job);
+                await PrintReceiptAsync(job);
             else
-                PrintKitchen(job);
+                await PrintKitchenAsync(job);
 
             await _api.AckPrintJobAsync(job.Id, printed: true);
         }
@@ -81,24 +81,20 @@ public sealed class PrintAgentService
         }
     }
 
-    private void PrintKitchen(PrintJob job)
+    private async Task PrintKitchenAsync(PrintJob job)
     {
         var payload = job.Payload;
         var header = string.IsNullOrWhiteSpace(payload.Header)
             ? (payload.TableNumber > 0 ? $"Mesa {payload.TableNumber}" : "COZINHA")
             : payload.Header!;
-        var lines = payload.Lines.Select(l => new KitchenTicketLine(l.Name, Math.Max(1, (int)l.Qty), l.Obs));
+        var lines = await ResolveKitchenLinesAsync(payload);
         _print.PrintKitchenTicket(header, lines, payload.ResolvedWaiter);
     }
 
-    private void PrintReceipt(PrintJob job)
+    private async Task PrintReceiptAsync(PrintJob job)
     {
         var p = job.Payload;
-        var lines = p.Lines.Select(l => new ConsumptionLine(
-            l.Name,
-            Math.Max(1, (int)l.Qty),
-            l.UnitPrice,
-            l.LineTotal != 0 ? l.LineTotal : l.UnitPrice * Math.Max(1, (int)l.Qty))).ToList();
+        var lines = await ResolveReceiptLinesAsync(p);
         var subtotal = p.Subtotal != 0 ? p.Subtotal : lines.Sum(l => l.LineTotal);
         var total = p.Total != 0 ? p.Total : subtotal + p.ServiceFee - p.Discount;
         _print.PrintConsumptionReceipt(new ConsumptionReceipt
@@ -116,5 +112,64 @@ public sealed class PrintAgentService
             Total = total,
             PaymentMethodName = p.PaymentMethodName,
         });
+    }
+
+    private async Task<List<KitchenTicketLine>> ResolveKitchenLinesAsync(PrintJobPayload payload)
+    {
+        var fromJob = payload.Lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name))
+            .Select(l => new KitchenTicketLine(l.Name, Math.Max(1, (int)l.Qty), l.Obs))
+            .ToList();
+        if (fromJob.Count > 0 || payload.TableNumber <= 0)
+            return fromJob;
+
+        var items = await LoadTableItemsAsync(payload.TableNumber);
+        return items
+            .Select(i => new KitchenTicketLine(
+                string.IsNullOrWhiteSpace(i.Nome) ? "Item" : i.Nome,
+                Math.Max(1, i.EffectiveQty),
+                i.Observacao))
+            .ToList();
+    }
+
+    private async Task<List<ConsumptionLine>> ResolveReceiptLinesAsync(PrintJobPayload payload)
+    {
+        var fromJob = payload.Lines
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name))
+            .Select(l =>
+            {
+                var qty = Math.Max(1, (int)l.Qty);
+                var unit = l.UnitPrice;
+                var total = l.LineTotal != 0 ? l.LineTotal : unit * qty;
+                return new ConsumptionLine(l.Name, qty, unit, total);
+            })
+            .ToList();
+        if (fromJob.Count > 0 || payload.TableNumber <= 0)
+            return fromJob;
+
+        var items = await LoadTableItemsAsync(payload.TableNumber);
+        return items
+            .Select(i => new ConsumptionLine(
+                string.IsNullOrWhiteSpace(i.Nome) ? "Item" : i.Nome,
+                Math.Max(1, i.EffectiveQty),
+                i.Preco,
+                i.LineTotal))
+            .ToList();
+    }
+
+    private async Task<List<OrderLineItem>> LoadTableItemsAsync(int tableNumber)
+    {
+        try
+        {
+            var orders = await _api.GetActiveOrdersAsync();
+            return orders
+                .Where(o => o.TableNumber == tableNumber)
+                .SelectMany(o => o.ParsedItems())
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
     }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/widgets/animated_background.dart';
+import '../../../core/utils/email_validator.dart';
 import 'package:go_router/go_router.dart';
 
 class CtAdminsPage extends ConsumerStatefulWidget {
@@ -150,11 +151,7 @@ class _CtAdminsPageState extends ConsumerState<CtAdminsPage>
                           keyboardType: TextInputType.emailAddress,
                           style: const TextStyle(color: Colors.white, fontSize: 14),
                           decoration: _inputDecoration('E-mail do Administrador', Icons.email_outlined),
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return 'Informe o e-mail';
-                            if (!v.contains('@') || !v.contains('.')) return 'E-mail inválido';
-                            return null;
-                          },
+                          validator: validateEmail,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(

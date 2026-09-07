@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/utils/email_validator.dart';
 import '../../../core/widgets/flow_header.dart';
 
 // ─── Apps disponíveis para cadastro ─────────────────────────────────────────
@@ -468,11 +469,10 @@ class _FlowOSNewClientScreenState extends ConsumerState<FlowOSNewClientScreen>
                           icon: Icons.email,
                           keyboardType: TextInputType.emailAddress,
                           accentColor: accent,
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) return 'Campo obrigatório';
-                            if (!v.contains('@')) return 'E-mail inválido';
-                            return null;
-                          },
+                          validator: (v) => validateEmail(
+                            v,
+                            emptyMessage: 'Campo obrigatório',
+                          ),
                         ),
                         const SizedBox(height: 16),
 

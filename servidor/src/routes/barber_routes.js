@@ -4,6 +4,7 @@ import { fitflowPool } from '../db_fitflow.js';
 import { toConvex, getBarberUserFromRequest, getUserEmailFromRequest, getAppFlavorFromRequest, isTrackerAdmin } from './convex_emu_core.js';
 import { generateFirstInstallationInvoice } from '../billing_helpers.js';
 import { createPixPayment } from '../mercadopago.js';
+import { isValidEmail } from '../lib/email_validator.js';
 
 // ─── Helpers de billing para BarberFlow ────────────────────────────────────────
 
@@ -883,6 +884,10 @@ export const barberMutations = {
     const { name, email, phone, role, username, photoUrl, commissionPercentage } = args;
     const targetRole = role || 'barbeiro';
 
+    if (email && !isValidEmail(email)) {
+      throw new Error('Informe um e-mail válido.');
+    }
+
     if (targetRole === 'barbeiro') {
       const authRowRes = await pool.query(
         'SELECT agenda_os_plan FROM auth_users WHERE email = $1 LIMIT 1',
@@ -954,6 +959,10 @@ export const barberMutations = {
     if (!barberUser?.orgId) throw new Error('Não autenticado ou sem organização.');
     await checkPlanExpiry(barberUser.email);
     const { id, name, email, phone, role, photoUrl, commissionPercentage } = args;
+
+    if (email && !isValidEmail(email)) {
+      throw new Error('Informe um e-mail válido.');
+    }
     
     if (role === 'barbeiro') {
       const currentMemberRes = await barberPool.query(

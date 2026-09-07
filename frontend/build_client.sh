@@ -128,6 +128,9 @@ if [[ "$SERVER_URL" == http://api.fgaos.com.br* ]]; then
 fi
 VERSION_NAME=$(read_config "version_name")
 VERSION_CODE=$(read_config "version_code")
+# Override local (o fetch da API costuma zerar version_* do config do cliente)
+if [ -n "${WL_VERSION_NAME:-}" ]; then VERSION_NAME="$WL_VERSION_NAME"; fi
+if [ -n "${WL_VERSION_CODE:-}" ]; then VERSION_CODE="$WL_VERSION_CODE"; fi
 LOGIN_VIDEO_URL_ORIGINAL=$(read_config "login_video_url")
 
 fix_vps_url() {
@@ -238,8 +241,12 @@ DEFAULT_GOOGLE_SERVICES="android/app/google-services.json"
 BACKUP_GOOGLE_SERVICES="android/app/google-services.json.backup"
 LAUNCHER_YAML_BACKUP="${LAUNCHER_ICONS_YAML}.whitelabel.backup"
 HAS_CUSTOM_FIREBASE=false
-TEMP_ICON_PATH="assets/whitelabel_icon_temp.png"
+TEMP_ICON_PATH="assets/whitelabel_icon_temp_${CLIENT_NAME}.png"
 HAS_CUSTOM_FLAVOR_RES=false
+# YAML isolado: NÃO usar flutter_launcher_icons-*.yaml — o pacote processa
+# todos os arquivos desse padrão e regenera ícones dos outros flavors.
+WL_LAUNCHER_YAML=".whitelabel_launcher_icons_${CLIENT_NAME}.yaml"
+ICON_GEN_LOCK="$(pwd)/.whitelabel_icon_gen.lock"
 HAS_DESKTOP_BRANDING=false
 DESKTOP_BINARY_NAME="flow_os"
 WIN_MAIN_CPP="windows/runner/main.cpp"
@@ -342,7 +349,7 @@ restore_whitelabel_artifacts() {
     HAS_CUSTOM_FLAVOR_RES=false
   fi
 
-  rm -f "$TEMP_ICON_PATH"
+  rm -f "$TEMP_ICON_PATH" "$WL_LAUNCHER_YAML"
 
   if [ -f "$LAUNCHER_YAML_BACKUP" ]; then
     mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
@@ -484,36 +491,42 @@ EOT
 fi
 
 if [ "$SKIP_ANDROID_SETUP" != true ] && [ -f "$CLIENT_ICON_PATH" ]; then
-  cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
-  # Remove fundo sólido das bordas (preto/branco) sem apagar silhuetas pretas do logo.
-  if command -v convert >/dev/null 2>&1; then
-    _icon_w=$(identify -format %w "$TEMP_ICON_PATH" 2>/dev/null || echo 0)
-    _icon_h=$(identify -format %h "$TEMP_ICON_PATH" 2>/dev/null || echo 0)
-    if [ "${_icon_w:-0}" -gt 1 ] && [ "${_icon_h:-0}" -gt 1 ]; then
-      convert "$TEMP_ICON_PATH" -alpha set -bordercolor black -border 1x1 \
-        -fuzz 10% -fill none \
-        -draw "color 0,0 floodfill" \
-        -draw "color ${_icon_w},0 floodfill" \
-        -draw "color 0,${_icon_h} floodfill" \
-        -draw "color ${_icon_w},${_icon_h} floodfill" \
-        -shave 1x1 \
-        "$TEMP_ICON_PATH" 2>/dev/null || true
-      convert "$TEMP_ICON_PATH" -alpha set -bordercolor white -border 1x1 \
-        -fuzz 10% -fill none \
-        -draw "color 0,0 floodfill" \
-        -draw "color ${_icon_w},0 floodfill" \
-        -draw "color 0,${_icon_h} floodfill" \
-        -draw "color ${_icon_w},${_icon_h} floodfill" \
-        -shave 1x1 \
+  (
+    flock -x 9
+    echo "🎨 Gerando ícone launcher para '$CLIENT_NAME' (flavor $FLAVOR)..."
+    cp "$CLIENT_ICON_PATH" "$TEMP_ICON_PATH"
+    # Fundo opaco: floodfill antigo comia preto do logo (ex.: CT Fênix) e gerava
+    # launcher transparente no Android. FitFlow flatten em preto da marca.
+    if command -v convert >/dev/null 2>&1; then
+      case "$WL_ECOSYSTEM" in
+        fitflow) _icon_flat_bg=black ;;
+        grillflow) _icon_flat_bg=black ;;
+        barberflow) _icon_flat_bg='#0A0A0A' ;;
+        *) _icon_flat_bg=black ;;
+      esac
+      convert "$TEMP_ICON_PATH" -background "$_icon_flat_bg" -alpha remove -alpha off \
         "$TEMP_ICON_PATH" 2>/dev/null || true
     fi
-  fi
-  if [ -f "$LAUNCHER_ICONS_YAML" ] && [ ! -f "$LAUNCHER_YAML_BACKUP" ]; then
-    cp "$LAUNCHER_ICONS_YAML" "$LAUNCHER_YAML_BACKUP"
-  fi
-  if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
-    # Sem adaptive: launchers OEM (Samsung) pintam fundo branco em adaptive transparente.
-    cat <<EOT > "$LAUNCHER_ICONS_YAML"
+
+    # O pacote só grava em android/app/src/<flavor>/ se o arquivo se chama
+    # flutter_launcher_icons-<flavor>.yaml. Esconde os OUTROS flavors para
+    # não regenerar logo de outro CT no mesmo build.
+    _hide_dir=".whitelabel_launcher_icons_hide_$$"
+    mkdir -p "$_hide_dir"
+    shopt -s nullglob
+    for _f in flutter_launcher_icons-*.yaml; do
+      [ "$_f" = "$LAUNCHER_ICONS_YAML" ] && continue
+      mv "$_f" "$_hide_dir/"
+    done
+    shopt -u nullglob
+
+    if [ -f "$LAUNCHER_ICONS_YAML" ] && [ ! -f "$LAUNCHER_YAML_BACKUP" ]; then
+      cp "$LAUNCHER_ICONS_YAML" "$LAUNCHER_YAML_BACKUP"
+    fi
+
+    if [ "$WL_ECOSYSTEM" = "fitflow" ]; then
+      # Sem adaptive: launchers OEM (Samsung) pintam fundo branco em adaptive transparente.
+      cat <<EOT > "$LAUNCHER_ICONS_YAML"
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
@@ -521,17 +534,16 @@ flutter_launcher_icons:
   min_sdk_android: 24
   flavor: $FLAVOR
 EOT
-    # Limpa adaptive residual do flavor para não sobrar plate branca.
-    rm -rf "android/app/src/$FLAVOR/res/mipmap-anydpi-v26" \
-           "android/app/src/$FLAVOR/res/drawable-*/ic_launcher_foreground.png" \
-           "android/app/src/$FLAVOR/res/drawable/ic_launcher_background.xml" 2>/dev/null || true
-  else
-    case "$WL_ECOSYSTEM" in
-      grillflow) ICON_BG="#000000" ;;
-      barberflow) ICON_BG="#0A0A0A" ;;
-      *) ICON_BG="#00000000" ;;
-    esac
-    cat <<EOT > "$LAUNCHER_ICONS_YAML"
+      rm -rf "android/app/src/$FLAVOR/res/mipmap-anydpi-v26" \
+             "android/app/src/$FLAVOR/res/drawable-*/ic_launcher_foreground.png" \
+             "android/app/src/$FLAVOR/res/drawable/ic_launcher_background.xml" 2>/dev/null || true
+    else
+      case "$WL_ECOSYSTEM" in
+        grillflow) ICON_BG="#000000" ;;
+        barberflow) ICON_BG="#0A0A0A" ;;
+        *) ICON_BG="#00000000" ;;
+      esac
+      cat <<EOT > "$LAUNCHER_ICONS_YAML"
 flutter_launcher_icons:
   android: "ic_launcher"
   ios: false
@@ -541,13 +553,45 @@ flutter_launcher_icons:
   min_sdk_android: 24
   flavor: $FLAVOR
 EOT
-  fi
-  flutter pub run flutter_launcher_icons -f "$LAUNCHER_ICONS_YAML"
-  if [ -f "$LAUNCHER_YAML_BACKUP" ]; then
-    mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
-  else
-    rm -f "$LAUNCHER_ICONS_YAML"
-  fi
+    fi
+
+    _mipmap_out="android/app/src/$FLAVOR/res/mipmap-xxxhdpi/ic_launcher.png"
+    _before_mtime=0
+    if [ -f "$_mipmap_out" ]; then
+      _before_mtime=$(stat -c %Y "$_mipmap_out" 2>/dev/null || echo 0)
+    fi
+
+    flutter pub run flutter_launcher_icons -f "$LAUNCHER_ICONS_YAML"
+    _icon_status=$?
+
+    if [ -f "$LAUNCHER_YAML_BACKUP" ]; then
+      mv "$LAUNCHER_YAML_BACKUP" "$LAUNCHER_ICONS_YAML"
+    else
+      rm -f "$LAUNCHER_ICONS_YAML"
+    fi
+
+    shopt -s nullglob
+    for _f in "$_hide_dir"/*; do
+      mv "$_f" .
+    done
+    shopt -u nullglob
+    rmdir "$_hide_dir" 2>/dev/null || rm -rf "$_hide_dir"
+
+    if [ "$_icon_status" -ne 0 ]; then
+      echo "❌ Falha ao gerar ícone launcher (exit $_icon_status)"
+      exit 1
+    fi
+    if [ ! -f "$_mipmap_out" ]; then
+      echo "❌ Ícone launcher não foi gerado em $_mipmap_out"
+      exit 1
+    fi
+    _after_mtime=$(stat -c %Y "$_mipmap_out" 2>/dev/null || echo 0)
+    if [ "$_after_mtime" -le "$_before_mtime" ]; then
+      echo "❌ Ícone launcher não foi atualizado em $_mipmap_out (logo de outro CT). Abortando."
+      exit 1
+    fi
+    echo "✅ Ícone launcher atualizado: $_mipmap_out"
+  ) 9>"$ICON_GEN_LOCK" || exit 1
 fi
 
 if [ "$BUILD_TYPE" = "linux" ] || [ "$BUILD_TYPE" = "windows" ]; then

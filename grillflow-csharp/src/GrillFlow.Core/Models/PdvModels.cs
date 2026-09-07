@@ -163,7 +163,16 @@ public sealed class GrillOrder
     private static IReadOnlyList<OrderLineItem> ParseItemsElement(JsonElement el, JsonSerializerOptions jsonOpts)
     {
         if (el.ValueKind == JsonValueKind.Array)
-            return el.Deserialize<List<OrderLineItem>>(jsonOpts) ?? [];
+        {
+            // Item a item: um campo mal tipado não zera a comanda inteira.
+            var list = new List<OrderLineItem>();
+            foreach (var itemEl in el.EnumerateArray())
+            {
+                var item = TryDeserializeItem(itemEl, jsonOpts);
+                if (item != null) list.Add(item);
+            }
+            return list;
+        }
 
         // Alguns drivers devolvem objeto indexado {"0":{...},"1":{...}}
         if (el.ValueKind == JsonValueKind.Object)
@@ -172,13 +181,25 @@ public sealed class GrillOrder
             foreach (var prop in el.EnumerateObject())
             {
                 if (prop.Value.ValueKind != JsonValueKind.Object) continue;
-                var item = prop.Value.Deserialize<OrderLineItem>(jsonOpts);
+                var item = TryDeserializeItem(prop.Value, jsonOpts);
                 if (item != null) list.Add(item);
             }
             return list;
         }
 
         return [];
+    }
+
+    private static OrderLineItem? TryDeserializeItem(JsonElement el, JsonSerializerOptions jsonOpts)
+    {
+        try
+        {
+            return el.Deserialize<OrderLineItem>(jsonOpts);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     [JsonIgnore]
@@ -217,10 +238,12 @@ public sealed class OrderLineItem
     }
 
     [JsonPropertyName("quantidade")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleIntConverter))]
     public int Quantidade { get; set; }
 
     /// <summary>Legado Flutter / backend placeOrder.</summary>
     [JsonPropertyName("qtd")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableIntConverter))]
     public int? Qtd { get; set; }
 
     [JsonPropertyName("preco")]

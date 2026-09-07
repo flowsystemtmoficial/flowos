@@ -150,7 +150,7 @@ class GrillMesaDetailsScreen extends ConsumerWidget {
                     fullWidth: true,
                     onFinalizar: garcomMode || mesa.status == StatusMesa.livre
                         ? null
-                        : () => showPaymentDialog(context, mesa),
+                        : () => showPaymentDialog(context, ref, mesa),
                   ),
                 ),
               ],

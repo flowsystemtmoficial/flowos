@@ -196,4 +196,130 @@ public class PrintJobJsonTests
         Assert.Equal(2m, job.Payload.Lines[0].Qty);
         Assert.Equal("ao ponto", job.Payload.Lines[0].Obs);
     }
+
+    [Fact]
+    public void Deserializes_Receipt_WithPortugueseAliases()
+    {
+        const string json = """
+            {
+              "_id": "j2",
+              "jobType": "receipt",
+              "payload": {
+                "tableNumber": 1,
+                "lines": [
+                  { "nome": "Água Com Gás", "qtd": 2, "preco": 3.5 }
+                ],
+                "subtotal": 7,
+                "total": 7
+              }
+            }
+            """;
+        var job = JsonSerializer.Deserialize<PrintJob>(json, ConvexClient.CreateJsonOptions());
+        Assert.NotNull(job);
+        Assert.Single(job!.Payload.Lines);
+        Assert.Equal("Água Com Gás", job.Payload.Lines[0].Name);
+        Assert.Equal(2m, job.Payload.Lines[0].Qty);
+        Assert.Equal(3.5m, job.Payload.Lines[0].UnitPrice);
+    }
+}
+
+public class OrderItemsParseTests
+{
+    [Fact]
+    public void ParsedItems_FromArray_WithQtd()
+    {
+        const string json = """
+            {
+              "_id": "o1",
+              "tableNumber": 5,
+              "status": "preparando",
+              "items": [
+                { "lineId": "a", "nome": "Picanha", "qtd": 2, "preco": 45.5 },
+                { "lineId": "b", "nome": "Coca", "quantidade": 1, "preco": "8.00" }
+              ]
+            }
+            """;
+        var order = System.Text.Json.JsonSerializer.Deserialize<GrillFlow.Core.Models.GrillOrder>(json, GrillFlow.Core.Api.ConvexClient.CreateJsonOptions());
+        Assert.NotNull(order);
+        var items = order!.ParsedItems();
+        Assert.Equal(2, items.Count);
+        Assert.Equal(2, items[0].EffectiveQty);
+        Assert.Equal(45.5m, items[0].Preco);
+        Assert.Equal(1, items[1].EffectiveQty);
+        Assert.Equal(8m, items[1].Preco);
+    }
+
+    [Fact]
+    public void ParsedItems_FromDoubleEncodedString()
+    {
+        const string json = """
+            {
+              "_id": "o1",
+              "tableNumber": 5,
+              "items": "[{\"nome\":\"Picanha\",\"qtd\":2,\"preco\":45.5}]"
+            }
+            """;
+        var order = System.Text.Json.JsonSerializer.Deserialize<GrillFlow.Core.Models.GrillOrder>(json, GrillFlow.Core.Api.ConvexClient.CreateJsonOptions());
+        var items = order!.ParsedItems();
+        Assert.Single(items);
+        Assert.Equal("Picanha", items[0].Nome);
+    }
+
+    [Fact]
+    public void ParsedItems_QtdAsFloat_DoesNotWipeList()
+    {
+        const string json = """
+            {
+              "_id": "o1",
+              "items": [ { "nome": "Picanha", "qtd": 2.0, "preco": 45.5 } ]
+            }
+            """;
+        var order = System.Text.Json.JsonSerializer.Deserialize<GrillFlow.Core.Models.GrillOrder>(json, GrillFlow.Core.Api.ConvexClient.CreateJsonOptions());
+        var items = order!.ParsedItems();
+        Assert.True(items.Count >= 1, $"expected items, got {items.Count}");
+        Assert.Equal("Picanha", items[0].Nome);
+        Assert.Equal(2, items[0].EffectiveQty);
+    }
+
+    [Fact]
+    public void PrintJob_Receipt_WithLines()
+    {
+        const string json = """
+            {
+              "_id": "j1",
+              "jobType": "receipt",
+              "payload": {
+                "tableNumber": 3,
+                "lines": [
+                  { "name": "Picanha", "qty": 2, "unitPrice": 45.5, "lineTotal": 91 },
+                  { "name": "Coca", "qty": 1, "unitPrice": 8, "lineTotal": 8 }
+                ],
+                "subtotal": 99,
+                "total": 99
+              }
+            }
+            """;
+        var job = System.Text.Json.JsonSerializer.Deserialize<GrillFlow.Core.Models.PrintJob>(json, GrillFlow.Core.Api.ConvexClient.CreateJsonOptions());
+        Assert.NotNull(job);
+        Assert.True(job!.IsReceipt);
+        Assert.Equal(2, job.Payload.Lines.Count);
+        Assert.Equal("Picanha", job.Payload.Lines[0].Name);
+    }
+
+    [Fact]
+    public void PrintJob_PayloadAsString_DoesNotLoseLines()
+    {
+        // Some PG drivers / middleware may stringify JSONB
+        const string json = """
+            {
+              "_id": "j1",
+              "jobType": "receipt",
+              "payload": "{\"tableNumber\":3,\"lines\":[{\"name\":\"Picanha\",\"qty\":2,\"unitPrice\":45.5,\"lineTotal\":91}],\"subtotal\":91,\"total\":91}"
+            }
+            """;
+        var job = System.Text.Json.JsonSerializer.Deserialize<GrillFlow.Core.Models.PrintJob>(json, GrillFlow.Core.Api.ConvexClient.CreateJsonOptions());
+        Assert.NotNull(job);
+        Assert.True(job!.Payload.Lines.Count >= 1, $"lines={job.Payload.Lines.Count}");
+        Assert.Equal("Picanha", job.Payload.Lines[0].Name);
+    }
 }

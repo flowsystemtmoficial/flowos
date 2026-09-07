@@ -20,6 +20,7 @@
 - [project] Servidor TCP do Tracker faz parsing de respostas SMS como fallback de localização quando o GPS está offline/desabilitado → `tech-decisions.md`
 - [project] Sincronização em tempo real das mutations de rastreadores com o Traccar, respeitando o ciclo de vida do equipamento (`estoque` → `configurado` → `instalado`) → `tech-decisions.md`
 - [project] Integração do FitFlow com a VPS e remoção completa do Clerk, migrando para login direto via Convex → `tech-decisions.md`
+- [project] Validação de formato de e-mail compartilhada: `frontend/lib/core/utils/email_validator.dart` + `servidor/src/lib/email_validator.js` (não é 2FA) → `tech-decisions.md`
 
 ---
 
@@ -41,6 +42,7 @@
 
 ## 📡 Sentinela GPS (Tracker)
 - [reference] Configuração remota do servidor no dispositivo J16 via SMS deve priorizar o IP direto da VPS (evita falhas silenciosas por DNS não propagado) → `tech-decisions.md`
+- [project] Lembretes mensalidade 10/5/3/1d + overdue diário (e-mail + app + FCM) → `tech-decisions.md`
 
 ---
 

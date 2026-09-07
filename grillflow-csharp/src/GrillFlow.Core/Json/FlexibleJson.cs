@@ -73,6 +73,108 @@ public sealed class FlexibleNullableDecimalConverter : JsonConverter<decimal?>
     }
 }
 
+/// <summary>Aceita int, float (2.0) ou string — evita zerar ParsedItems() por um qtd mal tipado.</summary>
+public sealed class FlexibleIntConverter : JsonConverter<int>
+{
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType switch
+        {
+            JsonTokenType.Number => reader.TryGetInt32(out var i)
+                ? i
+                : (int)Math.Round(reader.GetDouble(), MidpointRounding.AwayFromZero),
+            JsonTokenType.String => int.TryParse(reader.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var s)
+                ? s
+                : (int)Math.Round(FlexibleDecimalConverter.Parse(reader.GetString()), MidpointRounding.AwayFromZero),
+            JsonTokenType.Null => 0,
+            _ => 0,
+        };
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value);
+}
+
+public sealed class FlexibleNullableIntConverter : JsonConverter<int?>
+{
+    public override int? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType switch
+        {
+            JsonTokenType.Null => null,
+            JsonTokenType.Number => reader.TryGetInt32(out var i)
+                ? i
+                : (int)Math.Round(reader.GetDouble(), MidpointRounding.AwayFromZero),
+            JsonTokenType.String => string.IsNullOrWhiteSpace(reader.GetString())
+                ? null
+                : int.TryParse(reader.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var s)
+                    ? s
+                    : (int)Math.Round(FlexibleDecimalConverter.Parse(reader.GetString()), MidpointRounding.AwayFromZero),
+            _ => null,
+        };
+
+    public override void Write(Utf8JsonWriter writer, int? value, JsonSerializerOptions options)
+    {
+        if (value is null) writer.WriteNullValue();
+        else writer.WriteNumberValue(value.Value);
+    }
+}
+
+/// <summary>Payload de print job pode vir como objeto JSONB ou string serializada.</summary>
+public sealed class PrintJobPayloadConverter : JsonConverter<GrillFlow.Core.Models.PrintJobPayload>
+{
+    public override GrillFlow.Core.Models.PrintJobPayload Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return new GrillFlow.Core.Models.PrintJobPayload();
+
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var raw = reader.GetString();
+            if (string.IsNullOrWhiteSpace(raw))
+                return new GrillFlow.Core.Models.PrintJobPayload();
+            try
+            {
+                return JsonSerializer.Deserialize<GrillFlow.Core.Models.PrintJobPayload>(raw, options)
+                       ?? new GrillFlow.Core.Models.PrintJobPayload();
+            }
+            catch
+            {
+                return new GrillFlow.Core.Models.PrintJobPayload();
+            }
+        }
+
+        using var doc = JsonDocument.ParseValue(ref reader);
+        try
+        {
+            return doc.RootElement.Deserialize<GrillFlow.Core.Models.PrintJobPayload>(
+                       StripSelfConverter(options))
+                   ?? new GrillFlow.Core.Models.PrintJobPayload();
+        }
+        catch
+        {
+            return new GrillFlow.Core.Models.PrintJobPayload();
+        }
+    }
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        GrillFlow.Core.Models.PrintJobPayload value,
+        JsonSerializerOptions options) =>
+        JsonSerializer.Serialize(writer, value, StripSelfConverter(options));
+
+    private static JsonSerializerOptions StripSelfConverter(JsonSerializerOptions options)
+    {
+        var copy = new JsonSerializerOptions(options);
+        for (var i = copy.Converters.Count - 1; i >= 0; i--)
+        {
+            if (copy.Converters[i] is PrintJobPayloadConverter)
+                copy.Converters.RemoveAt(i);
+        }
+        return copy;
+    }
+}
+
 public static class ApiErrorParser
 {
     public static string ToUserMessage(string? raw, int? statusCode = null)

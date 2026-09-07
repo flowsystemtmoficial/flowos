@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Flame, Loader2 } from "lucide-react";
 import { AnimatedBackground } from "@/components/ct-patrocinios/tv/animated-background";
 import { LiveClock } from "@/components/ct-patrocinios/tv/live-clock";
 import { SponsorSpotlight } from "@/components/ct-patrocinios/tv/sponsor-spotlight";
 import { SponsorMarquee } from "@/components/ct-patrocinios/tv/sponsor-marquee";
 import { ClassSchedule } from "@/components/ct-patrocinios/tv/class-schedule";
-import { GYM_SUBTITLE, APP_DOWNLOAD_PATH } from "@/components/ct-patrocinios/sponsors-data";
+import { GYM_SUBTITLE } from "@/components/ct-patrocinios/sponsors-data";
 import { useCtPatrocinios } from "@/hooks/use-ct-patrocinios";
 import { ctLogoUrl, formatInstagramHandle, instagramUrl, sponsorImageUrl } from "@/lib/ct-patrocinios";
 import { getCtThemeStyle } from "@/lib/ct-theme";
@@ -18,10 +18,16 @@ interface CtPatrociniosClientPageProps {
 
 export default function CtPatrociniosClientPage({ slug }: CtPatrociniosClientPageProps) {
   const { data, loading, error } = useCtPatrocinios(slug);
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    setDownloadUrl(`${window.location.origin}${APP_DOWNLOAD_PATH}`);
+    const html = document.documentElement;
+    const body = document.body;
+    html.classList.add("overflow-hidden");
+    body.classList.add("overflow-hidden");
+    return () => {
+      html.classList.remove("overflow-hidden");
+      body.classList.remove("overflow-hidden");
+    };
   }, []);
 
   useEffect(() => {
@@ -92,8 +98,6 @@ export default function CtPatrociniosClientPage({ slug }: CtPatrociniosClientPag
               periodLabel={scheduleLabel}
               instagramUrl={qrUrl}
               instagramHandle={instagramHandle}
-              downloadUrl={downloadUrl}
-              appName={ct?.name}
             />
           )}
         </aside>

@@ -63,7 +63,7 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
     _FaqItem(
       question: 'Como abrir o turno de caixa?',
       answer:
-          'Acesse Caixa & Balcão → aba Turno → toque em "Abrir turno de caixa". '
+          'Acesse Caixa & Balcão → toque em "Abrir turno de caixa". '
           'O PDV de mesas, comandas, balcão e delivery só funciona com o caixa aberto.',
     ),
     _FaqItem(
@@ -75,7 +75,7 @@ class _GrillSupportScreenState extends ConsumerState<GrillSupportScreen>
     _FaqItem(
       question: 'Como registrar venda no balcão?',
       answer:
-          'Abra Caixa & Balcão → aba Vendas. '
+          'Abra Comanda Rápida (menu ou atalho em Caixa & Balcão). '
           'Selecione os itens, finalize o pagamento e confirme a venda.',
     ),
     _FaqItem(

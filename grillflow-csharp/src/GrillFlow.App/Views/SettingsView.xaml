@@ -27,6 +27,28 @@
         </StackPanel>
       </Border>
 
+      <Border DockPanel.Dock="Top" Style="{StaticResource GlassCard}" Margin="0,0,0,16"
+              HorizontalAlignment="Stretch">
+        <StackPanel>
+          <TextBlock Text="CUPOM" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{StaticResource AccentAmberBrush}"
+                     Margin="0,0,0,6" />
+          <TextBlock Text="Pré-visualização do formato atual (como sai na impressora hoje)."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,12" />
+          <WrapPanel>
+            <Button Content="Prévia — Fechamento de mesa"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,10,8"
+                    Command="{Binding PreviewConsumptionReceiptCommand}" />
+            <Button Content="Prévia — Cozinha"
+                    Style="{StaticResource GhostButton}"
+                    Padding="14,10" Margin="0,0,0,8"
+                    Command="{Binding PreviewKitchenTicketCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
       <StackPanel Visibility="{Binding CanShowGestaoCards, Converter={StaticResource BoolToVis}}">
         <TextBlock Text="GESTÃO" FontSize="11" FontWeight="SemiBold"
                    Foreground="{StaticResource AccentAmberBrush}"

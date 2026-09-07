@@ -1,7 +1,7 @@
 ---
 type: reference
 created: 2026-08-04
-updated: 2026-08-18
+updated: 2026-09-07
 ---
 
 # Tech Decisions - Transição Arquitetural FlowOS
@@ -63,5 +63,15 @@ updated: 2026-08-18
     connectionString = connectionString.slice(1, -1);
   }
   ```
+
+## 11. Validação de formato de e-mail (não 2FA)
+- **Frontend**: `frontend/lib/core/utils/email_validator.dart` — `isValidEmail`, `validateEmail`, `validateLoginIdentifier` (username OU e-mail: só valida formato se houver `@`).
+- **Backend**: `servidor/src/lib/email_validator.js` — usado em `/auth/register`, update user, check-email, forgot/reset password, `api:createMember`/`updateMember` (Agenda OS) e `students:updateMyEmail` (FitFlow).
+- Rejeita strings como `a@b` ou sem domínio com TLD; não envia código OTP só por digitação inválida.
+
+## 12. Lembretes de mensalidade Sentinela GPS
+- Job diário em `sentinela_billing_notifications.js`: 10/5/3/1 dia antes + overdue todo dia (inclui vence hoje).
+- Canais: e-mail Resend + `gt_client_notifications` (inbox) + FCM tópicos `vehicle_*`.
+- Dedupe em `gt_billing_reminder_log`. Frontend mistura com `gt_alerts` em `notifications_provider.dart`.
 
 

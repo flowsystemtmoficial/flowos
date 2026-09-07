@@ -21,6 +21,9 @@ public sealed class ConvexClient
         };
         options.Converters.Add(new GrillFlow.Core.Json.FlexibleDecimalConverter());
         options.Converters.Add(new GrillFlow.Core.Json.FlexibleNullableDecimalConverter());
+        options.Converters.Add(new GrillFlow.Core.Json.FlexibleIntConverter());
+        options.Converters.Add(new GrillFlow.Core.Json.FlexibleNullableIntConverter());
+        options.Converters.Add(new GrillFlow.Core.Json.PrintJobPayloadConverter());
         return options;
     }
 

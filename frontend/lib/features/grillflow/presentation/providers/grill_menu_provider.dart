@@ -34,6 +34,7 @@ class Produto {
   final double estoqueAtual;
   final double estoqueMinimo;
   final double custo;
+  final bool ativo;
 
   Produto({
     required this.id,
@@ -45,6 +46,7 @@ class Produto {
     this.estoqueAtual = 0,
     this.estoqueMinimo = 0,
     this.custo = 0,
+    this.ativo = true,
   });
 
   factory Produto.fromMap(Map<String, dynamic> map) {
@@ -58,6 +60,33 @@ class Produto {
       estoqueAtual: _readDouble(map['estoqueAtual']),
       estoqueMinimo: _readDouble(map['estoqueMinimo']),
       custo: _readDouble(map['custo']),
+      ativo: map['ativo'] as bool? ?? true,
+    );
+  }
+
+  Produto copyWith({
+    String? id,
+    String? nome,
+    String? descricao,
+    double? preco,
+    String? categoria,
+    String? imageUrl,
+    double? estoqueAtual,
+    double? estoqueMinimo,
+    double? custo,
+    bool? ativo,
+  }) {
+    return Produto(
+      id: id ?? this.id,
+      nome: nome ?? this.nome,
+      descricao: descricao ?? this.descricao,
+      preco: preco ?? this.preco,
+      categoria: categoria ?? this.categoria,
+      imageUrl: imageUrl ?? this.imageUrl,
+      estoqueAtual: estoqueAtual ?? this.estoqueAtual,
+      estoqueMinimo: estoqueMinimo ?? this.estoqueMinimo,
+      custo: custo ?? this.custo,
+      ativo: ativo ?? this.ativo,
     );
   }
 }
@@ -86,7 +115,9 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
 
     try {
       final convex = ref.read(convexClientProvider);
-      final result = await convex.query('grill:getMenuItems', <String, dynamic>{});
+      final result = await convex.query('grill:getMenuItems', <String, dynamic>{
+        'includeInactive': true,
+      });
       final List<dynamic> raw = result as List<dynamic>? ?? [];
       await db.setCache(orgSlug, 'menu', raw);
       return raw.map((m) => Produto.fromMap(m as Map<String, dynamic>)).toList();
@@ -142,7 +173,24 @@ class GrillMenuNotifier extends AsyncNotifier<List<Produto>> {
         'preco': produtoEditado.preco,
         'categoria': produtoEditado.categoria,
         'imageUrl': produtoEditado.imageUrl,
+        'ativo': produtoEditado.ativo,
       });
+      await recarregar();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> setProdutoAtivo(String id, bool ativo) async {
+    final current = state.valueOrNull?.where((p) => p.id == id).firstOrNull;
+    if (current == null) return;
+    await editarProduto(current.copyWith(ativo: ativo));
+  }
+
+  Future<void> toggleProdutoAtivo(String id) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      await convex.mutation('grill:toggleMenuItemStatus', {'id': id});
       await recarregar();
     } catch (e) {
       rethrow;

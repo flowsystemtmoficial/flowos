@@ -19,9 +19,7 @@ class StudentPlansPage extends ConsumerStatefulWidget {
   ConsumerState<StudentPlansPage> createState() => _StudentPlansPageState();
 }
 
-class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+class _StudentPlansPageState extends ConsumerState<StudentPlansPage> {
   bool _loading = true;
   bool _switching = false;
   String? _error;
@@ -33,14 +31,7 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
     _load();
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -250,8 +241,6 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
           builder: (_) => PixPaymentBottomSheet(paymentId: pendingId),
         );
         if (paid == true) await _load();
-      } else if (_paymentStatus != 'paid' && mounted) {
-        _tabs.animateTo(1);
       }
     } catch (e) {
       if (!mounted) return;
@@ -318,7 +307,7 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
         headerSliverBuilder: (context, inner) => [
           SliverAppBar(
             pinned: true,
-            expandedHeight: 148,
+            expandedHeight: 132,
             backgroundColor: const Color(0xFF050505),
             foregroundColor: Colors.white,
             title: Text(
@@ -362,7 +351,7 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
                   Positioned(
                     left: 20,
                     right: 20,
-                    bottom: 56,
+                    bottom: 20,
                     child: Text(
                       'Escolha o ritmo.\nPague. Liberte o tatame.',
                       style: GoogleFonts.spaceGrotesk(
@@ -376,34 +365,14 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
                 ],
               ),
             ),
-            bottom: TabBar(
-              controller: _tabs,
-              indicatorColor: _primary,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white54,
-              labelStyle: GoogleFonts.spaceGrotesk(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-              tabs: const [
-                Tab(text: 'PLANOS'),
-                Tab(text: 'FATURAS'),
-              ],
-            ),
           ),
         ],
-        body: TabBarView(
-          controller: _tabs,
-          children: [
-            _buildPlansTab(),
-            const StudentInvoicesPage(embedded: true),
-          ],
-        ),
+        body: _buildUnifiedBody(),
       ),
     );
   }
 
-  Widget _buildPlansTab() {
+  Widget _buildUnifiedBody() {
     if (_loading) {
       return Center(
         child: CircularProgressIndicator(color: _primary),
@@ -418,7 +387,10 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
             children: [
               Text(_error!, style: const TextStyle(color: Colors.white70)),
               const SizedBox(height: 16),
-              ElevatedButton(onPressed: _load, child: const Text('Tentar de novo')),
+              ElevatedButton(
+                onPressed: _load,
+                child: const Text('Tentar de novo'),
+              ),
             ],
           ),
         ),
@@ -428,63 +400,86 @@ class _StudentPlansPageState extends ConsumerState<StudentPlansPage>
     final needsPay = _paymentStatus == 'pending' || _paymentStatus == 'late';
     final canPix = isMercadoPagoConfiguredFromMember(_member);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        _CurrentPlanHero(
-          primary: _primary,
-          planName: _currentPlanName,
-          amount: _currentAmount,
-          paymentStatus: _paymentStatus,
-          dueDay: (_member?['dueDay'] as num?)?.toInt() ?? 10,
-          onPay: needsPay && canPix ? _payOpenInvoice : null,
-          busy: _switching,
-        ),
-        if (needsPay && !canPix) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.orangeAccent.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.25)),
-            ),
-            child: const Text(
-              'PIX online indisponível: a academia ainda não conectou o Mercado Pago. '
-              'Pague no CT (dinheiro) ou peça ao professor para ativar a integração.',
-              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.35),
-            ),
+    return RefreshIndicator(
+      onRefresh: _load,
+      color: _primary,
+      backgroundColor: const Color(0xFF1A1A1A),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+        children: [
+          _CurrentPlanHero(
+            primary: _primary,
+            planName: _currentPlanName,
+            amount: _currentAmount,
+            paymentStatus: _paymentStatus,
+            dueDay: (_member?['dueDay'] as num?)?.toInt() ?? 10,
+            onPay: needsPay && canPix ? _payOpenInvoice : null,
+            busy: _switching,
           ),
-        ],
-        const SizedBox(height: 22),
-        Text(
-          'CATÁLOGO DA ACADEMIA',
-          style: GoogleFonts.spaceGrotesk(
-            color: Colors.white38,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.8,
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_plans.isEmpty)
-          _EmptyPlans(primary: _primary)
-        else
-          ..._plans.map((plan) {
-            final id = (plan['_id'] ?? plan['id'] ?? '').toString();
-            final isCurrent = id == _currentPlanId;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _PlanCard(
-                plan: plan,
-                primary: _primary,
-                isCurrent: isCurrent,
-                busy: _switching,
-                onSelect: isCurrent ? null : () => _confirmAndSwitch(plan),
+          if (needsPay && !canPix) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.orangeAccent.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.orangeAccent.withValues(alpha: 0.25),
+                ),
               ),
-            );
-          }),
-      ],
+              child: const Text(
+                'PIX online indisponível: a academia ainda não conectou o Mercado Pago. '
+                'Pague no CT (dinheiro) ou peça ao professor para ativar a integração.',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 22),
+          Text(
+            'CATÁLOGO DA ACADEMIA',
+            style: GoogleFonts.spaceGrotesk(
+              color: Colors.white38,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.8,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_plans.isEmpty)
+            _EmptyPlans(primary: _primary)
+          else
+            ..._plans.map((plan) {
+              final id = (plan['_id'] ?? plan['id'] ?? '').toString();
+              final isCurrent = id == _currentPlanId;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _PlanCard(
+                  plan: plan,
+                  primary: _primary,
+                  isCurrent: isCurrent,
+                  busy: _switching,
+                  onSelect: isCurrent ? null : () => _confirmAndSwitch(plan),
+                ),
+              );
+            }),
+          const SizedBox(height: 28),
+          Text(
+            'FATURAS E PAGAMENTOS',
+            style: GoogleFonts.spaceGrotesk(
+              color: Colors.white38,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.8,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const StudentInvoicesPage(embedded: true),
+        ],
+      ),
     );
   }
 }

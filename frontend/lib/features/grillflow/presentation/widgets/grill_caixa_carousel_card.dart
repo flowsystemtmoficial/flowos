@@ -160,7 +160,7 @@ class _GrillCaixaCarouselCardState extends ConsumerState<GrillCaixaCarouselCard>
               if (isOpen) ...[
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => context.go('/grillflow/caixa?tab=vendas'),
+                    onPressed: () => context.go('/grillflow/balcao'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white70,
                       side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),

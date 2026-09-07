@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/utils/email_validator.dart';
 
 class NewAdminScreen extends ConsumerStatefulWidget {
   const NewAdminScreen({super.key});
@@ -42,6 +43,14 @@ class _NewAdminScreenState extends ConsumerState<NewAdminScreen> {
 
   Future<void> _createAdmin() async {
     if (!_canConfirm) return;
+
+    final emailError = validateEmail(_emailController.text);
+    if (emailError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(emailError), backgroundColor: Colors.orange),
+      );
+      return;
+    }
     
     setState(() => _isLoading = true);
 

@@ -229,7 +229,7 @@ class _MesaLivreState extends ConsumerWidget {
     if (!garcomMode) {
       final selected = await showDialog<String>(
         context: context,
-        builder: (context) => const _AbrirMesaDialog(),
+        builder: (context) => const GrillSelectWaiterDialog(),
       );
       if (selected == null) return;
       await _executarAbertura(context, ref, selected);
@@ -244,8 +244,17 @@ class _MesaLivreState extends ConsumerWidget {
     WidgetRef ref,
     String garcomName,
   ) async {
+    final name = garcomName.trim();
+    if (name.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Selecione o garçom antes de abrir a mesa.')),
+        );
+      }
+      return;
+    }
     try {
-      await ref.read(grillPdvProvider.notifier).abrirMesa(numero, nomeGarcom: garcomName);
+      await ref.read(grillPdvProvider.notifier).abrirMesa(numero, nomeGarcom: name);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Mesa $numero aberta em seu nome.')),
@@ -1004,14 +1013,17 @@ class _PaymentChipState extends State<_PaymentChip> {
   }
 }
 
-class _AbrirMesaDialog extends ConsumerStatefulWidget {
-  const _AbrirMesaDialog();
+class GrillSelectWaiterDialog extends ConsumerStatefulWidget {
+  const GrillSelectWaiterDialog({super.key, this.title = 'Selecionar garçom'});
+
+  final String title;
 
   @override
-  ConsumerState<_AbrirMesaDialog> createState() => _AbrirMesaDialogState();
+  ConsumerState<GrillSelectWaiterDialog> createState() =>
+      _GrillSelectWaiterDialogState();
 }
 
-class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
+class _GrillSelectWaiterDialogState extends ConsumerState<GrillSelectWaiterDialog> {
   String? _selectedWaiter;
 
   @override
@@ -1036,13 +1048,21 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Abrir Mesa', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 16),
                 
                 employeeAsync.when(
                   data: (employees) {
-                    // Pega todos os funcionários ativos
                     final waiters = employees.where((f) => f.ativo).toList();
+                    if (waiters.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Nenhum funcionário ativo. Cadastre a equipe antes.',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      );
+                    }
                     return SizedBox(
                       width: 400,
                       height: 300,
@@ -1128,8 +1148,10 @@ class _AbrirMesaDialogState extends ConsumerState<_AbrirMesaDialog> {
                     ),
                     const SizedBox(width: 8),
                     TextButton(
-                      onPressed: () => Navigator.pop(context, _selectedWaiter ?? ''),
-                      child: Text('Abrir', style: TextStyle(color: grillPrimary(context), fontWeight: FontWeight.bold)),
+                      onPressed: _selectedWaiter == null
+                          ? null
+                          : () => Navigator.pop(context, _selectedWaiter),
+                      child: Text('Confirmar', style: TextStyle(color: grillPrimary(context), fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),

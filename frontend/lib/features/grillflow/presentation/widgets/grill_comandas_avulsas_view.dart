@@ -60,7 +60,9 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
   Future<void> _addItems(ComandaModel comanda) async {
     if (!guardGrillCaixaOpen(ref, context)) return;
 
-    final produtos = ref.read(grillMenuProvider).valueOrNull ?? [];
+    final produtos = (ref.read(grillMenuProvider).valueOrNull ?? [])
+        .where((p) => p.ativo)
+        .toList();
     if (produtos.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cadastre itens no cardápio primeiro.')),
@@ -109,6 +111,7 @@ class _GrillComandasAvulsasViewState extends ConsumerState<GrillComandasAvulsasV
           paymentMethodName: payment.name,
           paymentType: payment.type,
           serviceFee: serviceFee,
+          discount: payment.discount,
           isOnCredit: payment.type == 'credit_account',
         );
     if (mounted) {

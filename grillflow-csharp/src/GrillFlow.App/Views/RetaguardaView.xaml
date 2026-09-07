@@ -78,8 +78,14 @@
           <TextBlock Text="O app do garçom imprime nesta máquina enquanto o GrillFlow desktop estiver aberto e logado."
                      FontSize="12" Foreground="{StaticResource TextMutedBrush}"
                      TextWrapping="Wrap" Margin="0,0,0,8" />
-          <Button Content="Testar impressão" Style="{StaticResource GhostButton}"
-                  Command="{Binding TestPrintCommand}" HorizontalAlignment="Left" />
+          <WrapPanel Margin="0,0,0,4">
+            <Button Content="Testar impressão" Style="{StaticResource GhostButton}"
+                    Command="{Binding TestPrintCommand}" Padding="12,8" Margin="0,0,8,8" />
+            <Button Content="Prévia — Fechamento" Style="{StaticResource GhostButton}"
+                    Command="{Binding PreviewConsumptionReceiptCommand}" Padding="12,8" Margin="0,0,8,8" />
+            <Button Content="Prévia — Cozinha" Style="{StaticResource GhostButton}"
+                    Command="{Binding PreviewKitchenTicketCommand}" Padding="12,8" Margin="0,0,0,8" />
+          </WrapPanel>
         </StackPanel>
       </Border>
       <StackPanel Orientation="Horizontal">

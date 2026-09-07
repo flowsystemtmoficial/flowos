@@ -6,6 +6,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/widgets/flow_header.dart';
 import '../../../../core/theme/flow_background.dart';
+import '../../grillflow/core/grill_receipt_formatters.dart';
+import '../../grillflow/presentation/widgets/grill_receipt_preview_dialog.dart';
 
 class PreferencesScreen extends ConsumerWidget {
   const PreferencesScreen({super.key});
@@ -88,6 +90,38 @@ class PreferencesScreen extends ConsumerWidget {
                   loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                   error: (_, _) => const Icon(Icons.error, color: Colors.red),
                 ),
+              ),
+              const SizedBox(height: 24),
+              _buildSectionTitle("CUPOM"),
+              _buildSettingsCard(
+                context: context,
+                icon: Icons.receipt,
+                title: "Prévia — Fechamento de mesa",
+                description: "Veja como o cupom de consumo sai hoje ao finalizar a mesa (formato impressora).",
+                primaryColor: primaryColor,
+                onTap: () {
+                  final store = appConfig.appName.trim().isEmpty ? 'GrillFlow' : appConfig.appName;
+                  showGrillReceiptPreview(
+                    context,
+                    title: 'Fechamento de mesa',
+                    lines: GrillReceiptFormatters.sampleConsumption(storeName: store),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              _buildSettingsCard(
+                context: context,
+                icon: Icons.soup_kitchen_outlined,
+                title: "Prévia — Cozinha",
+                description: "Veja como o ticket de cozinha sai hoje ao lançar itens na mesa.",
+                primaryColor: primaryColor,
+                onTap: () {
+                  showGrillReceiptPreview(
+                    context,
+                    title: 'Ticket de cozinha',
+                    lines: GrillReceiptFormatters.sampleKitchen(),
+                  );
+                },
               ),
             ],
 

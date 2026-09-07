@@ -68,3 +68,77 @@ export async function generateNextMonthlyInvoice(clientId) {
   );
   console.log(`[Billing] Próxima mensalidade R$40 gerada para cliente ${clientId}. Vencimento: ${dueDate.toISOString()}`);
 }
+
+/**
+ * Sincroniza acesso BarberFlow/GrillFlow em auth_users a partir de uma gt_invoice paga.
+ * Idempotente: usa GREATEST com expires_at da gt_subscriptions (não empilha +30d a cada chamada).
+ */
+export async function syncPlatformAccessFromGtInvoice(invoice) {
+  const notes = invoice?.notes || '';
+  if (!notes.startsWith('barberflow:') && !notes.startsWith('grillflow:')) {
+    return { synced: false };
+  }
+
+  const clientId = invoice.client_id;
+  const emailRes = await pool.query(
+    'SELECT email FROM gt_clients WHERE id = $1 LIMIT 1',
+    [clientId]
+  );
+  if (emailRes.rows.length === 0) {
+    throw new Error(`gt_client ${clientId} sem e-mail para sincronizar plano`);
+  }
+  const clientEmail = emailRes.rows[0].email;
+
+  const subRes = await pool.query(
+    `SELECT expires_at FROM gt_subscriptions
+     WHERE client_id = $1
+     ORDER BY expires_at DESC NULLS LAST
+     LIMIT 1`,
+    [clientId]
+  );
+  const fallbackUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const subExpires = subRes.rows[0]?.expires_at ? new Date(subRes.rows[0].expires_at) : null;
+  const paidUntil = subExpires && subExpires > fallbackUntil ? subExpires : fallbackUntil;
+
+  if (notes.startsWith('grillflow:')) {
+    const plan = notes.replace('grillflow:', '');
+    const planEnum = plan === 'basic' ? 'GrillOsPlan.pdvOnly' : 'GrillOsPlan.allAccess';
+    const upd = await pool.query(
+      `UPDATE auth_users
+       SET grill_os_plan = $1,
+           grill_os_paid_until = GREATEST(
+             COALESCE(grill_os_paid_until, $2::timestamptz),
+             $2::timestamptz
+           )
+       WHERE lower(email) = lower($3)
+       RETURNING email, grill_os_paid_until`,
+      [planEnum, paidUntil, clientEmail]
+    );
+    if (upd.rows.length === 0) {
+      console.warn(`[Billing] auth_users não encontrado para GrillFlow: ${clientEmail}`);
+      return { synced: false, product: 'grillflow', email: clientEmail };
+    }
+    console.log(`[Billing] GrillFlow liberado para ${clientEmail} até ${upd.rows[0].grill_os_paid_until?.toISOString?.() || paidUntil.toISOString()}`);
+    return { synced: true, product: 'grillflow', email: clientEmail, paidUntil };
+  }
+
+  const plan = notes.replace('barberflow:', '');
+  const planEnum = plan === 'basic' ? 'AgendaOsPlan.appointmentsOnly' : 'AgendaOsPlan.allAccess';
+  const upd = await pool.query(
+    `UPDATE auth_users
+     SET agenda_os_plan = $1,
+         agenda_os_paid_until = GREATEST(
+           COALESCE(agenda_os_paid_until, $2::timestamptz),
+           $2::timestamptz
+         )
+     WHERE lower(email) = lower($3)
+     RETURNING email, agenda_os_paid_until`,
+    [planEnum, paidUntil, clientEmail]
+  );
+  if (upd.rows.length === 0) {
+    console.warn(`[Billing] auth_users não encontrado para BarberFlow: ${clientEmail}`);
+    return { synced: false, product: 'barberflow', email: clientEmail };
+  }
+  console.log(`[Billing] BarberFlow liberado para ${clientEmail} até ${upd.rows[0].agenda_os_paid_until?.toISOString?.() || paidUntil.toISOString()}`);
+  return { synced: true, product: 'barberflow', email: clientEmail, paidUntil };
+}

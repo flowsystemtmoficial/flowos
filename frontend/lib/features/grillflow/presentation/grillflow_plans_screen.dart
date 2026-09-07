@@ -879,7 +879,19 @@ class _GrillPixModalState extends ConsumerState<_GrillPixModal> {
           );
           if (matched != null && matched['status'] == 'paid') {
             _pollingTimer?.cancel();
-            if (mounted) setState(() => _isPaid = true);
+            try {
+              await convex.mutation('grill_billing:activatePlan', {
+                'invoiceId': widget.invoice['_id'],
+              });
+            } catch (e) {
+              debugPrint('[GrillPixModal] activatePlan: $e');
+            }
+            if (mounted) {
+              ref.invalidate(userContextProvider);
+              ref.invalidate(grillSubscriptionProvider);
+              ref.invalidate(grillInvoicesProvider);
+              setState(() => _isPaid = true);
+            }
             await Future.delayed(const Duration(seconds: 2));
             if (mounted) Navigator.of(context).pop(true);
           }

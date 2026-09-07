@@ -497,19 +497,36 @@ public sealed class SyncEngine
 
     private static void OptimisticMerge(SyncPullSnapshot snap, JsonElement root)
     {
-        if (!root.TryGetProperty("sourceTable", out var srcEl) ||
-            !root.TryGetProperty("targetTable", out var dstEl)) return;
-        var src = srcEl.GetInt32();
-        var dst = dstEl.GetInt32();
+        var src = ReadInt(root, "sourceTableNumber")
+            ?? ReadInt(root, "sourceTable")
+            ?? ReadInt(root, "source");
+        var dst = ReadInt(root, "targetTableNumber")
+            ?? ReadInt(root, "targetTable")
+            ?? ReadInt(root, "target");
+        if (src is null || dst is null) return;
         var source = snap.Tables.FirstOrDefault(x => x.TableNumber == src);
         var target = snap.Tables.FirstOrDefault(x => x.TableNumber == dst);
         if (source == null || target == null) return;
         target.CurrentTotal += source.Total;
         target.Status = "ocupada";
-        source.Status = $"agrupada->{dst}";
+        if (string.IsNullOrWhiteSpace(target.WaiterName) && !string.IsNullOrWhiteSpace(source.WaiterName))
+            target.WaiterName = source.WaiterName;
+        source.Status = $"agrupada_{dst}";
         source.CurrentTotal = 0;
+        source.WaiterName = null;
         foreach (var o in snap.Orders.Where(o => o.TableNumber == src))
-            o.TableNumber = dst;
+            o.TableNumber = dst.Value;
+    }
+
+    private static int? ReadInt(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var el)) return null;
+        return el.ValueKind switch
+        {
+            JsonValueKind.Number when el.TryGetInt32(out var i) => i,
+            JsonValueKind.String when int.TryParse(el.GetString(), out var s) => s,
+            _ => null,
+        };
     }
 
     private SyncPullSnapshot? GetSnapshotUnlocked() =>

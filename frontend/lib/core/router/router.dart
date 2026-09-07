@@ -60,6 +60,7 @@ import '../../features/grillflow/presentation/grill_edit_employee_screen.dart';
 import '../../features/grillflow/presentation/grill_employee_detail_screen.dart';
 import '../../features/grillflow/data/models/funcionario_model.dart';
 import '../../features/grillflow/presentation/grill_cashier_dashboard.dart';
+import '../../features/grillflow/presentation/grill_comanda_rapida_screen.dart';
 import '../../features/grillflow/presentation/grill_mesa_details_screen.dart';
 import '../../features/grillflow/presentation/grill_add_order_screen.dart';
 import '../../features/grillflow/presentation/grill_delivery_screen.dart';
@@ -620,7 +621,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/balcao',
             name: 'grill_balcao',
-            redirect: (context, state) => '/grillflow/caixa?tab=vendas',
+            pageBuilder: (context, state) => buildGrillPage(
+              state: state,
+              child: const GrillComandaRapidaScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/grillflow/comanda-rapida',
+            redirect: (context, state) => '/grillflow/balcao',
           ),
           GoRoute(
             path: '/grillflow/delivery',
@@ -679,11 +687,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/grillflow/caixa',
             name: 'grillflow_caixa',
+            redirect: (context, state) {
+              final tab = state.uri.queryParameters['tab'];
+              if (tab == 'vendas') return '/grillflow/balcao';
+              return null;
+            },
             pageBuilder: (context, state) {
-              final tab = grillCaixaTabFromQuery(state.uri.queryParameters['tab']);
               return buildGrillPage(
                 state: state,
-                child: GrillCaixaScreen(initialTab: tab),
+                child: const GrillCaixaScreen(),
               );
             },
           ),

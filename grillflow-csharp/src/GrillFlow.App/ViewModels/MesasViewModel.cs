@@ -818,7 +818,7 @@ public sealed partial class MesasViewModel : ViewModelBase
         {
             var payload = new { tableNumber = tableNo };
             var result = await _sync.MutateAsync(
-                "grill:closeTable",
+                "grill:cancelTable",
                 payload,
                 async ct =>
                 {
@@ -828,7 +828,7 @@ public sealed partial class MesasViewModel : ViewModelBase
                     }
                     catch
                     {
-                        // API ainda sem grill:cancelTable — libera via close sem pagamento
+                        // API antiga sem cancelTable — libera via close sem pagamento
                         await _api.CloseTableAsync(tableNo, null, ct);
                     }
                 });
@@ -844,6 +844,30 @@ public sealed partial class MesasViewModel : ViewModelBase
     private async Task CloseTableAsync()
     {
         if (SelectedTable == null) return;
+
+        var waiterOnTable = NormalizeWaiterName(SelectedTable.WaiterName)
+            ?? NormalizeWaiterName(SelectedWaiter);
+        if (waiterOnTable == null)
+        {
+            ErrorMessage = "Defina o garçom da mesa antes de finalizar.";
+            _dialogs.Info("Defina o garçom da mesa antes de finalizar.");
+            return;
+        }
+
+        // Garante garçom persistido se só estava selecionado no combo
+        if (string.IsNullOrWhiteSpace(SelectedTable.WaiterName))
+        {
+            var tableNoSet = SelectedTable.TableNumber;
+            await RunBusyAsync(async () =>
+            {
+                await _sync.MutateAsync(
+                    "grill:setTableWaiter",
+                    new { tableNumber = tableNoSet, waiterName = waiterOnTable },
+                    ct => _api.SetTableWaiterAsync(tableNoSet, waiterOnTable, ct));
+                await RefreshCoreAsync(reloadMenu: false);
+            });
+        }
+
         if (!_dialogs.Confirm($"Fechar mesa {SelectedTable.TableNumber}?")) return;
 
         var guestsText = _dialogs.Prompt("Quantas pessoas na mesa?", "Divisão da conta", "2");
@@ -859,11 +883,9 @@ public sealed partial class MesasViewModel : ViewModelBase
         if (payment == null) return;
 
         var tableNo = SelectedTable.TableNumber;
-        var waiter = NormalizeWaiterName(SelectedWaiter) ?? SelectedTable.WaiterName;
+        var waiter = waiterOnTable;
         var openedAt = ResolveOpenedAt(SelectedTable);
-        var linesSnapshot = OrderLines
-            .Select(l => new ConsumptionLine(l.Nome, l.Quantidade, l.UnitPrice, l.LineTotal))
-            .ToList();
+        var linesSnapshot = await BuildConsumptionLinesAsync(tableNo);
         var subtotal = linesSnapshot.Sum(l => l.LineTotal);
         if (subtotal <= 0 && SelectedTable.Total > 0)
             subtotal = SelectedTable.Total;
@@ -917,6 +939,35 @@ public sealed partial class MesasViewModel : ViewModelBase
         });
     }
 
+    private async Task<List<ConsumptionLine>> BuildConsumptionLinesAsync(int tableNo)
+    {
+        var fromPanel = OrderLines
+            .Select(l => new ConsumptionLine(l.Nome, l.Quantidade, l.UnitPrice, l.LineTotal))
+            .Where(l => !string.IsNullOrWhiteSpace(l.Name) && l.Qty > 0)
+            .ToList();
+        if (fromPanel.Count > 0)
+            return fromPanel;
+
+        // Painel vazio (parse/cache) — puxa pedidos ativos de novo antes de imprimir.
+        try
+        {
+            var orders = await _sync.GetActiveOrdersAsync();
+            return orders
+                .Where(o => o.TableNumber == tableNo)
+                .SelectMany(o => o.ParsedItems())
+                .Select(i => new ConsumptionLine(
+                    string.IsNullOrWhiteSpace(i.Nome) ? "Item" : i.Nome,
+                    Math.Max(1, i.EffectiveQty),
+                    i.Preco,
+                    i.LineTotal))
+                .ToList();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
     private static DateTime? ResolveOpenedAt(GrillTable table)
     {
         var ms = table.OpenedAt ?? table.UpdatedAt;
@@ -937,7 +988,13 @@ public sealed partial class MesasViewModel : ViewModelBase
         {
             var result = await _sync.MutateAsync(
                 "grill:mergeTables",
-                new { sourceTable = source, targetTable = target },
+                new
+                {
+                    sourceTableNumber = source,
+                    targetTableNumber = target,
+                    sourceTable = source,
+                    targetTable = target,
+                },
                 ct => _api.MergeTablesAsync(source, target, ct));
             await RefreshCoreAsync(reloadMenu: false);
             if (result.QueuedOffline)

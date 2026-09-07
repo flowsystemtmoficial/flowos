@@ -5,7 +5,7 @@ import { processFitflowInvoicePaid } from './fitflow_fga_billing_helpers.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from './fitflow_billing_helpers.js';
 import { notifyAdminsPaymentPaid } from './fitflow_notifications.js';
 // Importa helper de geração automática de faturas
-import { generateNextMonthlyInvoice } from './billing_helpers.js';
+import { generateNextMonthlyInvoice, syncPlatformAccessFromGtInvoice } from './billing_helpers.js';
 
 // Retorna a lista de contas do Mercado Pago configuradas no ambiente
 const getMPAccounts = () => {
@@ -196,9 +196,16 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
     return;
   }
 
-  // Se já foi paga, ignora
+  // Se já foi paga, ainda tenta sincronizar acesso Grill/Barber (markAsPaid antigo não fazia isso)
   if (invoice.status === 'paid') {
     console.log(`[MercadoPago Webhook] Fatura ${isFitflow ? 'FitFlow ' : (isFitflowMember ? 'FitFlow Member ' : '')}${invoice.id} já consta como paga.`);
+    if (!isFitflow && !isFitflowMember) {
+      try {
+        await syncPlatformAccessFromGtInvoice(invoice);
+      } catch (e) {
+        console.error('[MercadoPago Webhook] Erro ao sincronizar plano já pago:', e.message);
+      }
+    }
     return;
   }
 
@@ -402,57 +409,14 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
       await client.query('COMMIT');
       console.log(`[MercadoPago Webhook] Fatura ${invoice.id} paga e Assinatura renovada com sucesso!`);
 
-      // Se a fatura pertence ao BarberFlow, ativa o plano correto no auth_users
-      const notes = invoice.notes || '';
-      if (notes.startsWith('barberflow:')) {
-        const plan = notes.replace('barberflow:', '');
-        const PLAN_ENUM = {
-          basic:   'AgendaOsPlan.appointmentsOnly',
-          premium: 'AgendaOsPlan.allAccess',
-        };
-        const planEnum = PLAN_ENUM[plan] || 'AgendaOsPlan.allAccess';
-        try {
-          const clientEmailRes = await pool.query('SELECT email FROM gt_clients WHERE id = $1 LIMIT 1', [invoice.client_id]);
-          if (clientEmailRes.rows.length > 0) {
-            const clientEmail = clientEmailRes.rows[0].email;
-            await pool.query(
-              `UPDATE auth_users SET agenda_os_plan = $1,
-               agenda_os_paid_until = COALESCE(GREATEST(agenda_os_paid_until, NOW()), NOW()) + INTERVAL '30 days'
-               WHERE email = $2`,
-              [planEnum, clientEmail]
-            );
-            console.log(`[MercadoPago Webhook] Plano BarberFlow '${planEnum}' ativado para ${clientEmail}`);
-          }
-        } catch (planErr) {
-          console.error('[MercadoPago Webhook] Erro ao ativar plano BarberFlow:', planErr.message);
-        }
-      }
-
-      if (notes.startsWith('grillflow:')) {
-        const plan = notes.replace('grillflow:', '');
-        const GRILL_PLAN_ENUM = {
-          basic: 'GrillOsPlan.pdvOnly',
-          premium: 'GrillOsPlan.allAccess',
-        };
-        const planEnum = GRILL_PLAN_ENUM[plan] || 'GrillOsPlan.allAccess';
-        try {
-          const clientEmailRes = await pool.query('SELECT email FROM gt_clients WHERE id = $1 LIMIT 1', [invoice.client_id]);
-          if (clientEmailRes.rows.length > 0) {
-            const clientEmail = clientEmailRes.rows[0].email;
-            await pool.query(
-              `UPDATE auth_users SET grill_os_plan = $1,
-               grill_os_paid_until = COALESCE(GREATEST(grill_os_paid_until, NOW()), NOW()) + INTERVAL '30 days'
-               WHERE email = $2`,
-              [planEnum, clientEmail]
-            );
-            console.log(`[MercadoPago Webhook] Plano GrillFlow '${planEnum}' ativado para ${clientEmail}`);
-          }
-        } catch (planErr) {
-          console.error('[MercadoPago Webhook] Erro ao ativar plano GrillFlow:', planErr.message);
-        }
+      try {
+        await syncPlatformAccessFromGtInvoice(invoice);
+      } catch (planErr) {
+        console.error('[MercadoPago Webhook] Erro ao sincronizar plano Barber/Grill:', planErr.message);
       }
 
       // Gera automaticamente a próxima fatura mensal (apenas SentinelaGPS)
+      const notes = invoice.notes || '';
       if (!notes.startsWith('barberflow:') && !notes.startsWith('grillflow:')) {
         try {
           await generateNextMonthlyInvoice(invoice.client_id);

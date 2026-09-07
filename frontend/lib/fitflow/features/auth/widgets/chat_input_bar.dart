@@ -89,6 +89,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   bool _hasText = false;
+  bool _hidePassword = true;
   late final AnimationController _anim;
   late final Animation<double> _opacity;
   late final Animation<Offset> _slide;
@@ -96,6 +97,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
   @override
   void initState() {
     super.initState();
+    _hidePassword = widget.obscureText;
     _anim = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
@@ -116,9 +118,12 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
   @override
   void didUpdateWidget(ChatInputBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.hintText != widget.hintText || oldWidget.keyboardType != widget.keyboardType) {
+    if (oldWidget.hintText != widget.hintText ||
+        oldWidget.keyboardType != widget.keyboardType ||
+        oldWidget.obscureText != widget.obscureText) {
       _controller.clear();
       _hasText = false;
+      _hidePassword = widget.obscureText;
       if (!widget.hideTextField) {
         _focusNode.unfocus();
         Future.delayed(const Duration(milliseconds: 100), () {
@@ -196,7 +201,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
                         key: ValueKey(widget.keyboardType),
                         controller: _controller,
                         focusNode: _focusNode,
-                        obscureText: widget.obscureText,
+                        obscureText: widget.obscureText && _hidePassword,
                         keyboardType: widget.keyboardType,
                         inputFormatters: widget.inputFormatters,
                         textInputAction: TextInputAction.send,
@@ -221,6 +226,25 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar>
                             horizontal: 16,
                             vertical: 12,
                           ),
+                          suffixIcon: widget.obscureText
+                              ? IconButton(
+                                  tooltip: _hidePassword
+                                      ? 'Mostrar senha'
+                                      : 'Ocultar senha',
+                                  icon: Icon(
+                                    _hidePassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: Colors.white54,
+                                    size: 20,
+                                  ),
+                                  onPressed: () {
+                                    setState(
+                                      () => _hidePassword = !_hidePassword,
+                                    );
+                                  },
+                                )
+                              : null,
                         ),
                       ),
                     ),

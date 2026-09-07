@@ -280,6 +280,15 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
                             expiresAt: expiresAt,
                           ),
                         ),
+
+                        const SizedBox(height: 28),
+                        _buildSectionTitle('HISTÓRICO DE PAGAMENTOS'),
+                        const SizedBox(height: 12),
+                        invoicesAsync.when(
+                          loading: () => const SizedBox.shrink(),
+                          error: (err, _) => const SizedBox.shrink(),
+                          data: (invoices) => _buildPaymentHistoryList(invoices),
+                        ),
                       ],
                     ),
                   );
@@ -535,6 +544,45 @@ class _GuardianBillingScreenState extends ConsumerState<GuardianBillingScreen> {
 
     return Column(
       children: pendingInvoices.map((inv) => _buildInvoiceItem(inv)).toList(),
+    );
+  }
+
+  // ─── Histórico de Pagamentos ───────────────────────────────────────────────
+  Widget _buildPaymentHistoryList(List<Map<String, dynamic>> invoices) {
+    // Exibe faturas já concluídas (pagas ou com falha), mais recentes primeiro
+    final history = invoices.where((inv) {
+      final status = inv['status'] as String? ?? 'pending';
+      return status == 'paid' || status == 'failed';
+    }).toList()
+      ..sort((a, b) {
+        int tsOf(Map<String, dynamic> inv) {
+          final paidAt = (inv['paidAt'] as num?)?.toInt() ?? (inv['paid_at'] as num?)?.toInt();
+          final createdAt = (inv['createdAt'] as num?)?.toInt() ?? (inv['created_at'] as num?)?.toInt();
+          return paidAt ?? createdAt ?? 0;
+        }
+        return tsOf(b).compareTo(tsOf(a));
+      });
+
+    if (history.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0B0C10).withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        ),
+        child: const Center(
+          child: Text(
+            'Nenhum pagamento realizado ainda.',
+            style: TextStyle(color: Colors.white38, fontSize: 13),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: history.map((inv) => _buildInvoiceItem(inv)).toList(),
     );
   }
 

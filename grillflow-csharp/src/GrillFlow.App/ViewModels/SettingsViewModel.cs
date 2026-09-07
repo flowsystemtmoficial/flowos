@@ -10,6 +10,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly AuthService _auth;
     private readonly INavigationService _nav;
+    private readonly IDialogService _dialogs;
+    private readonly BrandingService _branding;
 
     [ObservableProperty]
     private string email = "";
@@ -25,10 +27,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public ObservableCollection<GestaoModuleCard> GestaoCards { get; } = new();
 
-    public SettingsViewModel(AuthService auth, INavigationService nav)
+    public SettingsViewModel(
+        AuthService auth,
+        INavigationService nav,
+        IDialogService dialogs,
+        BrandingService branding)
     {
         _auth = auth;
         _nav = nav;
+        _dialogs = dialogs;
+        _branding = branding;
         Refresh();
         _ = AutoRefreshContextAsync();
     }
@@ -144,5 +152,25 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return;
         }
         _nav.Navigate(key);
+    }
+
+    [RelayCommand]
+    private void PreviewConsumptionReceipt()
+    {
+        var store = string.IsNullOrWhiteSpace(_branding.AppName)
+            ? (string.IsNullOrWhiteSpace(Org) ? "GrillFlow" : Org)
+            : _branding.AppName;
+        var receipt = PrintService.SampleConsumptionReceipt(store);
+        _dialogs.ShowReceiptPreview(
+            "Fechamento de mesa",
+            ConsumptionReceiptFormatter.BuildLines(receipt));
+    }
+
+    [RelayCommand]
+    private void PreviewKitchenTicket()
+    {
+        _dialogs.ShowReceiptPreview(
+            "Ticket de cozinha",
+            PrintService.SampleKitchenTicket());
     }
 }

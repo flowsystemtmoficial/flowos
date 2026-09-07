@@ -34,7 +34,9 @@ class _GrillDeliveryScreenState extends ConsumerState<GrillDeliveryScreen> {
     final feeCtrl = TextEditingController(text: '5.00');
     final Map<String, int> selected = {};
 
-    final produtos = ref.read(grillMenuProvider).valueOrNull ?? [];
+    final produtos = (ref.read(grillMenuProvider).valueOrNull ?? [])
+        .where((p) => p.ativo)
+        .toList();
 
     final ok = await showDialog<bool>(
       context: context,

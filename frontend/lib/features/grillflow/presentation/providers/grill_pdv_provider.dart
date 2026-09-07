@@ -275,6 +275,15 @@ class GrillPdvNotifier extends AutoDisposeAsyncNotifier<GrillPdvState> {
     });
   }
 
+  Future<void> definirGarcom(int tableNumber, String nomeGarcom) async {
+    final name = nomeGarcom.trim();
+    if (name.isEmpty) throw Exception('Informe o garçom da mesa');
+    await _mutate('grill:setTableWaiter', {
+      'tableNumber': tableNumber,
+      'waiterName': name,
+    });
+  }
+
   Future<void> fecharMesa(
     int tableNumber, {
     String? paymentMethodId,

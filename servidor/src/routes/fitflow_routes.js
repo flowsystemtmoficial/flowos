@@ -5,9 +5,11 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { createPixPayment } from '../mercadopago.js';
+import { isValidEmail } from '../lib/email_validator.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus, applyMemberMembershipStatus, memberPaymentStatusSql, buildMembersOrderBy, toMemberCreatedAtMs, PAYMENT_PENDING_WINDOW_SQL, PAYMENT_LATE_WINDOW_SQL, getTodayDateOnly } from '../fitflow_billing_helpers.js';
 import { appErrorQueries, appErrorMutations } from './fitflow_error_logs.js';
 import { appClientQueries, appClientMutations } from './fitflow_app_clients.js';
+import { createStudentEventHandlers } from './fitflow_student_events.js';
 import {
   requireFlowosAdmin,
   generateSetupInvoice,
@@ -1090,8 +1092,11 @@ async function upsertFitflowUserForAuth({
   adminModules,
   username,
   role = 'Employee',
+  photoUrl = undefined,
 }) {
   const tokenId = authId.toString();
+  const hasPhotoArg = photoUrl !== undefined;
+  const resolvedPhoto = hasPhotoArg ? (photoUrl || null) : undefined;
 
   const existingByEmailOrg = await fitflowPool.query(
     'SELECT id FROM users WHERE LOWER(email) = $1 AND organization_id = $2 LIMIT 1',
@@ -1105,8 +1110,11 @@ async function upsertFitflowUserForAuth({
            token_identifier = COALESCE(token_identifier, $3),
            username = COALESCE($4, username),
            role = COALESCE($5, role)
+           ${hasPhotoArg ? ', photo_url = $7' : ''}
        WHERE id = $6`,
-      [name, adminModules, tokenId, username || null, role, existingByEmailOrg.rows[0].id]
+      hasPhotoArg
+        ? [name, adminModules, tokenId, username || null, role, existingByEmailOrg.rows[0].id, resolvedPhoto]
+        : [name, adminModules, tokenId, username || null, role, existingByEmailOrg.rows[0].id]
     );
     return;
   }
@@ -1124,24 +1132,36 @@ async function upsertFitflowUserForAuth({
            organization_id = $4,
            admin_modules = COALESCE($5, admin_modules),
            role = COALESCE($6, role)
+           ${hasPhotoArg ? ', photo_url = $8' : ''}
        WHERE id = $7`,
-      [
-        username || null,
-        name || '',
-        normalizedEmail,
-        organizationId,
-        adminModules,
-        role,
-        existingByToken.rows[0].id,
-      ]
+      hasPhotoArg
+        ? [
+            username || null,
+            name || '',
+            normalizedEmail,
+            organizationId,
+            adminModules,
+            role,
+            existingByToken.rows[0].id,
+            resolvedPhoto,
+          ]
+        : [
+            username || null,
+            name || '',
+            normalizedEmail,
+            organizationId,
+            adminModules,
+            role,
+            existingByToken.rows[0].id,
+          ]
     );
     return;
   }
 
   await fitflowPool.query(
-    `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, created_at)
-     VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, NOW())`,
-    [tokenId, name, normalizedEmail, role, organizationId, adminModules, username || null]
+    `INSERT INTO users (id, token_identifier, name, email, role, organization_id, admin_modules, username, photo_url, created_at)
+     VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+    [tokenId, name, normalizedEmail, role, organizationId, adminModules, username || null, hasPhotoArg ? resolvedPhoto : null]
   );
 }
 
@@ -1238,7 +1258,7 @@ function assertCanManageEventLifecycle(user) {
   assertEventsWriteAccess(user);
 }
 
-async function ensureMemberAppAccess({ email, name, password, organizationId, memberRoles, orgSubdomain, username }) {
+async function ensureMemberAppAccess({ email, name, password, organizationId, memberRoles, orgSubdomain, username, photoUrl }) {
   const resolvedUsername = String(username || '').trim().toLowerCase();
   const normalizedEmail = email && String(email).trim()
     ? String(email).trim().toLowerCase()
@@ -1285,6 +1305,7 @@ async function ensureMemberAppAccess({ email, name, password, organizationId, me
     adminModules,
     username: resolvedUsername,
     role: localRole,
+    photoUrl: photoUrl || null,
   });
 
   if (orgSubdomain) {
@@ -1928,6 +1949,12 @@ async function suggestAvailableUsernames(baseUsername) {
   }
   return suggestions;
 }
+
+const {
+  studentEventQueries,
+  studentEventMutations,
+  studentEventActions,
+} = createStudentEventHandlers({ getFitflowUser, findMemberByEmailAndOrg });
 
 export const fitflowQueries = {
   // auth:checkLoginStatus — verifica se o e-mail está cadastrado e se possui múltiplas contas
@@ -2655,6 +2682,10 @@ export const fitflowQueries = {
     return result.rows.map(r => toConvex(r));
   },
 
+
+
+
+
   // cts:getPublicById — dados públicos mínimos do CT (telão, loja, site)
   'cts:getPublicById': async (req, args) => {
     const { ctId } = args;
@@ -2680,6 +2711,10 @@ export const fitflowQueries = {
     );
     return result.rows.map(r => toConvex(r));
   },
+
+
+
+
 
   // store:listAdminProducts — produtos da loja (ativos e inativos)
   'store:listAdminProducts': async (req, args) => {
@@ -2995,7 +3030,8 @@ export const fitflowQueries = {
       ? await findMemberByEmailAndOrg(user.email, orgId)
       : null;
 
-    const photoUrl = user.photo_url || (memberRow ? memberRow.photo_url : null);
+    const photoUrl =
+      (memberRow && memberRow.photo_url) || user.photo_url || null;
 
     const member = {
       id: memberRow ? memberRow.id : user.id,
@@ -3052,7 +3088,8 @@ export const fitflowQueries = {
       ? await findMemberByEmailAndOrg(user.email, orgId)
       : null;
 
-    const avatarUrl = user.photo_url || (memberRow ? memberRow.photo_url : null);
+    const avatarUrl =
+      (memberRow && memberRow.photo_url) || user.photo_url || null;
     const memberId = memberRow ? memberRow.id : user.id;
 
     let planInfo = null;
@@ -4346,19 +4383,338 @@ export const fitflowQueries = {
     return findAthleteBracket(event.id, regRes.rows[0].id);
   },
 
+  ...studentEventQueries,
   ...appErrorQueries,
   ...appClientQueries,
 };
 
 export const fitflowMutations = {
+  // sponsors:create
+  'sponsors:create': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar patrocinadores.');
+
+    const name = String(args.name || '').trim();
+    if (!name) throw new Error('Nome da empresa é obrigatório.');
+    if (!args.logoStorageId && !args.logoUrl) {
+      throw new Error('Logotipo do patrocinador é obrigatório.');
+    }
+
+    const logoUrl = args.logoStorageId
+      ? buildUploadUrl(req, args.logoStorageId)
+      : (args.logoUrl || null);
+    const tvLogoUrl = args.tvLogoStorageId
+      ? buildUploadUrl(req, args.tvLogoStorageId)
+      : (args.tvLogoUrl || null);
+
+    const orderRes = await fitflowPool.query(
+      `SELECT COALESCE(MAX(display_order), -1) + 1 AS next_order
+       FROM sponsors WHERE organization_id = $1`,
+      [user.organization_id]
+    );
+
+    const insert = await fitflowPool.query(
+      `INSERT INTO sponsors (
+         id, organization_id, name, email, phone, website,
+         logo_url, tv_logo_url, show_on_site, show_on_tv, show_on_fight_card,
+         display_order, status, created_at
+       ) VALUES (
+         uuid_generate_v4(), $1, $2, $3, $4, $5,
+         $6, $7, $8, $9, $10,
+         $11, 'active', NOW()
+       ) RETURNING *`,
+      [
+        user.organization_id,
+        name,
+        String(args.email || '').trim() || null,
+        String(args.phone || '').trim() || null,
+        String(args.website || '').trim() || null,
+        logoUrl,
+        tvLogoUrl,
+        args.showOnSite !== false,
+        args.showOnTv !== false,
+        args.showOnFightCard !== false,
+        orderRes.rows[0]?.next_order ?? 0,
+      ]
+    );
+    return toConvex(insert.rows[0]);
+  },
+
+  // sponsors:update
+  'sponsors:update': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar patrocinadores.');
+
+    const id = args.id;
+    if (!id) throw new Error('ID do patrocinador é obrigatório.');
+
+    const existing = await fitflowPool.query(
+      'SELECT * FROM sponsors WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    if (!existing.rows.length) throw new Error('Patrocinador não encontrado.');
+
+    const fields = [];
+    const values = [];
+    let idx = 1;
+
+    const setField = (column, value) => {
+      fields.push(`${column} = $${idx++}`);
+      values.push(value);
+    };
+
+    if (args.name !== undefined) {
+      const name = String(args.name || '').trim();
+      if (!name) throw new Error('Nome da empresa é obrigatório.');
+      setField('name', name);
+    }
+    if (args.email !== undefined) setField('email', String(args.email || '').trim() || null);
+    if (args.phone !== undefined) setField('phone', String(args.phone || '').trim() || null);
+    if (args.website !== undefined) setField('website', String(args.website || '').trim() || null);
+    if (args.showOnSite !== undefined) setField('show_on_site', !!args.showOnSite);
+    if (args.showOnTv !== undefined) setField('show_on_tv', !!args.showOnTv);
+    if (args.showOnFightCard !== undefined) setField('show_on_fight_card', !!args.showOnFightCard);
+    if (args.status !== undefined) setField('status', String(args.status));
+    if (args.displayOrder !== undefined || args.order !== undefined) {
+      setField('display_order', parseInt(args.displayOrder ?? args.order, 10) || 0);
+    }
+
+    if (args.logoStorageId !== undefined) {
+      setField('logo_url', args.logoStorageId ? buildUploadUrl(req, args.logoStorageId) : null);
+    } else if (args.logoUrl !== undefined) {
+      setField('logo_url', args.logoUrl || null);
+    }
+
+    if (args.tvLogoStorageId !== undefined) {
+      setField('tv_logo_url', args.tvLogoStorageId ? buildUploadUrl(req, args.tvLogoStorageId) : null);
+    } else if (args.tvLogoUrl !== undefined) {
+      setField('tv_logo_url', args.tvLogoUrl || null);
+    }
+
+    if (!fields.length) return toConvex(existing.rows[0]);
+
+    values.push(id, user.organization_id);
+    const updated = await fitflowPool.query(
+      `UPDATE sponsors SET ${fields.join(', ')}
+       WHERE id = $${idx++} AND organization_id = $${idx}
+       RETURNING *`,
+      values
+    );
+    return toConvex(updated.rows[0]);
+  },
+
+  // sponsors:remove — soft delete
+  'sponsors:remove': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar patrocinadores.');
+
+    const id = args.id;
+    if (!id) throw new Error('ID do patrocinador é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `UPDATE sponsors SET status = 'inactive'
+       WHERE id = $1 AND organization_id = $2
+       RETURNING id`,
+      [id, user.organization_id]
+    );
+    if (!result.rows.length) throw new Error('Patrocinador não encontrado.');
+    return { success: true, id };
+  },
+
+  // sponsors:reorder
+  'sponsors:reorder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar patrocinadores.');
+
+    const orders = Array.isArray(args.orders) ? args.orders : [];
+    if (!orders.length) return { success: true };
+
+    const client = await fitflowPool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const item of orders) {
+        if (!item?.id) continue;
+        await client.query(
+          `UPDATE sponsors SET display_order = $1
+           WHERE id = $2 AND organization_id = $3`,
+          [parseInt(item.order ?? item.displayOrder, 10) || 0, item.id, user.organization_id]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return { success: true };
+  },
+
+  // sponsorPlans:create
+  'sponsorPlans:create': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar planos de patrocínio.');
+
+    const name = String(args.name || '').trim();
+    if (!name) throw new Error('Nome do plano é obrigatório.');
+    const amount = Math.round(Number(args.amount));
+    if (!Number.isFinite(amount) || amount < 0) throw new Error('Valor inválido.');
+    const benefits = Array.isArray(args.benefits)
+      ? args.benefits.map((b) => String(b).trim()).filter(Boolean)
+      : [];
+
+    await fitflowPool.query(
+      `ALTER TABLE sponsor_plans ADD COLUMN IF NOT EXISTS description TEXT`
+    ).catch(() => {});
+
+    const orderRes = await fitflowPool.query(
+      `SELECT COALESCE(MAX(display_order), -1) + 1 AS next_order
+       FROM sponsor_plans WHERE organization_id = $1`,
+      [user.organization_id]
+    );
+
+    const insert = await fitflowPool.query(
+      `INSERT INTO sponsor_plans (
+         id, organization_id, name, description, amount, benefits, active, display_order, created_at
+       ) VALUES (
+         uuid_generate_v4(), $1, $2, $3, $4, $5, TRUE, $6, NOW()
+       ) RETURNING *`,
+      [
+        user.organization_id,
+        name,
+        String(args.description || '').trim() || null,
+        amount,
+        benefits,
+        orderRes.rows[0]?.next_order ?? 0,
+      ]
+    );
+    return toConvex(insert.rows[0]);
+  },
+
+  // sponsorPlans:update
+  'sponsorPlans:update': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar planos de patrocínio.');
+
+    const id = args.id;
+    if (!id) throw new Error('ID do plano é obrigatório.');
+
+    await fitflowPool.query(
+      `ALTER TABLE sponsor_plans ADD COLUMN IF NOT EXISTS description TEXT`
+    ).catch(() => {});
+
+    const existing = await fitflowPool.query(
+      'SELECT * FROM sponsor_plans WHERE id = $1 AND organization_id = $2 LIMIT 1',
+      [id, user.organization_id]
+    );
+    if (!existing.rows.length) throw new Error('Plano não encontrado.');
+
+    const fields = [];
+    const values = [];
+    let idx = 1;
+    const setField = (column, value) => {
+      fields.push(`${column} = $${idx++}`);
+      values.push(value);
+    };
+
+    if (args.name !== undefined) {
+      const name = String(args.name || '').trim();
+      if (!name) throw new Error('Nome do plano é obrigatório.');
+      setField('name', name);
+    }
+    if (args.description !== undefined) {
+      setField('description', String(args.description || '').trim() || null);
+    }
+    if (args.amount !== undefined) {
+      const amount = Math.round(Number(args.amount));
+      if (!Number.isFinite(amount) || amount < 0) throw new Error('Valor inválido.');
+      setField('amount', amount);
+    }
+    if (args.benefits !== undefined) {
+      const benefits = Array.isArray(args.benefits)
+        ? args.benefits.map((b) => String(b).trim()).filter(Boolean)
+        : [];
+      setField('benefits', benefits);
+    }
+    if (args.active !== undefined) setField('active', !!args.active);
+    if (args.displayOrder !== undefined || args.order !== undefined) {
+      setField('display_order', parseInt(args.displayOrder ?? args.order, 10) || 0);
+    }
+
+    if (!fields.length) return toConvex(existing.rows[0]);
+
+    values.push(id, user.organization_id);
+    const updated = await fitflowPool.query(
+      `UPDATE sponsor_plans SET ${fields.join(', ')}
+       WHERE id = $${idx++} AND organization_id = $${idx}
+       RETURNING *`,
+      values
+    );
+    return toConvex(updated.rows[0]);
+  },
+
+  // sponsorPlans:remove — soft delete (active=false)
+  'sponsorPlans:remove': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar planos de patrocínio.');
+
+    const id = args.id;
+    if (!id) throw new Error('ID do plano é obrigatório.');
+
+    const result = await fitflowPool.query(
+      `UPDATE sponsor_plans SET active = FALSE
+       WHERE id = $1 AND organization_id = $2
+       RETURNING id`,
+      [id, user.organization_id]
+    );
+    if (!result.rows.length) throw new Error('Plano não encontrado.');
+    return { success: true, id };
+  },
+
+  // sponsorPlans:reorder
+  'sponsorPlans:reorder': async (req, args) => {
+    const user = await getFitflowUser(req);
+    if (!user || !user.organization_id) throw new Error('Não autorizado.');
+    assertRestrictedWriteAccess(user, 'Você não tem permissão para gerenciar planos de patrocínio.');
+
+    const orders = Array.isArray(args.orders) ? args.orders : [];
+    if (!orders.length) return { success: true };
+
+    const client = await fitflowPool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const item of orders) {
+        if (!item?.id) continue;
+        await client.query(
+          `UPDATE sponsor_plans SET display_order = $1
+           WHERE id = $2 AND organization_id = $3`,
+          [parseInt(item.order ?? item.displayOrder, 10) || 0, item.id, user.organization_id]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return { success: true };
+  },
+
   // students:updateMyEmail — define o e-mail real após cadastro só com telefone
   'students:updateMyEmail': async (req, args) => {
     const user = await getFitflowUser(req);
     if (!user) throw new Error('Não autorizado.');
 
     const newEmail = String(args.email || '').toLowerCase().trim();
-    const emailRegex = /^[\w\-.]+@([\w-]+\.)+[\w-]{2,}$/;
-    if (!emailRegex.test(newEmail)) {
+    if (!isValidEmail(newEmail)) {
       throw new Error('E-mail inválido.');
     }
     if (isProvisionalPhoneEmail(newEmail)) {
@@ -5551,7 +5907,16 @@ export const fitflowMutations = {
         memberRoles,
         orgSubdomain: org?.subdomain || org?.slug || null,
         username: resolvedUsername,
+        photoUrl,
       });
+    } else if (photoUrl && memberEmail) {
+      // Sem app access ainda: se já existir user local, sincroniza a foto
+      await fitflowPool.query(
+        `UPDATE users
+         SET photo_url = $1
+         WHERE organization_id = $2 AND LOWER(email) = $3`,
+        [photoUrl, organizationId, String(memberEmail).toLowerCase()]
+      );
     }
 
     if (memberEmail && (memberIsAdmin(memberRoles) || memberIsInstructor(memberRoles))) {
@@ -5671,6 +6036,7 @@ export const fitflowMutations = {
       finalDueDay,
     ];
     
+    let syncedPhotoUrl = undefined;
     if (imageStorageId !== undefined) {
       let photoUrl = null;
       if (imageStorageId) {
@@ -5681,6 +6047,7 @@ export const fitflowMutations = {
         const baseUrl = `${finalProtocol}://${host}`;
         photoUrl = `${baseUrl}/uploads/${imageStorageId}`;
       }
+      syncedPhotoUrl = photoUrl;
       photoUrlQuery = `, photo_url = $18`;
       queryParams.push(photoUrl);
     }
@@ -5700,6 +6067,15 @@ export const fitflowMutations = {
        WHERE id = $${idPlaceholder} AND organization_id = $${orgPlaceholder}`,
       queryParams
     );
+
+    if (syncedPhotoUrl !== undefined && finalEmail) {
+      await fitflowPool.query(
+        `UPDATE users
+         SET photo_url = $1
+         WHERE organization_id = $2 AND LOWER(email) = $3`,
+        [syncedPhotoUrl, user.organization_id, String(finalEmail).toLowerCase()]
+      );
+    }
 
     if (billing.finalCents > 0 && existing.partnership_approval_status !== 'approved') {
       const paymentsRes = await fitflowPool.query(
@@ -8030,11 +8406,14 @@ export const fitflowMutations = {
     return { ok: true, role: userRole };
   },
 
+  ...studentEventMutations,
   ...appErrorMutations,
   ...appClientMutations,
 };
 
 export const fitflowActions = {
+  ...studentEventActions,
+
   // Espelha a query: o app Flutter chama getMyPlan via /api/action
   'platformSubscription:getMyPlan': (req, args) =>
     fitflowQueries['platformSubscription:getMyPlan'](req, args),

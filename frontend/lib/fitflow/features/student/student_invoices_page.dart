@@ -576,6 +576,10 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return _buildEmbeddedSection();
+    }
+
     final size = MediaQuery.of(context).size;
     final body = Stack(
         children: [
@@ -677,7 +681,6 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Financial Status Overview Card
                             _buildAnimatedWidget(
                               delay: 0,
                               child: _buildStatusCard(),
@@ -690,8 +693,6 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                               ),
                             ],
                             const SizedBox(height: 24),
-
-                            // Section Title
                             _buildAnimatedWidget(
                               delay: 100,
                               child: const Padding(
@@ -707,8 +708,6 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
                                 ),
                               ),
                             ),
-
-                            // Invoices List
                             if (_payments.isEmpty)
                               _buildAnimatedWidget(
                                 delay: 150,
@@ -739,13 +738,6 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
         ],
       );
 
-    if (widget.embedded) {
-      return ColoredBox(
-        color: const Color(0xFF000000),
-        child: body,
-      );
-    }
-
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
@@ -764,6 +756,62 @@ class _StudentInvoicesPageState extends ConsumerState<StudentInvoicesPage> with 
         ],
       ),
       body: body,
+    );
+  }
+
+  Widget _buildEmbeddedSection() {
+    if (_isLoading) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: ClientConfig.primaryColor,
+            ),
+          ),
+        ),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          children: [
+            Text(_error!, style: const TextStyle(color: Colors.white54)),
+            TextButton(
+              onPressed: _loadData,
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_dailyEligibility?['eligible'] == true) ...[
+          _buildDailyCard(),
+          const SizedBox(height: 16),
+        ],
+        if (_payments.isEmpty)
+          _buildGlassCard(
+            child: const Padding(
+              padding: EdgeInsets.all(24.0),
+              child: Center(
+                child: Text(
+                  'Nenhuma fatura registrada no momento.',
+                  style: TextStyle(color: Colors.white38, fontSize: 13),
+                ),
+              ),
+            ),
+          )
+        else
+          ..._payments.map((payment) => _buildInvoiceItem(payment)),
+      ],
     );
   }
 

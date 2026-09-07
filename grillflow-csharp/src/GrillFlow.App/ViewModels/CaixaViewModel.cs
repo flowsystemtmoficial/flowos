@@ -286,6 +286,28 @@ public sealed partial class CaixaViewModel : ViewModelBase
             return;
         }
 
+        var openTables = 0;
+        try
+        {
+            var tables = await _sync.GetTablesAsync();
+            openTables = tables.Count(t =>
+            {
+                var key = t.StatusKey;
+                return key is not "livre" and not "agrupada";
+            });
+        }
+        catch
+        {
+            openTables = 0;
+        }
+
+        if (openTables > 0)
+        {
+            ErrorMessage = $"Há {openTables} mesa(s) aberta(s). Finalize ou cancele antes de fechar o caixa.";
+            _dialogs.Info(ErrorMessage);
+            return;
+        }
+
         if (!_dialogs.Confirm("Fechar o caixa atual?\n\nNovas vendas ficarão bloqueadas até abrir o caixa novamente."))
             return;
 

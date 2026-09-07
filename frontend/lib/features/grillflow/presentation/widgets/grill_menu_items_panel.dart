@@ -206,10 +206,11 @@ class _MenuItemTile extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       produto.nome,
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: produto.ativo ? Colors.white : Colors.white54,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
+                                        decoration: produto.ativo ? null : TextDecoration.lineThrough,
                                       ),
                                     ),
                                   ),
@@ -224,6 +225,24 @@ class _MenuItemTile extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                              if (!produto.ativo) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white12,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'INATIVO',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               if (produto.descricao.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Text(

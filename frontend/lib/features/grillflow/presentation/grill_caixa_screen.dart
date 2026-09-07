@@ -11,45 +11,18 @@ import '../data/models/caixa_model.dart';
 import '../../../core/widgets/flow_header.dart';
 import 'providers/grill_caixa_provider.dart';
 import 'widgets/grill_caixa_dialogs.dart';
-import 'widgets/grill_counter_sale_panel.dart';
 import 'widgets/grill_page_scaffold.dart';
 
-enum GrillCaixaTab { vendas, turno }
-
-GrillCaixaTab grillCaixaTabFromQuery(String? value) {
-  if (value == 'turno') return GrillCaixaTab.turno;
-  return GrillCaixaTab.vendas;
-}
-
 class GrillCaixaScreen extends ConsumerStatefulWidget {
-  final GrillCaixaTab initialTab;
-
-  const GrillCaixaScreen({super.key, this.initialTab = GrillCaixaTab.vendas});
+  const GrillCaixaScreen({super.key});
 
   @override
   ConsumerState<GrillCaixaScreen> createState() => _GrillCaixaScreenState();
 }
 
-class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> with SingleTickerProviderStateMixin {
+class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> {
   final _currencyFormat = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
   bool _isLoading = false;
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 2,
-      vsync: this,
-      initialIndex: widget.initialTab == GrillCaixaTab.turno ? 1 : 0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
 
   Future<void> _abrirCaixa() async {
     setState(() => _isLoading = true);
@@ -122,30 +95,19 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> with Single
                   primary: primary,
                   secondary: secondary,
                   currency: _currencyFormat,
-                  onTapTurno: () => _tabController.animateTo(1),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: _PillTabBar(
-                    controller: _tabController,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: _ComandaRapidaShortcut(
                     primary: primary,
                     secondary: secondary,
-                    tabs: const [
-                      _PillTabData(icon: Icons.storefront_rounded, label: 'Vendas'),
-                      _PillTabData(icon: Icons.account_balance_wallet_rounded, label: 'Turno'),
-                    ],
+                    onTap: () => context.push('/grillflow/balcao'),
                   ),
                 ),
                 Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      const GrillCounterSalePanel(),
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                        child: _buildTurnoPanel(caixa, primary, secondary),
-                      ),
-                    ],
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                    child: _buildTurnoPanel(caixa, primary, secondary),
                   ),
                 ),
               ],
@@ -444,130 +406,115 @@ class _GrillCaixaScreenState extends ConsumerState<GrillCaixaScreen> with Single
   }
 }
 
-class _LiveTurnoStrip extends StatelessWidget {
-  final CaixaModel caixa;
-  final Color primary;
-  final Color secondary;
-  final NumberFormat currency;
-  final VoidCallback onTapTurno;
-
-  const _LiveTurnoStrip({
-    required this.caixa,
+class _ComandaRapidaShortcut extends StatelessWidget {
+  const _ComandaRapidaShortcut({
     required this.primary,
     required this.secondary,
-    required this.currency,
-    required this.onTapTurno,
+    required this.onTap,
   });
+
+  final Color primary;
+  final Color secondary;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTapTurno,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [primary.withValues(alpha: 0.22), secondary.withValues(alpha: 0.08)]),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: primary.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          children: [
-            _PulseDot(color: const Color(0xFF10B981)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    currency.format(caixa.vendasTurno),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
-                  ),
-                  Text(
-                    'Vendas · ${caixa.openedBy ?? 'Turno aberto'}',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              colors: [primary.withValues(alpha: 0.28), secondary.withValues(alpha: 0.12)],
             ),
-            Icon(Icons.chevron_right_rounded, color: primary.withValues(alpha: 0.8)),
-          ],
+            border: Border.all(color: primary.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [primary, secondary]),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Comanda rápida',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Venda avulsa no balcão — tela dedicada',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios_rounded, size: 14, color: primary.withValues(alpha: 0.9)),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _PillTabData {
-  final IconData icon;
-  final String label;
-  const _PillTabData({required this.icon, required this.label});
-}
-
-class _PillTabBar extends StatelessWidget {
-  final TabController controller;
+class _LiveTurnoStrip extends StatelessWidget {
+  final CaixaModel caixa;
   final Color primary;
   final Color secondary;
-  final List<_PillTabData> tabs;
+  final NumberFormat currency;
 
-  const _PillTabBar({
-    required this.controller,
+  const _LiveTurnoStrip({
+    required this.caixa,
     required this.primary,
     required this.secondary,
-    required this.tabs,
+    required this.currency,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        return Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0D0D12).withValues(alpha: 0.8),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-          ),
-          child: Row(
-            children: List.generate(tabs.length, (index) {
-              final selected = controller.index == index;
-              final tab = tabs[index];
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => controller.animateTo(index),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      gradient: selected ? LinearGradient(colors: [primary.withValues(alpha: 0.85), secondary.withValues(alpha: 0.65)]) : null,
-                      boxShadow: selected ? [BoxShadow(color: primary.withValues(alpha: 0.25), blurRadius: 12, offset: const Offset(0, 4))] : null,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(tab.icon, size: 18, color: selected ? Colors.white : Colors.white38),
-                        const SizedBox(width: 6),
-                        Text(
-                          tab.label,
-                          style: TextStyle(
-                            color: selected ? Colors.white : Colors.white38,
-                            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [primary.withValues(alpha: 0.22), secondary.withValues(alpha: 0.08)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: primary.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          _PulseDot(color: const Color(0xFF10B981)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  currency.format(caixa.vendasTurno),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
                 ),
-              );
-            }),
+                Text(
+                  'Vendas · ${caixa.openedBy ?? 'Turno aberto'}',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
-        );
-      },
+          Icon(Icons.account_balance_wallet_rounded, color: primary.withValues(alpha: 0.8)),
+        ],
+      ),
     );
   }
 }

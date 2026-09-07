@@ -48,7 +48,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
         var selectedFilter = string.IsNullOrWhiteSpace(FilterCategoria) ? "Todos" : FilterCategoria;
         var categories = await _api.GetMenuCategoriesAsync();
         // Sempre carrega o cardápio completo — filtro de categoria/busca é local e instantâneo.
-        var items = await _api.GetMenuItemsAsync();
+        var items = await _api.GetMenuItemsAsync(includeInactive: true);
 
         _suppressFilterReload = true;
         try
@@ -106,6 +106,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 descricao = result.Descricao,
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
+                ativo = result.Ativo,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");
@@ -139,6 +140,7 @@ public sealed partial class CardapioViewModel : ViewModelBase
                 descricao = result.Descricao,
                 preco = result.Preco,
                 imageUrl = result.ImagemUrl,
+                ativo = result.Ativo,
             });
             await LoadAsync();
             _dialogs.Info("Item salvo.");

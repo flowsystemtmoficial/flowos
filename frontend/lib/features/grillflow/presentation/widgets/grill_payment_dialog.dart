@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -13,8 +14,14 @@ class PaymentSelection {
   final String? id;
   final String name;
   final String type;
+  final double discount;
 
-  const PaymentSelection({this.id, required this.name, required this.type});
+  const PaymentSelection({
+    this.id,
+    required this.name,
+    required this.type,
+    this.discount = 0,
+  });
 }
 
 class GrillPaymentDialog extends StatefulWidget {
@@ -23,6 +30,7 @@ class GrillPaymentDialog extends StatefulWidget {
   final double subtotal;
   final double serviceFee;
   final List<dynamic> paymentMethods;
+  final bool allowDiscount;
 
   const GrillPaymentDialog({
     super.key,
@@ -31,6 +39,7 @@ class GrillPaymentDialog extends StatefulWidget {
     required this.subtotal,
     required this.serviceFee,
     required this.paymentMethods,
+    this.allowDiscount = true,
   });
 
   @override
@@ -39,13 +48,29 @@ class GrillPaymentDialog extends StatefulWidget {
 
 class _GrillPaymentDialogState extends State<GrillPaymentDialog> {
   int _selected = 0;
+  final _discountCtrl = TextEditingController();
 
-  double get total => widget.subtotal + widget.serviceFee;
+  @override
+  void dispose() {
+    _discountCtrl.dispose();
+    super.dispose();
+  }
+
+  double get _discount {
+    final raw = _discountCtrl.text.trim().replaceAll(',', '.');
+    return (double.tryParse(raw) ?? 0).clamp(0, double.infinity);
+  }
+
+  double get total {
+    final t = widget.subtotal + widget.serviceFee - _discount;
+    return t < 0 ? 0 : t;
+  }
 
   @override
   Widget build(BuildContext context) {
     final methods = widget.paymentMethods;
     final currency = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final maxDiscount = widget.subtotal + widget.serviceFee;
 
     return Dialog(
       backgroundColor: const Color(0xFF1F2833),
@@ -61,8 +86,56 @@ class _GrillPaymentDialogState extends State<GrillPaymentDialog> {
             Text('Subtotal: ${currency.format(widget.subtotal)}', style: const TextStyle(color: _kTextSec)),
             if (widget.serviceFee > 0)
               Text('Taxa: ${currency.format(widget.serviceFee)}', style: const TextStyle(color: _kTextSec)),
-            Text('TOTAL: ${currency.format(total)}',
-                style: TextStyle(color: grillPrimary(context), fontSize: 22, fontWeight: FontWeight.w900)),
+            if (widget.allowDiscount) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _discountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                ],
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: 'Desconto (R\$)',
+                  labelStyle: const TextStyle(color: _kTextSec),
+                  hintText: '0,00',
+                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.25)),
+                  filled: true,
+                  fillColor: Colors.black.withValues(alpha: 0.25),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: grillPrimary(context)),
+                  ),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_discount > maxDiscount + 0.001)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Desconto maior que o total — será limitado.',
+                    style: TextStyle(color: Colors.orangeAccent.withValues(alpha: 0.9), fontSize: 12),
+                  ),
+                ),
+            ],
+            if (_discount > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Desconto: -${currency.format(_discount.clamp(0, maxDiscount))}',
+                  style: const TextStyle(color: Colors.lightGreenAccent),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'TOTAL: ${currency.format(total)}',
+              style: TextStyle(color: grillPrimary(context), fontSize: 22, fontWeight: FontWeight.w900),
+            ),
             const SizedBox(height: 16),
             if (methods.isEmpty)
               const Text('Nenhuma forma cadastrada', style: TextStyle(color: Colors.orange))
@@ -92,11 +165,16 @@ class _GrillPaymentDialogState extends State<GrillPaymentDialog> {
                       ? null
                       : () {
                           final m = methods[_selected];
-                          Navigator.pop(context, PaymentSelection(
-                            id: m.id as String? ?? m['_id'] as String?,
-                            name: m.name as String? ?? m['name']?.toString() ?? '',
-                            type: m.type as String? ?? m['type']?.toString() ?? 'other',
-                          ));
+                          final disc = _discount.clamp(0, maxDiscount).toDouble();
+                          Navigator.pop(
+                            context,
+                            PaymentSelection(
+                              id: m.id as String? ?? m['_id'] as String?,
+                              name: m.name as String? ?? m['name']?.toString() ?? '',
+                              type: m.type as String? ?? m['type']?.toString() ?? 'other',
+                              discount: disc,
+                            ),
+                          );
                         },
                   style: ElevatedButton.styleFrom(backgroundColor: grillPrimary(context)),
                   child: const Text('Confirmar'),

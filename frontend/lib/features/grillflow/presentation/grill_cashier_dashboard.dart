@@ -225,7 +225,11 @@ class _GrillCashierDashboardState extends ConsumerState<GrillCashierDashboard> {
                                 ? null
                                 : pdvState.mesaSelecionada != null &&
                                          pdvState.mesaSelecionada!.status != StatusMesa.livre
-                                    ? () => showPaymentDialog(context, pdvState.mesaSelecionada!)
+                                    ? () => showPaymentDialog(
+                                          context,
+                                          ref,
+                                          pdvState.mesaSelecionada!,
+                                        )
                                     : null,
                           ),
                         );
@@ -371,11 +375,60 @@ class _MesasEmptyHeader extends StatelessWidget {
   }
 }
 
-void showPaymentDialog(BuildContext context, MesaModel mesa) {
-  showDialog(
+Future<void> showPaymentDialog(
+  BuildContext context,
+  WidgetRef ref,
+  MesaModel mesa,
+) async {
+  var current = mesa;
+  if (current.garcom == null || current.garcom!.trim().isEmpty) {
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (_) => const GrillSelectWaiterDialog(
+        title: 'Garçom obrigatório para finalizar',
+      ),
+    );
+    if (selected == null || selected.trim().isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Defina o garçom da mesa antes de finalizar.'),
+          ),
+        );
+      }
+      return;
+    }
+    try {
+      await ref.read(grillPdvProvider.notifier).definirGarcom(
+            current.numero,
+            selected,
+          );
+      current = MesaModel(
+        id: current.id,
+        numero: current.numero,
+        status: current.status,
+        valorAtual: current.valorAtual,
+        itens: current.itens,
+        pedidos: current.pedidos,
+        nomeCliente: current.nomeCliente,
+        garcom: selected.trim(),
+        horaAbertura: current.horaAbertura,
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erro ao definir garçom: $e')),
+        );
+      }
+      return;
+    }
+  }
+
+  if (!context.mounted) return;
+  await showDialog(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.7),
-    builder: (ctx) => PaymentConfirmDialog(mesa: mesa),
+    builder: (ctx) => PaymentConfirmDialog(mesa: current),
   );
 }
 
@@ -876,6 +929,7 @@ class _PaymentConfirmDialogState extends ConsumerState<PaymentConfirmDialog>
                                         paymentMethodName: payment.name,
                                         paymentType: payment.type,
                                         serviceFee: serviceFee,
+                                        discount: payment.discount,
                                         isOnCredit: payment.type == 'credit_account',
                                       );
                                   if (context.mounted) {

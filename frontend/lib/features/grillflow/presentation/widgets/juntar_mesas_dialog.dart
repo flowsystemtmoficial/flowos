@@ -50,9 +50,11 @@ class _JuntarMesasDialogState extends ConsumerState<JuntarMesasDialog>
 
   @override
   Widget build(BuildContext context) {
-    // Filtra todas as mesas, excluindo a própria mesa origem
+    // Filtra mesas válidas para destino (exclui origem e agrupadas)
     final mesasDisponiveis = widget.todasMesas
-        .where((m) => m.numero != widget.mesaOrigem.numero)
+        .where((m) =>
+            m.numero != widget.mesaOrigem.numero &&
+            m.status != StatusMesa.agrupada)
         .toList();
 
     return FadeTransition(

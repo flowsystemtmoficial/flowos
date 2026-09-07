@@ -14,6 +14,7 @@ public sealed class MenuItemEditorResult
     public string Descricao { get; init; } = "";
     public decimal Preco { get; init; }
     public string? ImagemUrl { get; init; }
+    public bool Ativo { get; init; } = true;
 }
 
 /// <summary>Janela de criar/editar item do cardápio (mesmo fluxo visual do Prompt de categoria).</summary>
@@ -35,6 +36,7 @@ public partial class MenuItemEditorWindow : Window
         CategoriaBox.Text = item?.Categoria ?? "Geral";
         DescricaoBox.Text = item?.Descricao ?? "";
         PrecoBox.Text = item == null ? "0" : item.Preco.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        AtivoBox.IsChecked = item?.Ativo ?? true;
         DeleteButton.Visibility = _canDelete ? Visibility.Visible : Visibility.Collapsed;
         ApplyPhoto();
         NomeBox.Focus();
@@ -93,6 +95,7 @@ public partial class MenuItemEditorWindow : Window
             Descricao = DescricaoBox.Text.Trim(),
             Preco = preco,
             ImagemUrl = _imagemUrl,
+            Ativo = AtivoBox.IsChecked == true,
         };
         DialogResult = true;
     }

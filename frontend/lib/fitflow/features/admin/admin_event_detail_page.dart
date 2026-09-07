@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../core/auth/admin_access.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/config/client_config.dart';
+import '../../../core/utils/email_validator.dart';
 import 'package:go_router/go_router.dart';
 import 'utils/event_registration_utils.dart';
 import 'utils/event_registrations_export.dart';
@@ -1766,7 +1767,7 @@ class _AddExternalRegistrationDialogState
       return;
     }
     final email = _emailController.text.trim();
-    if (email.isNotEmpty && !email.contains('@')) {
+    if (email.isNotEmpty && !isValidEmail(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Informe um e-mail válido ou deixe em branco.'), backgroundColor: Colors.orange),
       );

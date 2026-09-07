@@ -395,6 +395,7 @@ public sealed class PrintJob
     public string JobType { get; set; } = "";
 
     [JsonPropertyName("payload")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.PrintJobPayloadConverter))]
     public PrintJobPayload Payload { get; set; } = new();
 
     [JsonPropertyName("status")]
@@ -463,15 +464,74 @@ public sealed class PrintJobLine
     [JsonPropertyName("name")]
     public string Name { get; set; } = "";
 
+    /// <summary>Alias quando o job vem com campos do cardápio (nome/qtd/preco).</summary>
+    [JsonPropertyName("nome")]
+    public string? NomeAlias
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(Name))
+                Name = value;
+        }
+    }
+
     [JsonPropertyName("qty")]
-    public decimal Qty { get; set; } = 1;
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
+    public decimal Qty { get; set; }
+
+    [JsonPropertyName("qtd")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? QtdAlias
+    {
+        get => null;
+        set
+        {
+            if (value is decimal d && Qty == 0) Qty = d;
+        }
+    }
+
+    [JsonPropertyName("quantidade")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? QuantidadeAlias
+    {
+        get => null;
+        set
+        {
+            if (value is decimal d && Qty == 0) Qty = d;
+        }
+    }
 
     [JsonPropertyName("obs")]
     public string? Obs { get; set; }
 
+    [JsonPropertyName("observacao")]
+    public string? ObservacaoAlias
+    {
+        get => null;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(Obs))
+                Obs = value;
+        }
+    }
+
     [JsonPropertyName("unitPrice")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
     public decimal UnitPrice { get; set; }
 
+    [JsonPropertyName("preco")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleNullableDecimalConverter))]
+    public decimal? PrecoAlias
+    {
+        get => null;
+        set
+        {
+            if (value is decimal d && UnitPrice == 0) UnitPrice = d;
+        }
+    }
+
     [JsonPropertyName("lineTotal")]
+    [JsonConverter(typeof(GrillFlow.Core.Json.FlexibleDecimalConverter))]
     public decimal LineTotal { get; set; }
 }

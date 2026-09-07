@@ -119,7 +119,9 @@ class _GrillAddOrderScreenState extends ConsumerState<GrillAddOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final produtos = ref.watch(grillMenuProvider).valueOrNull ?? [];
+    final produtos = (ref.watch(grillMenuProvider).valueOrNull ?? [])
+        .where((p) => p.ativo)
+        .toList();
     final total = _calcularTotal(produtos);
     final config = ref.watch(appConfigProvider);
     final primary = config.primaryColor;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:add_2_calendar/add_2_calendar.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_provider.dart';
 import '../shared/pix_payment_bottom_sheet.dart';
 import '../../core/config/client_config.dart';
@@ -30,6 +31,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
   static const Map<String, Map<String, dynamic>> _regStatusMeta = {
     'pending': {'label': 'Aguardando aprovação', 'color': Color(0xFFFFC107), 'icon': Icons.hourglass_empty},
     'confirmed': {'label': 'Inscrição confirmada', 'color': Color(0xFF66BB6A), 'icon': Icons.check_circle_outline},
+    'paid': {'label': 'Inscrição paga', 'color': Color(0xFF66BB6A), 'icon': Icons.paid_outlined},
     'cancelled': {'label': 'Cancelada', 'color': Color(0xFFEF5350), 'icon': Icons.cancel_outlined},
     'waitlist': {'label': 'Lista de espera', 'color': Color(0xFF616161), 'icon': Icons.queue_outlined},
     'checked_in': {'label': 'Check-in feito', 'color': Color(0xFF42A5F5), 'icon': Icons.how_to_reg},
@@ -185,25 +187,41 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
     return '${dt.day.toString().padLeft(2, '0')} ${months[dt.month - 1]} ${dt.year} · ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
+  int? _asMs(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim());
+    return null;
+  }
+
   List<dynamic> get _upcoming {
     final now = DateTime.now().millisecondsSinceEpoch;
-    return _events.where((e) => e['endsAt'] == null || (e['endsAt'] as num).toInt() > now).toList();
+    return _events.where((e) {
+      final endsAt = _asMs(e['endsAt']);
+      return endsAt == null || endsAt > now;
+    }).toList();
   }
 
   List<dynamic> get _past {
     final now = DateTime.now().millisecondsSinceEpoch;
-    return _events.where((e) => e['endsAt'] != null && (e['endsAt'] as num).toInt() <= now).toList();
+    return _events.where((e) {
+      final endsAt = _asMs(e['endsAt']);
+      return endsAt != null && endsAt <= now;
+    }).toList();
   }
 
   void _addToCalendar(dynamic event) {
+    final startsAt = _asMs(event['startsAt']);
+    if (startsAt == null) return;
+    final endsAt = _asMs(event['endsAt']);
     final Event calendarEvent = Event(
       title: event['title'] ?? 'Evento FightFlow',
       description: event['description'] ?? '',
       location: event['location'] ?? '',
-      startDate: DateTime.fromMillisecondsSinceEpoch((event['startsAt'] as num).toInt()),
-      endDate: event['endsAt'] != null 
-          ? DateTime.fromMillisecondsSinceEpoch((event['endsAt'] as num).toInt())
-          : DateTime.fromMillisecondsSinceEpoch((event['startsAt'] as num).toInt()).add(const Duration(hours: 2)),
+      startDate: DateTime.fromMillisecondsSinceEpoch(startsAt),
+      endDate: endsAt != null
+          ? DateTime.fromMillisecondsSinceEpoch(endsAt)
+          : DateTime.fromMillisecondsSinceEpoch(startsAt).add(const Duration(hours: 2)),
     );
 
     Add2Calendar.addEvent2Cal(calendarEvent);
@@ -241,9 +259,14 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
 
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: const EdgeInsets.fromLTRB(8, 16, 12, 8),
       child: Row(
         children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70, size: 20),
+            onPressed: () => context.pop(),
+            tooltip: 'Voltar',
+          ),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -254,14 +277,15 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
             child: Icon(Icons.event_note_outlined, color: _orange, size: 22),
           ),
           const SizedBox(width: 14),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Eventos', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
-              Text('Inscreva-se em eventos do CT', style: TextStyle(color: Colors.white38, fontSize: 12)),
-            ],
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Eventos', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5)),
+                Text('Inscreva-se em eventos do CT', style: TextStyle(color: Colors.white38, fontSize: 12)),
+              ],
+            ),
           ),
-          const Spacer(),
           IconButton(icon: const Icon(Icons.refresh, color: Colors.white38, size: 20), onPressed: _load),
         ],
       ),
@@ -324,8 +348,9 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
     final reg = event['myRegistration'] as Map<String, dynamic>?;
     final regStatus = reg?['status'] as String?;
     final regMeta = regStatus != null ? (_regStatusMeta[regStatus] ?? _regStatusMeta['pending']!) : null;
-    final priceCents = event['priceCents'] as num?;
+    final priceCents = _asMs(event['priceCents']);
     final isFree = priceCents == null || priceCents <= 0;
+    final startsAt = _asMs(event['startsAt']);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -370,7 +395,7 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
                   if (!isFree)
                     Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: _orange.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-                      child: Text('R\$ ${(priceCents / 100).toStringAsFixed(2)}',
+                      child: Text('R\$ ${((priceCents ?? 0) / 100).toStringAsFixed(2)}',
                           style: TextStyle(color: _orange, fontSize: 10, fontWeight: FontWeight.bold)))
                   else
                     Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -380,11 +405,11 @@ class _StudentEventsPageState extends ConsumerState<StudentEventsPage> {
                 const SizedBox(height: 8),
                 Text(event['title'] ?? '', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold), maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 6),
-                if (event['startsAt'] != null)
+                if (startsAt != null)
                   Row(children: [
                     const Icon(Icons.calendar_today_outlined, size: 11, color: Colors.white38),
                     const SizedBox(width: 5),
-                    Text(_formatDate((event['startsAt'] as num).toInt()), style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                    Text(_formatDate(startsAt), style: const TextStyle(color: Colors.white54, fontSize: 11)),
                   ]),
                 if (event['location'] != null && (event['location'] as String).isNotEmpty) ...[
                   const SizedBox(height: 4),

@@ -10,6 +10,7 @@ import '../../core/config/client_config.dart';
 import '../../core/config/fitflow_branding_provider.dart';
 import '../../core/config/runtime_ct_config.dart';
 import '../../core/pwa/pwa_utils.dart';
+import '../../../core/utils/email_validator.dart';
 
 // ─── Data model ─────────────────────────────────────────────────────────────
 
@@ -172,8 +173,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   bool get _canRestartRegistration =>
       _step != _RegistrationStep.submitting &&
-      _step != _RegistrationStep.done &&
-      (_messages.isNotEmpty || _step != _RegistrationStep.roleSelection);
+      _step != _RegistrationStep.done;
 
   Future<void> _loadCtBySlug(String slug) async {
     setState(() => _isLoadingCt = true);
@@ -382,6 +382,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _handleInput(String input) async {
+    final normalized = input.trim().toLowerCase();
+    if (_canRestartRegistration &&
+        (normalized == 'reiniciar' ||
+            normalized == 'recomeçar' ||
+            normalized == 'recomecar' ||
+            normalized == 'começar de novo' ||
+            normalized == 'comecar de novo')) {
+      await _restartRegistration();
+      return;
+    }
+
     switch (_step) {
       case _RegistrationStep.roleSelection:
         await _handleRoleSelection(input);
@@ -606,8 +617,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   Future<void> _handleEmail(String input) async {
     final trimmed = input.trim();
-    final emailRegex = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$');
-    if (!emailRegex.hasMatch(trimmed)) {
+    if (!isValidEmail(trimmed)) {
       _userSaid(trimmed);
       await _botSays('E-mail inválido. Por favor, tente novamente.');
       return;
@@ -963,15 +973,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   Widget _buildHeader() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.4),
         border: Border(
           bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         ),
       ),
-      child: Row(
+      child: Column(
         children: [
+          Row(
+            children: [
           GestureDetector(
             onTap: () => context.pop(),
             child: Container(
@@ -1024,41 +1036,34 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           ),
 
           const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _branding.appName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _branding.appName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF30D158),
-                      shape: BoxShape.circle,
-                    ),
+                Text(
+                  'Assistente de matrícula',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.55),
+                    fontSize: 12,
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Assistente de matrícula',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
           if (_canRestartRegistration) ...[
+            const SizedBox(width: 8),
             Tooltip(
               message: 'Apaga o progresso e começa o cadastro do zero',
               child: Material(
@@ -1099,8 +1104,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
           ],
+            ],
+          ),
+          const SizedBox(height: 10),
           _buildStepIndicator(),
         ],
       ),
@@ -1133,9 +1140,20 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final clampedIndex = stepIndex.clamp(0, totalSteps - 1);
     final progress = (clampedIndex + 1) / totalSteps;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    return Row(
       children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: _step == _RegistrationStep.done ? 1.0 : progress,
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
+              valueColor: AlwaysStoppedAnimation<Color>(_primaryColor),
+              minHeight: 3,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
         Text(
           _step == _RegistrationStep.done
               ? 'Concluído!'
@@ -1145,19 +1163,6 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.5),
             fontSize: 11,
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: 80,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: _step == _RegistrationStep.done ? 1.0 : progress,
-              backgroundColor: Colors.white.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(_primaryColor),
-              minHeight: 3,
-            ),
           ),
         ),
       ],
@@ -1192,27 +1197,60 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   Widget _buildRetryButton() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: SizedBox(
-        height: 50,
-        child: ElevatedButton.icon(
-          onPressed: () {
-            setState(() {
-              _step = _RegistrationStep.confirmPassword;
-              _messages.removeLast(); // Remove the error message
-            });
-            _botSays('Tudo bem! Confirme sua senha novamente:', delayMs: 300);
-          },
-          icon: const Icon(Icons.refresh_rounded),
-          label: const Text('Tentar novamente'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            elevation: 0,
-            textStyle: const TextStyle(fontWeight: FontWeight.bold),
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _step = _RegistrationStep.confirmPassword;
+                  if (_messages.isNotEmpty) {
+                    _messages.removeLast(); // Remove the error message
+                  }
+                });
+                _botSays(
+                  'Tudo bem! Confirme sua senha novamente:',
+                  delayMs: 300,
+                );
+              },
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Tentar novamente'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                elevation: 0,
+                textStyle: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
           ),
-        ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: OutlinedButton.icon(
+              onPressed: _restartRegistration,
+              icon: Icon(Icons.restart_alt_rounded, color: _primaryColor),
+              label: Text(
+                'Reiniciar cadastro',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

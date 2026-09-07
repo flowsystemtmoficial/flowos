@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_provider.dart';
+import '../../core/theme/org_brand_colors.dart';
+import '../../../core/utils/email_validator.dart';
 import 'package:go_router/go_router.dart';
 
 /// Tela dedicada para criação e edição de patrocinadores.
@@ -209,7 +211,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_logoStorageId == null) {
+    if (_logoStorageId == null && (_logoUrl == null || _logoUrl!.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Por favor, faça upload do logotipo do patrocinador.'),
@@ -220,17 +222,15 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
 
     setState(() => _isSaving = true);
 
-    final navigator = Navigator.of(context);
     try {
       final authProvider = ref.read(authNotifierProvider.notifier);
       final token = await authProvider.authService.getToken();
       final client = authProvider.authService.client;
       if (token == null) throw Exception('Sessão expirada.');
 
-      final payload = {
+      final payload = <String, dynamic>{
         'token': token,
         'name': _nameController.text.trim(),
-        'logoStorageId': _logoStorageId,
         'email': _emailController.text.trim(),
         'phone': _phoneController.text.trim(),
         'website': _websiteController.text.trim(),
@@ -239,10 +239,14 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
         'showOnFightCard': _showOnFightCard,
       };
 
+      if (_logoStorageId != null) {
+        payload['logoStorageId'] = _logoStorageId;
+      }
+
       if (_isEditing) {
+        payload['tvLogoStorageId'] = _tvLogoStorageId;
         await client.mutation('sponsors:update', {
           ...payload,
-          'tvLogoStorageId': _tvLogoStorageId,
           'id': widget.sponsor!['_id'],
         });
       } else {
@@ -267,7 +271,11 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
     }
   }
 
-  InputDecoration _inputDecoration(String label, {IconData? icon}) {
+  InputDecoration _inputDecoration(
+    String label, {
+    IconData? icon,
+    required Color primary,
+  }) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Colors.white54, fontSize: 13),
@@ -285,7 +293,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF00F0FF), width: 1.5),
+        borderSide: BorderSide(color: primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -300,6 +308,9 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authNotifierProvider);
+    final brand = OrgBrandColors.fromRef(ref);
+
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       extendBodyBehindAppBar: true,
@@ -319,7 +330,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                 color: Colors.transparent,
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: brand.secondary.withValues(alpha: 0.25),
                     width: 1.0,
                   ),
                 ),
@@ -339,25 +350,25 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
           if (!_isSaving)
             TextButton(
               onPressed: _isUploadingLogo ? null : _save,
-              child: const Text(
+              child: Text(
                 'Salvar',
                 style: TextStyle(
-                  color: Color(0xFF00F0FF),
+                  color: brand.primary,
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                 ),
               ),
             )
           else
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(Color(0xFF00F0FF)),
+                    valueColor: AlwaysStoppedAnimation(brand.primary),
                   ),
                 ),
               ),
@@ -412,9 +423,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: _logoUrl != null
-                                      ? const Color(0xFF00F0FF).withValues(
-                                        alpha: 0.5,
-                                      )
+                                      ? brand.primary.withValues(alpha: 0.5)
                                       : Colors.white.withValues(alpha: 0.08),
                                   width: _logoUrl != null ? 1.5 : 1,
                                 ),
@@ -426,11 +435,11 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                     : null,
                               ),
                               child: _isUploadingLogo
-                                  ? const Center(
+                                  ? Center(
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
                                       valueColor: AlwaysStoppedAnimation(
-                                        Color(0xFF00F0FF),
+                                        brand.primary,
                                       ),
                                     ),
                                   )
@@ -441,14 +450,12 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                       Container(
                                         padding: const EdgeInsets.all(8),
                                         decoration: BoxDecoration(
-                                          color: const Color(
-                                            0xFF00F0FF,
-                                          ).withValues(alpha: 0.1),
+                                          color: brand.primary.withValues(alpha: 0.1),
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(
+                                        child: Icon(
                                           Icons.add_photo_alternate_outlined,
-                                          color: Color(0xFF00F0FF),
+                                          color: brand.primary,
                                           size: 20,
                                         ),
                                       ),
@@ -536,9 +543,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: _tvLogoUrl != null
-                                      ? const Color(0xFF00F0FF).withValues(
-                                        alpha: 0.5,
-                                      )
+                                      ? brand.primary.withValues(alpha: 0.5)
                                       : Colors.white.withValues(alpha: 0.08),
                                   width: _tvLogoUrl != null ? 1.5 : 1,
                                 ),
@@ -550,11 +555,11 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                     : null,
                               ),
                               child: _isUploadingTvLogo
-                                  ? const Center(
+                                  ? Center(
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
                                       valueColor: AlwaysStoppedAnimation(
-                                        Color(0xFF00F0FF),
+                                        brand.primary,
                                       ),
                                     ),
                                   )
@@ -565,14 +570,12 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                                       Container(
                                         padding: const EdgeInsets.all(6),
                                         decoration: BoxDecoration(
-                                          color: const Color(
-                                            0xFF00F0FF,
-                                          ).withValues(alpha: 0.1),
+                                          color: brand.primary.withValues(alpha: 0.1),
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(
+                                        child: Icon(
                                           Icons.tv_outlined,
-                                          color: Color(0xFF00F0FF),
+                                          color: brand.primary,
                                           size: 18,
                                         ),
                                       ),
@@ -638,6 +641,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                         ),
                         decoration: _inputDecoration(
                           'Nome da Empresa *',
+                          primary: brand.primary,
                           icon: Icons.storefront_outlined,
                         ),
                         validator:
@@ -656,6 +660,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                         keyboardType: TextInputType.url,
                         decoration: _inputDecoration(
                           'Website (opcional)',
+                          primary: brand.primary,
                           icon: Icons.language_outlined,
                         ),
                       ),
@@ -669,6 +674,7 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                         keyboardType: TextInputType.phone,
                         decoration: _inputDecoration(
                           'Telefone (opcional)',
+                          primary: brand.primary,
                           icon: Icons.phone_outlined,
                         ),
                       ),
@@ -682,8 +688,10 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                         keyboardType: TextInputType.emailAddress,
                         decoration: _inputDecoration(
                           'E-mail (opcional)',
+                          primary: brand.primary,
                           icon: Icons.email_outlined,
                         ),
+                        validator: (v) => validateEmail(v, required: false),
                       ),
                     ],
                   ),
@@ -742,10 +750,9 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                   child: ElevatedButton(
                     onPressed: (_isSaving || _isUploadingLogo) ? null : _save,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00F0FF),
-                      disabledBackgroundColor: const Color(
-                        0xFF00F0FF,
-                      ).withValues(alpha: 0.4),
+                      backgroundColor: brand.primary,
+                      foregroundColor: brand.onPrimary,
+                      disabledBackgroundColor: brand.primary.withValues(alpha: 0.4),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -753,20 +760,20 @@ class _SponsorEditPageState extends ConsumerState<SponsorEditPage> {
                     ),
                     child:
                         _isSaving
-                            ? const SizedBox(
+                            ? SizedBox(
                               width: 22,
                               height: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.black,
+                                color: brand.onPrimary,
                               ),
                             )
                             : Text(
                               _isEditing
                                   ? 'Salvar Alterações'
                                   : 'Cadastrar Patrocinador',
-                              style: const TextStyle(
-                                color: Colors.black,
+                              style: TextStyle(
+                                color: brand.onPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                                 letterSpacing: 0.3,
@@ -792,9 +799,10 @@ class _SectionHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = OrgBrandColors.fromRef(ref);
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF00F0FF), size: 16),
+        Icon(icon, color: brand.primary, size: 16),
         const SizedBox(width: 8),
         Text(
           label,
@@ -852,6 +860,7 @@ class _VisibilityTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final brand = OrgBrandColors.fromRef(ref);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -861,13 +870,13 @@ class _VisibilityTile extends ConsumerWidget {
             decoration: BoxDecoration(
               color:
                   value
-                      ? const Color(0xFF00F0FF).withValues(alpha: 0.1)
+                      ? brand.primary.withValues(alpha: 0.1)
                       : Colors.white.withValues(alpha: 0.04),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
               icon,
-              color: value ? const Color(0xFF00F0FF) : Colors.white24,
+              color: value ? brand.primary : Colors.white24,
               size: 18,
             ),
           ),
@@ -894,8 +903,8 @@ class _VisibilityTile extends ConsumerWidget {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeThumbColor: const Color(0xFF00F0FF),
-            activeTrackColor: const Color(0xFF00F0FF).withValues(alpha: 0.3),
+            activeThumbColor: brand.primary,
+            activeTrackColor: brand.primary.withValues(alpha: 0.3),
             inactiveThumbColor: Colors.white30,
             inactiveTrackColor: Colors.white10,
           ),

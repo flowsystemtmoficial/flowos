@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/auth_provider.dart';
+import '../../../../core/utils/email_validator.dart';
 import '../utils/event_registration_options.dart';
 import '../utils/event_registration_utils.dart';
 
@@ -158,6 +159,18 @@ class _AdminEventRegistrationsTableState
     String field,
     String value,
   ) {
+    if (field == 'email') {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty && !isValidEmail(trimmed)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('E-mail inválido'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return Future.value();
+      }
+    }
     return _patchFields(reg, {field: value}, (row) {
       final student = Map<String, dynamic>.from((row['student'] as Map?) ?? {});
       student[field == 'name'

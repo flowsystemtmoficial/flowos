@@ -106,6 +106,15 @@
     }
   }
 
+  @keyframes ct-patrocinios-progress {
+    from {
+      width: 0%;
+    }
+    to {
+      width: 100%;
+    }
+  }
+
   @keyframes spotlight {
     0% {
       opacity: 0;
@@ -522,15 +531,42 @@ html.lenis body {
 
 @keyframes riva-marquee-scroll {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
+/* Carrossel TV patrocínios — fora do @theme para a animação rodar de fato */
+@keyframes ct-patrocinios-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes ct-patrocinios-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.ct-patrocinios-marquee-track {
+  animation-name: ct-patrocinios-marquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .theme-riva .riva-marquee-track {
+  .theme-riva .riva-marquee-track,
+  .ct-patrocinios-marquee-track {
     animation: none;
   }
 }

@@ -45,6 +45,7 @@ import {
 import { handleMercadoPagoWebhook } from './mercadopago.js';
 import { processSmsFallbacks } from './sms_helpers.js';
 import { generateMonthlyInvoicesBatch } from './fitflow_fga_billing_helpers.js';
+import { runSentinelaBillingReminders } from './sentinela_billing_notifications.js';
 import { subscribeTrackerSse } from './tracker_sse.js';
 import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
@@ -882,4 +883,21 @@ app.listen(HTTP_PORT, () => {
       console.error('[FitFlow FGA Billing] Erro no job de mensalidades:', err.message);
     }
   }, 24 * 60 * 60 * 1000);
+
+  // ── Sentinela GPS: lembretes de mensalidade (10/5/3/1d + atrasado diário) ──
+  const runBillingRemindersSafe = async (label) => {
+    try {
+      const result = await runSentinelaBillingReminders();
+      if (result.sent > 0) {
+        console.log(`[Sentinela Billing] ${label}: ${result.sent} lembrete(s) enviados`, result.byKind);
+      } else {
+        console.log(`[Sentinela Billing] ${label}: nenhum lembrete pendente (scanned=${result.scanned}).`);
+      }
+    } catch (err) {
+      console.error(`[Sentinela Billing] Erro no job (${label}):`, err.message);
+    }
+  };
+  // Roda uma vez ~2 min após boot (evita pico no restart) e depois a cada 24h
+  setTimeout(() => runBillingRemindersSafe('boot'), 2 * 60 * 1000);
+  setInterval(() => runBillingRemindersSafe('daily'), 24 * 60 * 60 * 1000);
 });

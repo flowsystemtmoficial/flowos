@@ -109,8 +109,23 @@
               <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Nome}" FontWeight="SemiBold" FontSize="15"
                            TextTrimming="CharacterEllipsis" Foreground="#FFF5F5F5" />
-                <TextBlock Text="{Binding Categoria}" Foreground="{StaticResource TextMutedBrush}"
-                           FontSize="12" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                  <TextBlock Text="{Binding Categoria}" Foreground="{StaticResource TextMutedBrush}"
+                             FontSize="12" Margin="0,0,8,0" />
+                  <TextBlock Text="INATIVO" FontSize="11" FontWeight="Bold" Foreground="#FFFFB300"
+                             VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Ativo}" Value="False">
+                            <Setter Property="Visibility" Value="Visible" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </StackPanel>
               </StackPanel>
 
               <TextBlock Grid.Column="2"

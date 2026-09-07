@@ -13,6 +13,7 @@ enum GrillOsPlan {
 const kGrillBasicPlanRoutes = [
   '/grillflow/mesas',
   '/grillflow/caixa',
+  '/grillflow/balcao',
   '/grillflow/delivery',
   '/grillflow/cardapio',
   '/grillflow/equipe',

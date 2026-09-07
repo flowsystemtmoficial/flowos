@@ -10,6 +10,7 @@ import "../../../core/widgets/flow_app_bar_title.dart";
 import '../../../core/theme/flow_theme.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
+import '../../../core/utils/email_validator.dart';
 
 class NewMemberScreen extends ConsumerStatefulWidget {
   final String? initialRole;
@@ -65,6 +66,14 @@ class _NewMemberScreenState extends ConsumerState<NewMemberScreen> {
 
   Future<void> _createMember() async {
     if (!_canConfirm) return;
+
+    final emailError = validateEmail(_emailController.text, required: false);
+    if (emailError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(emailError), backgroundColor: Colors.orange),
+      );
+      return;
+    }
     
     setState(() => _isLoading = true);
 

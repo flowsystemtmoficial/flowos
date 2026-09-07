@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CtPatrociniosPayload } from "@/lib/ct-patrocinios";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 120_000;
 
 export function useCtPatrocinios(slug?: string) {
   const [data, setData] = useState<CtPatrociniosPayload | null>(null);
@@ -13,12 +13,24 @@ export function useCtPatrocinios(slug?: string) {
   const refresh = useCallback(async () => {
     try {
       const query = slug ? `?slug=${encodeURIComponent(slug)}` : "";
-      const res = await fetch(`/api/ct-patrocinios${query}`, { cache: "no-store" });
+      const res = await fetch(`/api/ct-patrocinios${query}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Erro ao carregar patrocinadores.");
       }
-      setData(json.data);
+      setData((prev) => {
+        const next = json.data as CtPatrociniosPayload;
+        // Evita re-render do carrossel se a lista não mudou.
+        if (
+          prev &&
+          prev.ct._id === next.ct._id &&
+          prev.sponsors.length === next.sponsors.length &&
+          prev.sponsors.every((s, i) => s._id === next.sponsors[i]?._id)
+        ) {
+          return prev;
+        }
+        return next;
+      });
       setError(null);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Erro ao carregar patrocinadores.");

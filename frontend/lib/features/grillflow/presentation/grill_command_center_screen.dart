@@ -129,9 +129,17 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
     final modules = [
       _ModuleItem(
         title: 'Caixa & Balcão',
-        subtitle: 'Turno, vendas rápidas e fechamento',
+        subtitle: 'Turno, sangria e fechamento',
         eyebrow: 'PDV',
         route: '/grillflow/caixa',
+        glowColor: primary,
+        coverPath: 'assets/capas/grillflow/caixa_equipe.jpg',
+      ),
+      _ModuleItem(
+        title: 'Comanda Rápida',
+        subtitle: 'Venda avulsa no balcão',
+        eyebrow: 'BALCÃO',
+        route: '/grillflow/balcao',
         glowColor: primary,
         coverPath: 'assets/capas/grillflow/caixa_equipe.jpg',
       ),
@@ -301,6 +309,7 @@ class _GrillCommandCenterScreenState extends ConsumerState<GrillCommandCenterScr
 
   bool _usesOrgBranding(String route) =>
       route == '/grillflow/caixa' ||
+      route == '/grillflow/balcao' ||
       route == '/grillflow/mesas' ||
       route == '/grillflow/equipe' ||
       route == '/grillflow/cardapio' ||

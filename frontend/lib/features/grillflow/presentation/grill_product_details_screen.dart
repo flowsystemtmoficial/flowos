@@ -145,6 +145,49 @@ class GrillProductDetailsScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 32),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF09090B).withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFF1F2937)),
+                    ),
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        produto.ativo ? 'Item ativo no cardápio' : 'Item desativado',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        produto.ativo
+                            ? 'Aparece em mesas, balcão e delivery'
+                            : 'Oculto nas vendas até reativar',
+                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                      value: produto.ativo,
+                      activeColor: grillPrimary(context),
+                      onChanged: (value) async {
+                        try {
+                          await ref.read(grillMenuProvider.notifier).setProdutoAtivo(produto.id, value);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(value ? 'Item ativado' : 'Item desativado'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Erro: $e')),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   const Text(
                     'Descrição',
                     style: TextStyle(

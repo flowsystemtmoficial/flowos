@@ -12,6 +12,7 @@ import '../../core/network/error_handler.dart';
 import '../../core/widgets/animated_background.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
+import '../../../core/utils/email_validator.dart';
 import 'package:go_router/go_router.dart';
 
 class MemberFormPage extends ConsumerStatefulWidget {
@@ -950,6 +951,15 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       }
     }
 
+    if (!_isInstructor && (_selectedPlan == null || _selectedPlan!.isEmpty) && !_isPartnership) {
+      setState(() {
+        _error = 'Selecione um plano para o aluno (ou marque Parceria).';
+        _currentStep = 2;
+      });
+      _pageController.jumpToPage(2);
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -970,6 +980,14 @@ class _MemberFormPageState extends ConsumerState<MemberFormPage> {
       };
 
       final email = _emailController.text.trim();
+      if (email.isNotEmpty && !isValidEmail(email)) {
+        setState(() {
+          _error = 'Informe um e-mail válido.';
+          _currentStep = 0;
+        });
+        _pageController.jumpToPage(0);
+        return;
+      }
       if (widget.member != null && email.isNotEmpty) args['email'] = email;
       // Username só entra no payload quando o admin pediu acesso ao app.
       if (_createAppAccess && username.isNotEmpty) args['username'] = username;

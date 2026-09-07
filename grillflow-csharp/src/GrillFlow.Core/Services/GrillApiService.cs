@@ -37,7 +37,13 @@ public sealed class GrillApiService
         _client.MutationAsync("grill:cancelTable", new { tableNumber }, ct);
 
     public Task MergeTablesAsync(int sourceTable, int targetTable, CancellationToken ct = default) =>
-        _client.MutationAsync("grill:mergeTables", new { sourceTable, targetTable }, ct);
+        _client.MutationAsync("grill:mergeTables", new
+        {
+            sourceTableNumber = sourceTable,
+            targetTableNumber = targetTable,
+            sourceTable,
+            targetTable,
+        }, ct);
 
     public Task PlaceOrderAsync(int tableNumber, IEnumerable<object> items, CancellationToken ct = default) =>
         _client.MutationAsync("grill:placeOrder", new { tableNumber, items }, ct);
@@ -54,9 +60,19 @@ public sealed class GrillApiService
         _client.MutationAsync("grill:requestBill", new { tableNumber }, ct);
 
     // —— Cardápio ——
-    public Task<List<MenuItem>> GetMenuItemsAsync(string? categoria = null, CancellationToken ct = default) =>
+    public Task<List<MenuItem>> GetMenuItemsAsync(
+        string? categoria = null,
+        bool includeInactive = false,
+        CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<MenuItem>>("grill:getMenuItems",
-            string.IsNullOrWhiteSpace(categoria) ? new { } : new { categoria }, ct));
+            new
+            {
+                categoria = string.IsNullOrWhiteSpace(categoria) ? null : categoria,
+                includeInactive,
+            }, ct));
+
+    public Task ToggleMenuItemStatusAsync(string id, CancellationToken ct = default) =>
+        _client.MutationAsync("grill:toggleMenuItemStatus", new { id }, ct);
 
     public Task<List<MenuCategory>> GetMenuCategoriesAsync(CancellationToken ct = default) =>
         ListAsync(_client.QueryAsync<List<MenuCategory>>("grill:getMenuCategories", new { }, ct));

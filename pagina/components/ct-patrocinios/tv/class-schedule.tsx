@@ -50,15 +50,11 @@ export function ClassSchedule({
   periodLabel = "Hoje",
   instagramUrl,
   instagramHandle,
-  downloadUrl,
-  appName,
 }: {
   classes: ClassSession[];
   periodLabel?: string;
   instagramUrl?: string | null;
   instagramHandle?: string | null;
-  downloadUrl?: string | null;
-  appName?: string | null;
 }) {
   const [current, setCurrent] = useState(0);
 
@@ -86,7 +82,7 @@ export function ClassSchedule({
           Nenhum treino nos próximos dias
         </p>
       ) : (
-        <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        <ul className="no-scrollbar mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
           {classes.map((c) => {
             const live = isToday && current >= toMinutes(c.start) && current < toMinutes(c.end);
             return (
@@ -149,7 +145,6 @@ export function ClassSchedule({
       )}
 
       <div className="mt-4 shrink-0 space-y-3 border-t border-gold/15 pt-4">
-        <QRCard variant="app-download" url={downloadUrl} title={appName} />
         <QRCard url={instagramUrl} handle={instagramHandle} />
       </div>
     </div>

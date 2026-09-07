@@ -40,7 +40,10 @@
           <TextBox x:Name="DescricaoBox" Margin="0,0,0,12" Height="72" TextWrapping="Wrap" AcceptsReturn="True" />
 
           <TextBlock Text="Preço" Margin="0,0,0,4" Foreground="#FF9AA0A6" />
-          <TextBox x:Name="PrecoBox" />
+          <TextBox x:Name="PrecoBox" Margin="0,0,0,12" />
+
+          <CheckBox x:Name="AtivoBox" Content="Ativo no cardápio (aparece nas vendas)"
+                    Foreground="White" IsChecked="True" Margin="0,4,0,0" />
         </StackPanel>
       </ScrollViewer>
     </DockPanel>

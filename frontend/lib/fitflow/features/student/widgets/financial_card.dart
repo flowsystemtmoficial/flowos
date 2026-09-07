@@ -17,10 +17,18 @@ class FinancialCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final paymentStatus = member['paymentStatus'] ?? 'pending';
-    final amount = (member['finalAmount'] ?? 0.0).toDouble();
+    final amount = (member['finalAmount'] as num?)?.toDouble() ?? 0.0;
     final dueDay = member['dueDay'] ?? 10;
-    // Sem valor de mensalidade = aluno avulso / sem plano mensal
-    final isDailyOnly = amount <= 0;
+    final planId = (member['planId'] ?? member['plan']?['id'] ?? '')
+        .toString()
+        .trim();
+    final planName = (member['planName'] ?? member['plan']?['name'] ?? '')
+        .toString()
+        .trim();
+    final hasPlan = planId.isNotEmpty;
+    // Sem plano vinculado ≠ aluno de diária. Diária só quando o CT configurar
+    // plano daily; aqui tratamos "sem plano" como cadastro incompleto.
+    final isUnassigned = !hasPlan && amount <= 0;
 
     final isPaid = paymentStatus == 'paid';
     final isLate = paymentStatus == 'late';
@@ -29,24 +37,42 @@ class FinancialCard extends ConsumerWidget {
     IconData statusIcon;
     String statusText;
     String statusSubText;
+    String? ctaLabel;
+    IconData? ctaIcon;
 
     final hideValues = ref.watch(hideValuesProvider);
 
-    if (isDailyOnly) {
-      statusColor = const Color(0xFF00BCD4);
-      statusIcon = Icons.today_rounded;
-      statusText = 'Treinos avulsos';
-      statusSubText = 'Sem mensalidade — pague a diária quando for treinar.';
+    if (isUnassigned) {
+      statusColor = Colors.amberAccent;
+      statusIcon = Icons.person_off_outlined;
+      statusText = 'Plano não definido';
+      statusSubText =
+          'Peça ao CT para vincular seu plano. Sem plano não há mensalidade.';
+      ctaLabel = 'Ver planos';
+      ctaIcon = Icons.workspace_premium_rounded;
+    } else if (amount <= 0) {
+      statusColor = Colors.greenAccent;
+      statusIcon = Icons.check_circle_outline_rounded;
+      statusText = 'Em dia';
+      statusSubText = planName.isNotEmpty
+          ? 'Plano $planName · sem cobrança de mensalidade'
+          : 'Sem cobrança de mensalidade';
     } else if (isPaid) {
       statusColor = Colors.greenAccent;
       statusIcon = Icons.check_circle_outline_rounded;
       statusText = 'Faturas em dia';
-      statusSubText = 'Próximo vencimento: Dia $dueDay';
+      statusSubText = planName.isNotEmpty
+          ? 'Plano $planName · próximo vencimento: dia $dueDay'
+          : 'Próximo vencimento: Dia $dueDay';
     } else if (isLate) {
       statusColor = Colors.redAccent;
       statusIcon = Icons.error_outline_rounded;
       statusText = 'Mensalidade atrasada';
-      statusSubText = hideValues ? 'Valor: R\$ ••••' : 'Valor: R\$ ${amount.toStringAsFixed(2)}';
+      statusSubText = hideValues
+          ? 'Valor: R\$ ••••'
+          : 'Valor: R\$ ${amount.toStringAsFixed(2)}';
+      ctaLabel = 'Pagar Agora';
+      ctaIcon = Icons.payment_rounded;
     } else {
       statusColor = Colors.orangeAccent;
       statusIcon = Icons.schedule_outlined;
@@ -54,6 +80,8 @@ class FinancialCard extends ConsumerWidget {
       statusSubText = hideValues
           ? 'Valor: R\$ •••• • Vence dia $dueDay'
           : 'Valor: R\$ ${amount.toStringAsFixed(2)} • Vence dia $dueDay';
+      ctaLabel = 'Pagar Agora';
+      ctaIcon = Icons.payment_rounded;
     }
 
     return ClipRRect(
@@ -99,27 +127,26 @@ class FinancialCard extends ConsumerWidget {
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.4),
                             fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          statusText,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.3,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
+                          statusText,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
                           statusSubText,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 12,
+                            height: 1.3,
                           ),
                         ),
                       ],
@@ -127,21 +154,21 @@ class FinancialCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Container(
-                height: 1,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.0),
-                      Colors.white.withValues(alpha: 0.08),
-                      Colors.white.withValues(alpha: 0.0),
-                    ],
+              if (ctaLabel != null) ...[
+                const SizedBox(height: 20),
+                Container(
+                  height: 1,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0.0),
+                        Colors.white.withValues(alpha: 0.08),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (isDailyOnly || !isPaid) ...[
+                const SizedBox(height: 16),
                 ElevatedButton(
                   onPressed: () {
                     Navigator.of(context).push(
@@ -165,13 +192,10 @@ class FinancialCard extends ConsumerWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        isDailyOnly ? Icons.pix : Icons.payment_rounded,
-                        size: 20,
-                      ),
+                      Icon(ctaIcon ?? Icons.payment_rounded, size: 20),
                       const SizedBox(width: 10),
                       Text(
-                        isDailyOnly ? 'Pagar diária' : 'Pagar Agora',
+                        ctaLabel,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,

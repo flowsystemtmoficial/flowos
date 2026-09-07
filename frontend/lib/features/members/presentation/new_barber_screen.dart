@@ -12,6 +12,7 @@ import '../../../core/theme/flow_theme.dart';
 import '../../../core/theme/flow_background.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/business_localization.dart';
+import '../../../core/utils/email_validator.dart';
 import '../data/member_service.dart';
 import '../../dashboard/presentation/agenda_os_plans_provider.dart';
 
@@ -80,6 +81,15 @@ class _NewBarberScreenState extends ConsumerState<NewBarberScreen>
 
   Future<void> _createBarber() async {
     if (!_canConfirm) return;
+
+    final emailError = validateEmail(_emailController.text);
+    if (emailError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(emailError), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final loc = ref.read(businessLocalizationProvider);

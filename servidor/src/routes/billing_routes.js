@@ -1,10 +1,34 @@
 import crypto from 'crypto';
 import { pool } from '../db.js';
-import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
+import { toConvex, getUserEmailFromRequest, isTrackerAdmin } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
-import { generateFirstInstallationInvoice, generateNextMonthlyInvoice } from '../billing_helpers.js';
+import { generateFirstInstallationInvoice, generateNextMonthlyInvoice, syncPlatformAccessFromGtInvoice } from '../billing_helpers.js';
+import {
+  ensureSentinelaBillingNotificationTables,
+  listClientNotifications,
+  acknowledgeClientNotification,
+  acknowledgeAllClientNotifications,
+  runSentinelaBillingReminders,
+} from '../sentinela_billing_notifications.js';
+
+ensureSentinelaBillingNotificationTables().catch((err) => {
+  console.error('[Sentinela Billing] Erro ao garantir tabelas de notificação:', err.message);
+});
+
+async function resolveClientIdFromRequest(req) {
+  const email = await getUserEmailFromRequest(req);
+  if (!email) return null;
+  const clientRes = await pool.query('SELECT id FROM gt_clients WHERE email = $1 LIMIT 1', [email]);
+  return clientRes.rows[0]?.id || null;
+}
 
 export const billingQueries = {
+  'gt_notifications:list': async (req, args) => {
+    const clientId = await resolveClientIdFromRequest(req);
+    if (!clientId) return [];
+    const rows = await listClientNotifications(clientId, { limit: args?.limit || 50 });
+    return rows.map((row) => toConvex(row));
+  },
   'gt_billing:getSubscription': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
     if (!email) {
@@ -164,6 +188,29 @@ export const billingQueries = {
 };
 
 export const billingMutations = {
+  'gt_notifications:acknowledge': async (req, args) => {
+    const clientId = await resolveClientIdFromRequest(req);
+    if (!clientId) throw new Error('Não autenticado');
+    const id = args?.id || args?.notificationId;
+    if (!id) throw new Error('ID da notificação é obrigatório');
+    return acknowledgeClientNotification(clientId, id);
+  },
+
+  'gt_notifications:acknowledgeAll': async (req, args) => {
+    const clientId = await resolveClientIdFromRequest(req);
+    if (!clientId) throw new Error('Não autenticado');
+    return acknowledgeAllClientNotifications(clientId);
+  },
+
+  /** Admin: dispara o job de lembretes sob demanda */
+  'gt_billing:runReminders': async (req, args) => {
+    const email = await getUserEmailFromRequest(req);
+    if (!email || !(await isTrackerAdmin(email))) {
+      throw new Error('Não autorizado');
+    }
+    return runSentinelaBillingReminders({ dryRun: !!args?.dryRun });
+  },
+
   'gt_billing:createPayment': async (req, args) => {
     const email = await getUserEmailFromRequest(req);
     if (!email) {
@@ -268,6 +315,11 @@ export const billingMutations = {
 
       if (invoice.status === 'paid') {
         await client.query('ROLLBACK');
+        try {
+          await syncPlatformAccessFromGtInvoice(invoice);
+        } catch (planErr) {
+          console.error('[Billing] Erro ao sincronizar plano já pago (markAsPaid):', planErr.message);
+        }
         return true;
       }
 
@@ -333,9 +385,18 @@ export const billingMutations = {
       await client.query('COMMIT');
 
       try {
-        await generateNextMonthlyInvoice(invoice.client_id);
-      } catch (genErr) {
-        console.error('[Billing] Erro ao gerar próxima fatura mensal após markAsPaid:', genErr.message);
+        await syncPlatformAccessFromGtInvoice(invoice);
+      } catch (planErr) {
+        console.error('[Billing] Erro ao sincronizar plano Barber/Grill após markAsPaid:', planErr.message);
+      }
+
+      const notes = invoice.notes || '';
+      if (!notes.startsWith('barberflow:') && !notes.startsWith('grillflow:')) {
+        try {
+          await generateNextMonthlyInvoice(invoice.client_id);
+        } catch (genErr) {
+          console.error('[Billing] Erro ao gerar próxima fatura mensal após markAsPaid:', genErr.message);
+        }
       }
 
       return true;

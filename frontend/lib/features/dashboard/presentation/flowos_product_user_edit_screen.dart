@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/fga_permissions.dart';
 import '../../../core/theme/flow_theme.dart';
+import '../../../core/utils/email_validator.dart';
 import '../../../core/widgets/flow_app_bar_title.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import 'agenda_os_plans_provider.dart';
@@ -356,11 +357,10 @@ class _FlowOSProductUserEditScreenState extends ConsumerState<FlowOSProductUserE
                               borderSide: BorderSide(color: prodColor),
                             ),
                           ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return 'E-mail é obrigatório';
-                            if (!val.contains('@')) return 'E-mail inválido';
-                            return null;
-                          },
+                            validator: (val) => validateEmail(
+                              val,
+                              emptyMessage: 'E-mail é obrigatório',
+                            ),
                         ),
                         const SizedBox(height: 16),
                         TextFormField(

@@ -12,6 +12,7 @@ import '../../core/config/client_config.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/services/face_recognition_service.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/utils/email_validator.dart';
 
 
 class StudentOnboardingPage extends ConsumerStatefulWidget {
@@ -450,8 +451,7 @@ class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> w
       final realStep = _visiblePages[_currentPage];
       if (realStep == 8) {
         final email = _emailController.text.trim();
-        final emailOk = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$').hasMatch(email);
-        if (!emailOk) {
+        if (!isValidEmail(email)) {
           _showSnackBar('Por favor, informe um e-mail válido.');
           return;
         }

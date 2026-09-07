@@ -2,6 +2,7 @@ import { grillPool } from '../db_grill.js';
 import { pool } from '../db.js';
 import { toConvex, getGrillUserFromRequest, getUserEmailFromRequest, JWT_SECRET } from './convex_emu_core.js';
 import { createPixPayment } from '../mercadopago.js';
+import { syncPlatformAccessFromGtInvoice } from '../billing_helpers.js';
 import jwt from 'jsonwebtoken';
 import {
   grillPdvQueries,
@@ -316,12 +317,14 @@ export const grillQueries = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) return [];
     const { categoria } = args || {};
+    const includeInactive = args?.includeInactive === true;
+    const ativoClause = includeInactive ? '' : ' AND ativo = true';
     let query, params;
     if (categoria && categoria !== 'Todos') {
-      query = 'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND categoria = $2 AND ativo = true ORDER BY nome ASC';
+      query = `SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND categoria = $2${ativoClause} ORDER BY nome ASC`;
       params = [grillUser.orgSlug, categoria];
     } else {
-      query = 'SELECT * FROM grill_menu_items WHERE organization_slug = $1 AND ativo = true ORDER BY categoria, nome ASC';
+      query = `SELECT * FROM grill_menu_items WHERE organization_slug = $1${ativoClause} ORDER BY categoria, nome ASC`;
       params = [grillUser.orgSlug];
     }
     const result = await grillPool.query(query, params);
@@ -796,11 +799,20 @@ export const grillMutations = {
     }
 
     const { tableNumber } = args;
+    const tableRes = await grillPool.query(
+      `SELECT id, waiter_name FROM grill_tables
+       WHERE organization_slug = $1 AND table_number = $2 LIMIT 1`,
+      [grillUser.orgSlug, tableNumber]
+    );
+    if (tableRes.rows.length === 0) throw new Error('Mesa não encontrada');
+    if (!(tableRes.rows[0].waiter_name || '').trim()) {
+      throw new Error('Defina o garçom da mesa antes de finalizar');
+    }
+
     await grillPool.query(
       `UPDATE grill_orders SET status = 'pago'
-       WHERE table_id = (SELECT id FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1)
-         AND status IN ('preparando', 'entregue')`,
-      [grillUser.orgSlug, tableNumber]
+       WHERE table_id = $1 AND status IN ('preparando', 'entregue')`,
+      [tableRes.rows[0].id]
     );
     await grillPool.query(
       `UPDATE grill_tables SET status = 'livre', current_total = 0, waiter_name = NULL, updated_at = NOW()
@@ -819,25 +831,45 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await requireOpenCaixa(grillUser.orgSlug);
-    const { sourceTableNumber, targetTableNumber } = args;
-
-    const targetRes = await grillPool.query(
-      `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, 'ocupada', 0, NOW(), NOW())
-       ON CONFLICT (organization_slug, table_number)
-       DO UPDATE SET status = 'ocupada', updated_at = NOW()
-       RETURNING id`,
-      [grillUser.orgSlug, targetTableNumber]
+    // Aceita aliases do app Flutter e do desktop C#
+    const sourceTableNumber = Number(
+      args.sourceTableNumber ?? args.sourceTable ?? args.source
     );
-    const targetId = targetRes.rows[0].id;
+    const targetTableNumber = Number(
+      args.targetTableNumber ?? args.targetTable ?? args.target
+    );
+    if (!Number.isFinite(sourceTableNumber) || !Number.isFinite(targetTableNumber)) {
+      throw new Error('Informe a mesa origem e a mesa destino');
+    }
+    if (sourceTableNumber === targetTableNumber) {
+      throw new Error('Escolha uma mesa destino diferente da origem');
+    }
 
     const sourceRes = await grillPool.query(
-      'SELECT id, current_total FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
+      'SELECT id, current_total, waiter_name, status FROM grill_tables WHERE organization_slug = $1 AND table_number = $2 LIMIT 1',
       [grillUser.orgSlug, sourceTableNumber]
     );
     if (sourceRes.rows.length === 0) throw new Error('Mesa origem não encontrada');
-    const sourceId = sourceRes.rows[0].id;
-    const sourceTotal = Number(sourceRes.rows[0].current_total) || 0;
+    const source = sourceRes.rows[0];
+    const sourceStatus = String(source.status || '');
+    if (sourceStatus === 'livre' || sourceStatus.startsWith('agrupada')) {
+      throw new Error('Mesa origem precisa estar ocupada para juntar');
+    }
+
+    const targetRes = await grillPool.query(
+      `INSERT INTO grill_tables (id, organization_slug, table_number, status, current_total, waiter_name, created_at, updated_at)
+       VALUES (uuid_generate_v4(), $1, $2, 'ocupada', 0, $3, NOW(), NOW())
+       ON CONFLICT (organization_slug, table_number)
+       DO UPDATE SET
+         status = 'ocupada',
+         waiter_name = COALESCE(grill_tables.waiter_name, EXCLUDED.waiter_name),
+         updated_at = NOW()
+       RETURNING id, waiter_name`,
+      [grillUser.orgSlug, targetTableNumber, source.waiter_name || null]
+    );
+    const targetId = targetRes.rows[0].id;
+    const sourceId = source.id;
+    const sourceTotal = Number(source.current_total) || 0;
 
     await grillPool.query(
       `UPDATE grill_orders SET table_id = $1 WHERE table_id = $2 AND status IN ('preparando', 'entregue')`,
@@ -963,7 +995,7 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
-    const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
+    const { nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     if (categoria) {
       await grillPool.query(`
         CREATE TABLE IF NOT EXISTS grill_menu_categories (
@@ -988,9 +1020,9 @@ export const grillMutations = {
     }
     const result = await grillPool.query(
       `INSERT INTO grill_menu_items (id, organization_slug, nome, descricao, preco, categoria, image_url, ativo, estoque_atual, estoque_minimo, custo, created_at, updated_at)
-       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, true, $7, $8, $9, NOW(), NOW())
+       VALUES (uuid_generate_v4(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
        RETURNING id`,
-      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null, estoqueAtual || 0, estoqueMinimo || 0, custo || 0]
+      [grillUser.orgSlug, nome, descricao || null, preco, categoria, imageUrl || null, ativo !== false, estoqueAtual || 0, estoqueMinimo || 0, custo || 0]
     );
     return result.rows[0].id;
   },
@@ -999,15 +1031,38 @@ export const grillMutations = {
     const grillUser = await getGrillUserFromRequest(req);
     if (!grillUser?.orgSlug) throw new Error('Não autenticado');
     await ensureGrillPdvSchema();
-    const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo } = args;
+    const { id, nome, descricao, preco, categoria, imageUrl, estoqueAtual, estoqueMinimo, custo, ativo } = args;
     await grillPool.query(
       `UPDATE grill_menu_items SET nome = $1, descricao = $2, preco = $3, categoria = $4, image_url = $5,
        estoque_atual = COALESCE($6, estoque_atual), estoque_minimo = COALESCE($7, estoque_minimo),
-       custo = COALESCE($8, custo), updated_at = NOW()
-       WHERE id = $9 AND organization_slug = $10`,
-      [nome, descricao || null, preco, categoria, imageUrl || null, estoqueAtual, estoqueMinimo, custo, id, grillUser.orgSlug]
+       custo = COALESCE($8, custo),
+       ativo = COALESCE($9, ativo),
+       updated_at = NOW()
+       WHERE id = $10 AND organization_slug = $11`,
+      [
+        nome, descricao || null, preco, categoria, imageUrl || null,
+        estoqueAtual, estoqueMinimo, custo,
+        typeof ativo === 'boolean' ? ativo : null,
+        id, grillUser.orgSlug,
+      ]
     );
     return id;
+  },
+
+  'grill:toggleMenuItemStatus': async (req, args) => {
+    const grillUser = await getGrillUserFromRequest(req);
+    if (!grillUser?.orgSlug) throw new Error('Não autenticado');
+    await ensureGrillPdvSchema();
+    const { id } = args;
+    if (!id) throw new Error('id é obrigatório.');
+    const result = await grillPool.query(
+      `UPDATE grill_menu_items SET ativo = NOT ativo, updated_at = NOW()
+       WHERE id = $1 AND organization_slug = $2
+       RETURNING ativo`,
+      [id, grillUser.orgSlug]
+    );
+    if (result.rows.length === 0) throw new Error('Item não encontrado.');
+    return { id, ativo: result.rows[0].ativo };
   },
 
   'grill:removeMenuItem': async (req, args) => {
@@ -1308,22 +1363,11 @@ export const grillMutations = {
     );
     if (invoiceRes.rows.length === 0) throw new Error('Fatura não encontrada.');
     const invoice = invoiceRes.rows[0];
-    const notes = invoice.notes || '';
-    const plan = notes.startsWith('grillflow:') ? notes.replace('grillflow:', '') : 'premium';
-    const planEnum = GRILL_PLAN_ENUM[plan] || 'GrillOsPlan.allAccess';
-
-    await pool.query(
-      `UPDATE auth_users
-       SET grill_os_plan = $1,
-           grill_os_paid_until = COALESCE(
-             GREATEST(grill_os_paid_until, NOW()),
-             NOW()
-           ) + INTERVAL '30 days'
-       WHERE email = $2`,
-      [planEnum, invoice.client_email]
-    );
-    console.log(`[GrillBilling] Plano ${planEnum} ativado para ${invoice.client_email}`);
-    return { success: true, plan: planEnum };
+    if (invoice.status !== 'paid') {
+      throw new Error('Fatura ainda não está paga.');
+    }
+    const result = await syncPlatformAccessFromGtInvoice(invoice);
+    return { success: true, ...result };
   },
 
   'grill:printJobs:enqueue': async (req, args) => {

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/utils/email_validator.dart';
 import '../../../core/widgets/flow_header.dart';
 import '../../../core/theme/flow_background.dart';
 
@@ -665,6 +666,14 @@ class _GuardianAdminDashboardState extends ConsumerState<GuardianAdminDashboard>
                         if (nameController.text.isEmpty || documentController.text.isEmpty || emailController.text.isEmpty || passwordController.text.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Nome, Documento, E-mail e Senha são obrigatórios para criar o acesso.')),
+                          );
+                          return;
+                        }
+
+                        final emailError = validateEmail(emailController.text);
+                        if (emailError != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(emailError)),
                           );
                           return;
                         }

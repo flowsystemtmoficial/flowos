@@ -59,6 +59,8 @@ bool canAccessGrillRoute(String? role, String path) {
           normalized == '/change-password';
     case 'grill_caixa':
       return normalized.startsWith('/grillflow/caixa') ||
+          normalized.startsWith('/grillflow/balcao') ||
+          normalized.startsWith('/grillflow/comanda-rapida') ||
           normalized.startsWith('/grillflow/mesas') ||
           normalized.startsWith('/settings/profile') ||
           normalized == '/change-password';
@@ -71,6 +73,11 @@ bool canAccessGrillModule(String? role, String route) {
   if (isGrillAdminRole(role)) return true;
   if (role == 'grill_garcom') {
     return route.startsWith('/grillflow/mesas');
+  }
+  if (role == 'grill_caixa') {
+    return route.startsWith('/grillflow/caixa') ||
+        route.startsWith('/grillflow/balcao') ||
+        route.startsWith('/grillflow/mesas');
   }
   return true;
 }

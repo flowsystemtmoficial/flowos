@@ -22,6 +22,7 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
     private readonly PrinterSettingsService _printerSettings;
     private readonly PrintService _print;
     private readonly OrgSettingsService _orgSettings;
+    private readonly BrandingService _branding;
 
     public ObservableCollection<Customer> Customers { get; } = new();
     public ObservableCollection<PaymentMethod> PaymentMethods { get; } = new();
@@ -64,13 +65,15 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         IDialogService dialogs,
         OrgSettingsService orgSettings,
         PrinterSettingsService printerSettings,
-        PrintService print)
+        PrintService print,
+        BrandingService branding)
     {
         _api = api;
         _dialogs = dialogs;
         _orgSettings = orgSettings;
         _printerSettings = printerSettings;
         _print = print;
+        _branding = branding;
     }
 
     [RelayCommand]
@@ -254,6 +257,24 @@ public sealed partial class RetaguardaViewModel : ViewModelBase
         {
             ErrorMessage = ex.Message;
         }
+    }
+
+    [RelayCommand]
+    private void PreviewConsumptionReceipt()
+    {
+        var store = string.IsNullOrWhiteSpace(_branding.AppName) ? "GrillFlow" : _branding.AppName;
+        var receipt = PrintService.SampleConsumptionReceipt(store);
+        _dialogs.ShowReceiptPreview(
+            "Fechamento de mesa",
+            ConsumptionReceiptFormatter.BuildLines(receipt));
+    }
+
+    [RelayCommand]
+    private void PreviewKitchenTicket()
+    {
+        _dialogs.ShowReceiptPreview(
+            "Ticket de cozinha",
+            PrintService.SampleKitchenTicket());
     }
 
     [RelayCommand]

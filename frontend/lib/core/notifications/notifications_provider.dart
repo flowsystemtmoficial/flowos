@@ -99,9 +99,11 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
       final config = ref.read(appConfigProvider);
 
       if (config.flavor == Flavor.tracker) {
+        final List<AppNotification> list = [];
+
         final rawAlerts = await convex.query('gt_alerts:list', {});
         if (rawAlerts != null && rawAlerts is List) {
-          final List<AppNotification> list = rawAlerts.map((t) {
+          for (final t in rawAlerts) {
             final alertId = t['_id'] as String?;
             final alertType = t['alertType'] as String? ?? 'info';
             final message = t['message'] as String? ?? 'Alerta recebido';
@@ -129,17 +131,50 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
               title = 'Possível Reboque 🚜';
             }
 
-            return AppNotification(
+            list.add(AppNotification(
               id: alertId,
               title: title,
               message: message,
               creationTime: createdAt,
               status: acknowledged ? 'read' : 'unread',
-            );
-          }).toList();
-
-          state = list;
+            ));
+          }
         }
+
+        try {
+          final rawBilling = await convex.query('gt_notifications:list', {});
+          if (rawBilling != null && rawBilling is List) {
+            for (final n in rawBilling) {
+              final id = (n['_id'] ?? n['id']) as String?;
+              final title = n['title'] as String? ?? 'Mensalidade';
+              final message = n['message'] as String? ?? '';
+              final status = n['status'] as String? ?? 'unread';
+              final createdRaw = n['createdAt'] ?? n['_creationTime'];
+              int creationTime;
+              if (createdRaw is int) {
+                creationTime = createdRaw;
+              } else if (createdRaw is String) {
+                creationTime = DateTime.tryParse(createdRaw)?.millisecondsSinceEpoch
+                    ?? DateTime.now().millisecondsSinceEpoch;
+              } else {
+                creationTime = DateTime.now().millisecondsSinceEpoch;
+              }
+
+              list.add(AppNotification(
+                id: id == null ? null : 'billing:$id',
+                title: title,
+                message: message,
+                creationTime: creationTime,
+                status: status == 'read' ? 'read' : 'unread',
+              ));
+            }
+          }
+        } catch (e) {
+          print('[NotificationsNotifier] Erro ao carregar notificações de cobrança: $e');
+        }
+
+        list.sort((a, b) => b.creationTime.compareTo(a.creationTime));
+        state = list;
       }
     } catch (e) {
       print('[NotificationsNotifier] Erro ao carregar notificações do servidor: $e');
@@ -162,7 +197,13 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
       if (target.id != null) {
         try {
           final convex = ref.read(convexClientProvider);
-          await convex.mutation('gt_alerts:acknowledge', {'id': target.id});
+          if (target.id!.startsWith('billing:')) {
+            await convex.mutation('gt_notifications:acknowledge', {
+              'id': target.id!.substring('billing:'.length),
+            });
+          } else {
+            await convex.mutation('gt_alerts:acknowledge', {'id': target.id});
+          }
         } catch (e) {
           print('[NotificationsNotifier] Erro ao marcar alerta como lido no servidor: $e');
         }
@@ -178,7 +219,10 @@ class NotificationsNotifier extends Notifier<List<AppNotification>> {
     if (config.flavor == Flavor.tracker) {
       try {
         final convex = ref.read(convexClientProvider);
-        await convex.mutation('gt_alerts:acknowledgeAll', {});
+        await Future.wait([
+          convex.mutation('gt_alerts:acknowledgeAll', {}),
+          convex.mutation('gt_notifications:acknowledgeAll', {}),
+        ]);
       } catch (e) {
         print('[NotificationsNotifier] Erro ao marcar todos os alertas como lidos no servidor: $e');
       }

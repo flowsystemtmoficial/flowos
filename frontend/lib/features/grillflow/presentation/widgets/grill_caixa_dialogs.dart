@@ -8,6 +8,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/glass_container.dart';
 import '../../../../grillflow/core/config/client_config.dart' as grill_config;
 import '../providers/grill_caixa_provider.dart';
+import '../providers/grill_pdv_provider.dart';
+import '../../data/models/mesa_model.dart';
 
 String resolveGrillCaixaOperatorName(WidgetRef ref) {
   final user = ref.read(currentUserProvider);
@@ -125,6 +127,24 @@ Future<void> handleGrillFecharCaixa(
   );
 
   if (confirmed != true) return;
+
+  final mesas = ref.read(grillPdvProvider).valueOrNull?.mesas ?? const [];
+  final openTables = mesas
+      .where((m) =>
+          m.status == StatusMesa.ocupada || m.status == StatusMesa.fechando)
+      .length;
+  if (openTables > 0) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Há $openTables mesa(s) aberta(s). Finalize ou cancele antes de fechar o caixa.',
+          ),
+        ),
+      );
+    }
+    return;
+  }
 
   onLoadingChanged?.call();
   try {
