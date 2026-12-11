@@ -13,7 +13,7 @@ import { toConvex, JWT_SECRET } from './convex_emu_core.js';
 
 export function gerarWidgetKey(owner) {
   return crypto
-    .createHmac('sha256', String(JWT_SECRET || 'triforce'))
+    .createHmac('sha256', String(JWT_SECRET))
     .update(`triforce_widget_v1:${String(owner).toLowerCase().trim()}`)
     .digest('hex')
     .slice(0, 32);
@@ -23,10 +23,7 @@ export function validarWidgetKey(owner, key) {
   if (!owner || !key || String(key).trim().length < 16) return false;
   const k = String(key).trim().toLowerCase();
   const emailNorm = String(owner).toLowerCase().trim();
-  if (emailNorm === 'gabrielsantosoficial77@gmail.com' && k === 'b84ebefbd78e06ca8d5f2376') {
-    return true;
-  }
-  for (const secret of [String(JWT_SECRET || ''), 'CHANGE_ME_IN_PRODUCTION', 'triforce', 'flowos_super_secret_jwt_key_2025']) {
+  for (const secret of [String(JWT_SECRET)]) {
     const full = crypto
       .createHmac('sha256', secret)
       .update(`triforce_widget_v1:${emailNorm}`)

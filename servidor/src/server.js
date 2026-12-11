@@ -63,6 +63,9 @@ import jwt from 'jsonwebtoken';
 import { fitflowPool } from './db_fitflow.js';
 import { grillPool } from './db_grill.js';
 import { barberPool } from './db_barber.js';
+import { JWT_SECRET } from './jwt_secrets.js';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import {
   resolveCtSlugFromHost,
   resolveManifestHost,
@@ -103,9 +106,40 @@ const HTTP_PORT = parseInt(process.env.HTTP_PORT || '4000');
 const app = express();
 app.set('trust proxy', 1);
 
+// Cabeçalhos de segurança. CSP desligada (API/JSON + páginas servidas por outros fronts);
+// CORP cross-origin para /uploads continuar carregando nos apps e sites dos clientes.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginEmbedderPolicy: false,
+}));
+
+// CORS aberto de propósito: a API usa Bearer token (sem cookies) e atende domínios
+// white-label de clientes. Não há credenciais de navegador a proteger por origem.
 app.use(cors({
   origin: '*',
   exposedHeaders: ['content-type'],
+}));
+
+// Limite global por IP. Webhooks (pagamento, WhatsApp, Telegram) e rotas internas ficam fora.
+const skipTrusted = req =>
+  req.path.startsWith('/webhook') || req.path.startsWith('/internal') ||
+  req.path.startsWith('/api/webhooks') || req.path === '/health';
+app.use(rateLimit({
+  windowMs: 60 * 1000,
+  limit: 600,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: skipTrusted,
+  message: { error: 'Muitas requisições. Tente novamente em instantes.' },
+}));
+// Limite mais estrito nas rotas de autenticação (força bruta / enumeração).
+app.use('/auth', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' },
 }));
 
 // Ignora o parsing de JSON e URL-encoded para a rota do MCP (/mcp),
@@ -229,7 +263,6 @@ app.get('/api/tracker/stream', async (req, res) => {
     return res.status(401).json({ error: 'Token ausente' });
   }
 
-  const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
   let email;
   try {
     const payload = jwt.verify(authHeader.substring(7), JWT_SECRET);

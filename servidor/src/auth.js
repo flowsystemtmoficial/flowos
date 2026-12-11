@@ -23,6 +23,7 @@ import { isValidEmail } from './lib/email_validator.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { JWT_SECRET, JWT_REFRESH_SECRET } from './jwt_secrets.js';
 
 // Configuração do Multer para upload de mídias de marca (logo e login_video)
 const storage = multer.diskStorage({
@@ -46,8 +47,7 @@ const upload = multer({
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'CHANGE_ME_REFRESH_IN_PRODUCTION';
+// JWT_SECRET / JWT_REFRESH_SECRET: ver jwt_secrets.js (sem fallback previsível).
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 const REFRESH_EXPIRES_IN = '30d';
 const BCRYPT_ROUNDS = 12;

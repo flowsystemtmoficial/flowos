@@ -6,7 +6,8 @@ import jwt from 'jsonwebtoken';
 import util from 'util';
 
 export const execPromise = util.promisify(exec);
-export const JWT_SECRET = process.env.JWT_SECRET || 'CHANGE_ME_IN_PRODUCTION';
+export { JWT_SECRET } from '../jwt_secrets.js';
+import { JWT_SECRET } from '../jwt_secrets.js';
 
 // Helper to convert DB objects to Convex-compatible format
 // Helper to resolve base URL with correct HTTP/HTTPS protocol.

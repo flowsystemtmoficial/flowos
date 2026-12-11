@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import express from 'express';
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { requireOwner, httpError } from './alinhamento_routes.js';
+import { JWT_SECRET } from '../jwt_secrets.js';
 
 const q = (sql, params) => alinhamentoPool.query(sql, params).then((r) => r.rows);
 
@@ -46,7 +47,7 @@ const redirectUriFor = (req) => {
   return `${proto}://${host}/api/spotify/callback`;
 };
 
-const stateSecret = () => process.env.JWT_SECRET || process.env.SPOTIFY_CLIENT_SECRET || 'triforce-spotify-state-secret';
+const stateSecret = () => JWT_SECRET;
 
 function signState(owner) {
   const payload = Buffer.from(JSON.stringify({ owner, ts: Date.now() })).toString('base64url');
