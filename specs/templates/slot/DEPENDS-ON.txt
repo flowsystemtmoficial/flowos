@@ -1,0 +1,3 @@
+# Dependências de outros slots (deixe vazio ou '-' se for independente na Wave 1)
+# Exemplo:
+# slot-01-core

@@ -1,0 +1,70 @@
+# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+
+# compiled output
+dist
+tmp
+out-tsc
+*.tsbuildinfo
+.expo
+.expo-shared
+
+# dependencies
+node_modules
+
+# IDEs and editors
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# IDE - VSCode
+.vscode/*
+!.vscode/extensions.json
+
+# misc
+/.sass-cache
+/connect.lock
+/coverage
+/libpeerconnection.log
+npm-debug.log
+yarn-error.log
+testem.log
+/typings
+
+# System Files
+.DS_Store
+Thumbs.db
+
+.cursor/rules/nx-rules.mdc
+.github/instructions/nx.instructions.md
+
+# Replit
+.cache/
+.local/
+
+.env
+.env.local
+.env.*.local
+!.env.example
+backups/
+
+# Convex (gerado)
+# convex/_generated/
+# convex\\_generated/
+
+# Arquivos gerados em build (scripts/write-convex-site.mjs)
+convex-site-generated.ts
+convex-site-generated.js
+
+# Vite / tooling caches
+.vite/
+*.log
+.vercel
+
+# Dados locais / one-off (não versionar)
+CONTROLE.xlsx
+tmp-template.pdf
+scripts/test-admin-login.json

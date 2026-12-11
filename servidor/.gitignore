@@ -1,0 +1,7 @@
+node_modules/
+.npm-cache/
+.env
+*.log
+public/uploads/
+scratch/
+serviceAccountKey.json

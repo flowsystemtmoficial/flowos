@@ -1,0 +1,57 @@
+{
+  "updatedAt": "2026-09-07T06:04:20.907Z",
+  "apps": [
+    {
+      "id": "ctjhowntopteam",
+      "slug": "ctjhowntopteam",
+      "name": "JOHNTOPTEAM",
+      "file": "https://api.fgaos.com.br/downloads/apks/ctjhowntopteam.apk",
+      "versionName": "1.0.5",
+      "buildNumber": "6",
+      "abi": null,
+      "sizeBytes": 92510937,
+      "featured": true,
+      "logo": "https://api.fgaos.com.br/downloads/icons/ctjhowntopteam.png",
+      "updatedAt": "2026-09-06T23:50:49.850Z"
+    },
+    {
+      "id": "ctfenix",
+      "slug": "ctfenix",
+      "name": "",
+      "file": "https://api.fgaos.com.br/downloads/apks/ctfenix.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 97211993,
+      "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/ctfenix.png",
+      "updatedAt": "2026-09-07T06:04:20.855Z"
+    },
+    {
+      "id": "braga",
+      "slug": "braga",
+      "name": "",
+      "file": "https://api.fgaos.com.br/downloads/apks/braga.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 47999929,
+      "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/braga.png",
+      "updatedAt": "2026-09-07T04:42:49.221Z"
+    },
+    {
+      "id": "lobomauteam",
+      "slug": "lobomauteam",
+      "name": "lobomauteam",
+      "file": "https://api.fgaos.com.br/downloads/apks/lobomauteam.apk",
+      "versionName": "1.0.0",
+      "buildNumber": "1",
+      "abi": null,
+      "sizeBytes": 157866244,
+      "featured": false,
+      "logo": "https://api.fgaos.com.br/downloads/icons/lobomauteam.png",
+      "updatedAt": "2026-08-29T20:19:57.055Z"
+    }
+  ]
+}

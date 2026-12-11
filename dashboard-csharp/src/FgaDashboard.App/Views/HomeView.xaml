@@ -1,0 +1,136 @@
+<UserControl x:Class="FgaDashboard.App.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:FgaDashboard.App.ViewModels"
+             xmlns:views="clr-namespace:FgaDashboard.App.Views">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ProductCard" DataType="{x:Type vm:ModuleListItemVm}">
+            <Button Width="300" Margin="0,0,16,16" Padding="0" Style="{StaticResource ProductCardButton}"
+                    Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                    CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Label}">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="4" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Border Background="{Binding Accent}" CornerRadius="2" Margin="0,20,0,20" />
+                    <StackPanel Grid.Column="1" Margin="20,18,20,18">
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock Text="{Binding Icon}" FontSize="24" />
+                            <Border HorizontalAlignment="Right" Background="#193EBD99" CornerRadius="5" Padding="8,4"
+                                    Visibility="{Binding HasRunningJob, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Em execução" Foreground="{StaticResource Accent2Brush}" FontSize="11" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding Label}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="17" />
+                        <TextBlock Text="{Binding Description}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Height="36" Margin="0,6,0,10" />
+                        <Grid>
+                            <TextBlock Text="Abrir produto  →" Foreground="{Binding Accent}" FontSize="12" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Visibility="{Binding LastStatusLabel, Converter={StaticResource NullToVis}}">
+                                <Ellipse Width="6" Height="6" Fill="{Binding LastStatusDot, Converter={StaticResource StatusDotBrush}}" Margin="0,0,5,0" />
+                                <TextBlock Text="{Binding LastStatusLabel}" Foreground="{StaticResource MutedBrush}" FontSize="10.5" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28,24,40">
+        <StackPanel HorizontalAlignment="Stretch">
+            <Grid Margin="0,0,0,28">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Seu centro de operação" FontFamily="Bahnschrift" FontSize="32" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="Execute os produtos e acompanhe o que está publicado para seus usuários."
+                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,8,24,0" />
+                    <Button Content="Ver versões publicadas ↓" Style="{StaticResource LinkButton}" Foreground="{StaticResource AccentBrush}"
+                            Margin="0,12,0,0" Click="ViewDownloads_Click" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Style="{StaticResource ActionButton}" Command="{Binding CheckVpsStatusCommand}"
+                            Padding="14,9" Margin="0,0,10,0" ToolTip="Clique para checar novamente a saúde da API na VPS">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{Binding VpsStatusDot, Converter={StaticResource StatusDotBrush}}" Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding VpsStatusText}" Foreground="{StaticResource TextBrush}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                    <Border VerticalAlignment="Top" Style="{StaticResource CardBorder}" Padding="16,10" Margin="0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource Accent2Brush}" Margin="0,0,8,0" />
+                            <TextBlock Foreground="{StaticResource TextBrush}" FontSize="12">
+                                <Run Text="{Binding RunningCount, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" em execução" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+            <Grid Margin="0,0,16,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="260" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Produtos" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0" />
+                <Border Grid.Column="1" Style="{StaticResource CardBorder}" Padding="10,6" Margin="0">
+                    <Grid>
+                        <TextBox Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
+                                 CaretBrush="{StaticResource AccentBrush}" FontSize="12" VerticalContentAlignment="Center" />
+                        <TextBlock Text="Buscar produto ou ferramenta..." IsHitTestVisible="False"
+                                   Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SearchQuery}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Modules}" ItemTemplate="{StaticResource ProductCard}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <views:PublishedAppsView x:Name="DownloadsPanel" DataContext="{Binding Downloads}" Margin="0,12,16,24" />
+            <Border Padding="20" Margin="0,0,16,24">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource CardBorder}">
+                        <Style.Triggers><DataTrigger Binding="{Binding Recentes.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="Atividade recente" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl x:Name="RecentesItemsControl" ItemsSource="{Binding Recentes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:HistoryItemVm}">
+                                <Button Style="{StaticResource ActivityButton}"
+                                        Command="{Binding DataContext.OpenRecenteCommand, ElementName=RecentesItemsControl}" CommandParameter="{Binding}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" HorizontalAlignment="Left" Fill="{Binding Entry.Status, Converter={StaticResource JobStatusDotBrush}}" />
+                                        <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                                            <TextBlock Text="{Binding Icon}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="12" />
+                                            <TextBlock Text="{Binding ActionLabelComDevice}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding StatusLabel}" Foreground="{StaticResource TextBrush}" FontSize="11" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding TimeAgo}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Ambiente e ferramentas" Style="{StaticResource SectionTitle}" />
+            <ItemsControl ItemsSource="{Binding Tools}" ItemTemplate="{StaticResource ProductCard}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <TextBlock Text="Backend em produção: as publicações são feitas pelo fluxo automático do projeto."
+                       Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,16,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

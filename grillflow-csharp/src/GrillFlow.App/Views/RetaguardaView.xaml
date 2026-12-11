@@ -1,0 +1,117 @@
+<UserControl x:Class="GrillFlow.App.Views.RetaguardaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer Margin="8">
+    <StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <TextBlock Text="Retaguarda" FontSize="22" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center" />
+      </StackPanel>
+      <Border Style="{StaticResource GlassCard}">
+        <StackPanel>
+          <TextBlock Text="SALÃO — NÚMEROS DAS MESAS" FontSize="11" FontWeight="Bold"
+                     Foreground="{StaticResource AccentAmberBrush}" Margin="0,0,0,8" />
+          <TextBlock Text="Cada mesa tem o número que você definir (não precisa ser 1, 2, 3…)."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,8" />
+
+          <ItemsControl ItemsSource="{Binding TableLayout}" Margin="0,0,0,10">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="#221A1B22" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
+                  <DockPanel LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center"
+                               FontSize="18" FontWeight="Bold" Margin="0,0,12,0">
+                      <Run Text="Mesa " /><Run Text="{Binding Number}" />
+                    </TextBlock>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button Content="Alterar nº" Style="{StaticResource GhostButton}"
+                              Padding="10,6" Margin="0,0,6,0"
+                              Command="{Binding DataContext.EditTableNumberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                      <Button Content="Remover" Style="{StaticResource GhostButton}"
+                              Padding="10,6"
+                              Command="{Binding DataContext.RemoveTableNumberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="Adicionar mesa" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+            <TextBox Text="{Binding NewTableNumberText, UpdateSourceTrigger=PropertyChanged}"
+                     Width="100" Height="36" Margin="0,0,8,0"
+                     VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                     FontSize="16" FontWeight="Bold" />
+            <Button Content="+ Adicionar" Style="{StaticResource GhostButton}"
+                    Command="{Binding AddTableNumberCommand}" Padding="12,8" />
+          </StackPanel>
+
+          <CheckBox Content="Delivery habilitado" IsChecked="{Binding DeliveryEnabled}" Foreground="White" Margin="0,0,0,12" />
+          <TextBlock Text="Taxa de serviço (%)" FontWeight="SemiBold" />
+          <TextBox Text="{Binding ServiceFeePercent, UpdateSourceTrigger=PropertyChanged}"
+                   Width="100" HorizontalAlignment="Left" Margin="0,4,0,8" />
+          <CheckBox Content="Taxa habilitada" IsChecked="{Binding ServiceFeeEnabled}" Foreground="White" Margin="0,0,0,8" />
+          <Button Content="Salvar layout e config" Style="{StaticResource PrimaryButton}"
+                  Command="{Binding SaveConfigCommand}" HorizontalAlignment="Left" />
+          <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource AccentAmberBrush}"
+                     Margin="0,8,0,0" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource GlassCard}">
+        <StackPanel>
+          <TextBlock Text="Impressora de cozinha" FontWeight="SemiBold" Margin="0,0,0,8" />
+          <TextBlock Text="Modo" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+          <ComboBox ItemsSource="{Binding PrinterModes}" SelectedItem="{Binding PrinterMode}"
+                    Width="160" HorizontalAlignment="Left" Margin="0,4,0,8" />
+          <TextBlock Text="Impressora Windows (opcional)" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBox Text="{Binding WindowsPrinterName}" Width="260" HorizontalAlignment="Left" Margin="0,4,0,8" />
+          <TextBlock Text="ESC/POS TCP host" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+            <TextBox Text="{Binding TcpHost}" Width="160" Margin="0,0,8,0" />
+            <TextBox Text="{Binding TcpPort}" Width="80" />
+          </StackPanel>
+          <CheckBox Content="Imprimir comanda automática ao lançar item neste computador"
+                    IsChecked="{Binding AutoPrintKitchen}" Foreground="White" Margin="0,0,0,8" />
+          <TextBlock Text="O app do garçom imprime nesta máquina enquanto o GrillFlow desktop estiver aberto e logado."
+                     FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                     TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel Margin="0,0,0,4">
+            <Button Content="Testar impressão" Style="{StaticResource GhostButton}"
+                    Command="{Binding TestPrintCommand}" Padding="12,8" Margin="0,0,8,8" />
+            <Button Content="Prévia — Fechamento" Style="{StaticResource GhostButton}"
+                    Command="{Binding PreviewConsumptionReceiptCommand}" Padding="12,8" Margin="0,0,8,8" />
+            <Button Content="Prévia — Cozinha" Style="{StaticResource GhostButton}"
+                    Command="{Binding PreviewKitchenTicketCommand}" Padding="12,8" Margin="0,0,0,8" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <StackPanel Orientation="Horizontal">
+        <Button Content="+ Cliente" Style="{StaticResource GhostButton}" Command="{Binding AddCustomerCommand}" />
+        <Button Content="+ Pagamento" Style="{StaticResource GhostButton}" Command="{Binding AddPaymentMethodCommand}" />
+        <Button Content="+ Setor" Style="{StaticResource GhostButton}" Command="{Binding AddSectorCommand}" />
+      </StackPanel>
+      <TextBlock Text="Clientes" FontWeight="SemiBold" Margin="8,12,8,4" />
+      <DataGrid ItemsSource="{Binding Customers}" Height="140">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Nome" Binding="{Binding Name}" Width="*" />
+          <DataGridTextColumn Header="Telefone" Binding="{Binding Phone}" Width="140" />
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Pagamentos" FontWeight="SemiBold" Margin="8,12,8,4" />
+      <DataGrid ItemsSource="{Binding PaymentMethods}" Height="100">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Nome" Binding="{Binding Name}" Width="*" />
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="Setores" FontWeight="SemiBold" Margin="8,12,8,4" />
+      <DataGrid ItemsSource="{Binding Sectors}" Height="100">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Nome" Binding="{Binding Name}" Width="*" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,39 @@
+name: Deploy Pagina to Vercel
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pagina/**'
+      - '.github/workflows/deploy-pagina-vercel.yml'
+
+jobs:
+  deploy:
+    name: Build & Deploy to Vercel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          # Instala o Vercel CLI
+          npm install -g vercel
+          
+          cd pagina
+          
+          # Cria a pasta de configuração .vercel e o project.json para o Vercel CLI
+          mkdir -p .vercel
+          echo '{"projectId":"prj_F5Gs2PTbccXrg4HYRs6P021izmed","orgId":"team_SZO3A6xJmtO9q2QCTS1KNODa"}' > .vercel/project.json
+          
+          # Executa o deploy em produção sem interação
+          vercel --prod --token "$VERCEL_TOKEN" --yes

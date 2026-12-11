@@ -1,0 +1,5 @@
+# Território autorizado para slot-02-sentinela-users
+frontend/lib/features/alinhamento/presentation/triforce_sentinela_users_screen.dart
+frontend/lib/features/alinhamento/presentation/triforce_sentinela_user_detail_screen.dart
+frontend/lib/features/alinhamento/presentation/aln_page_widgets.dart
+frontend/lib/core/router/router.dart

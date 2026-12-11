@@ -1,0 +1,1 @@
+frontend/lib/features/alinhamento/data/business_market.dart

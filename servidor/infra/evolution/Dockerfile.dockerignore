@@ -1,0 +1,8 @@
+**
+!infra/
+!infra/evolution/
+!infra/evolution/patch-pairing.mjs
+!infra/evolution/baileys-rc14.patch
+!infra/evolution/patch-list.mjs
+!infra/evolution/patch-interactive.mjs
+!infra/evolution/patch-button-heading.mjs

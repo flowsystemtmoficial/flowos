@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE properties SYSTEM "http://java.sun.com/dtd/properties.dtd">
+
+<!--
+  ============================================================
+  traccar.xml — Configuração do Traccar para SentinelaGPS
+  FlowOS — Motor de Captura GPS (substitui server.js TCP)
+  Formato: java.util.Properties XML (exigido pelo Traccar v6)
+  ============================================================
+-->
+
+<properties>
+
+  <!-- ── Banco de dados interno do Traccar (H2 embutido) ──────────────────────
+       Usado apenas para registrar devices (IMEI) e sessões TCP.
+       NÃO toca no db_guardian — isso é responsabilidade do Node.js.
+  -->
+  <entry key="database.driver">org.h2.Driver</entry>
+  <entry key="database.url">jdbc:h2:/opt/traccar/data/database</entry>
+  <entry key="database.user">sa</entry>
+  <entry key="database.password"></entry>
+
+  <!-- ── Protocolo GT06 / J16 ─────────────────────────────────────────────────
+       Porta TCP 5000 — mesma porta que o server.js usava.
+       O Traccar decodifica todos os pacotes 0x78 0x78 automaticamente.
+  -->
+  <entry key="gt06.port">5000</entry>
+
+  <!-- ── Webhook de Posições (Forwarding) ──────────────────────────────────────────
+       O Traccar dispara um POST JSON para o Node.js a cada posição recebida.
+       host.docker.internal resolve para o host da VPS dentro do container.
+  -->
+  <entry key="forward.enable">true</entry>
+  <entry key="forward.url">http://host.docker.internal:4000/internal/traccar-webhook</entry>
+  <entry key="forward.type">json</entry>
+
+  <!-- ── Webhook de Eventos (Event Forwarding) ───────────────────────────────
+       Dispara notificações de dispositivo online/offline, status de bateria, etc.
+  -->
+  <entry key="event.forward.enable">true</entry>
+  <entry key="event.forward.url">http://host.docker.internal:4000/internal/traccar-webhook</entry>
+  <entry key="event.forward.type">json</entry>
+
+  <!-- ── Usuário administrador padrão ────────────────────────────────────────
+       Criado automaticamente na primeira inicialização.
+       MUDE a senha após o primeiro deploy!
+  -->
+  <entry key="database.forceGlobalAttributes">false</entry>
+
+  <!-- ── API HTTP interna do Traccar ──────────────────────────────────────────
+       Porta 8082 — usada pelo Node.js para enviar comandos remotos.
+       NÃO exposta publicamente (docker-compose.yml já restringe ao 127.0.0.1).
+  -->
+  <entry key="web.port">8082</entry>
+  <entry key="web.enable">true</entry>
+
+  <!-- ── Segurança ─────────────────────────────────────────────────────────────
+       Permite requisições da API interna do Node.js (localhost/Docker).
+  -->
+  <entry key="web.origin">*</entry>
+
+  <!-- ── Filtro de dados inválidos ────────────────────────────────────────────
+       Rejeita posições com coordenadas zero (0,0), sinais de satélite inválidos
+       ou velocidades impossíveis (mais de 250 km/h).
+  -->
+  <entry key="filter.enable">true</entry>
+  <entry key="filter.invalid">true</entry>
+  <entry key="filter.zero">true</entry>
+  <entry key="filter.maxSpeed">250</entry>
+
+  <!-- ── Timeout e Inatividade ────────────────────────────────────────────────
+       Considera offline o dispositivo TCP se não enviar dados por 3 minutos (180s)
+  -->
+  <entry key="status.timeout">180</entry>
+
+</properties>

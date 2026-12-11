@@ -1,0 +1,11 @@
+{
+  "org_slug":        "fitflow",
+  "app_name":        "FitFlow",
+  "package_id":      "com.fightflow.fightflow_app",
+  "primary_color":   "FF6D00",
+  "secondary_color": "FF8C00",
+  "server_url":      "https://api.fitflow.com.br",
+  "version_name":    "1.0.1",
+  "version_code":    "25",
+  "description":     "App padrão FitFlow — configuração de referência"
+}

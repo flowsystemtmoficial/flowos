@@ -1,0 +1,8 @@
+{
+  "admin": { "entrypoint": "lib/main_admin.dart", "title": "FGA OS Admin", "logo": "assets/logos/FGA OS/Logo_slogan(branco).png", "projectId": "prj_oT8kX32jRoTnNtsApAvMa1M0SFmi" },
+  "barberflow": { "entrypoint": "lib/main_barber.dart", "title": "Agenda OS", "logo": "assets/logos/agendaos/logo-agendaos.png", "projectId": "prj_bZVWudIfyAUSvKiUcZa6sjMjS39e" },
+  "fitflow": { "entrypoint": "lib/main_fitflow.dart", "title": "FitFlow", "logo": "assets/images/logo-atualizada.png", "projectId": "prj_2x82NYXQ31mrbPjfkvp1PIrABLBM", "filterAssets": true },
+  "grillflow": { "entrypoint": "lib/main_grillflow.dart", "title": "GrillFlow", "logo": "assets/logos/grillflow/grillflow.png", "projectId": "prj_7sPCDLZIhAgWcssIyrE5hWLRGGJY" },
+  "tracker": { "entrypoint": "lib/main_tracker.dart", "title": "Sentinela GPS", "logo": "assets/logos/sentinelagps/icon_tracker_final.png", "projectId": "prj_lLl9AWWBlIgw6Jvtt0wQHS22Mlcw" },
+  "triforce": { "entrypoint": "lib/main_alinhamento.dart", "title": "Triforce", "logo": "assets/logos/FGA OS/Logo_slogan(branco).png", "projectId": "prj_mi2KJgfiAcuhmnWMVcqQAM9lb8vg", "prebuilt": true }
+}

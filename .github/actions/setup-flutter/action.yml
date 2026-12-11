@@ -1,0 +1,13 @@
+name: Setup FlowOS Flutter
+description: Install the Flutter SDK pinned by the repository
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: echo "flutter=$(tr -d '\r\n' < frontend/.flutter-version)" >> "$GITHUB_OUTPUT"
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ steps.version.outputs.flutter }}
+        channel: stable
+        cache: true

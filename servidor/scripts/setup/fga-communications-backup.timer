@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup diário da recepção digital FGA OS
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Sao_Paulo
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

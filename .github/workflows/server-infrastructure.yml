@@ -1,0 +1,63 @@
+name: Server infrastructure (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Infrastructure operation to apply
+        required: true
+        type: choice
+        options: [communications, traccar, nginx]
+permissions:
+  contents: read
+concurrency:
+  group: backend-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_IP }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+      - name: Apply selected component only
+        env:
+          VPS_HOST: ${{ secrets.VPS_IP }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" "bash -s -- '$COMPONENT'" <<'REMOTE'
+          set -euo pipefail
+          cd /root/servidor_tcp
+          case "$1" in
+            communications)
+              node --input-type=module -e "import 'dotenv/config'; if(!process.env.COMMUNICATIONS_DATABASE_URL) process.exit(1)"
+              docker compose -f docker-compose.communications.yml up -d --wait
+              npm run communications:migrate
+              pm2 startOrRestart infrastructure-data-worker.config.cjs
+              pm2 startOrRestart communications-worker.config.cjs
+              pm2 save
+              if test -f .communications-backup.env; then
+                command -v restic >/dev/null
+                install -m 644 scripts/setup/fga-communications-backup.service /etc/systemd/system/
+                install -m 644 scripts/setup/fga-communications-backup.timer /etc/systemd/system/
+                systemctl daemon-reload
+                systemctl enable --now fga-communications-backup.timer
+              fi
+              ;;
+            traccar) docker compose restart traccar ;;
+            nginx)
+              sed -i 's/client_max_body_size [0-9]\+m;/client_max_body_size 350m;/' /etc/nginx/sites-enabled/fgaos-api
+              nginx -t
+              systemctl reload nginx
+              ;;
+            *) exit 1 ;;
+          esac
+          REMOTE

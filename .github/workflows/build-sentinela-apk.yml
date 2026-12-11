@@ -1,0 +1,108 @@
+name: Build & Publish Sentinela GPS APK (OTA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Slug OTA do app (sentinelagps)'
+        required: true
+        default: 'sentinelagps'
+      versionName:
+        description: 'Version Name (ex: 1.0.2)'
+        required: true
+        default: '1.0.0'
+      versionCode:
+        description: 'Version Code (inteiro crescente)'
+        required: true
+        default: '1'
+      force:
+        description: 'Atualização obrigatória (true/false)'
+        required: false
+        default: 'false'
+      releaseNotes:
+        description: 'Notas da versão (Changelog)'
+        required: false
+        default: ''
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle & Android SDK extras
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('frontend/android/**/*.gradle*', 'frontend/android/gradle/wrapper/gradle-wrapper.properties', 'frontend/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Restore Android keystore (if configured)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_PROPERTIES" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > frontend/android/app/upload-keystore.jks
+            printf '%s\n' "$ANDROID_KEY_PROPERTIES" > frontend/android/key.properties
+          fi
+
+      - name: Flutter pub get
+        working-directory: frontend
+        run: flutter pub get
+
+      - name: Build Sentinela GPS APK
+        working-directory: frontend
+        env:
+          VERSION_NAME: ${{ github.event.inputs.versionName }}
+          VERSION_CODE: ${{ github.event.inputs.versionCode }}
+        run: |
+          sed -i 's/-Xmx4G/-Xmx2560m/g; s/-XX:MaxMetaspaceSize=2G/-XX:MaxMetaspaceSize=768m/g; s/org.gradle.daemon=true/org.gradle.daemon=false/g; s/org.gradle.parallel=true/org.gradle.parallel=false/g' android/gradle.properties
+          echo "org.gradle.workers.max=2" >> android/gradle.properties
+
+          flutter build apk --release \
+            --flavor tracker \
+            -t lib/main_tracker.dart \
+            --target-platform android-arm64 \
+            --build-name="$VERSION_NAME" \
+            --build-number="$VERSION_CODE" \
+            --dart-define=SERVER_URL=https://api.fgaos.com.br
+
+      - name: Upload APK to VPS OTA (/downloads/android)
+        env:
+          APK_UPLOAD_TOKEN: ${{ secrets.APK_UPLOAD_TOKEN }}
+          SLUG: ${{ github.event.inputs.slug }}
+          VERSION_NAME: ${{ github.event.inputs.versionName }}
+          VERSION_CODE: ${{ github.event.inputs.versionCode }}
+          FORCE: ${{ github.event.inputs.force }}
+          RELEASE_NOTES: ${{ github.event.inputs.releaseNotes }}
+        run: |
+          APK_PATH=$(find frontend/build/app/outputs/flutter-apk -name "*tracker*release*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "APK do Sentinela GPS não encontrado!" >&2
+            exit 1
+          fi
+          if [ -z "$APK_UPLOAD_TOKEN" ]; then
+            echo "Secret APK_UPLOAD_TOKEN não configurado no repositório!" >&2
+            exit 1
+          fi
+          curl -fSL -X POST "https://api.fgaos.com.br/admin/downloads/android" \
+            -H "x-apk-upload-token: $APK_UPLOAD_TOKEN" \
+            -H "Authorization: Bearer $APK_UPLOAD_TOKEN" \
+            -F "slug=$SLUG" \
+            -F "versionName=$VERSION_NAME" \
+            -F "versionCode=$VERSION_CODE" \
+            -F "force=$FORCE" \
+            -F "releaseNotes=$RELEASE_NOTES" \
+            -F "file=@$APK_PATH"

@@ -1,0 +1,183 @@
+// ============================================================
+// Schema Prisma — db_barberflow
+// BarberFlow — Sistema de Gestão de Barbearia
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/.prisma/barberflow"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("BARBERFLOW_DATABASE_URL")
+}
+
+// ── Organizações (Barbearias) ─────────────────────────────────────────────────
+model Organization {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique @db.VarChar(100)
+  subdomain        String?  @db.VarChar(100)
+  stripeCustomerId String?  @map("stripe_customer_id") @db.VarChar(100)
+  ecosystem        String?  @default("barber_flow") @db.VarChar(50)
+  businessType     String?  @default("barber") @map("business_type") @db.VarChar(50)
+  appName          String?  @map("app_name") @db.VarChar(100)
+  packageId        String?  @map("package_id") @db.VarChar(100)
+  primaryColor     String?  @map("primary_color") @db.VarChar(7)
+  secondaryColor   String?  @map("secondary_color") @db.VarChar(7)
+  logoUrl          String?  @map("logo_url") @db.VarChar(512)
+  loginVideoUrl    String?  @map("login_video_url") @db.VarChar(512)
+  versionName      String?  @default("1.0.0") @map("version_name") @db.VarChar(20)
+  versionCode      Int?     @default(1) @map("version_code")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  users        User[]
+  members      Member[]
+  categories   Category[]
+  services     Service[]
+  appointments Appointment[]
+  transactions Transaction[]
+
+  @@map("organizations")
+}
+
+// ── Usuários (Admins/Gerentes do Sistema) ─────────────────────────────────────
+model User {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tokenIdentifier     String?  @unique @map("token_identifier") @db.VarChar(512)
+  clerkId             String?  @map("clerk_id") @db.VarChar(100)
+  name                String   @db.VarChar(255)
+  email               String   @unique @db.VarChar(255)
+  username            String?  @unique @db.VarChar(100)
+  needsPasswordChange Boolean  @default(false) @map("needs_password_change")
+  role                UserRole @default(Employee)
+  organizationId      String?  @map("organization_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([tokenIdentifier])
+  @@index([organizationId])
+  @@map("users")
+}
+
+// ── Membros (Barbeiros e Funcionários) ───────────────────────────────────────
+model Member {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  name                String   @db.VarChar(255)
+  email               String?  @db.VarChar(255)
+  phone               String?  @db.VarChar(20)
+  username            String?  @db.VarChar(100)
+  needsPasswordChange Boolean  @default(false) @map("needs_password_change")
+  role                String   @db.VarChar(50)   // barbeiro, atendente, etc.
+  photoUrl            String?  @map("photo_url") @db.Text
+  commissionPercentage Int?     @map("commission_percentage")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([organizationId])
+  @@map("members")
+}
+
+// ── Categorias de Serviço ──────────────────────────────────────────────────────
+model Category {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  name           String @db.VarChar(100)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  services     Service[]
+
+  @@index([organizationId])
+  @@map("categories")
+}
+
+// ── Serviços ──────────────────────────────────────────────────────────────────
+model Service {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  name            String   @db.VarChar(255)
+  description     String?  @db.Text
+  priceCents      Int      @map("price_cents")
+  durationMinutes Int?     @map("duration_minutes")
+  active          Boolean  @default(true)
+  categoryId      String?  @map("category_id") @db.Uuid
+  assignedBarbers String[] @map("assigned_barbers") @db.Uuid  // Array de IDs de membros
+  photoUrl        String?  @map("photo_url") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category     Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([active])
+  @@map("services")
+}
+
+// ── Agendamentos ──────────────────────────────────────────────────────────────
+model Appointment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  customerName   String   @map("customer_name") @db.VarChar(255)
+  service        String   @db.VarChar(255)
+  time           String   @db.VarChar(50)   // "10:30", "14:00", etc.
+  barber         String?  @db.VarChar(255)
+  date           String?  @db.VarChar(100)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("appointments")
+}
+
+// ── Transações Financeiras (Fluxo de Caixa) ──────────────────────────────────
+model Transaction {
+  id             String          @id @default(uuid()) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  title          String          @db.VarChar(255)
+  type           TransactionType
+  amountCents    Int             @map("amount_cents")
+  date           DateTime        @db.Timestamptz
+  memberId       String?         @map("member_id") @db.Uuid
+  category       String?         @db.VarChar(100)
+  referenceMonth String?         @map("reference_month") @db.VarChar(7)  // "2024-01"
+  paymentDate    DateTime?       @map("payment_date") @db.Timestamptz
+  observations   String?         @db.Text
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([type])
+  @@index([date])
+  @@map("transactions")
+}
+
+// ── ENUMs ─────────────────────────────────────────────────────────────────────
+enum UserRole {
+  Admin
+  Manager
+  Employee
+}
+
+enum TransactionType {
+  income
+  expense
+}
+
+// ── Imagens da Biblioteca Global de Serviços ──────────────────────────────────
+model ServiceLibraryImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  url       String   @db.Text
+  name      String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("service_library_images")
+}
+

@@ -1,0 +1,22 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap");
+
+.hub-template-gabrielsantos {
+  --hub-ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --hub-font-serif: "Instrument Serif", Georgia, serif;
+  --hub-font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --hub-accent-amber: #f59e0b;
+
+  font-family: var(--hub-font-sans);
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+.hub-template-gabrielsantos .font-serif {
+  font-family: var(--hub-font-serif);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-template-gabrielsantos {
+    scroll-behavior: auto;
+  }
+}

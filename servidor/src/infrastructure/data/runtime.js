@@ -1,0 +1,15 @@
+import {alinhamentoPool as db} from '../../db_alinhamento.js';
+import {fitflowPool} from '../../db_fitflow.js';
+import {communicationsPool,communicationsConfigured} from '../../communications/database.js';
+import {createDataSchema} from './schema.js';
+import {createFitflowDataSource} from './fitflow-source.js';
+import {createDataConnections} from './connections.js';
+import {createDataService} from './service.js';
+import {createDataSync} from './sync.js';
+import {createBusinessDataProjection} from './business-projection.js';
+export const dataSchemaReady=createDataSchema(db);
+export const dataSources={fitflow:createFitflowDataSource(fitflowPool,communicationsConfigured()?communicationsPool:null)};
+export const dataConnections=createDataConnections(db,dataSources);
+export const dataService=createDataService(db,dataConnections,dataSources);
+export const syncDataPage=createDataSync(db,dataSources);
+export const businessDataProjection=createBusinessDataProjection(db,dataSources,dataSchemaReady);

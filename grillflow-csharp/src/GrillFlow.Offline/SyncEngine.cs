@@ -1,0 +1,600 @@
+using System.Text.Json;
+using GrillFlow.Core.Api;
+using GrillFlow.Core.Config;
+using GrillFlow.Core.Models;
+using GrillFlow.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace GrillFlow.Offline;
+
+public sealed class SyncEngine
+{
+    private readonly LocalDatabase _db;
+    private readonly GrillApiService _api;
+    private readonly string _deviceId;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _cacheLock = new();
+
+    public SyncEngine(LocalDatabase db, GrillApiService api, IOptions<OfflineOptions> options)
+    {
+        _db = db;
+        _api = api;
+        var configured = options.Value.DeviceId;
+        _deviceId = string.IsNullOrWhiteSpace(configured)
+            ? (_db.GetMeta("device_id") ?? Guid.NewGuid().ToString())
+            : configured;
+        _db.SetMeta("device_id", _deviceId);
+    }
+
+    public string DeviceId => _deviceId;
+
+    public event Action<IReadOnlyList<SyncConflict>>? ConflictsChanged;
+    public event Action? QueueChanged;
+    public event Action? SnapshotUpdated;
+
+    public int PendingCount => _db.CountPending();
+    public int FailedCount => _db.CountFailed();
+
+    public void Enqueue(string path, object args)
+    {
+        var json = JsonSerializer.Serialize(args, ConvexClient.CreateJsonOptions());
+        _db.EnqueueMutation(path, json);
+        QueueChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Tenta mutation online; se a rede falhar, enfileira + aplica cache otimista.
+    /// Erros de negócio (ex.: mesa já ocupada) propagam normalmente.
+    /// </summary>
+    public async Task<OfflineMutationResult> ExecuteOrEnqueueAsync(
+        string path,
+        object args,
+        Func<CancellationToken, Task> onlineCall,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            await onlineCall(ct).ConfigureAwait(false);
+            ApplyOptimistic(path, args);
+            return OfflineMutationResult.OnlineOk();
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            Enqueue(path, args);
+            ApplyOptimistic(path, args);
+            return OfflineMutationResult.Queued(
+                "Salvo offline — será enviado quando a rede voltar.");
+        }
+    }
+
+    public async Task<SyncResult> SyncAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var conflicts = new List<SyncConflict>();
+            var pushed = 0;
+            var pending = _db.GetPendingMutations();
+            if (pending.Count > 0)
+            {
+                var mutations = pending.Select(m => new
+                {
+                    clientMutationId = m.ClientMutationId,
+                    path = m.Path,
+                    args = JsonSerializer.Deserialize<JsonElement>(m.ArgsJson),
+                }).ToArray();
+
+                try
+                {
+                    var pushResult = await _api.SyncPushAsync(new
+                    {
+                        deviceId = _deviceId,
+                        mutations,
+                    }, ct).ConfigureAwait(false);
+
+                    var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (pushResult is JsonElement el && el.ValueKind == JsonValueKind.Object)
+                    {
+                        CollectPushFailures(el, "rejected", failedIds, conflicts);
+                        CollectPushFailures(el, "conflicts", failedIds, conflicts);
+                        CollectPushFailures(el, "failures", failedIds, conflicts);
+                    }
+
+                    foreach (var item in pending)
+                    {
+                        if (failedIds.Contains(item.ClientMutationId))
+                        {
+                            var msg = conflicts.FirstOrDefault(c => c.ClientMutationId == item.ClientMutationId)?.Message
+                                      ?? "Falha no sync";
+                            _db.MarkMutation(item.ClientMutationId, "failed", msg);
+                        }
+                        else
+                        {
+                            _db.MarkMutation(item.ClientMutationId, "applied");
+                            pushed++;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Mantém pending para retry — não marca failed em queda total de rede
+                    if (!NetworkErrors.IsTransient(ex))
+                    {
+                        foreach (var item in pending)
+                        {
+                            _db.MarkMutation(item.ClientMutationId, "failed", ex.Message);
+                            conflicts.Add(new SyncConflict
+                            {
+                                ClientMutationId = item.ClientMutationId,
+                                Path = item.Path,
+                                Message = ex.Message,
+                            });
+                        }
+                    }
+                    else
+                    {
+                        conflicts.Add(new SyncConflict
+                        {
+                            ClientMutationId = "",
+                            Path = "grill:sync:push",
+                            Message = "Sem rede — sync adiado.",
+                        });
+                    }
+                }
+            }
+
+            await PullAndCacheAsync(ct).ConfigureAwait(false);
+
+            var failed = _db.GetFailedMutations()
+                .Select(f => new SyncConflict
+                {
+                    ClientMutationId = f.ClientMutationId,
+                    Path = f.Path,
+                    Message = f.CreatedOrError,
+                })
+                .ToList();
+
+            if (failed.Count > 0)
+                conflicts = failed;
+
+            ConflictsChanged?.Invoke(conflicts);
+            QueueChanged?.Invoke();
+            return new SyncResult(pushed, conflicts);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task PullAndCacheAsync(CancellationToken ct = default)
+    {
+        var sinceMeta = _db.GetMeta("last_pull_cursor");
+        object sinceArg = 0;
+        if (!string.IsNullOrWhiteSpace(sinceMeta) &&
+            DateTimeOffset.TryParse(sinceMeta, out var dto))
+        {
+            sinceArg = dto.UtcDateTime.ToString("O");
+        }
+
+        try
+        {
+            var pull = await _api.SyncPullAsync(new
+            {
+                deviceId = _deviceId,
+                since = sinceArg,
+            }, ct).ConfigureAwait(false);
+
+            if (pull == null) return;
+
+            string json;
+            if (pull is JsonElement pel)
+                json = pel.GetRawText();
+            else
+                json = JsonSerializer.Serialize(pull, ConvexClient.CreateJsonOptions());
+
+            _db.SetCache("last_pull", json);
+
+            var snap = SyncPullSnapshot.FromJson(json);
+            if (!string.IsNullOrWhiteSpace(snap?.Cursor))
+                _db.SetMeta("last_pull_cursor", snap!.Cursor!);
+            if (snap?.Version is long v)
+                _db.SetMeta("last_pull_version", v.ToString());
+
+            SnapshotUpdated?.Invoke();
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            // offline — mantém cache anterior
+        }
+    }
+
+    public SyncPullSnapshot? GetSnapshot()
+    {
+        lock (_cacheLock)
+            return SyncPullSnapshot.FromJson(_db.GetCache("last_pull"));
+    }
+
+    public List<GrillTable> GetCachedTables() => GetSnapshot()?.Tables ?? [];
+    public List<GrillOrder> GetCachedOrders() => GetSnapshot()?.Orders ?? [];
+    public List<MenuItem> GetCachedMenu() => GetSnapshot()?.Menu ?? [];
+    public List<Comanda> GetCachedComandas() => GetSnapshot()?.Comandas ?? [];
+    public List<DeliveryOrder> GetCachedDeliveries() => GetSnapshot()?.Delivery ?? [];
+    public CaixaSession? GetCachedCaixa() => GetSnapshot()?.Caixa;
+    public List<Employee> GetCachedEmployees() => GetSnapshot()?.Employees ?? [];
+
+    public async Task<List<GrillTable>> GetTablesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var list = await _api.GetTablesAsync(ct).ConfigureAwait(false);
+            MergeTablesIntoCache(list);
+            return list;
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            return GetCachedTables();
+        }
+    }
+
+    public async Task<List<GrillOrder>> GetActiveOrdersAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var list = await _api.GetActiveOrdersAsync(ct).ConfigureAwait(false);
+            MergeOrdersIntoCache(list);
+            return list;
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            return GetCachedOrders();
+        }
+    }
+
+    public async Task<List<MenuItem>> GetMenuItemsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var list = await _api.GetMenuItemsAsync(null, ct).ConfigureAwait(false);
+            MergeMenuIntoCache(list);
+            return list;
+        }
+        catch (Exception ex) when (NetworkErrors.IsTransient(ex))
+        {
+            return GetCachedMenu();
+        }
+    }
+
+    public void MergeTablesIntoCache(IEnumerable<GrillTable> tables)
+    {
+        lock (_cacheLock)
+        {
+            var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+            snap.Tables = tables.ToList();
+            SaveSnapshotUnlocked(snap);
+        }
+        SnapshotUpdated?.Invoke();
+    }
+
+    public void MergeOrdersIntoCache(IEnumerable<GrillOrder> orders)
+    {
+        lock (_cacheLock)
+        {
+            var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+            snap.Orders = orders.ToList();
+            SaveSnapshotUnlocked(snap);
+        }
+        SnapshotUpdated?.Invoke();
+    }
+
+    public void MergeMenuIntoCache(IEnumerable<MenuItem> menu)
+    {
+        lock (_cacheLock)
+        {
+            var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+            snap.Menu = menu.ToList();
+            SaveSnapshotUnlocked(snap);
+        }
+        SnapshotUpdated?.Invoke();
+    }
+
+    public void ApplyOptimistic(string path, object args)
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(args, ConvexClient.CreateJsonOptions());
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            lock (_cacheLock)
+            {
+                var snap = GetSnapshotUnlocked() ?? new SyncPullSnapshot();
+                switch (path)
+                {
+                    case "grill:openTable":
+                        OptimisticOpenTable(snap, root);
+                        break;
+                    case "grill:setTableWaiter":
+                        OptimisticSetTableWaiter(snap, root);
+                        break;
+                    case "grill:closeTable":
+                        OptimisticCloseTable(snap, root);
+                        break;
+                    case "grill:cancelTable":
+                        OptimisticCloseTable(snap, root);
+                        break;
+                    case "grill:requestBill":
+                        OptimisticRequestBill(snap, root);
+                        break;
+                    case "grill:placeOrder":
+                        OptimisticPlaceOrder(snap, root);
+                        break;
+                    case "grill:removeOrderItem":
+                        OptimisticRemoveOrderItem(snap, root);
+                        break;
+                    case "grill:mergeTables":
+                        OptimisticMerge(snap, root);
+                        break;
+                }
+                SaveSnapshotUnlocked(snap);
+            }
+            SnapshotUpdated?.Invoke();
+        }
+        catch
+        {
+            // cache otimista best-effort
+        }
+    }
+
+    private static void OptimisticOpenTable(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        var waiter = root.TryGetProperty("waiterName", out var wEl) ? wEl.GetString() : null;
+        var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+        if (t == null)
+        {
+            t = new GrillTable { TableNumber = n };
+            snap.Tables.Add(t);
+        }
+        t.Status = "ocupada";
+        if (!string.IsNullOrWhiteSpace(waiter))
+            t.WaiterName = waiter;
+        t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    }
+
+    private static void OptimisticSetTableWaiter(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+        if (t == null) return;
+        t.WaiterName = root.TryGetProperty("waiterName", out var wEl) ? wEl.GetString() : null;
+        if (string.IsNullOrWhiteSpace(t.WaiterName))
+            t.WaiterName = null;
+        t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    }
+
+    private static void OptimisticCloseTable(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+        if (t == null) return;
+        t.Status = "livre";
+        t.CurrentTotal = 0;
+        t.TotalAlias = 0;
+        t.WaiterName = null;
+        t.ItemCount = 0;
+        t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        snap.Orders.RemoveAll(o => o.TableNumber == n);
+    }
+
+    private static void OptimisticRequestBill(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+        if (t == null) return;
+        t.Status = "fechando";
+        t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    }
+
+    private static void OptimisticPlaceOrder(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        if (!root.TryGetProperty("items", out var itemsEl) || itemsEl.ValueKind != JsonValueKind.Array)
+            return;
+
+        decimal add = 0;
+        var lines = new List<object>();
+        foreach (var item in itemsEl.EnumerateArray())
+        {
+            var nome = item.TryGetProperty("nome", out var nomeEl) ? nomeEl.GetString() ?? "Item" : "Item";
+            var qty = 1;
+            if (item.TryGetProperty("quantidade", out var q1) && q1.TryGetInt32(out var qi1)) qty = qi1;
+            else if (item.TryGetProperty("qtd", out var q2) && q2.TryGetInt32(out var qi2)) qty = qi2;
+            var preco = item.TryGetProperty("preco", out var pEl) && pEl.TryGetDecimal(out var pr) ? pr : 0m;
+            add += preco * qty;
+            lines.Add(new
+            {
+                lineId = item.TryGetProperty("lineId", out var lid) ? lid.GetString() : Guid.NewGuid().ToString("N"),
+                nome,
+                quantidade = qty,
+                qtd = qty,
+                preco,
+            });
+        }
+
+        var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+        if (t != null)
+        {
+            t.CurrentTotal += add;
+            t.Status = string.Equals(t.Status, "livre", StringComparison.OrdinalIgnoreCase) ? "ocupada" : t.Status;
+            t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+
+        var order = new GrillOrder
+        {
+            Id = Guid.NewGuid().ToString(),
+            TableNumber = n,
+            Status = "preparando",
+            Total = add,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Items = JsonSerializer.SerializeToElement(lines, ConvexClient.CreateJsonOptions()),
+        };
+        snap.Orders.Insert(0, order);
+    }
+
+    private static void OptimisticRemoveOrderItem(SyncPullSnapshot snap, JsonElement root)
+    {
+        if (!root.TryGetProperty("tableNumber", out var tnEl)) return;
+        var n = tnEl.GetInt32();
+        var lineId = root.TryGetProperty("lineId", out var lidEl) ? lidEl.GetString() : null;
+        var itemName = root.TryGetProperty("itemName", out var nameEl) ? nameEl.GetString() : null;
+        var itemPrice = root.TryGetProperty("itemPrice", out var priceEl) && priceEl.TryGetDecimal(out var pr)
+            ? pr
+            : 0m;
+
+        foreach (var order in snap.Orders.Where(o => o.TableNumber == n).ToList())
+        {
+            var items = order.ParsedItems().ToList();
+            var idx = -1;
+            if (!string.IsNullOrWhiteSpace(lineId))
+                idx = items.FindIndex(i => string.Equals(i.LineId, lineId, StringComparison.Ordinal));
+            if (idx < 0 && !string.IsNullOrWhiteSpace(itemName))
+                idx = items.FindIndex(i => string.Equals(i.Nome, itemName, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) continue;
+
+            var target = items[idx];
+            if (target.EffectiveQty > 1)
+            {
+                var next = target.EffectiveQty - 1;
+                target.Quantidade = next;
+                target.Qtd = next;
+            }
+            else
+            {
+                items.RemoveAt(idx);
+            }
+
+            order.Items = JsonSerializer.SerializeToElement(items, ConvexClient.CreateJsonOptions());
+            order.Total = items.Sum(i => i.LineTotal);
+
+            var t = snap.Tables.FirstOrDefault(x => x.TableNumber == n);
+            if (t != null)
+            {
+                t.CurrentTotal = Math.Max(0, t.CurrentTotal - itemPrice);
+                t.UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+
+            if (items.Count == 0)
+                snap.Orders.Remove(order);
+            break;
+        }
+    }
+
+    private static void OptimisticMerge(SyncPullSnapshot snap, JsonElement root)
+    {
+        var src = ReadInt(root, "sourceTableNumber")
+            ?? ReadInt(root, "sourceTable")
+            ?? ReadInt(root, "source");
+        var dst = ReadInt(root, "targetTableNumber")
+            ?? ReadInt(root, "targetTable")
+            ?? ReadInt(root, "target");
+        if (src is null || dst is null) return;
+        var source = snap.Tables.FirstOrDefault(x => x.TableNumber == src);
+        var target = snap.Tables.FirstOrDefault(x => x.TableNumber == dst);
+        if (source == null || target == null) return;
+        target.CurrentTotal += source.Total;
+        target.Status = "ocupada";
+        if (string.IsNullOrWhiteSpace(target.WaiterName) && !string.IsNullOrWhiteSpace(source.WaiterName))
+            target.WaiterName = source.WaiterName;
+        source.Status = $"agrupada_{dst}";
+        source.CurrentTotal = 0;
+        source.WaiterName = null;
+        foreach (var o in snap.Orders.Where(o => o.TableNumber == src))
+            o.TableNumber = dst.Value;
+    }
+
+    private static int? ReadInt(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var el)) return null;
+        return el.ValueKind switch
+        {
+            JsonValueKind.Number when el.TryGetInt32(out var i) => i,
+            JsonValueKind.String when int.TryParse(el.GetString(), out var s) => s,
+            _ => null,
+        };
+    }
+
+    private SyncPullSnapshot? GetSnapshotUnlocked() =>
+        SyncPullSnapshot.FromJson(_db.GetCache("last_pull"));
+
+    private void SaveSnapshotUnlocked(SyncPullSnapshot snap) =>
+        _db.SetCache("last_pull", snap.ToJson());
+
+    private static void CollectPushFailures(
+        JsonElement root,
+        string property,
+        HashSet<string> failedIds,
+        List<SyncConflict> conflicts)
+    {
+        if (!root.TryGetProperty(property, out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return;
+        foreach (var f in arr.EnumerateArray())
+        {
+            var id = f.TryGetProperty("clientMutationId", out var cid) ? cid.GetString() : null;
+            var msg = f.TryGetProperty("error", out var err) ? err.GetString() : "Falha no sync";
+            var path = f.TryGetProperty("path", out var p) ? p.GetString() : "";
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            failedIds.Add(id);
+            conflicts.Add(new SyncConflict
+            {
+                ClientMutationId = id,
+                Path = path ?? "",
+                Message = msg ?? "Falha no sync",
+            });
+        }
+    }
+
+    public IReadOnlyList<SyncConflict> GetConflicts() =>
+        _db.GetFailedMutations()
+            .Select(f => new SyncConflict
+            {
+                ClientMutationId = f.ClientMutationId,
+                Path = f.Path,
+                Message = f.CreatedOrError,
+            })
+            .ToList();
+
+    public void RetryConflict(string clientMutationId)
+    {
+        using var cmd = _db.Connection.CreateCommand();
+        cmd.CommandText = "UPDATE sync_queue SET status = 'pending', error = NULL WHERE client_mutation_id = $id";
+        cmd.Parameters.AddWithValue("$id", clientMutationId);
+        cmd.ExecuteNonQuery();
+        QueueChanged?.Invoke();
+    }
+}
+
+public sealed record SyncResult(int Pushed, IReadOnlyList<SyncConflict> Conflicts);
+
+public sealed record OfflineMutationResult(bool QueuedOffline, string? Message)
+{
+    public static OfflineMutationResult OnlineOk() => new(false, null);
+    public static OfflineMutationResult Queued(string message) => new(true, message);
+}
+
+public static class OfflineServiceCollectionExtensions
+{
+    public static IServiceCollection AddGrillFlowOffline(
+        this IServiceCollection services,
+        string databasePath)
+    {
+        services.AddSingleton(_ => new LocalDatabase(databasePath));
+        services.AddSingleton<SyncEngine>();
+        return services;
+    }
+}

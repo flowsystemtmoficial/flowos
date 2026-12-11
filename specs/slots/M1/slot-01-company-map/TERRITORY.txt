@@ -1,0 +1,2 @@
+frontend/lib/features/alinhamento/data/company_map.dart
+frontend/lib/features/alinhamento/presentation/company_map_dialog.dart

@@ -1,0 +1,39 @@
+name: Cleanup Old Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_hours:
+        description: 'Manter apenas artifacts das últimas N horas (0 = apagar todos)'
+        required: true
+        default: '0'
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old GitHub Actions artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_HOURS: ${{ github.event.inputs.keep_hours }}
+        run: |
+          CUTOFF=$(date -u -d "$KEEP_HOURS hours ago" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+          PAGE=1
+          DELETED=0
+          while true; do
+            RESP=$(gh api "/repos/${{ github.repository }}/actions/artifacts?per_page=100&page=$PAGE")
+            IDS=$(echo "$RESP" | jq -r --arg cutoff "$CUTOFF" --arg kh "$KEEP_HOURS" '.artifacts[] | select($kh == "0" or .created_at < $cutoff) | .id')
+            COUNT=$(echo "$RESP" | jq '.artifacts | length')
+            for ID in $IDS; do
+              gh api -X DELETE "/repos/${{ github.repository }}/actions/artifacts/$ID" || true
+              DELETED=$((DELETED + 1))
+            done
+            if [ "$COUNT" -lt 100 ]; then
+              break
+            fi
+            PAGE=$((PAGE + 1))
+          done
+          echo "Artifacts removidos: $DELETED"

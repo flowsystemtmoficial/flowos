@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "fgaos-vps": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [".cursor/scripts/mcp-fgaos-vps.sh"]
+    }
+  }
+}

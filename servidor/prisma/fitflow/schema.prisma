@@ -1,0 +1,412 @@
+// ============================================================
+// Schema Prisma — db_fitflow
+// FitFlow — Sistema de Gestão de Academia
+// Schema unificado com suporte a todas as tabelas e dados reais
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/.prisma/fitflow"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("FITFLOW_DATABASE_URL")
+}
+
+// ── Organizações (Academias / CTs) ─────────────────────────────────────────────
+model Organization {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique @db.VarChar(100)
+  stripeCustomerId String?  @map("stripe_customer_id") @db.VarChar(100)
+  ecosystem        String?  @default("fit_flow") @db.VarChar(50)
+  ownerName        String?  @map("owner_name") @db.VarChar(255)
+  phone            String?  @db.VarChar(20)
+  subdomain        String?  @unique @db.VarChar(100)
+  description      String?  @db.Text
+  logoUrl          String?  @map("logo_url") @db.VarChar(512)
+  primaryColor     String?  @map("primary_color") @db.VarChar(7) // HEX
+  secondaryColor   String?  @map("secondary_color") @db.VarChar(7) // HEX
+  address          String?  @db.VarChar(255)
+  status           String   @default("active") @db.VarChar(20) // active, inactive
+  ctCode           String?  @unique @map("ct_code") @db.VarChar(20)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  businessType     String   @default("academia") @map("business_type") @db.VarChar(50)
+  platformPlan     String   @default("basico") @map("platform_plan") @db.VarChar(50)
+  appName          String?  @map("app_name") @db.VarChar(100)
+  packageId        String?  @map("package_id") @db.VarChar(100)
+  versionName      String?  @default("1.0.0") @map("version_name") @db.VarChar(50)
+  versionCode      Int?     @default(1) @map("version_code")
+  serverUrl        String?  @map("server_url") @db.VarChar(255)
+  loginVideoUrl    String?  @map("login_video_url") @db.VarChar(512)
+
+  modalities              String[] @default([])
+  customTargetAudiences   String[] @default([]) @map("custom_target_audiences")
+  facialAttendanceEnabled Boolean  @default(false) @map("facial_attendance_enabled")
+  eventsEnabled           Boolean  @default(false) @map("events_enabled")
+  storeEnabled            Boolean  @default(false) @map("store_enabled")
+  siteEnabled             Boolean  @default(false) @map("site_enabled")
+  sponsorsEnabled         Boolean  @default(false) @map("sponsors_enabled")
+  couponsEnabled          Boolean  @default(false) @map("coupons_enabled")
+  googleMapsUrl           String?  @map("google_maps_url") @db.VarChar(512)
+  instagram               String?  @db.VarChar(255)
+  facebook                String?  @db.VarChar(255)
+  youtube                 String?  @db.VarChar(255)
+  email                   String?  @db.VarChar(255)
+  foundedYear             Int?     @map("founded_year")
+  customDomain            String?  @map("custom_domain") @db.VarChar(255)
+  customDomainStatus      String?  @map("custom_domain_status") @db.VarChar(50)
+  mercadopagoAccessToken  String?  @map("mercadopago_access_token") @db.VarChar(512)
+  mercadopagoPublicKey    String?  @map("mercadopago_public_key") @db.VarChar(255)
+
+  lifecycleStatus         String   @default("active") @map("lifecycle_status") @db.VarChar(20)
+  contractedMonthlyCents  Int      @default(0) @map("contracted_monthly_cents")
+  setupFeeCents           Int      @default(0) @map("setup_fee_cents")
+  billingDay              Int      @default(10) @map("billing_day")
+  adhesionPaidAt          DateTime? @map("adhesion_paid_at") @db.Timestamptz
+  pilotEndsAt             DateTime? @map("pilot_ends_at") @db.Date
+  lifecycleNotes          String?  @map("lifecycle_notes") @db.Text
+  closedAt                DateTime? @map("closed_at") @db.Timestamptz
+
+  users        User[]
+  members      Member[]
+  plans        FitPlan[]
+  categories   Category[]
+  payments     Payment[]
+  sponsors     Sponsor[]
+  sponsorPlans SponsorPlan[]
+  tutorials    CtTutorial[]
+  products     StoreProduct[]
+  orders       StoreOrder[]
+  coupons      DiscountCoupon[]
+
+  @@map("organizations")
+}
+
+// ── Usuários (Admins/Colaboradores) ───────────────────────────────────────────
+model User {
+  id              String   @id @default(uuid()) @db.Uuid
+  tokenIdentifier String?  @unique @map("token_identifier") @db.VarChar(512)
+  name            String   @db.VarChar(255)
+  email           String   @unique @db.VarChar(255)
+  username        String?  @unique @db.VarChar(100)
+  role            UserRole @default(Employee)
+  organizationId  String?  @map("organization_id") @db.Uuid
+  photoUrl        String?  @map("photo_url") @db.VarChar(512)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([tokenIdentifier])
+  @@index([organizationId])
+  @@map("users")
+}
+
+// ── Alunos / Membros ──────────────────────────────────────────────────────────
+model Member {
+  id                        String       @id @default(uuid()) @db.Uuid
+  organizationId            String       @map("organization_id") @db.Uuid
+  name                      String       @db.VarChar(255)
+  email                     String?      @db.VarChar(255)
+  phone                     String?      @db.VarChar(20)
+  cpf                       String?      @db.VarChar(14)
+  birthDate                 DateTime?    @map("birth_date") @db.Date
+  enrollmentDate            DateTime     @default(now()) @map("enrollment_date") @db.Timestamptz
+  status                    MemberStatus @default(active)
+  planId                    String?      @map("plan_id") @db.Uuid
+  categoryId                String?      @map("category_id") @db.Uuid
+  photoUrl                  String?      @map("photo_url") @db.VarChar(512)
+  notes                     String?      @db.Text
+  roles                     String[]     @default(["student"]) // student, instructor, admin
+  monthlyAmount             Int?         @map("monthly_amount") // Em centavos
+  discountAmount            Int?         @map("discount_amount") // Em centavos
+  finalAmount               Int?         @map("final_amount") // Em centavos
+  dueDay                    Int?         @map("due_day")
+  paymentStatus             String?      @default("pending") @map("payment_status") @db.VarChar(20)
+  createdAt                 DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                 DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         FitPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  category     Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  checkins     Checkin[]
+  payments     Payment[]
+  orders       StoreOrder[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@map("members")
+}
+
+// ── Planos de Academia ────────────────────────────────────────────────────────
+model FitPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  priceCents     Int      @map("price_cents")
+  durationDays   Int      @map("duration_days")
+  features       String[] // Array de benefícios
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      Member[]
+  categories   Category[]
+
+  @@index([organizationId])
+  @@map("fit_plans")
+}
+
+// ── Categorias / Turmas ───────────────────────────────────────────────────────
+model Category {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  description    String?  @db.Text
+  planId         String?  @map("plan_id") @db.Uuid
+  schedule       String?  @db.VarChar(100) // Ex: "2ª, 4ª e 6ª"
+  time           String?  @db.VarChar(50) // Ex: "19:00"
+  startTime      String?  @map("start_time") @db.VarChar(10)
+  endTime        String?  @map("end_time") @db.VarChar(10)
+  days           Int[]    // Ex: [1, 3, 5]
+  modalities     String[] // Ex: ["Jiu-Jitsu", "Boxe"]
+  teacher        String?  @db.VarChar(100)
+  maxStudents    Int?     @map("max_students")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         FitPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  members      Member[]
+
+  @@index([organizationId])
+  @@map("categories")
+}
+
+// ── Pagamentos e Faturas ──────────────────────────────────────────────────────
+model Payment {
+  id                      String    @id @default(uuid()) @db.Uuid
+  organizationId          String    @map("organization_id") @db.Uuid
+  memberId                String    @map("member_id") @db.Uuid
+  referenceMonth          String    @map("reference_month") @db.VarChar(7) // Ex: "2026-08"
+  type                    String    @db.VarChar(20) // monthly, daily, event, store, sponsor
+  expectedAmount          Int       @map("expected_amount") // Em centavos
+  paidAmount              Int       @map("paid_amount") // Em centavos
+  dueDate                 DateTime  @map("due_date") @db.Timestamptz
+  paidAt                  DateTime? @map("paid_at") @db.Timestamptz
+  paymentMethod           String?   @map("payment_method") @db.VarChar(30) // pix, cash, credit_card, etc.
+  status                  String    @default("pending") @db.VarChar(20) // paid, pending, late, cancelled
+  mercadopagoPaymentId    String?   @map("mercadopago_payment_id") @db.VarChar(100)
+  mercadopagoQrCode       String?   @map("mercadopago_qr_code") @db.Text
+  mercadopagoQrCodeBase64 String?   @map("mercadopago_qr_code_base64") @db.Text
+  mercadopagoTicketUrl    String?   @map("mercadopago_ticket_url") @db.VarChar(512)
+  notes                   String?   @db.Text
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  orders       StoreOrder[]
+
+  @@index([organizationId])
+  @@index([memberId])
+  @@map("payments")
+}
+
+// ── Check-ins ─────────────────────────────────────────────────────────────────
+model Checkin {
+  id        String   @id @default(uuid()) @db.Uuid
+  memberId  String   @map("member_id") @db.Uuid
+  checkedAt DateTime @default(now()) @map("checked_at") @db.Timestamptz
+  notes     String?  @db.Text
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@index([checkedAt])
+  @@map("checkins")
+}
+
+// ── Patrocinadores (Sponsors) ─────────────────────────────────────────────────
+model Sponsor {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(255)
+  email          String?  @db.VarChar(255)
+  phone          String?  @db.VarChar(20)
+  website        String?  @db.VarChar(255)
+  logoUrl          String?  @map("logo_url") @db.VarChar(512)
+  tvLogoUrl        String?  @map("tv_logo_url") @db.VarChar(512)
+  showOnSite       Boolean  @default(true) @map("show_on_site")
+  showOnTv         Boolean  @default(true) @map("show_on_tv")
+  showOnFightCard  Boolean  @default(true) @map("show_on_fight_card")
+  displayOrder     Int      @default(0) @map("display_order")
+  status           String   @default("active") @db.VarChar(20) // active, inactive, pending
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("sponsors")
+}
+
+// ── Planos de Patrocinadores ──────────────────────────────────────────────────
+model SponsorPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  amount         Int      // Em centavos
+  active         Boolean  @default(true)
+  displayOrder   Int      @default(0) @map("display_order")
+  benefits       String[] // Array de benefícios
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("sponsor_plans")
+}
+
+// ── Tutoriais do CT ───────────────────────────────────────────────────────────
+model CtTutorial {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  title          String   @db.VarChar(255)
+  description    String?  @db.Text
+  sourceType     String   @map("source_type") @db.VarChar(20) // youtube, upload
+  youtubeVideoId String?  @map("youtube_video_id") @db.VarChar(50)
+  videoUrl       String?  @map("video_url") @db.VarChar(512)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("ct_tutorials")
+}
+
+// ── Loja: Produtos ────────────────────────────────────────────────────────────
+model StoreProduct {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(255)
+  description    String?  @db.Text
+  priceCents     Int      @map("price_cents")
+  imageUrl       String?  @map("image_url") @db.VarChar(512)
+  stockQty       Int?     @map("stock_qty")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        StoreOrderItem[]
+
+  @@index([organizationId])
+  @@map("store_products")
+}
+
+// ── Loja: Pedidos ─────────────────────────────────────────────────────────────
+model StoreOrder {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  memberId         String   @map("member_id") @db.Uuid
+  status           String   @default("pending_payment") @db.VarChar(20) // pending_payment, paid, cancelled
+  fulfillment      String   @default("pickup") @db.VarChar(20) // pickup, delivery
+  totalAmountCents Int      @map("total_amount_cents")
+  paymentId        String?  @map("payment_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  payment      Payment?         @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  items        StoreOrderItem[]
+
+  @@index([organizationId])
+  @@index([memberId])
+  @@map("store_orders")
+}
+
+// ── Loja: Itens do Pedido ──────────────────────────────────────────────────────
+model StoreOrderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  qty            Int
+  unitPriceCents Int      @map("unit_price_cents")
+  subtotalCents  Int      @map("subtotal_cents")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  order   StoreOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product StoreProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("store_order_items")
+}
+
+// ── Cupons de Desconto ─────────────────────────────────────────────────────────
+model DiscountCoupon {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  code           String   @db.VarChar(50) // Ex: "PROMO10"
+  name           String   @db.VarChar(100)
+  discountType   String   @map("discount_type") @db.VarChar(20) // fixed, percentage
+  discountValue  Int      @map("discount_value")
+  active         Boolean  @default(true)
+  usedCount      Int      @default(0) @map("used_count")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@map("discount_coupons")
+}
+
+// ── Logs de erro do app (crash / API) ─────────────────────────────────────────
+model AppErrorLog {
+  id                String    @id @default(uuid()) @db.Uuid
+  fingerprint       String    @db.VarChar(64)
+  errorType         String    @default("flutter") @map("error_type") @db.VarChar(20)
+  message           String    @db.Text
+  stack             String?   @db.Text
+  occurrenceCount   Int       @default(1) @map("occurrence_count")
+  status            String    @default("open") @db.VarChar(20)
+  sourceApp         String    @default("fitflow") @map("source_app") @db.VarChar(50)
+  userEmail         String?   @map("user_email") @db.VarChar(255)
+  userId            String?   @map("user_id") @db.VarChar(100)
+  userRole          String?   @map("user_role") @db.VarChar(50)
+  organizationId    String?   @map("organization_id") @db.Uuid
+  organizationName  String?   @map("organization_name") @db.VarChar(255)
+  organizationSlug  String?   @map("organization_slug") @db.VarChar(100)
+  currentRoute      String?   @map("current_route") @db.VarChar(512)
+  platform          String?   @db.VarChar(20)
+  osVersion         String?   @map("os_version") @db.VarChar(100)
+  deviceModel       String?   @map("device_model") @db.VarChar(100)
+  appName           String?   @map("app_name") @db.VarChar(100)
+  appVersion        String?   @map("app_version") @db.VarChar(50)
+  screenSize        String?   @map("screen_size") @db.VarChar(50)
+  breadcrumbs       Json?
+  extra             Json?
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz
+  resolvedBy        String?   @map("resolved_by") @db.VarChar(255)
+
+  @@index([lastSeenAt(sort: Desc)])
+  @@index([fingerprint, organizationId, status])
+  @@index([status])
+  @@index([sourceApp])
+  @@map("app_error_logs")
+}
+
+// ── ENUMs ─────────────────────────────────────────────────────────────────────
+enum UserRole {
+  Admin
+  Manager
+  Employee
+}
+
+enum MemberStatus {
+  active
+  inactive
+  suspended
+}

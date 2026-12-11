@@ -1,0 +1,34 @@
+<Window x:Class="FgaDashboard.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:FgaDashboard.App.ViewModels"
+        xmlns:views="clr-namespace:FgaDashboard.App.Views"
+        Title="FlowOS — Centro de operação" Height="900" Width="1140" MinWidth="760" MinHeight="540"
+        FontFamily="Segoe UI" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}">
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+            <views:HomeView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProductViewModel}">
+            <views:ProductView />
+        </DataTemplate>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="76" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderLineBrush}" BorderThickness="0,0,0,1" Padding="32,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,12,0">
+                        <TextBlock Text="F" Foreground="{StaticResource AccentBrush}" FontFamily="Bahnschrift" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="FLOWOS" Foreground="{StaticResource TextBrush}" FontFamily="Bahnschrift" FontSize="20" VerticalAlignment="Center" />
+                    <Border Width="1" Height="22" Background="{StaticResource BorderLineBrush}" Margin="20,0" />
+                    <TextBlock Text="Centro de operação" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="DESENVOLVIMENTO  /  PUBLICAÇÕES" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="10" />
+            </Grid>
+        </Border>
+        <ContentControl Grid.Row="1" Content="{Binding Current}" />
+    </Grid>
+</Window>

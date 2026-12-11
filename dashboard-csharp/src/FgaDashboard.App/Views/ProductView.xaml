@@ -1,0 +1,141 @@
+<UserControl x:Class="FgaDashboard.App.Views.ProductView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:FgaDashboard.App.ViewModels"
+             d:DataContext="{d:DesignInstance vm:ProductViewModel}"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008/design"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             Background="{StaticResource BgBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="32,28,32,40">
+        <StackPanel MaxWidth="1030" HorizontalAlignment="Stretch">
+
+            <Button Content="← Todos os produtos" Style="{StaticResource LinkButton}"
+                    Command="{Binding GoBackCommand}" Margin="0,0,0,12" FontSize="12.5" />
+
+            <TextBlock FontFamily="Bahnschrift" FontSize="32" Foreground="{StaticResource TextBrush}" Margin="0,8,0,8">
+                <Run Text="{Binding Icon, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding Label, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Text="Inicie o aplicativo, gere uma versão ou publique uma atualização."
+                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,28" />
+            <Border Style="{StaticResource CardBorder}" Padding="22">
+                <StackPanel>
+                    <TextBlock Text="Executar e publicar" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding Actions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ActionItemVm}">
+                                <Button Content="{Binding Action.Label}"
+                                        Command="{Binding RunCommand}" CommandParameter="{Binding Action}"
+                                        IsEnabled="{Binding IsBlocked, Converter={StaticResource InverseBool}}"
+                                        ToolTip="{Binding Action.PhaseNote}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource ActionButton}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                                                    <Setter Property="Foreground" Value="#101722" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Action.Danger}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="#66F87171" />
+                                                    <Setter Property="Foreground" Value="#FFFFD1D1" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsPhase2}" Value="True">
+                                                    <Setter Property="Opacity" Value="0.45" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Padding="12,10"
+                    Visibility="{Binding RunningBar, Converter={StaticResource NullToVis}}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="9" Height="9" Fill="{StaticResource WarnBrush}" VerticalAlignment="Center" Margin="0,0,9,0" />
+                        <TextBlock Foreground="{StaticResource TextBrush}" FontSize="13" FontWeight="SemiBold"
+                                   Text="{Binding RunningBar.Label}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button Content="▸ Ver console" Style="{StaticResource ActionButton}" Command="{Binding ViewRunningConsoleCommand}" />
+                        <Button Content="⚡ Reload (r)" Style="{StaticResource ActionButton}" Command="{Binding ReloadRunningCommand}"
+                                ToolTip="Hot reload: aplica a mudança sem recriar o app"
+                                Visibility="{Binding RunningBar.PodeRecarregar, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="⟲ Restart (R)" Style="{StaticResource ActionButton}" Command="{Binding RestartRunningCommand}"
+                                ToolTip="Hot restart: recria o app. No Chrome, muitos restarts fazem a tela piscar"
+                                Visibility="{Binding RunningBar.PodeRecarregar, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="■ Parar" Style="{StaticResource DangerActionButton}" Command="{Binding KillRunningCommand}"
+                                Visibility="{Binding RunningBar.IsMine, Converter={StaticResource BoolToVis}}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Padding="0">
+                <StackPanel>
+                    <Grid Margin="16,14,16,10">
+                        <TextBlock Text="🕘 Histórico" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Left" />
+                        <Button Content="Limpar histórico" Style="{StaticResource LinkButton}" HorizontalAlignment="Right"
+                                Command="{Binding ClearHistoryCommand}" FontSize="11.5" />
+                    </Grid>
+                    <TextBlock Text="Nenhum comando executado ainda aqui." Foreground="{StaticResource MutedBrush}" FontSize="12.5"
+                               Margin="16,0,16,14">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding History.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl x:Name="HistoryItemsControl" ItemsSource="{Binding History}" Margin="16,0,16,14">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:HistoryItemVm}">
+                                <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderLineBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8" Cursor="Hand">
+                                    <Border.InputBindings>
+                                        <MouseBinding MouseAction="LeftClick"
+                                                      Command="{Binding DataContext.OpenHistoryItemCommand, ElementName=HistoryItemsControl}"
+                                                      CommandParameter="{Binding}" />
+                                    </Border.InputBindings>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                     Fill="{Binding Entry.Status, Converter={StaticResource JobStatusDotBrush}}" />
+                                            <TextBlock Text="{Binding Icon}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="12.5" />
+                                        </StackPanel>
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding ActionLabelComDevice}" Foreground="{StaticResource TextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding StatusLabel}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding TimeAndDuration}" Foreground="{StaticResource MutedBrush}" FontSize="10.5" Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding ExitCodeLabel}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,4,0,0" />
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Content="Ver log" Style="{StaticResource ActionButton}"
+                                                    Command="{Binding DataContext.OpenHistoryItemCommand, ElementName=HistoryItemsControl}" CommandParameter="{Binding}" />
+                                            <Button Content="Executar novamente" Style="{StaticResource ActionButton}"
+                                                    IsEnabled="{Binding CanRepeat}"
+                                                    Command="{Binding DataContext.RepeatHistoryItemCommand, ElementName=HistoryItemsControl}" CommandParameter="{Binding}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

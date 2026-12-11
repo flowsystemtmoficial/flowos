@@ -1,0 +1,953 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-dynamic: var(--primary-color);
+
+  --color-flow-bg: #0B0C10;
+  --color-flow-surface: #1F2833;
+  --color-barber-cyan: #00F0FF;
+  --color-barber-alert: #FF5722;
+  --color-flow-text-main: #FFFFFF;
+  --color-flow-text-sec: #C5C6C7;
+
+  /* GrillFlow PDV — Cardápio Digital */
+  --color-grill-bg: #0B0C10;
+  --color-grill-surface: #1F2833;
+  --color-grill-surface-2: #252E3A;
+  --color-grill-brasa: #FF4500;
+  --color-grill-brasa-dim: #CC3700;
+  --color-grill-amber: #FFB300;
+  --color-grill-text: #FFFFFF;
+  --color-grill-text-sec: #C5C6C7;
+  --color-grill-text-muted: #6B7280;
+  --color-grill-border: #2A3644;
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-blood: var(--blood);
+  --color-ember: var(--ember);
+
+  --font-serif: var(--font-lora), var(--font-cormorant), Georgia, serif;
+  --font-cormorant: var(--font-cormorant), Georgia, serif;
+  --font-display: var(--font-anton), "Anton", sans-serif;
+  --font-forja-sans: var(--font-manrope), "Manrope", sans-serif;
+  --font-honra-sans: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-vortex-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-vortex-sans: var(--font-inter), "Inter", sans-serif;
+  --font-guarda-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-guarda-sans: var(--font-barlow), "Barlow", sans-serif;
+  --font-miraima-display: var(--font-anton), "Anton", sans-serif;
+  --font-miraima-sans: var(--font-barlow), "Barlow", sans-serif;
+  --font-riva-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-riva-sans: var(--font-barlow), "Barlow", sans-serif;
+  --font-ct-patrocinios-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-ct-patrocinios-sans: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-otica-display: var(--font-playfair-display), "Playfair Display", Georgia, serif;
+  --font-otica-sans: var(--font-manrope), "Manrope", system-ui, sans-serif;
+  --font-johntopteam-display: var(--font-anton), "Anton", sans-serif;
+  --font-johntopteam-sans: var(--font-inter), "Inter", sans-serif;
+  --font-talentofino-display: var(--font-bebas-neue), "Bebas Neue", sans-serif;
+  --font-talentofino-sans: var(--font-inter), "Inter", sans-serif;
+  --font-queromais-display: var(--font-playfair-display), "Playfair Display", Georgia, serif;
+  --font-queromais-sans: var(--font-manrope), "Manrope", system-ui, sans-serif;
+  --color-gold-dim: var(--gold-dim);
+  --color-gold-soft: var(--gold-soft);
+  --color-ember-foreground: var(--ember-foreground);
+  --color-leaf: var(--leaf);
+  --color-cream: var(--cream);
+  --color-brasa: var(--brasa);
+  --color-amarelo: var(--amarelo);
+  --color-telha: var(--telha);
+  --color-madeira: var(--madeira);
+  --color-onyx: var(--onyx);
+  --color-coal: var(--coal);
+  --color-ember: var(--ember);
+  --color-blood-glow: var(--blood-glow);
+  --color-gold: var(--gold);
+  --color-ink: var(--ink);
+  --color-royal: var(--royal);
+  --color-royal-soft: var(--royal-soft);
+
+  --animate-aurora: aurora 60s linear infinite;
+  --animate-marquee-x: marquee-x var(--animation-duration, 20s) linear infinite;
+  --animate-spotlight: spotlight 2.2s ease 0.6s 1 forwards;
+  --animate-pulse-slow: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes aurora {
+    from {
+      background-position: 50% 50%, 50% 50%;
+    }
+
+    to {
+      background-position: 350% 50%, 350% 50%;
+    }
+  }
+
+  @keyframes marquee-x {
+    from {
+      transform: translateX(0);
+    }
+
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes ct-patrocinios-progress {
+    from {
+      width: 0%;
+    }
+    to {
+      width: 100%;
+    }
+  }
+
+  @keyframes spotlight {
+    0% {
+      opacity: 0;
+      transform: translate(-72%, -62%) scale(0.5);
+    }
+
+    100% {
+      opacity: 1;
+      transform: translate(-50%, -40%) scale(1);
+    }
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0B0C10;
+    --foreground: #FFFFFF;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Ocultar barra de rolagem para manter layout de app nativo */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  /* IE e Edge */
+  scrollbar-width: none;
+  /* Firefox */
+}
+
+/* Custom Utilities */
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+@utility text-glow {
+  text-shadow: 0 0 40px oklch(var(--primary) / 0.44);
+}
+
+@utility glow-primary {
+  box-shadow: 0 0 80px -20px oklch(var(--primary) / 0.4);
+}
+
+@utility text-outline {
+  -webkit-text-stroke: 1.5px color-mix(in oklab, var(--foreground) 18%, transparent);
+  color: transparent;
+}
+
+@utility text-outline-primary {
+  -webkit-text-stroke: 1.5px color-mix(in oklab, var(--primary) 55%, transparent);
+  color: transparent;
+}
+
+@utility outline-text {
+  color: transparent;
+  -webkit-text-stroke: 1.5px oklch(1 0 0 / 0.28);
+}
+
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, oklch(1 0 0 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@utility bg-grid-fight {
+  background-image: linear-gradient(to right,
+      color-mix(in oklab, var(--foreground) 5%, transparent) 1px,
+      transparent 1px),
+    linear-gradient(to bottom,
+      color-mix(in oklab, var(--foreground) 5%, transparent) 1px,
+      transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Theme Configurations */
+.theme-forja {
+  --radius: 0.25rem;
+  --background: oklch(0.145 0.008 250);
+  --foreground: oklch(0.97 0.005 100);
+  --card: oklch(0.185 0.009 250);
+  --card-foreground: oklch(0.97 0.005 100);
+  --popover: oklch(0.185 0.009 250);
+  --popover-foreground: oklch(0.97 0.005 100);
+  --primary: oklch(0.88 0.2 105);
+  --primary-foreground: oklch(0.16 0.02 105);
+  --secondary: oklch(0.24 0.01 250);
+  --secondary-foreground: oklch(0.97 0.005 100);
+  --muted: oklch(0.24 0.01 250);
+  --muted-foreground: oklch(0.68 0.012 250);
+  --accent: oklch(0.88 0.2 105);
+  --accent-foreground: oklch(0.16 0.02 105);
+  --destructive: oklch(0.62 0.22 27);
+  --destructive-foreground: oklch(0.98 0.005 100);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.88 0.2 105);
+  --surface: oklch(0.185 0.009 250);
+  --surface-strong: oklch(0.225 0.01 250);
+  --ember: oklch(0.72 0.19 45);
+
+  --glow-primary: 0 0 60px -10px oklch(0.88 0.2 105 / 0.55);
+  --shadow-lift: 0 30px 80px -40px oklch(0 0 0 / 0.9);
+  --gradient-primary: linear-gradient(120deg, oklch(0.88 0.2 105), oklch(0.82 0.19 85));
+
+  font-family: var(--font-forja-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-honra {
+  --radius: 0.75rem;
+  --background: oklch(0.1 0.005 30);
+  --foreground: oklch(0.95 0.008 70);
+  --card: oklch(0.135 0.008 30);
+  --card-foreground: oklch(0.95 0.008 70);
+  --popover: oklch(0.135 0.008 30);
+  --popover-foreground: oklch(0.95 0.008 70);
+  --primary: oklch(0.52 0.2 27);
+  --primary-foreground: oklch(0.97 0.01 70);
+  --secondary: oklch(0.16 0.008 30);
+  --secondary-foreground: oklch(0.95 0.008 70);
+  --muted: oklch(0.16 0.008 30);
+  --muted-foreground: oklch(0.62 0.015 50);
+  --accent: oklch(0.19 0.012 30);
+  --accent-foreground: oklch(0.95 0.008 70);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.97 0.01 70);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.52 0.2 27);
+  --blood: oklch(0.4 0.16 27);
+  --ember: oklch(0.72 0.15 55);
+
+  font-family: var(--font-honra-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-vortex {
+  --radius: 0px;
+  --onyx: oklch(0.145 0 0);
+  --coal: oklch(0.205 0 0);
+  --ember: oklch(0.577 0.222 15.5);
+  --background: var(--onyx);
+  --foreground: oklch(0.985 0 0);
+  --card: var(--coal);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: var(--coal);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: var(--ember);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: var(--ember);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: var(--ember);
+
+  font-family: var(--font-vortex-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Lenis smooth-scroll recommended styles */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Theme Configurations - OPEN ITAPIPOCA */
+.theme-on-itapipoca {
+  --radius: 0.25rem;
+  --background: oklch(0.13 0.008 20);
+  --foreground: oklch(0.96 0.005 60);
+  --card: oklch(0.17 0.01 20);
+  --card-foreground: oklch(0.96 0.005 60);
+  --popover: oklch(0.17 0.01 20);
+  --popover-foreground: oklch(0.96 0.005 60);
+  --primary: oklch(0.53 0.22 25);
+  --primary-foreground: oklch(0.98 0.005 60);
+  --secondary: oklch(0.24 0.012 30);
+  --secondary-foreground: oklch(0.96 0.005 60);
+  --muted: oklch(0.22 0.01 30);
+  --muted-foreground: oklch(0.68 0.015 60);
+  --accent: oklch(0.8 0.13 85);
+  --accent-foreground: oklch(0.14 0.01 30);
+  --destructive: oklch(0.6 0.23 25);
+  --destructive-foreground: oklch(0.98 0.005 60);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.53 0.22 25);
+  --blood: oklch(0.53 0.22 25);
+  --blood-glow: oklch(0.66 0.24 28);
+  --gold: oklch(0.8 0.13 85);
+  --ink: oklch(0.09 0.006 20);
+  --chart-1: oklch(0.53 0.22 25);
+  --chart-2: oklch(0.8 0.13 85);
+  --chart-3: oklch(0.6 0.12 250);
+  --chart-4: oklch(0.7 0.1 160);
+  --chart-5: oklch(0.5 0.02 30);
+  --sidebar: oklch(0.15 0.008 20);
+  --sidebar-foreground: oklch(0.96 0.005 60);
+  --sidebar-primary: oklch(0.53 0.22 25);
+  --sidebar-primary-foreground: oklch(0.98 0.005 60);
+  --sidebar-accent: oklch(0.24 0.012 30);
+  --sidebar-accent-foreground: oklch(0.96 0.005 60);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.53 0.22 25);
+  --gradient-blood: linear-gradient(135deg, var(--blood), var(--blood-glow));
+  --gradient-fade: linear-gradient(180deg, transparent, var(--ink));
+  --shadow-blood: 0 20px 60px -20px color-mix(in oklab, var(--blood) 55%, transparent);
+  --shadow-gold: 0 20px 60px -25px color-mix(in oklab, var(--gold) 45%, transparent);
+
+  font-family: var(--font-guarda-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-on-itapipoca h1,
+.theme-on-itapipoca h2,
+.theme-on-itapipoca h3,
+.theme-on-itapipoca .font-display {
+  font-family: var(--font-guarda-display);
+  letter-spacing: 0.01em;
+}
+
+.theme-on-itapipoca .grain {
+  position: relative;
+}
+
+.theme-on-itapipoca .grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.theme-on-itapipoca .text-stroke {
+  -webkit-text-stroke: 1px color-mix(in oklab, var(--foreground) 40%, transparent);
+  color: transparent;
+}
+
+.theme-on-itapipoca .story-link {
+  position: relative;
+  display: inline-block;
+}
+
+.theme-on-itapipoca .story-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1px;
+  width: 100%;
+  background-color: var(--blood);
+  transform: scaleX(0);
+  transform-origin: bottom right;
+  transition: transform 0.3s ease;
+}
+
+.theme-on-itapipoca .story-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: bottom left;
+}
+
+/* Oculta barras de rolagem mantendo a rolagem ativa (mouse, touch e drag) */
+.theme-on-itapipoca *::-webkit-scrollbar,
+.theme-on-itapipoca::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.theme-on-itapipoca *,
+.theme-on-itapipoca {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+/* Theme Configurations - Barraca O Miraíma */
+.theme-miraima {
+  --radius: 0.625rem;
+  --brasa: oklch(0.62 0.21 33);
+  --amarelo: oklch(0.85 0.19 92);
+  --telha: oklch(0.55 0.18 38);
+  --madeira: oklch(0.42 0.07 55);
+  --background: oklch(0.16 0.015 60);
+  --foreground: oklch(0.97 0.012 90);
+  --card: oklch(0.21 0.02 60);
+  --card-foreground: oklch(0.97 0.012 90);
+  --popover: oklch(0.21 0.02 60);
+  --popover-foreground: oklch(0.97 0.012 90);
+  --primary: oklch(0.85 0.19 92);
+  --primary-foreground: oklch(0.19 0.03 60);
+  --secondary: oklch(0.27 0.03 55);
+  --secondary-foreground: oklch(0.97 0.012 90);
+  --muted: oklch(0.26 0.02 60);
+  --muted-foreground: oklch(0.74 0.03 80);
+  --accent: oklch(0.62 0.21 33);
+  --accent-foreground: oklch(0.98 0.01 90);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.98 0.02 90 / 12%);
+  --input: oklch(0.98 0.02 90 / 16%);
+  --ring: oklch(0.85 0.19 92);
+
+  font-family: var(--font-miraima-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-miraima h1,
+.theme-miraima h2,
+.theme-miraima h3,
+.theme-miraima .font-display {
+  font-family: var(--font-miraima-display);
+  letter-spacing: 0.01em;
+}
+
+.theme-miraima .text-glow-miraima {
+  text-shadow:
+    0 0 12px color-mix(in oklab, var(--amarelo) 60%, transparent),
+    0 0 48px color-mix(in oklab, var(--brasa) 45%, transparent);
+}
+
+.theme-miraima .btn-glow-miraima {
+  box-shadow:
+    0 10px 40px -10px color-mix(in oklab, var(--brasa) 70%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--amarelo) 30%, transparent);
+}
+
+/* Theme Configurations - Churrascaria O Riva */
+.theme-riva {
+  --radius: 0.75rem;
+  --background: oklch(0.16 0.023 60);
+  --foreground: oklch(0.95 0.018 85);
+  --card: oklch(0.21 0.028 55);
+  --card-foreground: oklch(0.95 0.018 85);
+  --popover: oklch(0.21 0.028 55);
+  --popover-foreground: oklch(0.95 0.018 85);
+  --primary: oklch(0.55 0.18 32);
+  --primary-foreground: oklch(0.97 0.02 85);
+  --secondary: oklch(0.42 0.09 152);
+  --secondary-foreground: oklch(0.97 0.02 85);
+  --muted: oklch(0.26 0.024 55);
+  --muted-foreground: oklch(0.73 0.03 75);
+  --accent: oklch(0.78 0.15 78);
+  --accent-foreground: oklch(0.2 0.03 55);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.34 0.03 60);
+  --input: oklch(0.34 0.03 60);
+  --ring: oklch(0.78 0.15 78);
+  --ember: oklch(0.62 0.21 35);
+  --ember-foreground: oklch(0.98 0.015 85);
+  --brasa: oklch(0.48 0.19 28);
+  --gold: oklch(0.82 0.15 82);
+  --leaf: oklch(0.4 0.1 155);
+  --cream: oklch(0.96 0.02 88);
+  --gradient-ember: linear-gradient(135deg, var(--brasa), var(--ember) 55%, var(--gold));
+  --gradient-night: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in oklab, var(--ember) 22%, transparent),
+    transparent 70%
+  );
+  --shadow-ember: 0 20px 60px -20px color-mix(in oklab, var(--ember) 55%, transparent);
+
+  font-family: var(--font-riva-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-riva h1,
+.theme-riva h2,
+.theme-riva h3,
+.theme-riva .font-display {
+  font-family: var(--font-riva-display);
+  letter-spacing: 0.01em;
+}
+
+.theme-riva ::selection {
+  background: color-mix(in oklab, var(--ember) 55%, transparent);
+  color: var(--cream);
+}
+
+.theme-riva .riva-text-ember-gradient {
+  background-image: linear-gradient(
+    120deg,
+    var(--gold),
+    var(--ember) 45%,
+    var(--gold) 75%,
+    var(--cream)
+  );
+  background-clip: text;
+  color: transparent;
+}
+
+.theme-riva .riva-grain {
+  position: relative;
+}
+
+.theme-riva .riva-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.theme-riva .riva-marquee-track {
+  animation: riva-marquee-scroll 28s linear infinite;
+}
+
+@keyframes riva-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Theme Configurations - Barbearia Talento Fino */
+.theme-talentofino {
+  --radius: 0.9rem;
+  --background: oklch(0.09 0.006 60);
+  --foreground: oklch(0.96 0.012 85);
+  --card: oklch(0.15 0.01 60);
+  --card-foreground: oklch(0.96 0.012 85);
+  --popover: oklch(0.15 0.01 60);
+  --popover-foreground: oklch(0.96 0.012 85);
+  --primary: oklch(0.8 0.13 85);
+  --primary-foreground: oklch(0.16 0.02 60);
+  --secondary: oklch(0.24 0.012 60);
+  --secondary-foreground: oklch(0.96 0.012 85);
+  --muted: oklch(0.18 0.01 60);
+  --muted-foreground: oklch(0.68 0.02 75);
+  --accent: oklch(0.8 0.13 85);
+  --accent-foreground: oklch(0.16 0.02 60);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.28 0.012 60);
+  --input: oklch(0.28 0.012 60);
+  --ring: oklch(0.8 0.13 85);
+  --gold: oklch(0.8 0.13 85);
+  --cream: oklch(0.96 0.02 85);
+  --gradient-gold: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--gold) 45%, black),
+    var(--gold) 55%,
+    var(--cream)
+  );
+  --gradient-night: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in oklab, var(--gold) 16%, transparent),
+    transparent 70%
+  );
+  --shadow-gold: 0 20px 60px -20px color-mix(in oklab, var(--gold) 55%, transparent);
+
+  font-family: var(--font-talentofino-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-talentofino h1,
+.theme-talentofino h2,
+.theme-talentofino h3,
+.theme-talentofino .font-display {
+  font-family: var(--font-talentofino-display);
+  letter-spacing: 0.01em;
+}
+
+.theme-talentofino ::selection {
+  background: color-mix(in oklab, var(--gold) 55%, transparent);
+  color: var(--cream);
+}
+
+.theme-talentofino .talentofino-text-gold-gradient {
+  background-image: linear-gradient(
+    120deg,
+    var(--gold),
+    color-mix(in oklab, var(--gold) 45%, black) 45%,
+    var(--gold) 75%,
+    var(--cream)
+  );
+  background-clip: text;
+  color: transparent;
+}
+
+.theme-talentofino .talentofino-grain {
+  position: relative;
+}
+
+.theme-talentofino .talentofino-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.15;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.theme-talentofino .talentofino-barber-pole {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--gold) 70%, black) 0px,
+    color-mix(in oklab, var(--gold) 70%, black) 10px,
+    var(--cream) 10px,
+    var(--cream) 20px,
+    color-mix(in oklab, var(--foreground) 20%, black) 20px,
+    color-mix(in oklab, var(--foreground) 20%, black) 30px
+  );
+  background-size: 42px 42px;
+  animation: talentofino-barber-scroll 1.6s linear infinite;
+}
+
+@keyframes talentofino-barber-scroll {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-talentofino .talentofino-barber-pole {
+    animation: none;
+  }
+}
+
+/* Carrossel TV patrocínios — fora do @theme para a animação rodar de fato */
+@keyframes ct-patrocinios-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes ct-patrocinios-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.ct-patrocinios-marquee-track {
+  animation-name: ct-patrocinios-marquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-riva .riva-marquee-track,
+  .ct-patrocinios-marquee-track {
+    animation: none;
+  }
+}
+
+/* Theme Configurations - CT TV Patrocinadores */
+.theme-ct-patrocinios {
+  --radius: 0.625rem;
+  --background: oklch(0.11 0.015 280);
+  --foreground: oklch(0.96 0.01 95);
+  --card: oklch(0.16 0.02 280);
+  --card-foreground: oklch(0.96 0.01 95);
+  --popover: oklch(0.16 0.02 280);
+  --popover-foreground: oklch(0.96 0.01 95);
+  --primary: oklch(0.58 0.23 27);
+  --primary-foreground: oklch(0.98 0.005 95);
+  --secondary: oklch(0.2 0.025 280);
+  --secondary-foreground: oklch(0.9 0.015 95);
+  --muted: oklch(0.2 0.025 280);
+  --muted-foreground: oklch(0.65 0.03 285);
+  --accent: oklch(0.82 0.16 95);
+  --accent-foreground: oklch(0.14 0.02 280);
+  --destructive: oklch(0.58 0.23 27);
+  --destructive-foreground: oklch(0.98 0.005 95);
+  --border: oklch(0.28 0.03 280 / 60%);
+  --input: oklch(0.28 0.03 280 / 60%);
+  --ring: oklch(0.82 0.16 95);
+  --gold: oklch(0.82 0.16 95);
+  --gold-dim: oklch(0.82 0.16 95 / 40%);
+  --ember: oklch(0.58 0.23 27);
+
+  font-family: var(--font-ct-patrocinios-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-ct-patrocinios h1,
+.theme-ct-patrocinios h2,
+.theme-ct-patrocinios h3,
+.theme-ct-patrocinios .font-display {
+  font-family: var(--font-ct-patrocinios-display);
+  letter-spacing: 0.02em;
+}
+
+/* Theme Configurations - Dojo Kensei App Download */
+.theme-app-download {
+  --radius: 0.625rem;
+  --background: oklch(0.09 0.008 20);
+  --foreground: oklch(0.96 0.005 60);
+  --card: oklch(0.14 0.012 25);
+  --card-foreground: oklch(0.96 0.005 60);
+  --popover: oklch(0.14 0.012 25);
+  --popover-foreground: oklch(0.96 0.005 60);
+  --primary: #d4af37;
+  --primary-foreground: #0b0c10;
+  --secondary: oklch(0.18 0.015 30);
+  --secondary-foreground: oklch(0.96 0.005 60);
+  --muted: oklch(0.18 0.015 30);
+  --muted-foreground: oklch(0.68 0.02 40);
+  --accent: #f5d76e;
+  --accent-foreground: #0b0c10;
+  --destructive: #d4af37;
+  --destructive-foreground: #0b0c10;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #d4af37;
+  --glow-primary: rgba(212, 175, 55, 0.45);
+  --gold-glow: rgba(212, 175, 55, 0.35);
+  --brand-highlight: #ffe9a8;
+
+  font-family: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-app-download h1,
+.theme-app-download h2,
+.theme-app-download h3,
+.theme-app-download .font-display {
+  font-family: var(--font-bebas-neue), "Bebas Neue", "Barlow", ui-sans-serif, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+/* Theme Configurations - Ótica Nova Imperatriz */
+.theme-otica {
+  --radius: 1rem;
+  --gold: oklch(0.79 0.14 87);
+  --gold-soft: oklch(0.88 0.08 90);
+  --gradient-aurora: radial-gradient(
+    circle at 50% 50%,
+    oklch(0.79 0.14 87 / 0.55),
+    oklch(0.6 0.1 60 / 0.25) 45%,
+    transparent 70%
+  );
+  --background: oklch(0.14 0.012 80);
+  --foreground: oklch(0.96 0.008 90);
+  --card: oklch(0.19 0.016 80);
+  --card-foreground: oklch(0.96 0.008 90);
+  --popover: oklch(0.19 0.016 80);
+  --popover-foreground: oklch(0.96 0.008 90);
+  --primary: oklch(0.79 0.14 87);
+  --primary-foreground: oklch(0.16 0.014 80);
+  --secondary: oklch(0.24 0.018 80);
+  --secondary-foreground: oklch(0.96 0.008 90);
+  --muted: oklch(0.24 0.018 80);
+  --muted-foreground: oklch(0.74 0.02 85);
+  --accent: oklch(0.28 0.03 85);
+  --accent-foreground: oklch(0.96 0.008 90);
+  --destructive: oklch(0.6 0.2 27);
+  --destructive-foreground: oklch(0.98 0.003 90);
+  --border: oklch(0.32 0.03 85);
+  --input: oklch(0.32 0.03 85);
+  --ring: oklch(0.79 0.14 87);
+
+  font-family: var(--font-otica-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-otica h1,
+.theme-otica h2,
+.theme-otica h3,
+.theme-otica .font-display {
+  font-family: var(--font-otica-display);
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+
+/* Theme Configurations - CT John Top Team */
+.theme-johntopteam {
+  --radius: 1.25rem;
+  --gold: #d4af37;
+  --gold-soft: #f5d76e;
+  --royal: #0052cc;
+  --royal-soft: #3d7fe0;
+  --gradient-aurora: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in oklab, var(--gold) 55%, transparent),
+    color-mix(in oklab, var(--gold) 18%, transparent) 45%,
+    transparent 70%
+  );
+  --background: #0a0a0b;
+  --foreground: #f5f3ec;
+  --card: #141416;
+  --card-foreground: #f5f3ec;
+  --popover: #141416;
+  --popover-foreground: #f5f3ec;
+  --primary: var(--gold);
+  --primary-foreground: #141416;
+  --secondary: #1c1c1e;
+  --secondary-foreground: #f5f3ec;
+  --muted: #1c1c1e;
+  --muted-foreground: #a3a3a6;
+  --accent: #1c1c1e;
+  --accent-foreground: #f5f3ec;
+  --destructive: oklch(0.6 0.2 27);
+  --destructive-foreground: oklch(0.98 0.003 90);
+  --border: #232325;
+  --input: #232325;
+  --ring: var(--gold);
+
+  font-family: var(--font-johntopteam-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-johntopteam h1,
+.theme-johntopteam h2,
+.theme-johntopteam h3,
+.theme-johntopteam .font-display {
+  font-family: var(--font-johntopteam-display);
+}
+
+.theme-johntopteam h1 {
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.theme-johntopteam h2,
+.theme-johntopteam h3 {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Theme Configurations - Quero Mais Salgataria */
+.theme-queromais {
+  --radius: 0.9rem;
+  --background: oklch(0.09 0.008 40);
+  --foreground: oklch(0.96 0.012 75);
+  --card: oklch(0.15 0.012 40);
+  --card-foreground: oklch(0.96 0.012 75);
+  --popover: oklch(0.15 0.012 40);
+  --popover-foreground: oklch(0.96 0.012 75);
+  --primary: oklch(0.72 0.17 50);
+  --primary-foreground: oklch(0.16 0.02 40);
+  --secondary: oklch(0.24 0.014 40);
+  --secondary-foreground: oklch(0.96 0.012 75);
+  --muted: oklch(0.18 0.012 40);
+  --muted-foreground: oklch(0.68 0.03 60);
+  --accent: oklch(0.72 0.17 50);
+  --accent-foreground: oklch(0.16 0.02 40);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.984 0.003 247.858);
+  --border: oklch(0.28 0.014 40);
+  --input: oklch(0.28 0.014 40);
+  --ring: oklch(0.72 0.17 50);
+  --gold: oklch(0.72 0.17 50);
+  --cream: oklch(0.96 0.02 75);
+  --gradient-gold: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--gold) 45%, black),
+    var(--gold) 55%,
+    var(--cream)
+  );
+  --gradient-night: radial-gradient(
+    120% 90% at 50% 0%,
+    color-mix(in oklab, var(--gold) 18%, transparent),
+    transparent 70%
+  );
+  --shadow-gold: 0 20px 60px -20px color-mix(in oklab, var(--gold) 55%, transparent);
+
+  font-family: var(--font-queromais-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.theme-queromais h1,
+.theme-queromais h2,
+.theme-queromais h3,
+.theme-queromais .font-display {
+  font-family: var(--font-queromais-display);
+  letter-spacing: -0.01em;
+}
+
+.theme-queromais ::selection {
+  background: color-mix(in oklab, var(--gold) 55%, transparent);
+  color: var(--cream);
+}
+
+.theme-queromais .queromais-text-gold-gradient {
+  background-image: linear-gradient(
+    120deg,
+    var(--gold),
+    color-mix(in oklab, var(--gold) 45%, black) 45%,
+    var(--gold) 75%,
+    var(--cream)
+  );
+  background-clip: text;
+  color: transparent;
+}

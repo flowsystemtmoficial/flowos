@@ -1,0 +1,11 @@
+{
+  "org_slug":        "autoflow",
+  "app_name":        "AutoFlow",
+  "package_id":      "com.autoflow.autoflow_app",
+  "primary_color":   "0EA5E9",
+  "secondary_color": "0B0C10",
+  "server_url":      "https://api.fgaos.com.br",
+  "version_name":    "1.0.0",
+  "version_code":    "1",
+  "description":     "App padrão AutoFlow — configuração de referência"
+}

@@ -1,0 +1,8 @@
+FROM fga-evolution:2.3.7-pairing2
+COPY infra/evolution/patch-list.mjs /tmp/fga-patch-list.mjs
+RUN node /tmp/fga-patch-list.mjs && node --check /evolution/dist/main.js
+COPY infra/evolution/patch-interactive.mjs /tmp/fga-patch-interactive.mjs
+RUN node /tmp/fga-patch-interactive.mjs && node --check /evolution/dist/main.js
+
+COPY infra/evolution/patch-button-heading.mjs /tmp/fga-patch-button-heading.mjs
+RUN node /tmp/fga-patch-button-heading.mjs && node --check /evolution/dist/main.js

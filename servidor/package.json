@@ -1,0 +1,31 @@
+{
+  "name": "@workspace/servidor-tcp",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "test": "node scripts/ci/test-unit.mjs",
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "deploy": "bash scripts/setup/00_master_setup.sh",
+    "verify": "bash scripts/setup/verify_setup.sh",
+    "communications:migrate": "node scripts/setup/migrate_communications.js",
+    "communications:worker": "node --max-old-space-size=128 src/communications/worker.js",
+    "test:communications": "node --test tests/communications*.test.js",
+    "test:business": "node --test tests/business.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "1.30.0",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "firebase-admin": "^12.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mcp-bridge": "^1.0.0",
+    "multer": "^2.2.0",
+    "pg": "^8.12.0",
+    "pg-boss": "10.3.3"
+  }
+}

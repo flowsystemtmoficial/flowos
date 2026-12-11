@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-br" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AutoFlow</title>
+    <meta name="description" content="AutoFlow — gestão de veículos: motos, carros, custos, FIPE, venda e lucro." />
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0F0F0F" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AutoFlow" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/api/pwa-manifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+      /* Estilos para o Splash Screen e SEO Fallback */
+      .seo-fallback {
+        /* Acessível para scrapers e leitores de tela, mas invisível para humanos */
+        position: absolute;
+        left: -9999px;
+        top: auto;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+      #loading-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #0F0F0F;
+        z-index: 9999;
+        transition: opacity 0.5s ease-out;
+      }
+      .loading-logo {
+        height: clamp(64px, 12vw, 96px);
+        width: auto;
+        max-width: min(280px, 80vw);
+        object-fit: contain;
+        animation: logo-pulse 1.8s ease-in-out infinite;
+      }
+      @keyframes logo-pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.65; transform: scale(0.92); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Fallback para SEO e scrapers (NotebookLM, Googlebot, etc) que não executam JavaScript. -->
+      <section class="seo-fallback">
+        <h1>AutoFlow — Gestão de Veículos</h1>
+        <h2>Sistema para venda e revenda de veículos</h2>
+        <p>
+          Controle motos e carros comprados em leilão ou fornecedor, com custos detalhados,
+          referência FIPE, preço de venda e cálculo de lucro.
+        </p>
+        
+        <h3>Principais Funcionalidades:</h3>
+        <ul>
+          <li><strong>Estoque:</strong> Motos e carros com placa/chassi e origem.</li>
+          <li><strong>Custos:</strong> Peças, serviços e outros custos por veículo.</li>
+          <li><strong>Financeiro:</strong> FIPE, preço de venda e lucro automático.</li>
+          <li><strong>Resumo:</strong> Dashboard com totais por tipo e resultado.</li>
+        </ul>
+      </section>
+
+      <noscript>
+        <div style="padding: 20px; text-align: center; background: #0F0F0F; color: white; font-family: sans-serif;">
+          <h1>AutoFlow</h1>
+          <p>Para uma melhor experiência, por favor habilite o JavaScript.</p>
+          <hr style="border: 0; border-top: 1px solid #333; margin: 20px 0;">
+          <h2>Gestão de veículos para leilões</h2>
+          <p>Estoque, custos, FIPE e lucro.</p>
+        </div>
+      </noscript>
+
+      <!-- Splash Screen visível enquanto o JS carrega -->
+      <div id="loading-splash">
+        <img src="/logo.svg" alt="AutoFlow" class="loading-logo" />
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

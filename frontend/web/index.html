@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Gestão inteligente para academias de artes marciais.">
+
+  <meta name="theme-color" content="#FF6D00">
+
+  <style>
+    html, body {
+      background-color: #0B0C10 !important;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FitFlow">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="favicon.png"/>
+  <link id="dynamic-apple-touch-icon" rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <script>
+    // Chamada pelo Dart para atualizar o favicon dinamicamente com a logo do produto
+    function setDynamicFavicon(url) {
+      if (!url || url.trim() === '') return;
+      try {
+        var favicon = document.getElementById('dynamic-favicon');
+        if (favicon) {
+          favicon.href = url + '?v=' + Date.now();
+        } else {
+          var link = document.createElement('link');
+          link.id = 'dynamic-favicon';
+          link.rel = 'icon';
+          link.type = 'image/png';
+          link.href = url + '?v=' + Date.now();
+          document.head.appendChild(link);
+        }
+        // Atualiza também o apple-touch-icon
+        var appleIcon = document.getElementById('dynamic-apple-touch-icon');
+        if (appleIcon) appleIcon.href = url + '?v=' + Date.now();
+      } catch (e) {
+        console.warn('[FlowOS] Falha ao atualizar favicon:', e);
+      }
+    }
+
+    function setWebAppMeta(title, themeColorHex) {
+      if (!title || title.trim() === '') return;
+      try {
+        document.title = title.trim();
+        var appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (appleTitle) {
+          appleTitle.setAttribute('content', title.trim().toUpperCase());
+        } else {
+          var meta = document.createElement('meta');
+          meta.name = 'apple-mobile-web-app-title';
+          meta.content = title.trim().toUpperCase();
+          document.head.appendChild(meta);
+        }
+        if (themeColorHex && themeColorHex.trim() !== '') {
+          var hex = themeColorHex.trim().replace('#', '');
+          if (hex.length === 6) hex = '#' + hex;
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', hex);
+        }
+      } catch (e) {
+        console.warn('[FlowOS] Falha ao atualizar meta PWA:', e);
+      }
+    }
+
+    var __fitflowDeferredInstallPrompt = null;
+    window.__fitflowPwaInstalled = false;
+
+    function isStandalonePwa() {
+      try {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isMobileWeb() {
+      try {
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isIosWeb() {
+      try {
+        return /iPhone|iPad|iPod/i.test(navigator.userAgent || '') &&
+          !window.MSStream;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function isBrowserOnline() {
+      try {
+        return navigator.onLine !== false;
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function isPwaInstallAvailable() {
+      return !!__fitflowDeferredInstallPrompt;
+    }
+
+    function wasFitflowPwaInstalled() {
+      return window.__fitflowPwaInstalled === true;
+    }
+
+    function promptPwaInstall() {
+      if (!__fitflowDeferredInstallPrompt) {
+        return Promise.resolve('unavailable');
+      }
+      return __fitflowDeferredInstallPrompt.prompt()
+        .then(function() { return __fitflowDeferredInstallPrompt.userChoice; })
+        .then(function(choice) {
+          __fitflowDeferredInstallPrompt = null;
+          return choice && choice.outcome ? choice.outcome : 'dismissed';
+        })
+        .catch(function() { return 'error'; });
+    }
+
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      __fitflowDeferredInstallPrompt = e;
+    });
+
+    window.addEventListener('appinstalled', function() {
+      window.__fitflowPwaInstalled = true;
+      __fitflowDeferredInstallPrompt = null;
+    });
+  </script>
+
+
+  <link rel="manifest" href="manifest.json">
+  <script src="https://github.com/corbado/flutter-passkeys/releases/download/2.4.0/bundle.js"></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBInNJ8moA9_tEXtmh6yGRuZF2iOF24LYg&loading=async" async defer></script>
+</head>
+<body>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

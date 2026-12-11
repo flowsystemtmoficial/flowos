@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none" role="img" aria-label="AutoFlow">
+  <defs>
+    <linearGradient id="af-mark-bg" x1="0" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <g id="mark">
+    <rect x="0" y="4" width="40" height="40" rx="10" fill="url(#af-mark-bg)"/>
+    <path
+      d="M5 17.5C10.5 13.5 17 12.5 24.5 15.5"
+      stroke="#60A5FA"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      opacity="0.5"
+    />
+    <path
+      d="M4 23.5C12.5 17.5 23.5 17.5 33 23.5"
+      stroke="#60A5FA"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      opacity="0.7"
+    />
+    <path
+      d="M6 31C14 27 24.5 27 33.5 31"
+      stroke="#60A5FA"
+      stroke-width="1.25"
+      stroke-linecap="round"
+      opacity="0.4"
+    />
+    <path
+      d="M8.5 29.5V27.2L11.2 22.8H19.8L23.2 24.8H28.8C29.8 24.8 30.5 25.4 30.5 26.4V29.5H8.5Z"
+      fill="#0F0F0F"
+    />
+    <path
+      d="M12.2 22.8H17.2L20.5 24.8H12.2V22.8Z"
+      fill="#60A5FA"
+      opacity="0.35"
+    />
+    <circle cx="13.8" cy="29.5" r="2.35" fill="#0F0F0F"/>
+    <circle cx="13.8" cy="29.5" r="1.1" fill="#3B82F6" opacity="0.45"/>
+    <circle cx="25.8" cy="29.5" r="2.35" fill="#0F0F0F"/>
+    <circle cx="25.8" cy="29.5" r="1.1" fill="#3B82F6" opacity="0.45"/>
+    <path d="M31.5 23.5H35.5" stroke="#F1F5F9" stroke-width="1.5" stroke-linecap="round" opacity="0.92"/>
+    <path
+      d="M34 22L36.5 23.5L34 25"
+      stroke="#F1F5F9"
+      stroke-width="1.35"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      opacity="0.92"
+    />
+  </g>
+  <text
+    x="52"
+    y="32"
+    font-family="Inter, ui-sans-serif, system-ui, sans-serif"
+    font-size="22"
+    font-weight="700"
+    letter-spacing="-0.03em"
+    fill="#F1F5F9"
+  >Auto<tspan fill="#3B82F6">Flow</tspan></text>
+</svg>

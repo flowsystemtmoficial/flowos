@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup externo da recepção digital FGA OS
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/servidor_tcp
+EnvironmentFile=/root/servidor_tcp/.communications-backup.env
+ExecStart=/bin/bash /root/servidor_tcp/scripts/setup/communications_backup.sh

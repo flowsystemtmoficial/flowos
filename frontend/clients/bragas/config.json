@@ -1,0 +1,12 @@
+{
+  "org_slug": "braga",
+  "app_name": "Espetinhos Bragas",
+  "package_id": "com.grillflow.teste_app",
+  "primary_color": "FF4500",
+  "secondary_color": "FFB300",
+  "logo_url": "http://167.172.136.42/uploads/1788104191900-729114929.png",
+  "server_url": "https://api.fgaos.com.br",
+  "version_name": "1.0.0",
+  "version_code": "1",
+  "login_video_url": "http://167.172.136.42/uploads/1788104625592-352226222.mp4"
+}

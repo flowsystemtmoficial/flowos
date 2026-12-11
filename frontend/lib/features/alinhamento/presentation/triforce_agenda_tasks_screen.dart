@@ -1,0 +1,841 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/network/convex_client.dart';
+import '../data/alinhamento_repository.dart';
+import '../data/tarefa_vital.dart';
+import 'aln_page_widgets.dart';
+import 'alinhamento_theme.dart';
+import 'execucao_widgets.dart';
+
+enum _AgendaTaskFilter {
+  abertas('Abertas'),
+  hoje('Hoje'),
+  atrasadas('Atrasadas'),
+  feitas('Feitas'),
+  todas('Todas');
+
+  final String label;
+  const _AgendaTaskFilter(this.label);
+}
+
+/// Tela de Tarefas do Agenda OS vinculada diretamente às Tarefas Vitais do Triforce.
+class TriforceAgendaTasksScreen extends ConsumerStatefulWidget {
+  const TriforceAgendaTasksScreen({super.key});
+
+  @override
+  ConsumerState<TriforceAgendaTasksScreen> createState() =>
+      _TriforceAgendaTasksScreenState();
+}
+
+class _TriforceAgendaTasksScreenState
+    extends ConsumerState<TriforceAgendaTasksScreen> {
+  static const Color _accentColor = Color(0xFF8B5CF6);
+  static const Color _green = Color(0xFF10B981);
+  static const Color _red = Color(0xFFF87171);
+
+  final _quickTitleCtrl = TextEditingController();
+  bool _isCreating = false;
+  bool _showAllTriforce = false;
+  _AgendaTaskFilter _filter = _AgendaTaskFilter.abertas;
+  String? _selectedProjectId;
+
+  @override
+  void dispose() {
+    _quickTitleCtrl.dispose();
+    super.dispose();
+  }
+
+  ProjetoRef? _findAgendaProject(List<ProjetoRef> projetos) {
+    for (final p in projetos) {
+      final t = p.titulo.toLowerCase();
+      if (t.contains('agenda') || t.contains('barber')) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  bool _isAgendaTask(TarefaVital t, ProjetoRef? agendaProject) {
+    if (_selectedProjectId != null && _selectedProjectId!.isNotEmpty) {
+      return t.projectId == _selectedProjectId;
+    }
+    if (agendaProject != null && t.projectId == agendaProject.id) {
+      return true;
+    }
+    final projTitle = (t.projetoTitulo ?? '').toLowerCase();
+    if (projTitle.contains('agenda') || projTitle.contains('barber')) {
+      return true;
+    }
+    final nota = (t.notaRapida ?? '').toLowerCase();
+    return nota.contains('#agendaos') || nota.contains('agenda os');
+  }
+
+  bool _matchesStatusFilter(TarefaVital t, DateTime hoje) {
+    final prazo = t.prazo ?? t.dataInicio;
+    switch (_filter) {
+      case _AgendaTaskFilter.abertas:
+        return t.aberta;
+      case _AgendaTaskFilter.hoje:
+        return t.aberta && (t.top3 || (prazo != null && !prazo.isAfter(hoje)));
+      case _AgendaTaskFilter.atrasadas:
+        return t.atrasada;
+      case _AgendaTaskFilter.feitas:
+        return t.feita;
+      case _AgendaTaskFilter.todas:
+        return true;
+    }
+  }
+
+  Future<void> _createQuickTask(ProjetoRef? agendaProject) async {
+    final title = _quickTitleCtrl.text.trim();
+    if (title.isEmpty || _isCreating) return;
+
+    setState(() => _isCreating = true);
+    try {
+      final repo = ref.read(alinhamentoRepositoryProvider);
+      final targetProjectId = _selectedProjectId ?? agendaProject?.id;
+
+      await repo.criarTarefa({
+        'titulo': title,
+        'vital': true,
+        'tipoTarefa': 'operacional',
+        'statusTarefa': 'a_fazer',
+        if (targetProjectId != null && targetProjectId.isNotEmpty)
+          'projectId': targetProjectId
+        else
+          'notaRapida': '#agendaos',
+      });
+
+      _quickTitleCtrl.clear();
+      ref.invalidate(tarefasVitaisProvider);
+      ref.invalidate(painelExecucaoProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Tarefa criada e sincronizada com o Triforce!'),
+            backgroundColor: _green,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao criar tarefa: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isCreating = false);
+    }
+  }
+
+  Future<void> _linkExistingTask(
+    TarefaVital t,
+    ProjetoRef? agendaProject,
+  ) async {
+    try {
+      final convex = ref.read(convexClientProvider);
+      final targetProjectId = _selectedProjectId ?? agendaProject?.id;
+
+      final payload = <String, dynamic>{
+        'id': t.id,
+        if (targetProjectId != null && targetProjectId.isNotEmpty)
+          'projectId': targetProjectId
+        else
+          'notaRapida': [
+            if ((t.notaRapida ?? '').trim().isNotEmpty) t.notaRapida!.trim(),
+            '#agendaos',
+          ].join(' '),
+      };
+
+      await convex.mutation('alinhamento:updateRegistro', payload);
+      ref.invalidate(tarefasVitaisProvider);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Tarefa "${t.titulo}" vinculada ao Agenda OS!'),
+            backgroundColor: _accentColor,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao vincular tarefa: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  void _openLinkTaskSheet(
+    List<TarefaVital> allTasks,
+    ProjetoRef? agendaProject,
+  ) {
+    final candidates = allTasks
+        .where((t) => t.aberta && !_isAgendaTask(t, agendaProject))
+        .toList();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF14161D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.link_rounded, color: _accentColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Vincular Tarefa do Triforce ao Agenda OS',
+                      style: alnText(15, weight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (candidates.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'Todas as tarefas abertas do Triforce já estão vinculadas ou não há tarefas abertas disponíveis.',
+                    style: alnText(13, color: kAlnTextSec),
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: candidates.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final t = candidates[i];
+                      return ListTile(
+                        tileColor: kAlnSurface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: const BorderSide(color: kAlnBorder),
+                        ),
+                        title: Text(
+                          '${t.vital ? '⚔️ ' : ''}${t.titulo}',
+                          style: alnText(13.5, weight: FontWeight.w600),
+                        ),
+                        subtitle: t.projetoTitulo != null
+                            ? Text(
+                                '${t.projetoIcone ?? '📁'} ${t.projetoTitulo}',
+                                style: alnText(11, color: kAlnTextSec),
+                              )
+                            : null,
+                        trailing: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _linkExistingTask(t, agendaProject);
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _accentColor,
+                          ),
+                          child: const Text('Vincular'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatDate(DateTime d) {
+    final dd = d.day.toString().padLeft(2, '0');
+    final mm = d.month.toString().padLeft(2, '0');
+    return '$dd/$mm/${d.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final dados = ref.watch(tarefasVitaisProvider);
+    final agora = DateTime.now();
+    final hoje = DateTime(agora.year, agora.month, agora.day);
+
+    return AlnScaffold(
+      navIndex: AlnBottomNav.plataformas,
+      appBar: AppBar(
+        backgroundColor: isDark ? const Color(0xFF14161D) : Colors.white,
+        elevation: 0,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _accentColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.task_alt_rounded,
+                color: _accentColor,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Agenda OS • Tarefas',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  Text(
+                    'Sincronizado em tempo real com Tarefas Vitais do Triforce',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? Colors.white54 : Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => context.go('/alinhamento/tarefas'),
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: const Text('Ver no Triforce'),
+            style: TextButton.styleFrom(foregroundColor: _accentColor),
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh, color: _accentColor),
+            tooltip: 'Atualizar tarefas',
+            onPressed: () => ref.invalidate(tarefasVitaisProvider),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: _accentColor,
+        foregroundColor: Colors.white,
+        onPressed: () async {
+          await context.push('/alinhamento/tarefas/nova');
+          ref.invalidate(tarefasVitaisProvider);
+        },
+        icon: const Icon(Icons.add_task_rounded),
+        label: const Text(
+          'Nova tarefa vital',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: dados.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: _accentColor),
+        ),
+        error: (e, _) => Center(
+          child: Text(
+            'Erro ao carregar tarefas do Triforce: $e',
+            style: alnText(13, color: kAlnTextSec),
+          ),
+        ),
+        data: (d) {
+          final agendaProject = _findAgendaProject(d.projetos);
+          final scopedTasks = _showAllTriforce
+              ? d.tarefas
+              : d.tarefas
+                  .where((t) => _isAgendaTask(t, agendaProject))
+                  .toList();
+
+          final openCount = scopedTasks.where((t) => t.aberta).length;
+          final lateCount = scopedTasks.where((t) => t.atrasada).length;
+          final todayCount = scopedTasks.where((t) {
+            final p = t.prazo ?? t.dataInicio;
+            return t.aberta && (t.top3 || (p != null && !p.isAfter(hoje)));
+          }).length;
+          final doneCount = scopedTasks.where((t) => t.feita).length;
+
+          final visibleTasks = scopedTasks
+              .where((t) => _matchesStatusFilter(t, hoje))
+              .toList()
+            ..sort((a, b) {
+              if (_filter == _AgendaTaskFilter.feitas &&
+                  a.feitaEm != null &&
+                  b.feitaEm != null) {
+                return b.feitaEm!.compareTo(a.feitaEm!);
+              }
+              final pa = a.prazo ?? a.dataInicio;
+              final pb = b.prazo ?? b.dataInicio;
+              if (pa == null && pb != null) return 1;
+              if (pb == null && pa != null) return -1;
+              if (pa != null && pb != null) {
+                final c = pa.compareTo(pb);
+                if (c != 0) return c;
+              }
+              return (a.prioridade?.index ?? 3)
+                  .compareTo(b.prioridade?.index ?? 3);
+            });
+
+          return RefreshIndicator(
+            color: _accentColor,
+            onRefresh: () async {
+              ref.invalidate(tarefasVitaisProvider);
+              ref.invalidate(painelExecucaoProvider);
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 96),
+              children: [
+                _buildKpiRow(
+                  isDark,
+                  openCount,
+                  lateCount,
+                  todayCount,
+                  doneCount,
+                ),
+                const SizedBox(height: 16),
+                _buildToolbar(isDark, d.projetos, d.tarefas, agendaProject),
+                const SizedBox(height: 12),
+                _buildQuickCreateBar(isDark, agendaProject),
+                const SizedBox(height: 16),
+                if (visibleTasks.isEmpty)
+                  _buildEmptyState(isDark, agendaProject, d.tarefas)
+                else
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: visibleTasks.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, index) =>
+                        _buildTaskCard(visibleTasks[index], isDark),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildKpiRow(
+    bool isDark,
+    int open,
+    int late,
+    int today,
+    int done,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth > 700;
+        final cardWidth = isWide
+            ? (constraints.maxWidth - 36) / 4
+            : (constraints.maxWidth - 12) / 2;
+
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _buildKpiCard('Abertas', '$open', Icons.pending_actions_rounded, _accentColor, cardWidth, isDark),
+            _buildKpiCard('Atrasadas', '$late', Icons.warning_amber_rounded, late > 0 ? _red : kAlnTextSec, cardWidth, isDark),
+            _buildKpiCard('Para hoje', '$today', Icons.today_rounded, const Color(0xFFF5B942), cardWidth, isDark),
+            _buildKpiCard('Feitas', '$done', Icons.check_circle_rounded, _green, cardWidth, isDark),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildKpiCard(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+    double width,
+    bool isDark,
+  ) {
+    return Container(
+      width: cardWidthOrMin(width),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF14161D) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black12,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: isDark ? Colors.white54 : Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  double cardWidthOrMin(double w) => w < 120 ? 120 : w;
+
+  Widget _buildToolbar(
+    bool isDark,
+    List<ProjetoRef> projetos,
+    List<TarefaVital> allTasks,
+    ProjetoRef? agendaProject,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF14161D) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black12,
+        ),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final f in _AgendaTaskFilter.values)
+            ChoiceChip(
+              label: Text(f.label),
+              selected: _filter == f,
+              selectedColor: _accentColor,
+              labelStyle: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _filter == f
+                    ? Colors.white
+                    : (isDark ? Colors.white70 : Colors.black87),
+              ),
+              onSelected: (_) => setState(() => _filter = f),
+            ),
+          FilterChip(
+            label: const Text('Todas do Triforce'),
+            selected: _showAllTriforce,
+            selectedColor: const Color(0xFF00E5FF).withValues(alpha: 0.2),
+            onSelected: (v) => setState(() => _showAllTriforce = v),
+          ),
+          if (projetos.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0F1115) : const Color(0xFFF1F3F5),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _selectedProjectId ?? '__auto__',
+                  dropdownColor: isDark ? const Color(0xFF14161D) : Colors.white,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '__auto__',
+                      child: Text('Vínculo: Agenda OS (Auto)'),
+                    ),
+                    ...projetos.map(
+                      (p) => DropdownMenuItem(
+                        value: p.id,
+                        child: Text('${p.icone ?? '📁'} ${p.titulo}'),
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedProjectId =
+                          (val == null || val == '__auto__') ? null : val;
+                    });
+                  },
+                ),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: () => _openLinkTaskSheet(allTasks, agendaProject),
+            icon: const Icon(Icons.link_rounded, size: 16),
+            label: const Text('Vincular existente'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _accentColor,
+              side: const BorderSide(color: _accentColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickCreateBar(bool isDark, ProjetoRef? agendaProject) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF14161D) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: _accentColor.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.add_rounded, color: _accentColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _quickTitleCtrl,
+              onSubmitted: (_) => _createQuickTask(agendaProject),
+              decoration: InputDecoration(
+                hintText: 'Nova tarefa rápida do Agenda OS (vai direto para o Triforce)...',
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: isDark ? Colors.white38 : Colors.black38,
+                ),
+                border: InputBorder.none,
+                isDense: true,
+              ),
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+          ),
+          if (_isCreating)
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: _accentColor,
+              ),
+            )
+          else
+            FilledButton(
+              onPressed: () => _createQuickTask(agendaProject),
+              style: FilledButton.styleFrom(
+                backgroundColor: _accentColor,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              ),
+              child: const Text('Criar'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskCard(TarefaVital t, bool isDark) {
+    final prazo = t.prazo ?? t.dataInicio;
+    return Material(
+      color: isDark ? const Color(0xFF14161D) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: t.atrasada
+              ? _red.withValues(alpha: 0.5)
+              : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black12),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          await context.push('/alinhamento/tarefas/${t.id}');
+          ref.invalidate(tarefasVitaisProvider);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 14, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Checkbox(
+                value: t.feita,
+                activeColor: _green,
+                side: const BorderSide(color: kAlnTextSec, width: 1.5),
+                onChanged: t.status == StatusTarefa.cancelado
+                    ? null
+                    : (v) => concluirTarefa(
+                          context,
+                          ref,
+                          id: t.id,
+                          feito: v == true,
+                          vital: t.vital,
+                          titulo: t.titulo,
+                          projectId: t.projectId,
+                          visionId: t.visionId,
+                          identityId: t.identityId,
+                        ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${t.top3 ? '⭐ ' : ''}${t.vital ? '⚔️ ' : ''}${t.titulo}',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: t.feita
+                              ? kAlnTextSec
+                              : (isDark ? Colors.white : Colors.black87),
+                          decoration: t.feita ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (t.projetoTitulo != null)
+                            _chip(
+                              '${t.projetoIcone ?? '📁'} ${t.projetoTitulo}',
+                              _accentColor,
+                            ),
+                          if (prazo != null)
+                            _chip(
+                              t.atrasada
+                                  ? 'Atrasada · ${_formatDate(prazo)}'
+                                  : _formatDate(prazo),
+                              t.atrasada ? _red : kAlnTextSec,
+                            ),
+                          _chip('+${t.xpTarefa} XP', const Color(0xFFF5B942)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: isDark ? Colors.white30 : Colors.black26,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(
+    bool isDark,
+    ProjetoRef? agendaProject,
+    List<TarefaVital> allTasks,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF14161D) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black12,
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.task_alt_rounded,
+            size: 48,
+            color: _accentColor.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Nenhuma tarefa vinculada ao Agenda OS neste filtro',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Crie uma tarefa acima ou vincule uma tarefa existente do Triforce.',
+            style: TextStyle(
+              fontSize: 12,
+              color: isDark ? Colors.white54 : Colors.black54,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => _openLinkTaskSheet(allTasks, agendaProject),
+            icon: const Icon(Icons.link_rounded, size: 16),
+            label: const Text('Vincular tarefa do Triforce'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _accentColor,
+              side: const BorderSide(color: _accentColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

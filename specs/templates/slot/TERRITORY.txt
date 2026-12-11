@@ -1,0 +1,5 @@
+# Território permitido para este Slot
+# Apenas arquivos dentro deste padrão podem ser criados ou editados pelo Dev
+# Exemplo:
+# frontend/lib/features/exemplo/**
+# servidor/src/modules/exemplo/**

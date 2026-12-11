@@ -1,0 +1,100 @@
+// ============================================================
+// Schema Prisma — db_autoflow
+// AutoFlow — Sistema de Gestão de Revenda de Veículos
+// Bootstrap inicial; colunas adicionais são migradas via
+// CREATE TABLE/ALTER TABLE IF NOT EXISTS em autoflow_routes.js
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../../node_modules/.prisma/autoflow"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("AUTOFLOW_DATABASE_URL")
+}
+
+model Agency {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @db.VarChar(255)
+  slug           String   @unique @db.VarChar(100)
+  ownerName      String?  @map("owner_name") @db.VarChar(255)
+  phone          String?  @db.VarChar(20)
+  whatsapp       String?  @db.VarChar(20)
+  description    String?  @db.Text
+  logoUrl        String?  @map("logo_url") @db.VarChar(512)
+  primaryColor   String?  @default("#0EA5E9") @map("primary_color") @db.VarChar(7)
+  secondaryColor String?  @map("secondary_color") @db.VarChar(7)
+  address        String?  @db.VarChar(255)
+  email          String?  @db.VarChar(255)
+  instagram      String?  @db.VarChar(255)
+  status         String   @default("active") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  users    User[]
+  vehicles Vehicle[]
+  clients  Client[]
+
+  @@map("auto_agencies")
+}
+
+model User {
+  id              String   @id @default(uuid()) @db.Uuid
+  tokenIdentifier String?  @unique @map("token_identifier") @db.VarChar(512)
+  name            String   @db.VarChar(255)
+  email           String   @unique @db.VarChar(255)
+  role            String   @default("employee") @db.VarChar(50)
+  agencyId        String?  @map("agency_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  agency Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId])
+  @@map("auto_users")
+}
+
+model Vehicle {
+  id             String   @id @default(uuid()) @db.Uuid
+  agencyId       String   @map("agency_id") @db.Uuid
+  name           String   @db.VarChar(255)
+  vehicleType    String   @default("car") @map("vehicle_type") @db.VarChar(20)
+  plateOrChassis String?  @map("plate_or_chassis") @db.VarChar(50)
+  sourceType     String?  @map("source_type") @db.VarChar(50)
+  sourceName     String?  @map("source_name") @db.VarChar(255)
+  purchaseDate   DateTime? @map("purchase_date") @db.Date
+  saleDate       DateTime? @map("sale_date") @db.Date
+  fipeValue      Decimal? @map("fipe_value") @db.Decimal(12, 2)
+  fipeBrandCode  String?  @map("fipe_brand_code") @db.VarChar(20)
+  fipeModelCode  String?  @map("fipe_model_code") @db.VarChar(20)
+  fipeYearCode   String?  @map("fipe_year_code") @db.VarChar(20)
+  salePrice      Decimal? @map("sale_price") @db.Decimal(12, 2)
+  status         String   @default("stock") @db.VarChar(20)
+  notes          String?  @db.Text
+  photoStorageId String?  @map("photo_storage_id") @db.VarChar(255)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([agencyId, status])
+  @@map("auto_vehicles")
+}
+
+model Client {
+  id        String   @id @default(uuid()) @db.Uuid
+  agencyId  String   @map("agency_id") @db.Uuid
+  name      String   @db.VarChar(255)
+  email     String?  @db.VarChar(255)
+  phone     String?  @db.VarChar(20)
+  cpf       String?  @db.VarChar(14)
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@map("auto_clients")
+}

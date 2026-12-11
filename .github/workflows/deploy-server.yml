@@ -1,0 +1,74 @@
+name: Backend CI and deploy
+on:
+  push:
+    branches: [main]
+    paths: ['servidor/**', 'scripts/ci/**', '.node-version', '.github/workflows/deploy-server.yml']
+  pull_request:
+    paths: ['servidor/**', 'scripts/ci/**', '.node-version', '.github/workflows/deploy-server.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  validate:
+    name: Backend validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: servidor/package-lock.json
+      - working-directory: servidor
+        run: npm ci
+      - name: Check server JavaScript syntax
+        run: find servidor/src servidor/scripts -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Check deployment shell syntax
+        run: bash -n servidor/scripts/setup/deploy_api.sh
+      - name: Unit regression tests (no production databases)
+        working-directory: servidor
+        run: npm test
+      - name: Package validated sources only
+        run: git archive HEAD:servidor -o backend.tar
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: backend-${{ github.sha }}
+          path: backend.tar
+          retention-days: 1
+  deploy:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VPS_HOST: ${{ secrets.VPS_IP }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      DEPLOY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package validated sources only
+        run: git archive HEAD:servidor -o backend.tar
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+      - name: Snapshot working API before transferring files
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" "mkdir -p /root/flowos-deploy-backups/$DEPLOY_ID && cd /root/servidor_tcp && cp -a src package.json package-lock.json /root/flowos-deploy-backups/$DEPLOY_ID/"
+      - name: Stage validated code before changing the running API
+        run: |
+          mkdir backend
+          tar -xf backend.tar -C backend
+          ssh "$VPS_USER@$VPS_HOST" "mkdir -p /root/flowos-deploy-incoming/$DEPLOY_ID"
+          rsync -az backend/ "$VPS_USER@$VPS_HOST:/root/flowos-deploy-incoming/$DEPLOY_ID/"
+      - name: Restart API, verify health and rollback on failure
+        run: ssh "$VPS_USER@$VPS_HOST" "FLOWOS_BACKUP=/root/flowos-deploy-backups/$DEPLOY_ID FLOWOS_RELEASE=/root/flowos-deploy-incoming/$DEPLOY_ID bash /root/flowos-deploy-incoming/$DEPLOY_ID/scripts/setup/deploy_api.sh"

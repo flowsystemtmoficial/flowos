@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "bracket-preview",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd frontend && flutter run -d web-server -t lib/dev_bracket_preview.dart --web-port 5960 --web-hostname 0.0.0.0"],
+      "port": 5960
+    },
+    {
+      "name": "fga-admin-preview",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd frontend && flutter run -d web-server -t lib/main_admin.dart --web-port 5987 --web-hostname 0.0.0.0"],
+      "port": 5987
+    },
+    {
+      "name": "pagina",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "pagina"],
+      "port": 3000
+    },
+    {
+      "name": "pagina-imob-mock",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["-e", "process.env.FLOWOS_API_URL='http://localhost:4999';process.env.IMOB_DOMAINS_API_URL='http://localhost:4999/api/imobgrowth/public/domains';require('child_process').spawn('npx',['next','dev','-p','3011'],{cwd:'pagina',stdio:'inherit',shell:true})"],
+      "port": 3011
+    },
+    {
+      "name": "talentofino-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "/home/dass/Desktop/talentofino-biosite", "--", "-p", "3010"],
+      "port": 3010
+    }
+  ]
+}

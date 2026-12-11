@@ -1,0 +1,173 @@
+# =========================
+# 🔒 FLOW OS - SECURITY 🔒
+# =========================
+
+# Secrets and Environment Variables (NEVER COMMIT)
+.env
+.env.*
+!.env.*.example
+
+# FGA OS Dashboard — histórico de comandos é estado local, não código
+dashboard/history.json
+
+# =========================
+# Node.js / NPM / PNPM / Yarn
+# =========================
+node_modules/
+.pnp/
+.pnp.js
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# =========================
+# Build Outputs
+# =========================
+build/
+.next/
+/out/
+dist/
+coverage/
+.dart_tool/
+.flutter-plugins-dependencies
+.flutter-plugins
+.pub-cache/
+.pub/
+.dart_tool/
+build/
+
+# =========================
+# IDE / Editor
+# =========================
+.vscode/
+.idea/
+
+# Whitelabel build artifacts (frontend/build_client.sh)
+frontend/android/app/src/fitflow/strings.xml.backup
+frontend/android/app/google-services.json.backup
+frontend/assets/images/video_login.mp4.backup
+frontend/assets/whitelabel_icon_temp.png
+frontend/assets/whitelabel_icon_temp_*.png
+frontend/.whitelabel_launcher_icons_*.yaml
+frontend/.whitelabel_icon_gen.lock
+frontend/.whitelabel_launcher_icons_hide_*/
+frontend/.asset_filter_stash/
+frontend/.asset_filter.lock
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# =========================
+# OS / System
+# =========================
+*.log
+*.tmp
+*.bak
+*.swp
+*.class
+
+# =========================
+# Next.js / Pagina
+# =========================
+pagina/.next/
+pagina/node_modules/
+pagina/out/
+pagina/build/
+pagina/.vercel
+pagina/*.tsbuildinfo
+
+# =========================
+# Frontend / Flutter
+# =========================
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins-dependencies
+frontend/.pub-cache/
+frontend/.pub/
+frontend/android/app/debug/
+frontend/android/app/profile/
+frontend/android/app/release/
+frontend/ios/Flutter/.last_build_id
+frontend/.idea/
+frontend/.vscode/
+frontend/linux/flutter/ephemeral/
+frontend/macos/Flutter/ephemeral/
+frontend/windows/flutter/ephemeral/
+
+# =========================
+# Admin React
+# =========================
+admin_react/node_modules/
+admin_react/.next/
+admin_react/dist/
+admin_react/build/
+admin_react/.vercel
+admin_react/coverage/
+
+# =========================
+# Servidor (API)
+# =========================
+servidor/node_modules/
+servidor/public/uploads/
+servidor/scratch/
+servidor/.env
+servidor/*.log
+servidor/serviceAccountKey.json
+
+# =========================
+# Infra / Deploy
+# =========================
+.vercel*/
+.github/workflows/.vercel/
+*.local
+
+# =========================
+# Native / Android Keys
+# =========================
+*.jks
+*.keystore
+*.p12
+*.cer
+*.cert
+*.mobileprovision
+*.key
+key.properties
+
+# =========================
+# Trae / Agents (Memory)
+# =========================
+.agents/memory/
+
+pagina/backup/
+.vercel
+.env*
+
+# =========================
+# .NET / C#
+# =========================
+**/bin/
+**/obj/
+
+# Isolated CI script fixtures (also removed after tests)
+scripts/ci/.tmp-assets-*/
+
+# Dados de clientes / scripts locais (nunca versionar)
+.privado/
+graphify-out/
+*.bak
+*.backup
+*.backup.*
+**/convex_export/
+**/snapshot_export/
+debug/
+FlutterSharedPreferences.xml
+serviceAccountKey.json
+*adminsdk*.json

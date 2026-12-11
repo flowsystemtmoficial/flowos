@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="AutoFlow">
+  <defs>
+    <linearGradient id="af-favicon-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#af-favicon-bg)"/>
+  <path
+    d="M4 12.5C8 9.5 13 8.5 18.5 10.5"
+    stroke="#60A5FA"
+    stroke-width="1.25"
+    stroke-linecap="round"
+    opacity="0.55"
+  />
+  <path
+    d="M3 17C9.5 12.5 18.5 12.5 27 17"
+    stroke="#60A5FA"
+    stroke-width="1.25"
+    stroke-linecap="round"
+    opacity="0.75"
+  />
+  <path
+    d="M6.5 22.8V21L8.5 17.5H15.5L18 19H22.5C23.2 19 23.8 19.4 23.8 20.1V22.8H6.5Z"
+    fill="#0F0F0F"
+  />
+  <path d="M9.2 17.5H13.5L16 19H9.2V17.5Z" fill="#60A5FA" opacity="0.35"/>
+  <circle cx="10.5" cy="22.8" r="1.85" fill="#0F0F0F"/>
+  <circle cx="10.5" cy="22.8" r="0.85" fill="#3B82F6" opacity="0.45"/>
+  <circle cx="20.5" cy="22.8" r="1.85" fill="#0F0F0F"/>
+  <circle cx="20.5" cy="22.8" r="0.85" fill="#3B82F6" opacity="0.45"/>
+  <path d="M24.5 17H27.5" stroke="#F1F5F9" stroke-width="1.25" stroke-linecap="round" opacity="0.92"/>
+  <path
+    d="M26.2 15.7L28.2 17.2L26.2 18.7"
+    stroke="#F1F5F9"
+    stroke-width="1.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    opacity="0.92"
+  />
+</svg>

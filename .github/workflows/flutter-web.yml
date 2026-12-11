@@ -1,0 +1,101 @@
+name: Reusable Flutter web build
+on:
+  workflow_call:
+    inputs:
+      flavor:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+      TRIFORCE_VERCEL_PROJECT_ID:
+        required: false
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/setup-flutter
+      - name: Resolve product configuration
+        id: product
+        env:
+          FLAVOR: ${{ inputs.flavor }}
+          PROJECT_OVERRIDE: ${{ secrets.TRIFORCE_VERCEL_PROJECT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { products } from './scripts/ci/affected.mjs';
+          const product = products[process.env.FLAVOR];
+          if (!product) throw new Error('Unknown flavor');
+          const project = process.env.FLAVOR === 'triforce' && process.env.PROJECT_OVERRIDE
+            ? process.env.PROJECT_OVERRIDE : product.projectId;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            `entrypoint=${product.entrypoint}\nfilter=${Boolean(product.filterAssets)}\nprebuilt=${Boolean(product.prebuilt)}\nproject=${project}\n`);
+          NODE
+      - name: Apply product branding
+        env:
+          FLAVOR: ${{ inputs.flavor }}
+        run: node scripts/ci/web-branding.mjs "$FLAVOR"
+      - name: Filter audited FitFlow assets
+        if: steps.product.outputs.filter == 'true'
+        working-directory: frontend
+        run: node scripts/filter_assets.js fitflow
+      - name: Build web
+        working-directory: frontend
+        env:
+          ENTRYPOINT: ${{ steps.product.outputs.entrypoint }}
+        run: |
+          flutter pub get
+          flutter build web -t "$ENTRYPOINT" --release --no-pub
+      - name: Report artifact size
+        env:
+          FLAVOR: ${{ inputs.flavor }}
+        run: node scripts/ci/report-build.mjs "$FLAVOR"
+      - name: Prepare static deployment
+        env:
+          PROJECT_ID: ${{ steps.product.outputs.project }}
+        run: |
+          cp frontend/vercel.json frontend/build/web/
+          mkdir -p frontend/build/web/.vercel
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          fs.writeFileSync('frontend/build/web/.vercel/project.json', JSON.stringify({
+            projectId: process.env.PROJECT_ID, orgId: 'team_SZO3A6xJmtO9q2QCTS1KNODa'
+          }));
+          NODE
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: web-${{ inputs.flavor }}-${{ github.sha }}
+          path: frontend/build/web/
+          retention-days: 1
+          if-no-files-found: ignore
+      - name: Publish validated artifact
+        if: inputs.publish
+        working-directory: frontend/build/web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREBUILT: ${{ steps.product.outputs.prebuilt }}
+        run: |
+          test -n "$VERCEL_TOKEN"
+          npm install -g vercel
+          if [ "$PREBUILT" = 'true' ]; then
+            vercel build --prod --token "$VERCEL_TOKEN" --yes
+            vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN" --yes
+          else
+            vercel --prod --token "$VERCEL_TOKEN" --yes
+          fi
+      - name: Restore build inputs
+        if: always()
+        run: |
+          node frontend/scripts/filter_assets.js restore
+          git restore -- frontend/web/

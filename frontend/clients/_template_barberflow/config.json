@@ -1,0 +1,11 @@
+{
+  "org_slug":        "exemplo_barbearia",
+  "app_name":        "Exemplo Barbearia",
+  "package_id":      "com.barberflow.exemplo_barbearia_app",
+  "primary_color":   "00F0FF",
+  "secondary_color": "0B0C10",
+  "server_url":      "https://api.fgaos.com.br",
+  "version_name":    "1.0.0",
+  "version_code":    "1",
+  "description":     "Template de exemplo para novo cliente Agenda OS white label"
+}

@@ -1,0 +1,274 @@
+name: Deploy Unified Subdomains (Single Vercel Project)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 03:00 em Brasília (06:00 UTC). Só publica se houve mudança em frontend/ nas últimas 25h.
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unified-vercel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Check frontend changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - id: check
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            n=$(git log --since="25 hours ago" --oneline -- frontend scripts/ci/unified-vercel.mjs | wc -l)
+            echo "Commits recentes no frontend: $n"
+            if [ "$n" -gt 0 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+          fi
+
+  build:
+    name: Build ${{ matrix.flavor }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - flavor: triforce
+            entrypoint: lib/main_alinhamento.dart
+            title: Triforce
+            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            filter_assets: true
+          - flavor: tracker
+            entrypoint: lib/main_tracker.dart
+            title: Sentinela GPS
+            logo: assets/logos/sentinelagps/icon_tracker_final.png
+            filter_assets: true
+          - flavor: fitflow
+            entrypoint: lib/main_fitflow.dart
+            title: FitFlow
+            logo: assets/images/logo-atualizada.png
+            filter_assets: true
+          - flavor: barberflow
+            entrypoint: lib/main_barber.dart
+            title: Agenda OS
+            logo: assets/logos/agendaos/logo-agendaos.png
+            filter_assets: true
+          - flavor: grillflow
+            entrypoint: lib/main_grillflow.dart
+            title: GrillFlow
+            logo: assets/logos/grillflow/grillflow.png
+            filter_assets: true
+          - flavor: autoflow
+            entrypoint: lib/main_autoflow.dart
+            title: AutoFlow
+            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            filter_assets: true
+          - flavor: admin
+            entrypoint: lib/main_admin.dart
+            title: FGA OS Admin
+            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            filter_assets: true
+          - flavor: corretorlink
+            entrypoint: lib/main_corretorlink.dart
+            title: CorretorLink
+            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            filter_assets: true
+          - flavor: imobgrowth
+            entrypoint: lib/main_imobgrowth.dart
+            title: ImobGrowth
+            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            filter_assets: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Compute flavor cache key
+        id: build_key
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+          ENTRYPOINT: ${{ matrix.entrypoint }}
+          LOGO: ${{ matrix.logo }}
+        run: echo "key=$(node scripts/ci/unified-vercel.mjs --build-key "$FLAVOR" "$ENTRYPOINT" "$LOGO")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached web build
+        id: web_cache
+        uses: actions/cache@v4
+        with:
+          path: frontend/build/web
+          key: ${{ steps.build_key.outputs.key }}
+
+      - uses: ./.github/actions/setup-flutter
+        if: steps.web_cache.outputs.cache-hit != 'true'
+
+      - name: Cache Pub packages
+        if: steps.web_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('frontend/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Apply branding
+        if: steps.web_cache.outputs.cache-hit != 'true'
+        env:
+          TITLE: ${{ matrix.title }}
+          LOGO: ${{ matrix.logo }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { brandHtml } from './scripts/ci/web-branding.mjs';
+          const web = path.resolve('frontend/web');
+          const indexPath = path.join(web, 'index.html');
+          fs.writeFileSync(indexPath, brandHtml(fs.readFileSync(indexPath, 'utf8'), process.env.TITLE));
+          const manifestPath = path.join(web, 'manifest.json');
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, name: process.env.TITLE, short_name: process.env.TITLE }, null, 2) + '\n');
+          const logoSrc = path.resolve('frontend', process.env.LOGO);
+          if (fs.existsSync(logoSrc)) {
+            fs.mkdirSync(path.join(web, 'icons'), { recursive: true });
+            for (const dest of ['favicon.png', ...['192', '512', 'maskable-192', 'maskable-512'].map(s => `icons/Icon-${s}.png`)]) {
+              fs.copyFileSync(logoSrc, path.join(web, dest));
+            }
+          }
+          NODE
+
+      - name: Filter flavor assets
+        if: steps.web_cache.outputs.cache-hit != 'true' && matrix.filter_assets
+        working-directory: frontend
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+        run: node scripts/filter_assets.js "$FLAVOR"
+
+      - name: Build web
+        if: steps.web_cache.outputs.cache-hit != 'true'
+        working-directory: frontend
+        env:
+          ENTRYPOINT: ${{ matrix.entrypoint }}
+        run: |
+          flutter pub get
+          flutter build web -t "$ENTRYPOINT" --release --no-pub
+
+      - name: Restore build inputs
+        if: always() && steps.web_cache.outputs.cache-hit != 'true'
+        run: |
+          node frontend/scripts/filter_assets.js restore || true
+          git restore -- frontend/web/ || true
+
+      - name: Stage build for deploy job
+        run: |
+          mkdir -p "raw-artifacts/unified-web-${{ matrix.flavor }}"
+          cp -a frontend/build/web/. "raw-artifacts/unified-web-${{ matrix.flavor }}/"
+
+      - name: Save web build to cache (bypasses artifact quota)
+        uses: actions/cache/save@v4
+        with:
+          path: raw-artifacts/unified-web-${{ matrix.flavor }}
+          key: unified-web-${{ matrix.flavor }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  deploy:
+    name: Assemble & Deploy Unified Vercel
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Restore web builds from cache (triforce)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-triforce
+          key: unified-web-triforce-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (tracker)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-tracker
+          key: unified-web-tracker-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (fitflow)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-fitflow
+          key: unified-web-fitflow-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (barberflow)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-barberflow
+          key: unified-web-barberflow-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (grillflow)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-grillflow
+          key: unified-web-grillflow-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (autoflow)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-autoflow
+          key: unified-web-autoflow-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (admin)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-admin
+          key: unified-web-admin-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (corretorlink)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-corretorlink
+          key: unified-web-corretorlink-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Restore web builds from cache (imobgrowth)
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-artifacts/unified-web-imobgrowth
+          key: unified-web-imobgrowth-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Assemble dist subfolders
+        run: |
+          mkdir -p dist
+          for dir in raw-artifacts/unified-web-*; do
+            flavor="${dir#raw-artifacts/unified-web-}"
+            mkdir -p "dist/$flavor"
+            cp -a "$dir"/. "dist/$flavor/"
+          done
+
+      - name: Generate unified vercel.json and hub index
+        env:
+          UNIFIED_VERCEL_PROJECT_ID: ${{ secrets.UNIFIED_VERCEL_PROJECT_ID || 'prj_OKARg2P4CNXg6EIS4bEytimGQO8X' }}
+        run: node scripts/ci/unified-vercel.mjs dist
+
+      - name: Deploy to single Vercel project
+        working-directory: dist
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "VERCEL_TOKEN não configurado; pulando deploy."
+            exit 0
+          fi
+          npm install -g vercel
+          vercel --prod --token "$VERCEL_TOKEN" --yes

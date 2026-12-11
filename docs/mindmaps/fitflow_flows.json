@@ -1,0 +1,993 @@
+{
+  "title": "FitFlow — Mapa de Fluxos",
+  "description": "Visão geral de todos os fluxos do produto FitFlow: autenticação, painel admin (alunos, turmas, financeiro, marketing, eventos, loja, integrações, configurações), área do aluno, notificações e infraestrutura multi-tenant.",
+  "data": {
+    "nodes": [
+      {
+        "id": "36fc4495-cece-4f66-ad74-c7e014a11941",
+        "text": "Login (e-mail/senha + social login)",
+        "x": 480,
+        "y": 0,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "d24e48dc-cf05-49c9-bf80-c7a7717c77a6",
+        "text": "Cadastro de novo usuário",
+        "x": 480,
+        "y": 90,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "6f38ad08-4fa7-40e1-9f16-a117eec08913",
+        "text": "Splash & sessão persistida (biometria)",
+        "x": 480,
+        "y": 180,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "40f10983-d9b8-42b3-96cb-9d9b132032cb",
+        "text": "Onboarding do admin",
+        "x": 480,
+        "y": 270,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "ae30b019-a65f-4a12-b267-bed1ac9df7c1",
+        "text": "Onboarding do aluno",
+        "x": 480,
+        "y": 360,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "e4d30ee9-5671-444e-9814-f0cc77ad83cb",
+        "text": "Guarda de sessão white-label (organização por slug)",
+        "x": 480,
+        "y": 450,
+        "color": "#F59E0B",
+        "isRoot": false
+      },
+      {
+        "id": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "text": "Autenticação & Sessão",
+        "x": 240,
+        "y": 225,
+        "color": "#F59E0B",
+        "isRoot": false,
+        "icon": "check"
+      },
+      {
+        "id": "b7a9639e-a559-4c2f-91b1-0e19d120ca81",
+        "text": "Lista de alunos",
+        "x": 480,
+        "y": 540,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "236bf466-1b5d-48d7-8f02-70c233d14fbd",
+        "text": "Cadastro/edição de aluno",
+        "x": 480,
+        "y": 630,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "87900190-5618-424b-bbc3-4f7fdf9e35e8",
+        "text": "Detalhe do aluno",
+        "x": 480,
+        "y": 720,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "956bee32-ae8d-4973-bca5-88f4f7b8341c",
+        "text": "Controle de presença (frequência)",
+        "x": 480,
+        "y": 810,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "52082136-d711-45d2-9d47-2c5cff36815b",
+        "text": "Check-in por reconhecimento facial",
+        "x": 480,
+        "y": 900,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "text": "Admin — Gestão de Alunos",
+        "x": 240,
+        "y": 720,
+        "color": "#8B5CF6",
+        "isRoot": false,
+        "icon": "people"
+      },
+      {
+        "id": "48352fec-827c-4467-9786-35c5881ccb5c",
+        "text": "Lista de turmas",
+        "x": 480,
+        "y": 990,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "c7f35f40-c169-4f14-a51d-15747db8a98b",
+        "text": "Criar/editar turma",
+        "x": 480,
+        "y": 1080,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "85b3a246-670f-4376-b48c-d35eb8f87338",
+        "text": "Detalhe da turma & presença",
+        "x": 480,
+        "y": 1170,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "72c1ae9b-ffba-44a6-9945-6202d461573a",
+        "text": "Modalidades (lista, criar, detalhe)",
+        "x": 480,
+        "y": 1260,
+        "color": "#8B5CF6",
+        "isRoot": false
+      },
+      {
+        "id": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d",
+        "text": "Admin — Turmas & Modalidades",
+        "x": 240,
+        "y": 1125,
+        "color": "#8B5CF6",
+        "isRoot": false,
+        "icon": "calendar"
+      },
+      {
+        "id": "2cc5ac6b-f57c-4d07-a5ff-8d7620365f05",
+        "text": "Lista de planos do aluno",
+        "x": 480,
+        "y": 1350,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "867d8afa-2f26-4476-8e22-3045d4020f00",
+        "text": "Criar/editar plano",
+        "x": 480,
+        "y": 1440,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "70931ee1-3666-4270-b57b-b11aa8378022",
+        "text": "Assinatura da academia na FGA",
+        "x": 480,
+        "y": 1530,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "be3462b0-0692-4278-97a9-c3f76def71f2",
+        "text": "Upgrade de plano",
+        "x": 480,
+        "y": 1620,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "e90b254c-223a-4f8b-8913-5a0de227c4c8",
+        "text": "Gate de assinatura (bloqueio por plano)",
+        "x": 480,
+        "y": 1710,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "text": "Admin — Planos & Assinatura",
+        "x": 240,
+        "y": 1530,
+        "color": "#10B981",
+        "isRoot": false,
+        "icon": "money"
+      },
+      {
+        "id": "04ffb2b9-d773-4b59-b319-305c0ab6ca92",
+        "text": "Hub financeiro",
+        "x": 480,
+        "y": 1800,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "ee34b692-08da-47cb-b073-be67f5d4fb4f",
+        "text": "Relatório financeiro",
+        "x": 480,
+        "y": 1890,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "ee871d4c-14cb-4612-bda1-becc47a8c195",
+        "text": "Controle de pagamentos",
+        "x": 480,
+        "y": 1980,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "e88a3cd3-6140-40af-9e7c-734838fdd8e1",
+        "text": "Faturas (detalhe)",
+        "x": 480,
+        "y": 2070,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "1e747bc6-14f2-4b13-a6bf-789d5d4fdf05",
+        "text": "Venda assistida",
+        "x": 480,
+        "y": 2160,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "e347acc9-9797-4885-a4a3-78cd3b14aedf",
+        "text": "Cupons de desconto (lista/criar)",
+        "x": 480,
+        "y": 2250,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "text": "Admin — Financeiro",
+        "x": 240,
+        "y": 2025,
+        "color": "#06B6D4",
+        "isRoot": false,
+        "icon": "money"
+      },
+      {
+        "id": "2f50609a-693a-46d4-bc54-c287f2972234",
+        "text": "Mercado Pago",
+        "x": 480,
+        "y": 2340,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "eca20cc4-5bcf-4f7f-bd05-d460ed567fa6",
+        "text": "Pix estático",
+        "x": 480,
+        "y": 2430,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "f7496b88-0201-4613-b50e-a454ba25389c",
+        "text": "WhatsApp automação",
+        "x": 480,
+        "y": 2520,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "c67025bf-5cb0-43d5-8bcf-bf232ba46394",
+        "text": "Vzaps",
+        "x": 480,
+        "y": 2610,
+        "color": "#06B6D4",
+        "isRoot": false
+      },
+      {
+        "id": "c09dca6a-57b7-49f5-b734-4beab1499ee4",
+        "text": "Admin — Pagamentos & Integrações",
+        "x": 240,
+        "y": 2475,
+        "color": "#06B6D4",
+        "isRoot": false,
+        "icon": "link"
+      },
+      {
+        "id": "b35ef005-9e58-48e3-8671-0c90e280fab5",
+        "text": "Lista de eventos",
+        "x": 480,
+        "y": 2700,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "47d44474-d099-4ceb-affc-9976f287c4dc",
+        "text": "Criar/editar evento",
+        "x": 480,
+        "y": 2790,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "c1fe9bf7-2a3a-4d2d-8c4e-3c92237c771a",
+        "text": "Inscrições no evento",
+        "x": 480,
+        "y": 2880,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "86920ccb-518f-4ef4-a8e4-12e5def97819",
+        "text": "Chaveamento (bracket)",
+        "x": 480,
+        "y": 2970,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "bc06440f-8c13-44fe-a395-d4191ab461b8",
+        "text": "Vendas de eventos",
+        "x": 480,
+        "y": 3060,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "8cceb474-a499-438d-b366-e5e80424e689",
+        "text": "Admin — Eventos",
+        "x": 240,
+        "y": 2880,
+        "color": "#EC4899",
+        "isRoot": false,
+        "icon": "flag"
+      },
+      {
+        "id": "1872b4e2-1db2-4d0b-8af7-4d1a7928889f",
+        "text": "Produtos (lista/form)",
+        "x": 480,
+        "y": 3150,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "1c3b58f7-1925-422b-92d1-f1eef0bee855",
+        "text": "Pedidos (lista/detalhe)",
+        "x": 480,
+        "y": 3240,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "5f847f67-47da-4dd5-a3cf-f4e16b54743e",
+        "text": "Vendas da loja",
+        "x": 480,
+        "y": 3330,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "811e58a2-3874-49c6-a626-829533397bba",
+        "text": "Admin — Loja",
+        "x": 240,
+        "y": 3240,
+        "color": "#EC4899",
+        "isRoot": false,
+        "icon": "target"
+      },
+      {
+        "id": "5281e977-ca06-4319-b644-3bbbfa2376a2",
+        "text": "Site institucional (config + preview)",
+        "x": 480,
+        "y": 3420,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "3b95144c-b655-4962-a9db-093e6f13212e",
+        "text": "Patrocinadores (lista, detalhe, planos)",
+        "x": 480,
+        "y": 3510,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "54b0f0af-8a06-41d2-bf5a-76e2f894384c",
+        "text": "TV de patrocinadores (telão)",
+        "x": 480,
+        "y": 3600,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "d484aa6e-8dfe-4a6a-994f-0878742123a6",
+        "text": "Resultados & depoimentos",
+        "x": 480,
+        "y": 3690,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "84f110c9-2d05-41de-8e59-dd8b2c8a8c43",
+        "text": "Galeria de resultados",
+        "x": 480,
+        "y": 3780,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "c5df14e0-3323-471d-9d09-cc6cd6704bea",
+        "text": "Analytics de marketing",
+        "x": 480,
+        "y": 3870,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "db130ee0-6a55-4437-a5f3-a0d1df22abab",
+        "text": "Vendas pelo site",
+        "x": 480,
+        "y": 3960,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "text": "Admin — Marketing & Site",
+        "x": 240,
+        "y": 3690,
+        "color": "#EF4444",
+        "isRoot": false,
+        "icon": "star"
+      },
+      {
+        "id": "4e708348-5fec-4f56-8c2d-826e597ba6ca",
+        "text": "Configurações gerais / preferências",
+        "x": 480,
+        "y": 4050,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "5b602b79-e5a5-4778-b11a-033a663bd7f3",
+        "text": "Perfil do admin / trocar senha",
+        "x": 480,
+        "y": 4140,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "90e90b70-3f97-4d64-8b4c-0a87d80f05d2",
+        "text": "Administradores da academia",
+        "x": 480,
+        "y": 4230,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "fa95d237-ca82-4e0f-b2a0-5a7b927cac68",
+        "text": "Módulos ativos (toggle de features)",
+        "x": 480,
+        "y": 4320,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "56e6361c-61df-4189-a2f0-602e4aae0671",
+        "text": "Academia (tutoriais internos)",
+        "x": 480,
+        "y": 4410,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "43784032-5a92-477c-8851-887ef07c2c1e",
+        "text": "Portal de compartilhamento",
+        "x": 480,
+        "y": 4500,
+        "color": "#EF4444",
+        "isRoot": false
+      },
+      {
+        "id": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "text": "Admin — Configurações & Suporte",
+        "x": 240,
+        "y": 4275,
+        "color": "#EF4444",
+        "isRoot": false,
+        "icon": "warning"
+      },
+      {
+        "id": "69fc1283-c743-4810-bbd8-9fd72c083135",
+        "text": "Dashboard do aluno",
+        "x": 480,
+        "y": 4590,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "7f182a51-6173-4748-940f-704adfd006dc",
+        "text": "Minhas turmas & presença",
+        "x": 480,
+        "y": 4680,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "4621e593-e0ff-470e-a5e8-c7bd03d6b71e",
+        "text": "Check-in por reconhecimento facial",
+        "x": 480,
+        "y": 4770,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "10cc2f12-17b1-4a5a-aef6-4cbe854750dd",
+        "text": "Jornada de graduação",
+        "x": 480,
+        "y": 4860,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "26a94bed-b4c1-45d0-8dd6-9bb8674f4cf7",
+        "text": "Financeiro (faturas, planos)",
+        "x": 480,
+        "y": 4950,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "b90ebd49-2b53-44af-b8e3-4ce846120458",
+        "text": "Loja (compras)",
+        "x": 480,
+        "y": 5040,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "7381e3ed-cb89-4ca5-b5d3-8cb503b8c9be",
+        "text": "Eventos (inscrição)",
+        "x": 480,
+        "y": 5130,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "7e18628c-4dde-4730-ae5a-86285d20323b",
+        "text": "Perfil & sobre o app",
+        "x": 480,
+        "y": 5220,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "f5523e28-9923-4f30-aa9e-5eb9b0935e5c",
+        "text": "Tutoriais do aluno",
+        "x": 480,
+        "y": 5310,
+        "color": "#10B981",
+        "isRoot": false
+      },
+      {
+        "id": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "text": "Área do Aluno",
+        "x": 240,
+        "y": 4950,
+        "color": "#10B981",
+        "isRoot": false,
+        "icon": "people"
+      },
+      {
+        "id": "8648bdbf-4d56-4039-8bae-74148dd4b602",
+        "text": "Push (Firebase, por tópico)",
+        "x": 480,
+        "y": 5400,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "da3256a1-feef-4810-bc63-f02bc3057983",
+        "text": "WhatsApp automático",
+        "x": 480,
+        "y": 5490,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "efd65b02-1e1f-4989-a92e-c86761a4b0a5",
+        "text": "Telegram",
+        "x": 480,
+        "y": 5580,
+        "color": "#EC4899",
+        "isRoot": false
+      },
+      {
+        "id": "b2dc10f5-71f3-4efe-be17-fbe0a93ffac2",
+        "text": "Notificações",
+        "x": 240,
+        "y": 5490,
+        "color": "#EC4899",
+        "isRoot": false,
+        "icon": "chat"
+      },
+      {
+        "id": "bec5e4e8-b933-46ed-b86f-989122271ed3",
+        "text": "Branding por cliente (config.json + ícone)",
+        "x": 480,
+        "y": 5670,
+        "color": "#3B82F6",
+        "isRoot": false
+      },
+      {
+        "id": "9d86ab66-e4fb-481b-801a-46ada2b7b0e4",
+        "text": "Atualização OTA (Android)",
+        "x": 480,
+        "y": 5760,
+        "color": "#3B82F6",
+        "isRoot": false
+      },
+      {
+        "id": "9d45182e-a9e1-4c9e-9408-4d4e37af4206",
+        "text": "PWA (instalação, cache)",
+        "x": 480,
+        "y": 5850,
+        "color": "#3B82F6",
+        "isRoot": false
+      },
+      {
+        "id": "a09c1cd2-97dd-467f-9132-fd50c20a3fd5",
+        "text": "Multi-flavor app (5 produtos, 1 código)",
+        "x": 480,
+        "y": 5940,
+        "color": "#3B82F6",
+        "isRoot": false
+      },
+      {
+        "id": "5d6e9320-051e-4213-b345-76e440b45e2d",
+        "text": "Infra / Multi-tenant / White-label",
+        "x": 240,
+        "y": 5805,
+        "color": "#3B82F6",
+        "isRoot": false,
+        "icon": "link"
+      },
+      {
+        "id": "root",
+        "text": "FitFlow",
+        "x": 0,
+        "y": 3015,
+        "color": "#3B82F6",
+        "isRoot": true,
+        "icon": "rocket"
+      }
+    ],
+    "edges": [
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "36fc4495-cece-4f66-ad74-c7e014a11941"
+      },
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "d24e48dc-cf05-49c9-bf80-c7a7717c77a6"
+      },
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "6f38ad08-4fa7-40e1-9f16-a117eec08913"
+      },
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "40f10983-d9b8-42b3-96cb-9d9b132032cb"
+      },
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "ae30b019-a65f-4a12-b267-bed1ac9df7c1"
+      },
+      {
+        "from": "994d83e7-d845-4f99-9dd5-f55e3e757ec2",
+        "to": "e4d30ee9-5671-444e-9814-f0cc77ad83cb"
+      },
+      {
+        "from": "root",
+        "to": "994d83e7-d845-4f99-9dd5-f55e3e757ec2"
+      },
+      {
+        "from": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "to": "b7a9639e-a559-4c2f-91b1-0e19d120ca81"
+      },
+      {
+        "from": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "to": "236bf466-1b5d-48d7-8f02-70c233d14fbd"
+      },
+      {
+        "from": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "to": "87900190-5618-424b-bbc3-4f7fdf9e35e8"
+      },
+      {
+        "from": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "to": "956bee32-ae8d-4973-bca5-88f4f7b8341c"
+      },
+      {
+        "from": "55de91d6-92e5-4456-8ed6-842e1a124901",
+        "to": "52082136-d711-45d2-9d47-2c5cff36815b"
+      },
+      {
+        "from": "root",
+        "to": "55de91d6-92e5-4456-8ed6-842e1a124901"
+      },
+      {
+        "from": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d",
+        "to": "48352fec-827c-4467-9786-35c5881ccb5c"
+      },
+      {
+        "from": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d",
+        "to": "c7f35f40-c169-4f14-a51d-15747db8a98b"
+      },
+      {
+        "from": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d",
+        "to": "85b3a246-670f-4376-b48c-d35eb8f87338"
+      },
+      {
+        "from": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d",
+        "to": "72c1ae9b-ffba-44a6-9945-6202d461573a"
+      },
+      {
+        "from": "root",
+        "to": "6f902bad-60bc-4a25-b2f0-16a13b7cb08d"
+      },
+      {
+        "from": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "to": "2cc5ac6b-f57c-4d07-a5ff-8d7620365f05"
+      },
+      {
+        "from": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "to": "867d8afa-2f26-4476-8e22-3045d4020f00"
+      },
+      {
+        "from": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "to": "70931ee1-3666-4270-b57b-b11aa8378022"
+      },
+      {
+        "from": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "to": "be3462b0-0692-4278-97a9-c3f76def71f2"
+      },
+      {
+        "from": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf",
+        "to": "e90b254c-223a-4f8b-8913-5a0de227c4c8"
+      },
+      {
+        "from": "root",
+        "to": "5c2b184a-3fb3-48bc-a16d-a1d272c31bdf"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "04ffb2b9-d773-4b59-b319-305c0ab6ca92"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "ee34b692-08da-47cb-b073-be67f5d4fb4f"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "ee871d4c-14cb-4612-bda1-becc47a8c195"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "e88a3cd3-6140-40af-9e7c-734838fdd8e1"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "1e747bc6-14f2-4b13-a6bf-789d5d4fdf05"
+      },
+      {
+        "from": "67274bc0-b282-4c78-8ed9-8c2cd25843e0",
+        "to": "e347acc9-9797-4885-a4a3-78cd3b14aedf"
+      },
+      {
+        "from": "root",
+        "to": "67274bc0-b282-4c78-8ed9-8c2cd25843e0"
+      },
+      {
+        "from": "c09dca6a-57b7-49f5-b734-4beab1499ee4",
+        "to": "2f50609a-693a-46d4-bc54-c287f2972234"
+      },
+      {
+        "from": "c09dca6a-57b7-49f5-b734-4beab1499ee4",
+        "to": "eca20cc4-5bcf-4f7f-bd05-d460ed567fa6"
+      },
+      {
+        "from": "c09dca6a-57b7-49f5-b734-4beab1499ee4",
+        "to": "f7496b88-0201-4613-b50e-a454ba25389c"
+      },
+      {
+        "from": "c09dca6a-57b7-49f5-b734-4beab1499ee4",
+        "to": "c67025bf-5cb0-43d5-8bcf-bf232ba46394"
+      },
+      {
+        "from": "root",
+        "to": "c09dca6a-57b7-49f5-b734-4beab1499ee4"
+      },
+      {
+        "from": "8cceb474-a499-438d-b366-e5e80424e689",
+        "to": "b35ef005-9e58-48e3-8671-0c90e280fab5"
+      },
+      {
+        "from": "8cceb474-a499-438d-b366-e5e80424e689",
+        "to": "47d44474-d099-4ceb-affc-9976f287c4dc"
+      },
+      {
+        "from": "8cceb474-a499-438d-b366-e5e80424e689",
+        "to": "c1fe9bf7-2a3a-4d2d-8c4e-3c92237c771a"
+      },
+      {
+        "from": "8cceb474-a499-438d-b366-e5e80424e689",
+        "to": "86920ccb-518f-4ef4-a8e4-12e5def97819"
+      },
+      {
+        "from": "8cceb474-a499-438d-b366-e5e80424e689",
+        "to": "bc06440f-8c13-44fe-a395-d4191ab461b8"
+      },
+      {
+        "from": "root",
+        "to": "8cceb474-a499-438d-b366-e5e80424e689"
+      },
+      {
+        "from": "811e58a2-3874-49c6-a626-829533397bba",
+        "to": "1872b4e2-1db2-4d0b-8af7-4d1a7928889f"
+      },
+      {
+        "from": "811e58a2-3874-49c6-a626-829533397bba",
+        "to": "1c3b58f7-1925-422b-92d1-f1eef0bee855"
+      },
+      {
+        "from": "811e58a2-3874-49c6-a626-829533397bba",
+        "to": "5f847f67-47da-4dd5-a3cf-f4e16b54743e"
+      },
+      {
+        "from": "root",
+        "to": "811e58a2-3874-49c6-a626-829533397bba"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "5281e977-ca06-4319-b644-3bbbfa2376a2"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "3b95144c-b655-4962-a9db-093e6f13212e"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "54b0f0af-8a06-41d2-bf5a-76e2f894384c"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "d484aa6e-8dfe-4a6a-994f-0878742123a6"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "84f110c9-2d05-41de-8e59-dd8b2c8a8c43"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "c5df14e0-3323-471d-9d09-cc6cd6704bea"
+      },
+      {
+        "from": "e32181af-e424-4a58-bb77-efe43d51ae11",
+        "to": "db130ee0-6a55-4437-a5f3-a0d1df22abab"
+      },
+      {
+        "from": "root",
+        "to": "e32181af-e424-4a58-bb77-efe43d51ae11"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "4e708348-5fec-4f56-8c2d-826e597ba6ca"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "5b602b79-e5a5-4778-b11a-033a663bd7f3"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "90e90b70-3f97-4d64-8b4c-0a87d80f05d2"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "fa95d237-ca82-4e0f-b2a0-5a7b927cac68"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "56e6361c-61df-4189-a2f0-602e4aae0671"
+      },
+      {
+        "from": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18",
+        "to": "43784032-5a92-477c-8851-887ef07c2c1e"
+      },
+      {
+        "from": "root",
+        "to": "d2f3f2eb-da2d-4e8c-8b39-4c66cbfcbf18"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "69fc1283-c743-4810-bbd8-9fd72c083135"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "7f182a51-6173-4748-940f-704adfd006dc"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "4621e593-e0ff-470e-a5e8-c7bd03d6b71e"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "10cc2f12-17b1-4a5a-aef6-4cbe854750dd"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "26a94bed-b4c1-45d0-8dd6-9bb8674f4cf7"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "b90ebd49-2b53-44af-b8e3-4ce846120458"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "7381e3ed-cb89-4ca5-b5d3-8cb503b8c9be"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "7e18628c-4dde-4730-ae5a-86285d20323b"
+      },
+      {
+        "from": "0e158bef-768e-4f27-a8e0-7e7942c884b0",
+        "to": "f5523e28-9923-4f30-aa9e-5eb9b0935e5c"
+      },
+      {
+        "from": "root",
+        "to": "0e158bef-768e-4f27-a8e0-7e7942c884b0"
+      },
+      {
+        "from": "b2dc10f5-71f3-4efe-be17-fbe0a93ffac2",
+        "to": "8648bdbf-4d56-4039-8bae-74148dd4b602"
+      },
+      {
+        "from": "b2dc10f5-71f3-4efe-be17-fbe0a93ffac2",
+        "to": "da3256a1-feef-4810-bc63-f02bc3057983"
+      },
+      {
+        "from": "b2dc10f5-71f3-4efe-be17-fbe0a93ffac2",
+        "to": "efd65b02-1e1f-4989-a92e-c86761a4b0a5"
+      },
+      {
+        "from": "root",
+        "to": "b2dc10f5-71f3-4efe-be17-fbe0a93ffac2"
+      },
+      {
+        "from": "5d6e9320-051e-4213-b345-76e440b45e2d",
+        "to": "bec5e4e8-b933-46ed-b86f-989122271ed3"
+      },
+      {
+        "from": "5d6e9320-051e-4213-b345-76e440b45e2d",
+        "to": "9d86ab66-e4fb-481b-801a-46ada2b7b0e4"
+      },
+      {
+        "from": "5d6e9320-051e-4213-b345-76e440b45e2d",
+        "to": "9d45182e-a9e1-4c9e-9408-4d4e37af4206"
+      },
+      {
+        "from": "5d6e9320-051e-4213-b345-76e440b45e2d",
+        "to": "a09c1cd2-97dd-467f-9132-fd50c20a3fd5"
+      },
+      {
+        "from": "root",
+        "to": "5d6e9320-051e-4213-b345-76e440b45e2d"
+      }
+    ],
+    "background": null
+  }
+}

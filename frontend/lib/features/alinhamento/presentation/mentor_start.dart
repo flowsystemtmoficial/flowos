@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import '../data/mentor_specialists.dart';
+import 'alinhamento_theme.dart';
+
+class MentorStart extends StatelessWidget {
+  final ValueChanged<String> onQuestion;
+  final bool enabled;
+  final MentorSpecialist? specialist;
+
+  const MentorStart({
+    super.key,
+    required this.onQuestion,
+    required this.enabled,
+    this.specialist,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = specialist;
+    final questions = (spec != null && spec.starterQuestions.isNotEmpty)
+        ? spec.starterQuestions
+        : const [
+            'Quais devem ser minhas três prioridades hoje?',
+            'Como está meu financeiro neste mês?',
+            'O que falta para minhas infraestruturas gerarem resultado?',
+            'Como meus projetos se conectam às minhas metas?',
+          ];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: kAlnPrimary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kAlnPrimary.withValues(alpha: 0.35), width: 1.2),
+              ),
+              child: Center(
+                child: spec != null
+                    ? Text(spec.icon, style: const TextStyle(fontSize: 28))
+                    : const Icon(Icons.auto_awesome, size: 30, color: kAlnPrimary),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              spec != null ? spec.name : 'Clareza para o seu próximo passo',
+              textAlign: TextAlign.center,
+              style: alnText(22, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              spec != null ? spec.role : 'Mentor Estratégico do Triforce',
+              textAlign: TextAlign.center,
+              style: alnText(13, weight: FontWeight.w600, color: const Color(0xFFA78BFA)),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              spec != null && spec.description.isNotEmpty
+                  ? spec.description
+                  : 'Converse sobre suas metas, tarefas, finanças e negócios. O mentor consulta os registros relevantes do Triforce e indica as fontes da resposta.',
+              textAlign: TextAlign.center,
+              style: alnText(13.5, color: kAlnTextSec),
+            ),
+            const SizedBox(height: 24),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final question in questions)
+                  OutlinedButton(
+                    onPressed: enabled ? () => onQuestion(question) : null,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                    ),
+                    child: Text(question, textAlign: TextAlign.center, style: alnText(12.5)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Text(
+              '🔱 Jarvis com acesso total ao Triforce, BioFlow e todas as plataformas do ecossistema.',
+              textAlign: TextAlign.center,
+              style: alnText(11, color: kAlnTextSec),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

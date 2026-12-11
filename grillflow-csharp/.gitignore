@@ -1,0 +1,12 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+publish/
+releases/
+dist/
+.icons/
+*.db
+appsettings.Development.json
+.grillflow-csharp-state.json

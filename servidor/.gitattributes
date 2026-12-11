@@ -1,0 +1,2 @@
+scripts/setup/communications*.sh text eol=lf
+scripts/setup/deploy_api.sh text eol=lf
