@@ -9,6 +9,8 @@ import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_forms.dart' show BizAgentDialog, BizConnectionDialog, BizModuleDialog;
 import 'business_widgets.dart' show brl;
+import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'triforce_imobgrowth_data_base.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 /// Cores das camadas (mesma ordem de `bizLayers`).
@@ -194,7 +196,16 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
             children: [
               _Header(spec: spec, color: _color, isFront: isFront, infraName: infra.name),
               const SizedBox(height: 14),
-              _Checklist(spec: spec, types: types, items: items, color: _color),
+              _Checklist(
+                spec: spec,
+                types: types,
+                items: items,
+                color: _color,
+                // Base viva de imóveis cobre "Histórico" (0) e "Memória do negócio" (2).
+                liveCovered: widget.layerId == 'dados' && (ref.watch(imobMarketSummaryProvider).valueOrNull?.total ?? 0) > 0
+                    ? const {0, 2}
+                    : const {},
+              ),
               const SizedBox(height: 12),
               _PlanCard(plan: plan, color: _color, onEdit: _saving ? null : () => _editPlan(infra, plan)),
               const SizedBox(height: 22),
@@ -244,6 +255,12 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 _BusinessAgents(infra: infra, data: data),
               ],
               if (widget.layerId == 'dados') ...[
+                const SizedBox(height: 12),
+                const ImobPropertyBase(),
+                const SizedBox(height: 12),
+                ImobMemorySummary(
+                  onSave: (memory) => _saveItems(infra, [...items, memory], 'Memória salva no inventário.'),
+                ),
                 const SizedBox(height: 12),
                 _SyncedSources(infra: infra),
               ],
@@ -337,11 +354,19 @@ class _Checklist extends StatelessWidget {
   final List<LayerItemType> types;
   final List<BizLayerItem> items;
   final Color color;
-  const _Checklist({required this.spec, required this.types, required this.items, required this.color});
+  final Set<int> liveCovered;
+  const _Checklist({
+    required this.spec,
+    required this.types,
+    required this.items,
+    required this.color,
+    this.liveCovered = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
     bool covered(int index) {
+      if (liveCovered.contains(index)) return true;
       final typeIds = types.where((t) => t.checklistIndex == index).map((t) => t.id).toSet();
       return items.any((i) => typeIds.contains(i.type) && i.isActive);
     }

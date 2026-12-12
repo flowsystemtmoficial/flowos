@@ -3,6 +3,7 @@
 
 import {
   IMOB_ADMIN_ROLES,
+  buildAdminPropertyFilter,
   IMOB_TENANT_ROLES,
   LEAD_STATUSES,
   TENANT_STATUSES,
@@ -272,6 +273,58 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     );
     if (!res.rows[0]) throw imobError('Cliente não encontrado.', 404);
     return toClient(res.rows[0]);
+  }
+
+  /** Base de imóveis de todos os clientes (Triforce › ImobGrowth › Dados). Só leitura, só admin. */
+  async function adminListAllProperties(req, args = {}) {
+    await requireAdmin(req);
+    const { where, params, limit, offset } = buildAdminPropertyFilter(args);
+    const from = `FROM ig_properties p JOIN ig_tenants t ON t.id = p.tenant_id ${where}`;
+    const total = await db.query(`SELECT COUNT(*)::int AS n ${from}`, params);
+    const res = await db.query(
+      `SELECT p.*, t.name AS tenant_name, t.slug AS tenant_slug,
+              (SELECT COUNT(*)::int FROM ig_leads l WHERE l.property_id = p.id) AS lead_count
+         ${from}
+        ORDER BY p.updated_at DESC, p.created_at DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset],
+    );
+    return { total: total.rows[0]?.n ?? 0, items: res.rows.map(toClient) };
+  }
+
+  /** Resumo do mercado a partir da base viva (memória do ImobGrowth). */
+  async function adminMarketSummary(req) {
+    await requireAdmin(req);
+    const q = (sql) => db.query(sql).then((r) => r.rows);
+    const [totals, byStatus, byPurpose, byType, byHood, byTenant] = await Promise.all([
+      q(`SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE status = 'available')::int AS available,
+                COUNT(*) FILTER (WHERE updated_at < NOW() - INTERVAL '90 days' AND status = 'available')::int AS stale,
+                COUNT(*) FILTER (WHERE jsonb_array_length(photo_urls) = 0)::int AS no_photo,
+                COUNT(*) FILTER (WHERE COALESCE(price, 0) = 0)::int AS no_price,
+                COUNT(DISTINCT tenant_id)::int AS tenants
+           FROM ig_properties`),
+      q('SELECT status AS key, COUNT(*)::int AS n FROM ig_properties GROUP BY status ORDER BY n DESC'),
+      q('SELECT purpose AS key, COUNT(*)::int AS n FROM ig_properties GROUP BY purpose ORDER BY n DESC'),
+      q('SELECT property_type AS key, COUNT(*)::int AS n FROM ig_properties GROUP BY property_type ORDER BY n DESC'),
+      q(`SELECT COALESCE(NULLIF(neighborhood, ''), 'Sem bairro') AS neighborhood, city, purpose,
+                COUNT(*)::int AS n, AVG(price)::float AS avg_price,
+                (AVG(price / NULLIF(area_m2, 0)))::float AS avg_price_m2
+           FROM ig_properties WHERE status = 'available' AND price > 0
+          GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 10`),
+      q(`SELECT t.name, t.slug, COUNT(p.id)::int AS n
+           FROM ig_tenants t LEFT JOIN ig_properties p ON p.tenant_id = t.id
+          GROUP BY t.id ORDER BY n DESC LIMIT 10`),
+    ]);
+    return {
+      totals: toClient(totals[0] || {}),
+      byStatus: byStatus.map(toClient),
+      byPurpose: byPurpose.map(toClient),
+      byType: byType.map(toClient),
+      topNeighborhoods: byHood.map(toClient),
+      byTenant: byTenant.map(toClient),
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   async function adminCreateTenant(req, args = {}) {
@@ -606,6 +659,8 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     queries: {
       'imob:adminListTenants': adminListTenants,
       'imob:adminGetTenant': adminGetTenant,
+      'imob:adminListAllProperties': adminListAllProperties,
+      'imob:adminMarketSummary': adminMarketSummary,
       'imob:getMyTenant': getMyTenant,
       'imob:listProperties': listProperties,
       'imob:getProperty': getProperty,

@@ -199,6 +199,44 @@ export function cleanPropertyInput(args = {}) {
   });
 }
 
+/**
+ * Filtros da base de imóveis do Triforce (visão admin, todos os clientes).
+ * Devolve cláusulas SQL parametrizadas sobre `ig_properties p` / `ig_tenants t`.
+ */
+export function buildAdminPropertyFilter(args = {}) {
+  const params = [];
+  const clauses = [];
+  const add = (sql, value) => {
+    params.push(value);
+    clauses.push(sql.replace('?', `$${params.length}`));
+  };
+  const pick = (v) => {
+    const s = String(v ?? '').trim();
+    return s && s !== 'all' ? s : null;
+  };
+  const tenant = pick(args.tenantSlug);
+  if (tenant) add('t.slug = ?', tenant.toLowerCase());
+  const status = pick(args.status);
+  if (status) add('p.status = ?', oneOf(status, PROPERTY_STATUSES, 'status'));
+  const purpose = pick(args.purpose);
+  if (purpose) add('p.purpose = ?', oneOf(purpose, PURPOSES, 'purpose'));
+  const type = pick(args.propertyType);
+  if (type) add('p.property_type = ?', oneOf(type, PROPERTY_TYPES, 'propertyType'));
+  const city = pick(args.city);
+  if (city) add('p.city ILIKE ?', city);
+  const hood = pick(args.neighborhood);
+  if (hood) add('p.neighborhood ILIKE ?', hood);
+  const search = pick(args.search);
+  if (search) {
+    params.push(`%${search}%`);
+    const i = params.length;
+    clauses.push(`(p.title ILIKE $${i} OR p.neighborhood ILIKE $${i} OR p.city ILIKE $${i} OR p.address ILIKE $${i} OR t.name ILIKE $${i})`);
+  }
+  const limit = Math.min(Math.max(Math.round(Number(args.limit) || 200), 1), 500);
+  const offset = Math.max(Math.round(Number(args.offset) || 0), 0);
+  return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params, limit, offset };
+}
+
 /** Linha do banco → objeto público (camelCase, mantém "id"). */
 export function toPublic(row) {
   if (!row) return null;

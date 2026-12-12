@@ -46,7 +46,10 @@ const kLayerItemTypes = <String, List<LayerItemType>>{
       LayerItemField('dado_pessoal', 'Contém dado pessoal?', options: _simNao),
     ]),
     LayerItemType('memoria', 'Memória do negócio', Icons.psychology_alt_outlined, 2, [
+      LayerItemField('origem', 'Tipo de memória',
+          options: ['Resumo do mercado', 'Regra confirmada', 'Observação']),
       LayerItemField('conteudo', 'O que guarda', multiline: true),
+      LayerItemField('evidencia', 'Origem e evidência', hint: 'Ex.: base de imóveis em 12/12/2026'),
       LayerItemField('onde', 'Onde fica'),
     ]),
     LayerItemType('processo', 'Dado de processo', Icons.timeline_rounded, 3, [
@@ -161,14 +164,6 @@ LayerItemType? layerItemType(String layerId, String typeId) =>
 
 /// Sugestões prontas da camada Dados para o ImobGrowth (o que o produto realmente consome).
 const kImobDataSuggestions = <BizLayerItem>[
-  BizLayerItem(type: 'fonte', name: 'Cadastro de imóveis', status: 'ativo', attrs: {
-    'origem': 'App ImobGrowth (corretor)',
-    'tipo_dado': 'Título, finalidade, tipo, preço, áreas, cômodos, endereço, descrição',
-    'frequencia': 'Tempo real',
-    'dado_pessoal': 'Não',
-    'base_legal': 'Não se aplica',
-    'local': 'PostgreSQL da VPS (ig_properties)',
-  }),
   BizLayerItem(type: 'fonte', name: 'Perfil do corretor', status: 'ativo', attrs: {
     'origem': 'Triforce (cadastro) e app ImobGrowth (perfil)',
     'tipo_dado': 'Nome, e-mail, WhatsApp, CRECI, cidade, logo, cor, sobre',

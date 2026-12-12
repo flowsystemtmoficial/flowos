@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ImobCatalog } from "@/components/imobgrowth/ImobCatalog";
@@ -11,21 +11,34 @@ type Params = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const data = await fetchImobSite(slug);
-  if (!data) return { title: "Catálogo de imóveis" };
+  if (!data) return { title: "Catálogo de imóveis", robots: { index: false } };
   const { tenant, properties } = data;
-  const cover = properties.find((p) => p.featured && p.photoUrls[0])?.photoUrls[0] || properties[0]?.photoUrls[0];
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
+  const origin = `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
+  const base = catalogBase(slug, h.get("x-imob-base"));
+  const url = `${origin}${base || "/"}`;
+  const n = properties.length;
+  const where = tenant.city ? ` em ${tenant.city}` : "";
+  const title = `${tenant.name} · Imóveis${where}`;
   const description =
-    tenant.about || `${properties.length} imóveis disponíveis${tenant.city ? ` em ${tenant.city}` : ""}. Veja fotos, valores e fale no WhatsApp.`;
+    tenant.about?.slice(0, 200) ||
+    `${n} ${n === 1 ? "imóvel" : "imóveis"}${where} com fotos, valores e atendimento direto no WhatsApp${
+      tenant.creci ? ` · CRECI ${tenant.creci}${tenant.creciState ? `/${tenant.creciState}` : ""}` : ""
+    }.`;
   return {
-    title: `${tenant.name} · Imóveis`,
+    metadataBase: new URL(origin),
+    title,
     description,
-    icons: tenant.logoUrl ? { icon: [{ url: tenant.logoUrl }], apple: [{ url: tenant.logoUrl }] } : undefined,
-    openGraph: {
-      title: `${tenant.name} · Catálogo de imóveis`,
-      description,
-      images: cover ? [cover] : tenant.logoUrl ? [tenant.logoUrl] : undefined,
-    },
+    applicationName: tenant.name,
+    alternates: { canonical: url },
+    openGraph: { type: "website", locale: "pt_BR", siteName: tenant.name, title, description, url },
+    twitter: { card: "summary_large_image", title, description },
   };
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: "#070b14" };
 }
 
 export default async function ImobCatalogPage({ params }: Params) {

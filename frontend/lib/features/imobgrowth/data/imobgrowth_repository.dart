@@ -340,6 +340,67 @@ String imobBrl(double v) {
   return 'R\$ $buf';
 }
 
+/// Imóvel na visão cruzada do Triforce (todos os clientes).
+class ImobPropertyRow {
+  final ImobProperty property;
+  final String tenantName;
+  final String tenantSlug;
+  final int leadCount;
+  const ImobPropertyRow({required this.property, required this.tenantName, required this.tenantSlug, this.leadCount = 0});
+
+  factory ImobPropertyRow.fromJson(Map<String, dynamic> j) => ImobPropertyRow(
+        property: ImobProperty.fromJson(j),
+        tenantName: _s(j['tenantName']) ?? '',
+        tenantSlug: _s(j['tenantSlug']) ?? '',
+        leadCount: _i(j['leadCount']),
+      );
+}
+
+class ImobPropertyPage {
+  final int total;
+  final List<ImobPropertyRow> items;
+  const ImobPropertyPage({this.total = 0, this.items = const []});
+}
+
+/// Resumo do mercado calculado sobre a base viva de imóveis.
+class ImobMarketSummary {
+  final Map<String, int> totals;
+  final Map<String, int> byStatus;
+  final Map<String, int> byPurpose;
+  final Map<String, int> byType;
+  final List<Map<String, dynamic>> topNeighborhoods;
+  final List<Map<String, dynamic>> byTenant;
+  final String generatedAt;
+  const ImobMarketSummary({
+    this.totals = const {},
+    this.byStatus = const {},
+    this.byPurpose = const {},
+    this.byType = const {},
+    this.topNeighborhoods = const [],
+    this.byTenant = const [],
+    this.generatedAt = '',
+  });
+
+  int get total => totals['total'] ?? 0;
+
+  static Map<String, int> _counts(dynamic v) => {
+        for (final e in (v as List? ?? const []))
+          if (e is Map) '${e['key']}': _i(e['n']),
+      };
+  static List<Map<String, dynamic>> _rows(dynamic v) =>
+      [for (final e in (v as List? ?? const [])) if (e is Map) Map<String, dynamic>.from(e)];
+
+  factory ImobMarketSummary.fromJson(Map<String, dynamic> j) => ImobMarketSummary(
+        totals: {for (final e in ((j['totals'] as Map?) ?? const {}).entries) '${e.key}': _i(e.value)},
+        byStatus: _counts(j['byStatus']),
+        byPurpose: _counts(j['byPurpose']),
+        byType: _counts(j['byType']),
+        topNeighborhoods: _rows(j['topNeighborhoods']),
+        byTenant: _rows(j['byTenant']),
+        generatedAt: _s(j['generatedAt']) ?? '',
+      );
+}
+
 /// Acesso à API do ImobGrowth (Convex-emu). [tenantSlug] permite ao admin agir em nome de um cliente.
 class ImobGrowthRepository {
   final ConvexClient _client;
@@ -354,6 +415,36 @@ class ImobGrowthRepository {
   Future<List<ImobTenant>> adminListTenants() async {
     final res = await _client.query('imob:adminListTenants', {});
     return [for (final e in (res as List? ?? const [])) ImobTenant.fromJson(Map<String, dynamic>.from(e as Map))];
+  }
+
+  Future<ImobPropertyPage> adminListAllProperties({
+    String? tenantSlug,
+    String? status,
+    String? purpose,
+    String? propertyType,
+    String? search,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final res = await _client.query('imob:adminListAllProperties', {
+      'tenantSlug': ?tenantSlug,
+      'status': ?status,
+      'purpose': ?purpose,
+      'propertyType': ?propertyType,
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      'limit': limit,
+      'offset': offset,
+    });
+    final m = Map<String, dynamic>.from(res as Map);
+    return ImobPropertyPage(
+      total: _i(m['total']),
+      items: [for (final e in (m['items'] as List? ?? const [])) ImobPropertyRow.fromJson(Map<String, dynamic>.from(e as Map))],
+    );
+  }
+
+  Future<ImobMarketSummary> adminMarketSummary() async {
+    final res = await _client.query('imob:adminMarketSummary', {});
+    return ImobMarketSummary.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
   Future<ImobTenant> adminGetTenant(String id) async {
@@ -449,3 +540,6 @@ final imobLeadsProvider = FutureProvider.autoDispose<List<ImobLead>>((ref) {
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listLeads(tenantSlug: slug);
 });
+
+final imobMarketSummaryProvider = FutureProvider.autoDispose<ImobMarketSummary>(
+    (ref) => ref.watch(imobGrowthRepositoryProvider).adminMarketSummary());

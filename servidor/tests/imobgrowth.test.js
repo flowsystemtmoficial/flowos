@@ -271,3 +271,22 @@ test('filtros de leads usam parâmetros posicionais ($2, $3)', async () => {
   assert.match(call.sql, /l\.source = \$3/);
   assert.deepEqual(call.params, ['t-assis', 'novo', 'form']);
 });
+
+test('base de imóveis cruzada: só admin, filtros parametrizados e limite', async () => {
+  const { svc, db } = service();
+  await assert.rejects(svc.queries['imob:adminListAllProperties']({ email: 'maria@x.com' }, {}), (e) => e.statusCode === 403);
+  await assert.rejects(svc.queries['imob:adminMarketSummary']({ email: 'maria@x.com' }), (e) => e.statusCode === 403);
+
+  const out = await svc.queries['imob:adminListAllProperties'](
+    { email: 'gabriel@x.com' },
+    { status: 'available', search: 'centro', limit: 9999 },
+  );
+  assert.deepEqual(out, { total: 0, items: [] });
+  const list = db.calls.filter((c) => /FROM ig_properties p JOIN ig_tenants t/.test(c.sql)).pop();
+  assert.match(list.sql, /p\.status = \$1/);
+  assert.deepEqual(list.params, ['available', '%centro%', 500, 0]);
+  await assert.rejects(
+    svc.queries['imob:adminListAllProperties']({ email: 'gabriel@x.com' }, { status: 'x; DROP' }),
+    /status/,
+  );
+});
