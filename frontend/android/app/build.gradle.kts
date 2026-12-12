@@ -11,7 +11,7 @@ plugins {
 
 android {
     namespace = "com.example.flow_os"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     val keystorePropertiesFile = rootProject.file("key.properties")
@@ -117,6 +117,13 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// androidx.core 1.19+ exige AGP 9.1+. Fixamos 1.17.0 enquanto o AGP for 9.0.x.
+configurations.all {
+    resolutionStrategy {
+        force("androidx.core:core:1.17.0", "androidx.core:core-ktx:1.17.0")
     }
 }
 
