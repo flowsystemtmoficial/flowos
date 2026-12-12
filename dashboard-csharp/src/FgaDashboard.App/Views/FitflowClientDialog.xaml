@@ -1,18 +1,21 @@
 <Window x:Class="FgaDashboard.App.Views.FitflowClientDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="FitFlow — selecionar academia" Width="460" SizeToContent="Height"
+        Title="Selecionar cliente" Width="460" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource PanelBrush}">
     <StackPanel Margin="20">
-        <TextBlock Text="Qual academia deseja rodar?" FontSize="16" FontWeight="SemiBold"
+        <TextBlock x:Name="Heading" Text="Qual academia deseja rodar?" FontSize="16" FontWeight="SemiBold"
                    Foreground="{StaticResource TextBrush}" Margin="0,0,0,12" />
-        <TextBlock Text="Escolha uma academia ou digite o slug cadastrado."
+        <TextBlock x:Name="Hint" Text="Escolha uma academia ou digite o slug cadastrado."
                    Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <ComboBox x:Name="Clients" IsEditable="True" IsTextSearchEnabled="True" TextSearch.TextPath="Slug" />
         <TextBlock x:Name="BackendStatus" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <TextBlock x:Name="Validation" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="EditBrand" Content="Editar marca…" Width="110" Margin="0,0,8,0" Click="EditBrand_Click"
+                    Visibility="Collapsed"
+                    Background="{StaticResource Panel2Brush}" Foreground="{StaticResource TextBrush}" />
             <Button Content="Cancelar" Width="90" Margin="0,0,8,0" Click="Cancel_Click"
                     Background="{StaticResource Panel2Brush}" Foreground="{StaticResource TextBrush}" />
             <Button Content="Continuar" Width="100" Click="Confirm_Click"

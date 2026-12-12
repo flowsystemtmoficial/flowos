@@ -72,8 +72,8 @@ public sealed class ActionDispatcher
             "apk-fast" => ctx => _flutter.BuildApkAsync(ctx, cfg, moduleKey, fast: true),
             "wl-apk" => ctx => _flutter.BuildApkAsync(ctx, cfg, moduleKey, publish: true, slug: slug),
             "emulate" => ctx => _flutter.RunAsync(ctx, cfg, device ?? "web", slug),
-            "apk-cloud" => ctx => TriggerCloudApkBuildAsync(ctx, slug ?? moduleKey),
-            "cloud-builds" => ctx => CheckCloudBuildsAsync(ctx),
+            "apk-cloud" => ctx => TriggerCloudApkBuildAsync(ctx, moduleKey, slug),
+            "cloud-builds" => ctx => CheckCloudBuildsAsync(ctx, moduleKey),
             "aab" => ctx => _flutter.BuildAabAsync(ctx, cfg),
             "windows" => ctx => _flutter.BuildWindowsDesktopAsync(ctx, cfg),
             _ => throw new InvalidOperationException($"Ação ainda não portada: {moduleKey} {actionKey} (fase 2)"),
@@ -129,10 +129,19 @@ public sealed class ActionDispatcher
         return await ctx.RunProcessAsync("git", "push origin main", _paths.RootDir);
     }
 
-    private async Task<int> TriggerCloudApkBuildAsync(JobContext ctx, string slug)
+    /// <summary>Workflow de APK na nuvem de cada produto white-label.</summary>
+    private static string CloudWorkflow(string moduleKey) =>
+        moduleKey == "imobgrowth" ? "build-imobgrowth-apk.yml" : "build-fitflow-apk.yml";
+
+    private async Task<int> TriggerCloudApkBuildAsync(JobContext ctx, string moduleKey, string? clientSlug)
     {
-        ctx.WriteLine($"Disparando build na nuvem (GitHub Actions) para slug: {slug}...");
-        var code = await ctx.RunProcessAsync("gh", $"workflow run build-fitflow-apk.yml -f slug={slug}", _paths.RootDir);
+        var workflow = CloudWorkflow(moduleKey);
+        // FitFlow: o slug do cliente é o próprio slug do workflow. ImobGrowth: slug OTA fixo + orgSlug do cliente.
+        var arguments = moduleKey == "imobgrowth"
+            ? $"workflow run {workflow} -f slug=imobgrowth{(clientSlug is null ? "" : $" -f orgSlug={clientSlug}")}"
+            : $"workflow run {workflow} -f slug={clientSlug ?? moduleKey}";
+        ctx.WriteLine($"Disparando build na nuvem (GitHub Actions): {workflow}{(clientSlug is null ? "" : $" — cliente {clientSlug}")}...");
+        var code = await ctx.RunProcessAsync("gh", arguments, _paths.RootDir);
         if (code == 0)
         {
             ctx.WriteLine("Build disparado! Use 'Acompanhar builds na nuvem' ou o Triforce para ver o progresso.");
@@ -143,7 +152,7 @@ public sealed class ActionDispatcher
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = "https://github.com/flowsystemtmoficial/flowos/actions/workflows/build-fitflow-apk.yml",
+                FileName = $"https://github.com/flowsystemtmoficial/flowos/actions/workflows/{workflow}",
                 UseShellExecute = true,
             });
         }
@@ -151,9 +160,9 @@ public sealed class ActionDispatcher
         return code;
     }
 
-    private static async Task<int> CheckCloudBuildsAsync(JobContext ctx)
+    private static async Task<int> CheckCloudBuildsAsync(JobContext ctx, string moduleKey)
     {
-        const string url = "https://api.github.com/repos/flowsystemtmoficial/flowos/actions/workflows/build-fitflow-apk.yml/runs?per_page=6";
+        var url = $"https://api.github.com/repos/flowsystemtmoficial/flowos/actions/workflows/{CloudWorkflow(moduleKey)}/runs?per_page=6";
         ctx.WriteLine("Consultando builds recentes no GitHub Actions...");
         try
         {

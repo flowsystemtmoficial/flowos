@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -746,6 +747,13 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _domain = TextEditingController();
   final _color = TextEditingController();
   final _about = TextEditingController();
+  final _appName = TextEditingController();
+  final _logo = TextEditingController();
+  final _video = TextEditingController();
+  final _color2 = TextEditingController();
+  String _theme = 'dark';
+  bool _uploadingLogo = false;
+  bool _uploadingVideo = false;
   final _plan = TextEditingController();
   final _fee = TextEditingController();
   final _setup = TextEditingController();
@@ -764,6 +772,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   void dispose() {
     for (final c in [
       _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
+      _appName, _logo, _video, _color2,
       _plan, _fee, _setup, _billingDay, _startedAt, _billingNotes,
     ]) {
       c.dispose();
@@ -789,6 +798,11 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _domain.text = t.customDomain ?? '';
     _color.text = t.primaryColor ?? '#0EA5E9';
     _about.text = t.about ?? '';
+    _appName.text = t.appName ?? '';
+    _logo.text = t.logoUrl ?? '';
+    _video.text = t.loginVideoUrl ?? '';
+    _color2.text = t.secondaryColor ?? '#0B0C10';
+    _theme = t.themeMode;
     String money(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
     _plan.text = t.planName ?? '';
     _fee.text = money(t.monthlyFee);
@@ -812,6 +826,11 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'customDomain': _domain.text.trim(),
         'primaryColor': _color.text.trim(),
         'about': _about.text.trim(),
+        'appName': _appName.text.trim(),
+        'logoUrl': _logo.text.trim(),
+        'loginVideoUrl': _video.text.trim(),
+        'secondaryColor': _color2.text.trim(),
+        'themeMode': _theme,
         'planName': _plan.text.trim(),
         'monthlyFee': _num(_fee.text),
         'setupFee': _num(_setup.text),
@@ -830,6 +849,62 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  Future<void> _upload({required bool video}) async {
+    final picker = ImagePicker();
+    final XFile? file = video
+        ? await picker.pickVideo(source: ImageSource.gallery)
+        : await picker.pickImage(source: ImageSource.gallery, maxWidth: 1200, maxHeight: 1200, imageQuality: 88);
+    if (file == null) return;
+    setState(() => video ? _uploadingVideo = true : _uploadingLogo = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final url = await ref.read(authServiceProvider).uploadFile(
+            token: prefs.getString('auth_jwt_token') ?? '',
+            fileBytes: await file.readAsBytes(),
+            filename: file.name,
+          );
+      if (!mounted) return;
+      setState(() => (video ? _video : _logo).text = url);
+    } catch (e) {
+      if (mounted) _snack(context, 'Erro no upload: $e', error: true);
+    } finally {
+      if (mounted) setState(() => video ? _uploadingVideo = false : _uploadingLogo = false);
+    }
+  }
+
+  Widget _uploadField(TextEditingController c, String label, bool busy, bool video) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _Field(c, label, hint: 'https://...')),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : () => _upload(video: video),
+              icon: busy
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(video ? Icons.video_file_rounded : Icons.image_rounded, size: 16),
+              label: const Text('Enviar'),
+            ),
+          ),
+        ],
+      );
+
+  Widget _colorField(TextEditingController c, String label) => Row(children: [
+        Expanded(child: _Field(c, label, hint: '#0EA5E9', onChanged: (_) => setState(() {}))),
+        const SizedBox(width: 8),
+        Container(
+          width: 32,
+          height: 32,
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: imobParseColor(c.text),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: kAlnBorder),
+          ),
+        ),
+      ]);
 
   /// "1.234,56" → "1234.56" (0 quando vazio).
   String _num(String raw) {
@@ -888,6 +963,32 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
                               icon: const Icon(Icons.home_work_rounded, size: 18),
                               label: Text('Gerenciar imóveis (${t.propertyCount})'),
                             ),
+                          ]),
+                        ),
+                        _Section(
+                          title: 'App do cliente (white-label)',
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            _Field(_appName, 'Nome do app', hint: t.name),
+                            _uploadField(_logo, 'Logo (URL)', _uploadingLogo, false),
+                            _uploadField(_video, 'Vídeo da tela de login (URL)', _uploadingVideo, true),
+                            Row(children: [
+                              Expanded(child: _colorField(_color, 'Cor primária')),
+                              const SizedBox(width: 12),
+                              Expanded(child: _colorField(_color2, 'Cor secundária')),
+                            ]),
+                            Text('Tema', style: alnText(12.5, color: kAlnTextSec)),
+                            const SizedBox(height: 6),
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(value: 'dark', label: Text('Escuro'), icon: Icon(Icons.dark_mode_rounded, size: 16)),
+                                ButtonSegment(value: 'light', label: Text('Claro'), icon: Icon(Icons.light_mode_rounded, size: 16)),
+                              ],
+                              selected: {_theme},
+                              onSelectionChanged: (s) => setState(() => _theme = s.first),
+                            ),
+                            const SizedBox(height: 6),
+                            Text('Salve para aplicar. O dashboard puxa esta configuração ao rodar o app deste cliente.',
+                                style: alnText(11.5, color: kAlnTextSec)),
                           ]),
                         ),
                         _Section(
@@ -954,7 +1055,6 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
                               Expanded(child: _Field(_creciUf, 'UF')),
                             ]),
                             _Field(_city, 'Cidade'),
-                            _Field(_color, 'Cor da marca', hint: '#0EA5E9'),
                             _Field(_about, 'Sobre (aparece no site)', maxLines: 3),
                           ]),
                         ),

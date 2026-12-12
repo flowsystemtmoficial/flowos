@@ -68,6 +68,10 @@ android {
             dimension = "product"
             applicationId = "com.example.flow_os.corretorlink"
         }
+        create("imobgrowth") {
+            dimension = "product"
+            applicationId = "com.example.flow_os.imobgrowth"
+        }
         create("bioflow") {
             dimension = "product"
             applicationId = "com.example.flow_os.bioflow"

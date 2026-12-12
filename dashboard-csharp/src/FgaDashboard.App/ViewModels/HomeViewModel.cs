@@ -23,7 +23,7 @@ public sealed partial class ModuleListItemVm : ObservableObject
         "fitflow" => "Academias e aplicativos white-label",
         "autoflow" => "Estoque e vendas de veículos",
         "alinhamento" => "Planejamento e organização pessoal",
-        "corretorlink" => "Gestão de imóveis, leads e visitas",
+        "imobgrowth" => "Apps white-label para corretores (imóveis e leads)",
         "bioflow" => "BioSites rápidos e gestão de plaquinhas NFC",
         "pagina" => "Site e páginas públicas",
         "servidor" => "Desenvolvimento da API local",
@@ -34,7 +34,7 @@ public sealed partial class ModuleListItemVm : ObservableObject
     {
         "barber" => "#B8A5E8", "tracker" => "#86BEE8", "grillflow" => "#F3AD7C",
         "fitflow" => "#E3C47D", "autoflow" => "#85C5B8", "alinhamento" => "#C7AFE0",
-        "corretorlink" => "#10B981", "bioflow" => "#8B5CF6",
+        "imobgrowth" => "#0EA5E9", "bioflow" => "#8B5CF6",
         _ => "#9DB7D3",
     };
 

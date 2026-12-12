@@ -80,6 +80,12 @@ ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS canceled_at DATE;
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS billing_notes TEXT;
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 
+-- Marca do app white-label (nome, cor secundária, vídeo de login, tema). Aditivo.
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS app_name VARCHAR(80);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS secondary_color VARCHAR(7);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS login_video_url TEXT;
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS theme_mode VARCHAR(10) NOT NULL DEFAULT 'dark';
+
 -- Leads do site do corretor (formulário e cliques no WhatsApp).
 CREATE TABLE IF NOT EXISTS ig_leads (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -560,9 +566,43 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     return res.rows.map((r) => ({ host: r.host, slug: r.slug }));
   }
 
+  /** Lista pública (slug + nome) dos clientes ativos — usada pelo dashboard white-label. */
+  async function publicOrganizations() {
+    await ensureSchema();
+    const res = await db.query(
+      "SELECT slug, name FROM ig_tenants WHERE status = 'active' ORDER BY name ASC",
+    );
+    return res.rows.map((r) => ({ slug: r.slug, name: r.name }));
+  }
+
+  /** Marca do app do cliente (sem dados de contato/cobrança). */
+  async function publicWhiteLabelConfig(slug) {
+    await ensureSchema();
+    const s = String(slug || '').trim().toLowerCase();
+    if (!s) return null;
+    const res = await db.query(
+      `SELECT slug, name, app_name, primary_color, secondary_color, logo_url, login_video_url, theme_mode
+         FROM ig_tenants WHERE slug = $1 AND status = 'active' LIMIT 1`,
+      [s],
+    );
+    const t = res.rows[0];
+    if (!t) return null;
+    return {
+      org_slug: t.slug,
+      app_name: t.app_name || t.name,
+      primary_color: (t.primary_color || '#0EA5E9').replace('#', ''),
+      secondary_color: (t.secondary_color || '#0B0C10').replace('#', ''),
+      logo_url: t.logo_url || '',
+      login_video_url: t.login_video_url || '',
+      theme_mode: t.theme_mode || 'dark',
+    };
+  }
+
   return {
     ensureSchema,
     getImobTenant,
+    publicOrganizations,
+    publicWhiteLabelConfig,
     queries: {
       'imob:adminListTenants': adminListTenants,
       'imob:adminGetTenant': adminGetTenant,

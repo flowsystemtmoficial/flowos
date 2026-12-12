@@ -9,6 +9,7 @@ import '../utils/web_utils.dart';
 import '../utils/url_helper.dart';
 import 'app_config.dart';
 import '../../fitflow/core/config/runtime_ct_config.dart';
+import '../../features/imobgrowth/data/imob_runtime_config.dart';
 
 class DynamicConfig {
   final String convexUrl;
@@ -179,14 +180,19 @@ class DynamicConfigService {
         final localLogo = prefs.getString('${prefix}business_logo_path');
         
         // Atualiza as mídias dinâmicas
-        final runtimeLogo = runtimeCt?.logoUrl;
+        final imobRt = ref.read(imobRuntimeConfigProvider);
+        final runtimeLogo = imobRt != null && imobRt.logoUrl.isNotEmpty
+            ? imobRt.logoUrl
+            : runtimeCt?.logoUrl;
         ref.read(appEcosystemLogoUrlProvider.notifier).state = logo;
         ref.read(appLogoUrlProvider.notifier).state =
             localLogo ?? (runtimeLogo?.isNotEmpty == true ? runtimeLogo : logo);
         ref.read(appVideoUrlProvider.notifier).state =
-            runtimeCt?.loginVideoUrl?.isNotEmpty == true
-                ? runtimeCt!.loginVideoUrl
-                : video;
+            imobRt != null && imobRt.loginVideoUrl.isNotEmpty
+                ? imobRt.loginVideoUrl
+                : runtimeCt?.loginVideoUrl?.isNotEmpty == true
+                    ? runtimeCt!.loginVideoUrl
+                    : video;
 
         // Atualiza o favicon da aba do navegador (somente na web)
         final faviconLogo = runtimeLogo?.isNotEmpty == true ? runtimeLogo : logo;

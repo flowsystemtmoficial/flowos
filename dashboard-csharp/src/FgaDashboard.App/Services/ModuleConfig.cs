@@ -117,16 +117,18 @@ public sealed class ModuleConfig
             WebTitle = "ConectaPlay",
             WebIconRelativePath = "web/icons/Icon-192.png",
         },
-        ["corretorlink"] = new()
+        ["imobgrowth"] = new()
         {
-            Key = "corretorlink",
-            Entrypoint = "lib/main_corretorlink.dart",
-            Flavor = null,
-            AppName = "CorretorLink",
-            VercelProject = "corretorlink",
+            Key = "imobgrowth",
+            Entrypoint = "lib/main_imobgrowth.dart",
+            Flavor = "imobgrowth",
+            AppName = "ImobGrowth",
+            // App publicado em imobgrowth.fgaos.com.br; o projeto Vercel ainda não está mapeado aqui
+            // (deploy/deploy-only não estão no catálogo deste módulo).
+            VercelProject = "imobgrowth",
             VercelProjectId = "",
             VercelUrl = null,
-            WebTitle = "CorretorLink",
+            WebTitle = "ImobGrowth",
             WebIconRelativePath = "assets/logos/icon_admin.png",
         },
         ["bioflow"] = new()

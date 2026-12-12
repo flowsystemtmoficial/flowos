@@ -397,7 +397,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (config.flavor == Flavor.financeiro) return 'Financeiro';
     if (config.flavor == Flavor.alinhamento) return 'Triforce';
     if (config.flavor == Flavor.cerebro) return 'Segundo Cérebro';
-    if (config.flavor == Flavor.imobgrowth) return 'ImobGrowth';
+    if (config.flavor == Flavor.imobgrowth) {
+      return config.isWhiteLabel && config.appName.isNotEmpty ? config.appName : 'ImobGrowth';
+    }
     return 'sistema';
   }
 
@@ -431,7 +433,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ? ClientConfig.logoUrl
         : (config.flavor == Flavor.grillflow
             ? grill_config.ClientConfig.logoUrl
-            : (config.flavor == Flavor.barber ? barber_config.ClientConfig.logoUrl : ''));
+            : (config.flavor == Flavor.barber
+                ? barber_config.ClientConfig.logoUrl
+                : (config.flavor == Flavor.imobgrowth && config.isWhiteLabel
+                    ? (ref.watch(appLogoUrlProvider) ?? '')
+                    : '')));
     if (logoUrl.isNotEmpty) {
       return Image.network(
         logoUrl,

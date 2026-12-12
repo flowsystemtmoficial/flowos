@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/config/app_config.dart';
 import 'core/config/dynamic_config_service.dart';
+import 'features/imobgrowth/data/imob_runtime_config.dart';
 import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
 import 'core/router/router.dart';
@@ -249,25 +250,33 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
         ? ref.watch(fitflow_router.routerProvider)
         : ref.watch(routerProvider);
 
+    // ImobGrowth white-label: tema claro/escuro e cor secundária vêm do cliente.
+    final imobRt = config.flavor == Flavor.imobgrowth
+        ? ref.watch(imobRuntimeConfigProvider)
+        : null;
+    ThemeData brand(ThemeData t) => imobRt?.applyTo(t) ?? t;
+
     return MaterialApp.router(
       title: config.appName,
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: config.flavor == Flavor.flowos
           ? ThemeMode.system
-          : ThemeMode.dark,
+          : (imobRt?.isLight ?? false)
+              ? ThemeMode.light
+              : ThemeMode.dark,
       theme: config.flavor == Flavor.fitflow
           ? fitflow_theme.AppTheme.buildTheme(
               primary: config.primaryColor,
               secondary: config.primaryColor.withValues(alpha: 0.85),
             )
-          : FlowTheme.buildLightTheme(primaryColor: config.primaryColor),
+          : brand(FlowTheme.buildLightTheme(primaryColor: config.primaryColor)),
       darkTheme: config.flavor == Flavor.fitflow
           ? fitflow_theme.AppTheme.buildTheme(
               primary: config.primaryColor,
               secondary: config.primaryColor.withValues(alpha: 0.85),
             )
-          : FlowTheme.buildDarkTheme(primaryColor: config.primaryColor),
+          : brand(FlowTheme.buildDarkTheme(primaryColor: config.primaryColor)),
       routerConfig: router,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

@@ -6,6 +6,7 @@ import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
 import 'app.dart';
+import 'features/imobgrowth/data/imob_runtime_config.dart';
 
 /// ImobGrowth — infraestrutura de IA white-label para corretores.
 /// O corretor cadastra os imóveis aqui; o catálogo público é servido pela `pagina/` (`/imoveis/<slug>`).
@@ -21,17 +22,23 @@ void main() {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       await AppConfig.initEnv(Flavor.imobgrowth);
 
-      const config = AppConfig(
+      // White-label: marca do cliente via --dart-define (dashboard) ou API pública.
+      final runtime = await ImobRuntimeBootstrap.load();
+
+      final config = AppConfig(
         flavor: Flavor.imobgrowth,
-        appName: 'ImobGrowth',
+        appName: runtime?.appName ?? 'ImobGrowth',
         initialRoute: '/imobgrowth/imoveis',
-        primaryColor: Color(0xFF0EA5E9),
+        primaryColor: runtime?.primaryColor ?? const Color(0xFF0EA5E9),
+        isWhiteLabel: runtime != null,
+        orgSlug: runtime?.orgSlug,
       );
 
       runApp(
         ProviderScope(
           overrides: [
             appConfigProvider.overrideWith((ref) => config),
+            if (runtime != null) imobRuntimeConfigProvider.overrideWithValue(runtime),
           ],
           child: const FlowOSApp(),
         ),

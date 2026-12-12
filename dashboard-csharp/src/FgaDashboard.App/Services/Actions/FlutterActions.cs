@@ -225,12 +225,12 @@ public sealed class FlutterActions
         }
 
         var args = $"run --no-pub --report-ready {flavorArg} -d {targetDevice} {extraArgs} -t \"{cfg.Entrypoint}\"".Replace("  ", " ").Trim();
-        if (cfg.Key == "fitflow" && slug is not null)
+        if (FitflowBackend.IsWhiteLabelProduct(cfg.Key) && slug is not null)
         {
             Dictionary<string, string>? backendDefines = null;
             try
             {
-                backendDefines = await _fitflowBackend.LoadDefinesAsync(slug, ctx.Token);
+                backendDefines = await _fitflowBackend.LoadDefinesAsync(cfg.Key, slug, ctx.Token);
             }
             catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or System.Text.Json.JsonException
                                        or OperationCanceledException)
@@ -240,7 +240,7 @@ public sealed class FlutterActions
             }
             var defines = await FitflowClients.WriteDefinesAsync(_paths, workspace, slug, backendDefines);
             args += $" --dart-define-from-file=\"{defines}\"";
-            ctx.WriteLine($"Academia selecionada: {slug}");
+            ctx.WriteLine($"{(cfg.Key == "fitflow" ? "Academia" : "Cliente")} selecionado: {slug}");
         }
 
         if (device == "webserver" && !EnsurePortFree(ctx, webPort)) return 1;
@@ -428,12 +428,12 @@ public sealed class FlutterActions
             ? $"--target-platform {platform}"
             : "--split-per-abi --target-platform android-arm,android-arm64";
         var extraDefines = "";
-        if (cfg.Key == "fitflow" && !string.IsNullOrWhiteSpace(slug))
+        if (FitflowBackend.IsWhiteLabelProduct(cfg.Key) && !string.IsNullOrWhiteSpace(slug))
         {
             Dictionary<string, string>? backendDefines = null;
             try
             {
-                backendDefines = await _fitflowBackend.LoadDefinesAsync(slug, ctx.Token);
+                backendDefines = await _fitflowBackend.LoadDefinesAsync(cfg.Key, slug, ctx.Token);
             }
             catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or System.Text.Json.JsonException
                                        or OperationCanceledException)

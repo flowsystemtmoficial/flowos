@@ -26,6 +26,15 @@ test('normalizeDomain remove protocolo, www, caminho e porta', () => {
   }
 });
 
+test('cleanTenantInput aceita marca white-label e valida tema e cor secundária', () => {
+  assert.deepEqual(
+    cleanTenantInput({ appName: ' Assis App ', secondaryColor: '#0b0c10', themeMode: 'light', loginVideoUrl: 'https://x/v.mp4' }),
+    { app_name: 'Assis App', secondary_color: '#0B0C10', theme_mode: 'light', login_video_url: 'https://x/v.mp4' },
+  );
+  assert.throws(() => cleanTenantInput({ themeMode: 'neon' }), /themeMode/);
+  assert.throws(() => cleanTenantInput({ secondaryColor: 'verde' }), /Cor inválida/);
+});
+
 test('cleanTenantInput e cleanPropertyInput validam enums, números e cores', () => {
   assert.deepEqual(cleanTenantInput({ name: ' Assis ', primaryColor: '#0ea5e9', creciState: 'ce' }), {
     name: 'Assis',

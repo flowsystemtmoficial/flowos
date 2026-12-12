@@ -160,15 +160,18 @@ public static class CatalogService
         },
         new ModuleDef
         {
-            Key = "corretorlink",
-            Label = "CorretorLink",
+            Key = "imobgrowth",
+            Label = "ImobGrowth",
             Icon = "🏠",
             Resources = ["frontend"],
             Actions =
             [
-                Act("run", "Iniciar frontend", device: ["web", "webserver", "wifi", "mobile", "windows"]),
-                Act("apk", "Gerar APK local"),
+                // run/apk/apk-fast/apk-cloud perguntam o cliente (vazio = app padrão); a marca vem do backend.
+                Act("run", "Iniciar frontend (white label)", device: ["web", "webserver", "wifi", "mobile", "windows"]),
+                Act("apk", "Gerar APK local (white label)"),
                 Act("apk-fast", "APK rápido (celular USB)"),
+                Act("apk-cloud", "Build APK na Nuvem (GitHub Actions)"),
+                Act("cloud-builds", "Acompanhar builds na nuvem"),
                 Act("windows", "Build executável Windows"),
             ],
         },

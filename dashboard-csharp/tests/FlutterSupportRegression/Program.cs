@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FgaDashboard.App.Services;
 
 // --- HotOpTracker: restart com sucesso mede a duração
@@ -15,7 +16,7 @@ Check(tracker.LastDuration == TimeSpan.FromSeconds(4) && !tracker.InProgress, "D
 Check(tracker.Feed("Performing hot reload...") == HotOpResult.Started, "Reload start must be detected");
 Check(tracker.Feed("Reloaded 3 libraries in 320ms (compile: 100 ms).") == HotOpResult.Succeeded, "Reload end must be detected");
 
-// --- timeout do restart (log real do CorretorLink)
+// --- timeout do restart (log real do ImobGrowth)
 now = TimeSpan.Zero;
 tracker.Feed("Performing hot restart...");
 now = TimeSpan.FromSeconds(15);
@@ -58,16 +59,33 @@ var dir = Path.Combine(Path.GetTempPath(), "flowos-settings-" + Guid.NewGuid().T
 try
 {
     var store = new SettingsStore(dir);
-    Check(store.GetLastDevice("corretorlink", "run") is null, "No preference at first");
-    store.SetLastDevice("corretorlink", "run", "webserver");
+    Check(store.GetLastDevice("imobgrowth", "run") is null, "No preference at first");
+    store.SetLastDevice("imobgrowth", "run", "webserver");
     store.SetLastDevice("fitflow", "run", "mobile");
     var reloaded = new SettingsStore(dir);
-    Check(reloaded.GetLastDevice("corretorlink", "run") == "webserver", "Preference persists across restarts");
+    Check(reloaded.GetLastDevice("imobgrowth", "run") == "webserver", "Preference persists across restarts");
     Check(reloaded.GetLastDevice("fitflow", "run") == "mobile", "Preferences are per product");
 }
 finally { Directory.Delete(dir, true); }
 
-Console.WriteLine("PASS: hot-op tracking, relaunch policy, netstat parsing, orphan safety, last-device settings.");
+// --- White-label: ImobGrowth usa o mesmo contrato do FitFlow, com marca completa
+using (var doc = JsonDocument.Parse("{\"organizations\":[{\"slug\":\"Assis-Almeida\",\"name\":\"Assis\"},{\"slug\":\"x y\",\"name\":\"Invalido\"}]}"))
+{
+    var clients = FitflowBackend.ParseClients(doc.RootElement);
+    Check(clients.Length == 1 && clients[0].Slug == "assis-almeida", "Org list is normalized and invalid slugs dropped");
+}
+using (var doc = JsonDocument.Parse("{\"app_name\":\"Assis App\",\"primary_color\":\"0EA5E9\",\"secondary_color\":\"0B0C10\",\"logo_url\":\"https://x/l.png\",\"login_video_url\":\"https://x/v.mp4\",\"theme_mode\":\"light\"}"))
+{
+    var imob = FitflowBackend.ParseDefines("imobgrowth", "assis", "https://api", doc.RootElement);
+    Check(imob["ORG_SLUG"] == "assis" && imob["APP_NAME"] == "Assis App" && imob["THEME_MODE"] == "light"
+          && imob["LOGIN_VIDEO_URL"] == "https://x/v.mp4" && imob["SECONDARY_COLOR"] == "0B0C10", "ImobGrowth defines carry full brand");
+    var fit = FitflowBackend.ParseDefines("fitflow", "ct", "https://api", doc.RootElement);
+    Check(!fit.ContainsKey("THEME_MODE") && !fit.ContainsKey("LOGIN_VIDEO_URL"), "FitFlow defines stay unchanged");
+}
+Check(FitflowBackend.AsksClient("imobgrowth", "apk") && FitflowBackend.AsksClient("fitflow", "run")
+      && !FitflowBackend.AsksClient("fitflow", "apk") && !FitflowBackend.AsksClient("barber", "run"), "Client prompt only for white-label actions");
+
+Console.WriteLine("PASS: hot-op tracking, relaunch policy, netstat parsing, orphan safety, last-device settings, white-label defines.");
 
 static void Check(bool condition, string message)
 {

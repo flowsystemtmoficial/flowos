@@ -22,9 +22,11 @@ public sealed class UiDialogService : IUiDialogService
         _fitflowBackend = fitflowBackend;
     }
 
-    public string? AskFitflowClient()
+    public string? AskFitflowClient(string product = "fitflow")
     {
-        var dialog = new FitflowClientDialog(FitflowClients.Load(_paths), _fitflowBackend) { Owner = Owner };
+        // Clientes locais (frontend/clients/*) só existem para o FitFlow.
+        var local = product == "fitflow" ? FitflowClients.Load(_paths) : [];
+        var dialog = new FitflowClientDialog(local, _fitflowBackend, product) { Owner = Owner };
         return dialog.ShowDialog() == true ? dialog.SelectedSlug : null;
     }
 

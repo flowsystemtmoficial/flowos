@@ -50,6 +50,13 @@ class ImobTenant {
   final String? primaryColor;
   final String? about;
   final String? customDomain;
+
+  // Marca do app white-label
+  final String? appName;
+  final String? secondaryColor;
+  final String? loginVideoUrl;
+  final String themeMode; // dark | light
+
   final String status;
   final int propertyCount;
   final int publishedCount;
@@ -88,6 +95,10 @@ class ImobTenant {
     this.primaryColor,
     this.about,
     this.customDomain,
+    this.appName,
+    this.secondaryColor,
+    this.loginVideoUrl,
+    this.themeMode = 'dark',
     this.status = 'active',
     this.propertyCount = 0,
     this.publishedCount = 0,
@@ -130,6 +141,10 @@ class ImobTenant {
         primaryColor: _s(j['primaryColor']),
         about: _s(j['about']),
         customDomain: _s(j['customDomain']),
+        appName: _s(j['appName']),
+        secondaryColor: _s(j['secondaryColor']),
+        loginVideoUrl: _s(j['loginVideoUrl']),
+        themeMode: _s(j['themeMode']) == 'light' ? 'light' : 'dark',
         status: _s(j['status']) ?? 'active',
         propertyCount: _i(j['propertyCount']),
         publishedCount: _i(j['publishedCount']),

@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 import { createImobService } from '../imobgrowth/service.js';
+import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
 
 const imob = createImobService({ db: pool, getEmail: getUserEmailFromRequest, toClient: toConvex });
 
@@ -20,6 +21,37 @@ const router = express.Router();
 function publicCache(res) {
   res.set('Cache-Control', 'public, max-age=30, s-maxage=30');
 }
+
+// ── White-label (dashboard e app): mesmo contrato do FitFlow ─────────────────
+router.get('/organizations', async (_req, res) => {
+  try {
+    publicCache(res);
+    res.json({ organizations: await imob.publicOrganizations() });
+  } catch (err) {
+    console.error('[ImobGrowth] organizations:', err.message);
+    res.status(500).json({ error: 'Erro ao listar clientes.' });
+  }
+});
+
+router.get('/whitelabel/config', async (req, res) => {
+  try {
+    const slug = String(req.query.slug || '').trim();
+    if (!slug) return res.status(400).json({ error: 'Slug do cliente é obrigatório.' });
+    const cfg = await imob.publicWhiteLabelConfig(slug);
+    if (!cfg) return res.status(404).json({ error: `Cliente '${slug}' não encontrado.` });
+    const origin = resolveRequestOrigin(req);
+    res.set('Cache-Control', 'public, max-age=30, s-maxage=30');
+    res.json({
+      ...cfg,
+      logo_url: resolvePublicAssetUrl(origin, cfg.logo_url) || cfg.logo_url,
+      login_video_url: resolvePublicAssetUrl(origin, cfg.login_video_url) || cfg.login_video_url,
+      server_url: origin || 'https://api.fgaos.com.br',
+    });
+  } catch (err) {
+    console.error('[ImobGrowth] whitelabel/config:', err.message);
+    res.status(500).json({ error: 'Erro ao carregar a configuração.' });
+  }
+});
 
 router.get('/public/domains', async (_req, res) => {
   try {

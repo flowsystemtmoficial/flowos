@@ -180,10 +180,11 @@ public sealed partial class ProductViewModel : ObservableObject, IDisposable
 
         string? device = null;
         string? slug = null;
-        if (_module.Key == "fitflow" && action.Key == "run")
+        if (FitflowBackend.AsksClient(_module.Key, action.Key))
         {
-            slug = _dialogs.AskFitflowClient();
+            slug = _dialogs.AskFitflowClient(_module.Key);
             if (slug is null) return;
+            if (slug.Length == 0) slug = null; // ImobGrowth: app padrão, sem cliente
         }
         if (action.DeviceOptions is { Length: > 0 })
         {

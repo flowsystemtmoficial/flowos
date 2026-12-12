@@ -10,6 +10,7 @@ export const PROPERTY_TYPES = new Set([
 export const PROPERTY_STATUSES = new Set(['available', 'reserved', 'sold', 'rented', 'hidden']);
 export const TENANT_STATUSES = new Set(['active', 'suspended']);
 export const PAYMENT_STATUSES = new Set(['em_dia', 'atrasado', 'cortesia', 'cancelado']);
+export const THEME_MODES = new Set(['dark', 'light']);
 export const LEAD_STATUSES = new Set(['novo', 'em_contato', 'visita', 'fechado', 'perdido']);
 export const LEAD_SOURCES = new Set(['form', 'whatsapp_click']);
 
@@ -123,6 +124,10 @@ export function cleanTenantInput(args = {}) {
     city: str(args.city, 120),
     logo_url: str(args.logoUrl, 1000),
     primary_color: color(args.primaryColor),
+    secondary_color: color(args.secondaryColor),
+    app_name: str(args.appName, 80),
+    login_video_url: str(args.loginVideoUrl, 1000),
+    theme_mode: oneOf(args.themeMode, THEME_MODES, 'themeMode'),
     about: str(args.about, 2000),
     custom_domain: args.customDomain === undefined ? undefined : normalizeDomain(args.customDomain),
   });

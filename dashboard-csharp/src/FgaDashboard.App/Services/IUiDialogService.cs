@@ -5,7 +5,8 @@ namespace FgaDashboard.App.Services;
 /// <summary>Diálogos nativos que substituem os modais HTML de dashboard/public/index.html.</summary>
 public interface IUiDialogService
 {
-    string? AskFitflowClient();
+    /// <summary>Escolhe o cliente white-label. null = cancelado; "" = app padrão (só ImobGrowth).</summary>
+    string? AskFitflowClient(string product = "fitflow");
     /// <summary>Modal de opções antes de rodar uma ação (escolher device) — index.html:442-495. Retorna null se cancelado.</summary>
     string? AskDevice(string moduleLabel, ActionDef action, string? presetSlug = null, string? moduleKey = null);
 

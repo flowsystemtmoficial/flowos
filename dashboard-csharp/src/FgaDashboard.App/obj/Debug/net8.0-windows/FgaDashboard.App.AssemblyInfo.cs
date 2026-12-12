@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FgaDashboard")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7fc50d7dee4edc6f316ddb5d9051f4e21b213edc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0223e631f01ce61a8a13b5e6886ff97d11c0c5e2")]
 [assembly: System.Reflection.AssemblyProductAttribute("FgaDashboard")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FgaDashboard")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
