@@ -2,6 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/auth/auth_service.dart';
 
 import '../data/business.dart';
 import '../data/business_market.dart';
@@ -1749,11 +1753,31 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
   late final _description = TextEditingController(text: widget.module?.description ?? widget.idea?.description);
   late final _provides = TextEditingController(text: (widget.module?.provides ?? widget.idea?.provides ?? const []).join(', '));
   late final _needs = TextEditingController(text: (widget.module?.needs ?? widget.idea?.needs ?? const []).join(', '));
+  late final _deliverables = TextEditingController(text: (widget.module?.deliverables ?? const []).join('\n'));
+  late String _coverUrl = widget.module?.coverUrl ?? '';
   late String _kind = widget.module?.kind ?? widget.idea?.kind ?? 'atendimento';
   late String _layer = widget.module?.layer ?? widget.presetLayer ?? layerForKind(_kind);
   List<_ModuleToolLink> _moduleTools = [];
   bool _initializedTools = false;
   bool _saving = false;
+  bool _uploadingCover = false;
+
+  Future<void> _escolherCapa() async {
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 88, maxWidth: 1600);
+    if (file == null) return;
+    setState(() => _uploadingCover = true);
+    try {
+      final bytes = await file.readAsBytes();
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('auth_jwt_token') ?? '';
+      final url = await ref.read(authServiceProvider).uploadFile(token: token, fileBytes: bytes, filename: file.name);
+      if (mounted) setState(() => _coverUrl = url);
+    } catch (e) {
+      if (mounted) avisoBiz(context, 'Erro ao enviar a capa: $e');
+    } finally {
+      if (mounted) setState(() => _uploadingCover = false);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -1779,7 +1803,7 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _provider, _version, _description, _provides, _needs]) {
+    for (final c in [_name, _provider, _version, _description, _provides, _needs, _deliverables]) {
       c.dispose();
     }
     super.dispose();
@@ -1804,6 +1828,9 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
         'version': _version.text.trim().isEmpty ? '1.0' : _version.text.trim(),
         'provides': parsePortas(_provides.text),
         'needs': parsePortas(_needs.text),
+        'deliverables': [for (final l in _deliverables.text.split('\n')) if (l.trim().isNotEmpty) l.trim()],
+        'cover_url': _coverUrl,
+        'product': 'imobgrowth',
         'tools': [for (final t in _moduleTools) t.toJson()],
       }, id: widget.module?.id);
       ref.invalidate(businessProvider);
@@ -1824,6 +1851,22 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
     saving: _saving,
     onSave: _salvar,
     children: [
+      _CoverPicker(url: _coverUrl, uploading: _uploadingCover, onPick: _escolherCapa, onClear: () => setState(() => _coverUrl = '')),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: kAlnPrimary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: kAlnPrimary.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.apartment_rounded, size: 16, color: Color(0xFFC4B5FD)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Vinculado ao produto ImobGrowth', style: alnText(12.5, weight: FontWeight.w700, color: const Color(0xFFC4B5FD)))),
+          ],
+        ),
+      ),
       bizDropdown<String>(label: 'Camada da infraestrutura', value: _layer, items: bizLayers.map((layer) => layer.id).toList(), labelOf: (id) => '${layerSpec(id).name} · ${layerSpec(id).purpose}', onChanged: (value) => setState(() => _layer = value ?? _layer)),
       bizField(_name, 'Nome do módulo', hint: 'Ex.: Atendimento · WhatsApp', validator: (v) => _obrigatorio(v, 'Dê um nome ao módulo.')),
       bizDropdown<String>(
@@ -1836,6 +1879,13 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
       bizField(_provider, 'Provedor / tecnologia', hint: 'Ex.: Evolution API'),
       bizField(_version, 'Versão'),
       bizField(_description, 'Descrição', maxLines: 3),
+      bizField(
+        _deliverables,
+        'Entregáveis do módulo',
+        hint: 'Um por linha. Ex.: Mapa de mercado por bairro',
+        helper: 'O que o cliente recebe de concreto com este módulo (até 30).',
+        maxLines: 5,
+      ),
       bizField(
         _provides,
         'Entrega (capacidades)',
@@ -2024,6 +2074,79 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
         ),
       const SizedBox(height: 8),
     ],
+  );
+}
+
+/// Seletor da imagem de capa do módulo (upload para o servidor; guarda só a URL).
+class _CoverPicker extends StatelessWidget {
+  final String url;
+  final bool uploading;
+  final VoidCallback onPick, onClear;
+  const _CoverPicker({required this.url, required this.uploading, required this.onPick, required this.onClear});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(14),
+    onTap: uploading ? null : onPick,
+    child: Container(
+      height: 150,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kAlnPrimary.withValues(alpha: 0.4)),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (url.isNotEmpty)
+            Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_rounded, color: kAlnTextSec)))
+          else
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.add_photo_alternate_rounded, size: 34, color: Color(0xFFC4B5FD)),
+                const SizedBox(height: 8),
+                Text('Adicionar imagem de capa', style: alnText(13, weight: FontWeight.w700)),
+                Text('Aparece no topo do card do módulo', style: alnText(11.5, color: kAlnTextSec)),
+              ],
+            ),
+          if (uploading) Container(color: Colors.black54, child: const Center(child: CircularProgressIndicator())),
+          if (url.isNotEmpty && !uploading)
+            Positioned(
+              right: 8,
+              top: 8,
+              child: Row(
+                children: [
+                  _CoverBtn(icon: Icons.swap_horiz_rounded, tooltip: 'Trocar capa', onTap: onPick),
+                  const SizedBox(width: 6),
+                  _CoverBtn(icon: Icons.delete_outline_rounded, tooltip: 'Remover capa', onTap: onClear),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CoverBtn extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  const _CoverBtn({required this.icon, required this.tooltip, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), shape: BoxShape.circle),
+        child: Icon(icon, size: 18, color: Colors.white),
+      ),
+    ),
   );
 }
 

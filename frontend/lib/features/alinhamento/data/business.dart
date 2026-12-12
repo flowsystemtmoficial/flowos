@@ -250,7 +250,8 @@ class BizTool {
 class BizModule {
   final String layer;
   final String id, name, kind, description, provider, version;
-  final List<String> provides, needs;
+  final List<String> provides, needs, deliverables;
+  final String coverUrl;
   final List<BizTool> tools;
   final double totalToolCost;
   final int usageCount;
@@ -265,6 +266,8 @@ class BizModule {
       version = _s(j, 'version'),
       provides = _l(j['provides']),
       needs = _l(j['needs']),
+      deliverables = _l(j['deliverables']),
+      coverUrl = _s(j, 'cover_url'),
       tools = [for (final t in (j['tools'] as List? ?? const [])) BizTool.fromJson(Map<String, dynamic>.from(t as Map))],
       totalToolCost = _n(j, 'total_tool_cost'),
       usageCount = (j['usage_count'] as num?)?.toInt() ?? 0;
@@ -718,3 +721,46 @@ final businessProvider = FutureProvider.autoDispose((ref) => ref.watch(businessR
 final businessAgentInsightsProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) => ref.watch(businessRepositoryProvider).agentInsights(),
 );
+
+/// Payload completo para salvar a infraestrutura mexendo só em [commercial].
+///
+/// O servidor faz UPDATE de todos os campos e exige Mercado, Nicho, Dores, Mecanismo e Oferta
+/// preenchidos; por isso reenviamos tudo o que já existe (camadas, arquitetura, KPI, receita) e
+/// completamos a fundação vazia com um texto-base, em vez de apagar ou recusar o salvamento.
+///
+/// Sem [commercial], reenvia o atual. [mechanism] e [primaryKpi] substituem os valores existentes.
+Map<String, dynamic> bizInfraPayload(
+  BizInfra infra, {
+  Map<String, dynamic>? commercial,
+  String? mechanism,
+  Map<String, dynamic>? primaryKpi,
+}) {
+  final f = infra.foundation.values;
+  String keep(String k, String fallback) => (f[k] ?? '').trim().isNotEmpty ? f[k]!.trim() : fallback;
+  return {
+    'id': infra.id,
+    ...f,
+    'market': keep('market', 'Geral'),
+    'niche': keep('niche', 'Operação AI-First'),
+    'pains': keep('pains', 'Gargalos manuais e perda de clientes'),
+    'mechanism': (mechanism ?? '').trim().isNotEmpty ? mechanism!.trim() : keep('mechanism', infra.name),
+    'offer_definition': keep('offer_definition', '${infra.name} · Oferta Comercial'),
+    'name': infra.name,
+    'description': infra.description,
+    'client': infra.client,
+    'environment': infra.environment,
+    'status': infra.status,
+    'revenue': infra.revenue,
+    'architecture': infra.rawArchitecture,
+    'layers': {for (final e in infra.layers.entries) e.key: e.value.toJson()},
+    'primary_kpi': primaryKpi ?? infra.primaryKpi,
+    'commercial': commercial ??
+        {
+          'pricing_model': infra.commercial.pricingModel,
+          'setup': infra.commercial.setup,
+          'monthly': infra.commercial.monthly,
+          'fee_percent': infra.commercial.feePercent,
+          ...infra.commercial.growth,
+        },
+  };
+}

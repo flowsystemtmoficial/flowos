@@ -47,13 +47,15 @@ import '../../features/alinhamento/presentation/triforce_domains_screen.dart';
 import '../../features/alinhamento/presentation/triforce_chips_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_versions_screen.dart';
-import '../../features/alinhamento/presentation/triforce_corretorlink_reports_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_market_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niches_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_focus_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_personas_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_pricing_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_pains_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_playbook_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_offer_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_brand_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_infra_layer_screen.dart';
@@ -849,6 +851,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/nichos/:nicheId',
     name: 'alinhamento_operacao_imobgrowth_nicho',
+    builder: (context, state) => TriforceImobGrowthNicheFocusScreen(nicheId: state.pathParameters['nicheId'] ?? ''),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/nichos/:nicheId/editar',
+    name: 'alinhamento_operacao_imobgrowth_nicho_editar',
     builder: (context, state) => TriforceImobGrowthNicheScreen(nicheId: state.pathParameters['nicheId'] ?? ''),
   ),
   GoRoute(
@@ -889,12 +896,30 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/precificacao',
     name: 'alinhamento_operacao_imobgrowth_precificacao',
-    builder: (context, state) => const BusinessPricingScreen(onlyImob: true),
+    builder: (context, state) => const TriforceImobGrowthPricingScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
     name: 'alinhamento_operacao_imobgrowth_relatorios',
     builder: (context, state) => const BusinessReportsScreen(onlyImob: true),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
+    name: 'alinhamento_operacao_imobgrowth_versoes',
+    builder: (context, state) => const TriforceCorretorLinkVersionsScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
+    name: 'alinhamento_operacao_imobgrowth_financeiro',
+    builder: (context, state) => const TriforcePlatformCostsScreen(
+      platformSlug: 'corretorlink',
+      platformTitle: 'CorretorLink',
+    ),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/playbook',
+    name: 'alinhamento_operacao_imobgrowth_playbook',
+    builder: (context, state) => const TriforceImobGrowthPlaybookScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
@@ -1278,20 +1303,22 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/plataformas/corretorlink/marca',
     name: 'alinhamento_operacao_corretorlink_marca',
-    builder: (context, state) => const TriforceBrandStudioScreen(
-      initialEcosystem: 'corretor_link',
-      lockEcosystem: true,
-    ),
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/marca',
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/corretorlink/versoes',
     name: 'alinhamento_operacao_corretorlink_versoes',
-    builder: (context, state) => const TriforceCorretorLinkVersionsScreen(),
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/corretorlink/relatorios',
     name: 'alinhamento_operacao_corretorlink_relatorios',
-    builder: (context, state) => const TriforceCorretorLinkReportsScreen(),
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/plataformas/corretorlink/financeiro',
+    name: 'alinhamento_operacao_corretorlink_financeiro',
+    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
   ),
   GoRoute(
     path: '/alinhamento/operacao/plataformas/sites',

@@ -218,15 +218,7 @@ class _FrontOfficePricingDialogState
         'settlement_period': 'Mensal',
       };
 
-      await repo.salvar('infrastructure', {
-        'id': widget.infra.id,
-        'name': widget.infra.name,
-        'client': widget.infra.client,
-        'environment': widget.infra.environment,
-        'status': widget.infra.status,
-        'description': widget.infra.description,
-        'commercial': updatedCommercial,
-      });
+      await repo.salvar('infrastructure', bizInfraPayload(widget.infra, commercial: updatedCommercial), id: widget.infra.id);
 
       ref.invalidate(businessProvider);
 

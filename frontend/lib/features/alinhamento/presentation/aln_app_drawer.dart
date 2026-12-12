@@ -166,11 +166,7 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
     (label: 'Dashboard', icon: Icons.dashboard_rounded, aba: 9),
     (label: 'Mercados', icon: Icons.public, aba: 8),
     (label: 'Infraestruturas', icon: Icons.hub_rounded, aba: 0),
-    (label: 'Ofertas', icon: Icons.diamond_rounded, aba: 5),
-    (label: 'Playbook', icon: Icons.menu_book_rounded, aba: 14),
-    (label: 'Marca', icon: Icons.palette_outlined, aba: 11),
     (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, aba: 6),
-    (label: 'Banco de Módulos', icon: Icons.extension_rounded, aba: 1),
     (label: 'Agentes de IA', icon: Icons.psychology_rounded, aba: 3),
     (label: 'Mapas Estratégicos', icon: Icons.map_rounded, aba: 4),
   ];
@@ -879,6 +875,12 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                                 ),
                                               ),
                                             _subItem(
+                                              label: 'Banco de Módulos',
+                                              icon: Icons.extension_rounded,
+                                              isSelected: activeAba == 1,
+                                              rota: '/alinhamento/business?aba=1',
+                                            ),
+                                            _subItem(
                                               label: 'Precificação',
                                               icon: Icons.price_change_outlined,
                                               isSelected: currentPath ==
@@ -891,6 +893,25 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                               isSelected: currentPath ==
                                                   '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
                                               rota: '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
+                                            ),
+                                            _subItem(
+                                              label: 'Versões & Distribuição',
+                                              icon: Icons.system_update_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
+                                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
+                                            ),
+                                            _subItem(
+                                              label: 'Financeiro',
+                                              icon: Icons.account_balance_wallet_outlined,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
+                                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
+                                            ),
+                                            _subItem(
+                                              label: 'Playbook',
+                                              icon: Icons.menu_book_rounded,
+                                              isSelected:
+                                                  currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/playbook',
+                                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/playbook',
                                             ),
                                             _subItem(
                                               label: 'Clientes',
@@ -1319,46 +1340,10 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                         child: Column(
                                           children: [
                                             _subItem(
-                                              label: 'Imóveis, Leads & Visitas',
-                                              icon: Icons.real_estate_agent_rounded,
-                                              isSelected: currentPath.contains('/corretorlink/operacao'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/operacao',
-                                            ),
-                                            _subItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath.contains('/corretorlink/usuarios'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/usuarios',
-                                            ),
-                                            _subItem(
                                               label: 'Planos',
                                               icon: Icons.workspace_premium_rounded,
                                               isSelected: currentPath.contains('/corretorlink/planos'),
                                               rota: '/alinhamento/operacao/plataformas/corretorlink/planos',
-                                            ),
-                                            _subItem(
-                                              label: 'Marca',
-                                              icon: Icons.palette_outlined,
-                                              isSelected: currentPath.contains('/corretorlink/marca'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/marca',
-                                            ),
-                                            _subItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath.contains('/corretorlink/versoes'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/versoes',
-                                            ),
-                                            _subItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.analytics_outlined,
-                                              isSelected: currentPath.contains('/corretorlink/relatorios'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/relatorios',
-                                            ),
-                                            _subItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath.contains('/corretorlink/financeiro'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/financeiro',
                                             ),
                                           ],
                                         ),

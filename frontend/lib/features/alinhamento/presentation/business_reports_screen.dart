@@ -11,6 +11,7 @@ import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_infra_kpi_dialog.dart' show BizInfraMonthlyReportDialog;
 import 'market_links_dialog.dart';
+import 'triforce_corretorlink_reports_screen.dart';
 
 const _kGreen = Color(0xFF34D399);
 const _kBlue = Color(0xFF38BDF8);
@@ -189,6 +190,16 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
                       ),
                   ]);
                 }),
+              if (widget.onlyImob) ...[
+                const SizedBox(height: 24),
+                Row(children: [
+                  const Icon(Icons.analytics_rounded, color: _kGreen, size: 20),
+                  const SizedBox(width: 8),
+                  Text('Plataforma CorretorLink', style: alnText(16, weight: FontWeight.w800)),
+                ]),
+                const SizedBox(height: 12),
+                const TriforceCorretorLinkReportsScreen(embedded: true),
+              ],
             ],
           );
         },

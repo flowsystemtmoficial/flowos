@@ -9,7 +9,9 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
 class TriforceCorretorLinkReportsScreen extends ConsumerStatefulWidget {
-  const TriforceCorretorLinkReportsScreen({super.key});
+  /// Quando [embedded], devolve só o conteúdo (sem Scaffold), para ser mesclado em outra tela.
+  final bool embedded;
+  const TriforceCorretorLinkReportsScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<TriforceCorretorLinkReportsScreen> createState() =>
@@ -192,10 +194,8 @@ class _TriforceCorretorLinkReportsScreenState
       return area.contains(q) || items.contains(q);
     }).toList();
 
-    return AlnScaffold(
-      navIndex: AlnBottomNav.plataformas,
-      mostrarAssistente: false,
-      body: Column(
+    final content = Column(
+        mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
         children: [
           Container(
             width: double.infinity,
@@ -265,7 +265,7 @@ class _TriforceCorretorLinkReportsScreenState
               ],
             ),
           ),
-          Expanded(
+          _fill(
             child: _loading
                 ? const Center(child: CircularProgressIndicator(color: _emerald))
                 : SingleChildScrollView(
@@ -373,9 +373,17 @@ class _TriforceCorretorLinkReportsScreenState
                   ),
           ),
         ],
-      ),
+      );
+    if (widget.embedded) return content;
+    return AlnScaffold(
+      navIndex: AlnBottomNav.plataformas,
+      mostrarAssistente: false,
+      body: content,
     );
   }
+
+  Widget _fill({required Widget child}) =>
+      widget.embedded ? child : Expanded(child: child);
 
   Widget _kpiCard(String title, String value, IconData icon, Color color) {
     return Container(

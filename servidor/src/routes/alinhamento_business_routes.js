@@ -59,6 +59,8 @@ const ready = () => {
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_contents.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_module_bank.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

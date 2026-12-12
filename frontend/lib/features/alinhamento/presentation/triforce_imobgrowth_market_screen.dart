@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../data/business.dart';
 import '../data/business_market.dart';
@@ -23,12 +24,19 @@ const _kStageColors = {
 const _kGood = Color(0xFF34D399);
 const _kBad = Color(0xFFF87171);
 const _kAi = Color(0xFFA78BFA);
+const _kAmber = Color(0xFFF59E0B);
+const _kPink = Color(0xFFF472B6);
+const _kIndigo = Color(0xFF818CF8);
+const _kSky = Color(0xFF38BDF8);
+
+/// A tela se atualiza sozinha: a cada [_kAutoRefresh] relê o mercado do servidor.
+const _kAutoRefresh = Duration(seconds: 30);
 
 /// Triforce › Operação › Infraestruturas de IA › ImobGrowth › Mercado
 ///
-/// Mapa do mercado da infraestrutura ImobGrowth. O mercado "Imobiliário" é criado e vinculado
-/// pelo próprio sistema (workspace do ImobGrowth): não se troca nem se desvincula.
-/// O mapeamento pode ser gerado numa IA externa (prompt pronto) e importado de volta.
+/// Leitura narrativa do mercado imobiliário em capítulos (sem cards, sem edição manual).
+/// O mapeamento é gerado numa IA externa (prompt pronto) e importado de volta; a tela
+/// acompanha o que está salvo e se atualiza sozinha.
 class TriforceImobGrowthMarketScreen extends ConsumerStatefulWidget {
   const TriforceImobGrowthMarketScreen({super.key});
 
@@ -38,6 +46,23 @@ class TriforceImobGrowthMarketScreen extends ConsumerStatefulWidget {
 
 class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
   bool _saving = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(_kAutoRefresh, (_) {
+      if (!mounted || _saving) return;
+      ref.invalidate(businessMarketsProvider);
+      ref.invalidate(imobGrowthWorkspaceProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -84,16 +109,8 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
     }
   }
 
-  Future<void> _showPrompt(BizInfra? infra) async {
-    final f = infra?.foundation.values ?? const <String, String>{};
-    final prompt = buildImobMarketPrompt(
-      infraName: infra?.name ?? 'ImobGrowth',
-      mechanism: f['mechanism'] ?? '',
-      offer: f['offer_definition'] ?? '',
-      niche: f['niche'] ?? '',
-    );
-    await showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: prompt);
-  }
+  Future<void> _showPrompt() =>
+      showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: buildImobMarketPrompt());
 
   Future<void> _import(CompanyRow market, ImobMarketMap current) async {
     final result = await showImobImport<ImobMarketMap>(
@@ -131,67 +148,237 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () {
-              ref.invalidate(businessMarketsProvider);
-              ref.invalidate(imobGrowthWorkspaceProvider);
-            },
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
       ),
       body: async.when(
+        skipLoadingOnRefresh: true,
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erro ao carregar o mercado: $e', style: alnText(13, color: Colors.redAccent))),
         data: (_) {
           if (market == null) return const ImobWorkspaceGate();
           final map = ImobMarketMap.fromDetails(_details(market));
-          void save(ImobMarketMap next) => _save(market, next);
+          final empty = map.sections.values.every((v) => !v);
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-            children: [
-              _Hero(
-                name: '${market['name'] ?? 'Imobiliário'}',
-                infraName: infra?.name ?? 'ImobGrowth',
-                map: map,
-                busy: _saving,
-                onPrompt: () => _showPrompt(infra),
-                onImport: () => _import(market, map),
-                onEditSummary: () async {
-                  final v = await _editFields(context, 'Resumo do mercado', [
-                    ('Tese em uma linha', map.teseUmaLinha, false),
-                    ('Resumo / panorama', map.resumo, true),
-                  ]);
-                  if (v != null) {
-                    save(_replace(map, teseUmaLinha: v[0], resumo: v[1]));
-                  }
-                },
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _Hero(
+                    name: '${market['name'] ?? 'Imobiliário'}',
+                    infraName: infra?.name ?? 'ImobGrowth',
+                    map: map,
+                    busy: _saving,
+                    onPrompt: _showPrompt,
+                    onImport: () => _import(market, map),
+                  ),
+                  if (empty)
+                    const _EmptyState()
+                  else ...[
+                    if (map.contextoSetor.isNotEmpty)
+                      _Chapter(
+                        number: 1,
+                        title: 'O tamanho do jogo',
+                        subtitle: 'Os números que explicam o ritmo do mercado',
+                        color: kImobAccent,
+                        child: _SectorNumbers(stats: map.contextoSetor),
+                      ),
+                    if (!(map.tam.isEmpty && map.sam.isEmpty && map.som.isEmpty))
+                      _Chapter(
+                        number: 2,
+                        title: 'Quanto vale',
+                        subtitle: 'Do mercado total até a fatia realmente alcançável',
+                        color: _kIndigo,
+                        child: _SizeRings(tam: map.tam, sam: map.sam, som: map.som),
+                      ),
+                    if (map.segmentos.isNotEmpty)
+                      _Chapter(
+                        number: 3,
+                        title: 'Quem compra',
+                        subtitle: 'Segmentos: quantos são, quanto gastam e o que dói',
+                        color: _kGood,
+                        child: _Segments(items: map.segmentos),
+                      ),
+                    if (map.jornada.any((s) => !s.isEmpty))
+                      _Chapter(
+                        number: 4,
+                        title: 'A jornada e onde a IA entra',
+                        subtitle: 'Toque numa etapa para ver o que acontece hoje e onde a IA pode atuar',
+                        color: _kAi,
+                        child: _Journey(stages: map.jornada),
+                      ),
+                    if (map.players.isNotEmpty)
+                      _Chapter(
+                        number: 5,
+                        title: 'Quem já disputa',
+                        subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
+                        color: _kAmber,
+                        child: _Players(items: map.players),
+                      ),
+                    if (map.tendencias.isNotEmpty || map.regulacao.isNotEmpty)
+                      _Chapter(
+                        number: 6,
+                        title: 'O que está mudando',
+                        subtitle: 'Tendências do setor e as regras do jogo',
+                        color: _kSky,
+                        child: _Trends(trends: map.tendencias, rules: map.regulacao),
+                      ),
+                    if (map.teses.values.any((v) => v.isNotEmpty) || map.perguntas.values.any((v) => v.isNotEmpty))
+                      _Chapter(
+                        number: 7,
+                        title: 'A lógica da oportunidade',
+                        subtitle: 'Cinco passos que explicam por que este mercado vale a aposta',
+                        color: _kPink,
+                        child: _Theses(map: map),
+                      ),
+                    if (map.fontes.isNotEmpty) _Sources(items: map.fontes),
+                  ],
+                ]),
               ),
-              const SizedBox(height: 18),
-              _SectorSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _SizeSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _SegmentsSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _JourneySection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _PlayersSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _TrendsSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _ThesesSection(map: map, onSave: save),
-              const SizedBox(height: 14),
-              _SourcesSection(map: map, onSave: save),
-            ],
+            ),
           );
         },
       ),
     );
   }
+}
+
+// ───────────────────────────── Animações e utilitários ─────────────────────────────
+
+/// Entra suavemente (fade + subida) quando aparece.
+class _Reveal extends StatelessWidget {
+  final Widget child;
+  final int delayMs;
+  const _Reveal({required this.child, this.delayMs = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = 700 + delayMs;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: total),
+      curve: Interval(delayMs / total, 1, curve: Curves.easeOutCubic),
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, 22 * (1 - t)), child: child),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Texto preenchido com degradê.
+class _GradientText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final List<Color> colors;
+  const _GradientText(this.text, {required this.style, required this.colors});
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => LinearGradient(colors: colors).createShader(Rect.fromLTWH(0, 0, r.width, r.height)),
+        child: Text(text, style: style.copyWith(color: Colors.white)),
+      );
+}
+
+/// Valor em texto ("+400 mil", "R$ 292,3 bi", "426.260") cujo número conta de zero até o valor.
+class _CountUp extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final List<Color>? gradient;
+  const _CountUp(this.text, {required this.style, this.gradient});
+
+  Widget _render(String s) => gradient == null ? Text(s, style: style) : _GradientText(s, style: style, colors: gradient!);
+
+  @override
+  Widget build(BuildContext context) {
+    final m = RegExp(r'\d[\d.,]*\d|\d').firstMatch(text);
+    if (m == null) return _render(text);
+    final raw = m.group(0)!;
+    var decimals = 0;
+    var thousands = false;
+    String clean;
+    if (raw.contains(',')) {
+      final i = raw.lastIndexOf(',');
+      decimals = raw.length - i - 1;
+      thousands = raw.contains('.');
+      clean = '${raw.substring(0, i).replaceAll('.', '')}.${raw.substring(i + 1)}';
+    } else if (raw.contains('.')) {
+      final dots = '.'.allMatches(raw).length;
+      final after = raw.length - raw.lastIndexOf('.') - 1;
+      if (dots > 1 || after == 3) {
+        thousands = true;
+        clean = raw.replaceAll('.', '');
+      } else {
+        decimals = after;
+        clean = raw;
+      }
+    } else {
+      clean = raw;
+    }
+    final value = double.tryParse(clean);
+    if (value == null) return _render(text);
+    final prefix = text.substring(0, m.start), suffix = text.substring(m.end);
+
+    String fmt(double v) {
+      final fixed = v.toStringAsFixed(decimals);
+      final parts = fixed.split('.');
+      var intPart = parts[0];
+      if (thousands) {
+        final b = StringBuffer();
+        for (var i = 0; i < intPart.length; i++) {
+          if (i > 0 && (intPart.length - i) % 3 == 0) b.write('.');
+          b.write(intPart[i]);
+        }
+        intPart = b.toString();
+      }
+      return decimals > 0 ? '$intPart,${parts[1]}' : intPart;
+    }
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value),
+      duration: const Duration(milliseconds: 1500),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => _render('$prefix${fmt(v)}$suffix'),
+    );
+  }
+}
+
+/// Ponto que pulsa: indica que a tela está acompanhando o mercado ao vivo.
+class _LiveDot extends StatefulWidget {
+  const _LiveDot();
+
+  @override
+  State<_LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 14,
+        height: 14,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) => Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 14 * _c.value,
+              height: 14 * _c.value,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: _kGood.withValues(alpha: 0.5 * (1 - _c.value))),
+            ),
+            Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: _kGood)),
+          ]),
+        ),
+      );
 }
 
 // ───────────────────────────── Hero ─────────────────────────────
@@ -200,7 +387,7 @@ class _Hero extends StatelessWidget {
   final String name, infraName;
   final ImobMarketMap map;
   final bool busy;
-  final VoidCallback onPrompt, onImport, onEditSummary;
+  final VoidCallback onPrompt, onImport;
   const _Hero({
     required this.name,
     required this.infraName,
@@ -208,931 +395,835 @@ class _Hero extends StatelessWidget {
     required this.busy,
     required this.onPrompt,
     required this.onImport,
-    required this.onEditSummary,
   });
 
   @override
   Widget build(BuildContext context) {
     final pct = map.completeness;
-    final sections = map.sections;
-    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text(name, style: alnText(24, weight: FontWeight.w900)),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: kImobAccent.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: kImobAccent.withValues(alpha: 0.5)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.lock_rounded, size: 11, color: kImobAccent),
-            const SizedBox(width: 4),
-            Text('Mercado da infra $infraName', style: alnText(10.5, weight: FontWeight.w800, color: kImobAccent)),
+    final wide = MediaQuery.sizeOf(context).width >= 860;
+    final tese = map.teseUmaLinha.isNotEmpty ? map.teseUmaLinha : 'Mapeie o mercado imobiliário e veja a oportunidade.';
+
+    final ring = SizedBox(
+      width: 132,
+      height: 132,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: pct),
+        duration: const Duration(milliseconds: 1400),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => Stack(alignment: Alignment.center, children: [
+          SizedBox.expand(child: CustomPaint(painter: _RingPainter(v))),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('${(v * 100).round()}%', style: alnText(26, weight: FontWeight.w900)),
+            Text('mapeado', style: alnText(10.5, color: kAlnTextSec)),
           ]),
-        ),
-      ]),
-      const SizedBox(height: 6),
-      InkWell(
-        onTap: onEditSummary,
-        borderRadius: BorderRadius.circular(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            map.teseUmaLinha.isNotEmpty ? map.teseUmaLinha : 'Toque para escrever a tese do mercado em uma linha.',
-            style: alnText(14.5,
-                weight: FontWeight.w700, color: map.teseUmaLinha.isNotEmpty ? Colors.white : kAlnTextSec),
-          ),
-          if (map.resumo.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(map.resumo, maxLines: 4, overflow: TextOverflow.ellipsis, style: alnText(12.5, color: kAlnTextSec)),
-          ],
         ]),
       ),
-      const SizedBox(height: 14),
-      Wrap(spacing: 8, runSpacing: 8, children: [
+    );
+
+    final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const _LiveDot(),
+        Text('${name.toUpperCase()} · MERCADO DA INFRA ${infraName.toUpperCase()}',
+            style: alnText(11, weight: FontWeight.w800, color: kImobAccent, spacing: 1.6)),
+        Text(map.atualizadoEm.isEmpty ? 'ao vivo' : 'ao vivo · atualizado em ${map.atualizadoEm}',
+            style: alnText(11, color: kAlnTextSec)),
+      ]),
+      const SizedBox(height: 18),
+      _GradientText(
+        tese,
+        colors: const [Colors.white, Color(0xFFBAE6FD), _kAi],
+        style: alnText(wide ? 40 : 29, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.12),
+      ),
+      if (map.resumo.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Text(map.resumo, style: alnText(15, color: Colors.white70).copyWith(height: 1.55)),
+        ),
+      ],
+      const SizedBox(height: 24),
+      Wrap(spacing: 10, runSpacing: 10, children: [
         FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _kAi, foregroundColor: Colors.black),
+          style: FilledButton.styleFrom(
+            backgroundColor: _kAi,
+            foregroundColor: Colors.black,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
           onPressed: onPrompt,
           icon: const Icon(Icons.auto_awesome_rounded, size: 18),
           label: const Text('Gerar prompt de IA'),
         ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: kImobAccent),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: kImobAccent,
+            side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
           onPressed: busy ? null : onImport,
           icon: const Icon(Icons.download_rounded, size: 18),
           label: const Text('Importar mapeamento'),
         ),
-        OutlinedButton.icon(
-          onPressed: onEditSummary,
-          icon: const Icon(Icons.edit_outlined, size: 16),
-          label: const Text('Editar resumo'),
-        ),
       ]),
     ]);
 
-    final meter = SizedBox(
-      width: 200,
-      child: Column(children: [
-        SizedBox(
-          width: 104,
-          height: 104,
-          child: Stack(alignment: Alignment.center, children: [
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: pct,
-                strokeWidth: 9,
-                backgroundColor: kAlnBorder,
-                color: pct >= 0.8 ? _kGood : (pct >= 0.4 ? kImobAccent : const Color(0xFFF59E0B)),
-              ),
-            ),
-            Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${(pct * 100).round()}%', style: alnText(22, weight: FontWeight.w900)),
-              Text('mapeado', style: alnText(10.5, color: kAlnTextSec)),
-            ]),
-          ]),
+    return _Reveal(
+      child: Stack(children: [
+        Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _GlowPainter()))),
+        Padding(
+          padding: EdgeInsets.fromLTRB(0, wide ? 56 : 36, 0, wide ? 56 : 36),
+          child: wide
+              ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Expanded(child: text),
+                  const SizedBox(width: 40),
+                  ring,
+                ])
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, const SizedBox(height: 28), ring]),
         ),
-        const SizedBox(height: 10),
-        Wrap(spacing: 4, runSpacing: 4, alignment: WrapAlignment.center, children: [
-          for (final e in sections.entries)
-            Tooltip(
-              message: e.key,
-              child: Icon(e.value ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  size: 14, color: e.value ? _kGood : kAlnTextSec),
-            ),
-        ]),
-        const SizedBox(height: 6),
-        Text(map.atualizadoEm.isEmpty ? 'Ainda não mapeado' : 'Atualizado em ${map.atualizadoEm}',
-            style: alnText(11, color: kAlnTextSec)),
       ]),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [kImobAccent.withValues(alpha: 0.16), _kAi.withValues(alpha: 0.10), kAlnSurface],
-        ),
-        border: Border.all(color: kImobAccent.withValues(alpha: 0.35)),
-      ),
-      child: LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth < 640) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [info, const SizedBox(height: 16), meter]);
-        }
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: info),
-          const SizedBox(width: 20),
-          meter,
-        ]);
-      }),
     );
   }
 }
 
-// ───────────────────────────── Seções ─────────────────────────────
+class _GlowPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    void glow(Offset c, double r, Color color) {
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()..shader = RadialGradient(colors: [color.withValues(alpha: 0.20), color.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)),
+      );
+    }
 
-class _Empty extends StatelessWidget {
-  final String text;
-  const _Empty(this.text);
+    glow(Offset(size.width * 0.12, size.height * 0.1), size.shortestSide * 0.9, kImobAccent);
+    glow(Offset(size.width * 0.92, size.height * 0.6), size.shortestSide * 0.8, _kAi);
+  }
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        const Icon(Icons.auto_awesome_rounded, size: 15, color: _kAi),
-        const SizedBox(width: 8),
-        Expanded(child: ImobEmptyHint('$text Use "Gerar prompt de IA" e importe, ou edite aqui.')),
-      ]);
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-class _SectorSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _SectorSection({required this.map, required this.onSave});
+class _RingPainter extends CustomPainter {
+  final double value;
+  _RingPainter(this.value);
 
   @override
-  Widget build(BuildContext context) => ImobSection(
-        title: 'Contexto do setor',
-        subtitle: 'Os números que explicam o tamanho e o ritmo do mercado',
-        icon: Icons.insights_rounded,
-        color: kImobAccent,
-        onEdit: () async {
-          final rows = await _editLines(
-            context,
-            'Contexto do setor',
-            'valor | rótulo | fonte | ano',
-            [for (final s in map.contextoSetor) [s.valor, s.rotulo, s.fonte, s.ano]],
-          );
-          if (rows == null) return;
-          onSave(_replace(map, contextoSetor: [
-            for (final r in rows) ImobSectorStat(valor: r[0], rotulo: _at(r, 1), fonte: _at(r, 2), ano: _at(r, 3)),
-          ]));
-        },
-        child: map.contextoSetor.isEmpty
-            ? const _Empty('Sem números do setor ainda.')
-            : Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final s in map.contextoSetor)
-                  Container(
-                    width: 220,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B0D13),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: kAlnBorder),
-                    ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.valor.isEmpty ? '—' : s.valor, style: alnText(22, weight: FontWeight.w900, color: kImobAccent)),
-                      const SizedBox(height: 2),
-                      Text(s.rotulo, style: alnText(12, color: Colors.white70)),
-                      if (s.fonte.isNotEmpty || s.ano.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text([s.fonte, s.ano].where((e) => e.isNotEmpty).join(' · '),
-                            style: alnText(10.5, color: kAlnTextSec)),
-                      ],
-                    ]),
-                  ),
-              ]),
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final r = rect.deflate(8);
+    canvas.drawArc(r, 0, math.pi * 2, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 8..color = kAlnBorder);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round
+      ..shader = const SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: math.pi * 1.5,
+        colors: [kImobAccent, _kAi, _kGood],
+        transform: GradientRotation(-math.pi / 2),
+      ).createShader(rect);
+    canvas.drawArc(r, -math.pi / 2, math.pi * 2 * value, false, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) => old.value != value;
+}
+
+// ───────────────────────────── Capítulos ─────────────────────────────
+
+class _Chapter extends StatelessWidget {
+  final int number;
+  final String title, subtitle;
+  final Color color;
+  final Widget child;
+  const _Chapter({required this.number, required this.title, required this.subtitle, required this.color, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 1,
+          margin: const EdgeInsets.only(bottom: 36),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.7), color.withValues(alpha: 0)]),
+          ),
+        ),
+        _Reveal(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            _GradientText(
+              '$number'.padLeft(2, '0'),
+              colors: [color, color.withValues(alpha: 0.15)],
+              style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
+                  const SizedBox(height: 4),
+                  Text(subtitle, style: alnText(13, color: kAlnTextSec)),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 28),
+        child,
+        const SizedBox(height: 52),
+      ]),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) => _Reveal(
+        delayMs: 200,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Column(children: [
+            Icon(Icons.travel_explore_rounded, size: 56, color: _kAi.withValues(alpha: 0.8)),
+            const SizedBox(height: 16),
+            Text('O mapa do mercado aparece aqui', style: alnText(20, weight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text(
+              'Gere o prompt, cole numa IA com busca na web e importe o JSON.\nA página se atualiza sozinha assim que o mapeamento for salvo.',
+              textAlign: TextAlign.center,
+              style: alnText(13.5, color: kAlnTextSec).copyWith(height: 1.5),
+            ),
+          ]),
+        ),
       );
 }
 
-class _SizeSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _SizeSection({required this.map, required this.onSave});
+// ───────────────────────────── 1 · Números do setor ─────────────────────────────
+
+class _SectorNumbers extends StatelessWidget {
+  final List<ImobSectorStat> stats;
+  const _SectorNumbers({required this.stats});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final cols = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 560 ? 2 : 1);
+        final w = (c.maxWidth - (cols - 1) * 1) / cols;
+        return Wrap(children: [
+          for (var i = 0; i < stats.length; i++)
+            _Reveal(
+              delayMs: 80 * (i % 8),
+              child: Container(
+                width: w,
+                padding: const EdgeInsets.fromLTRB(22, 6, 18, 26),
+                decoration: BoxDecoration(
+                  border: Border(left: BorderSide(color: kImobAccent.withValues(alpha: 0.35), width: 2)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _CountUp(
+                    stats[i].valor.isEmpty ? '—' : stats[i].valor,
+                    gradient: const [Colors.white, kImobAccent],
+                    style: alnText(38, weight: FontWeight.w900, spacing: -1),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(stats[i].rotulo, style: alnText(13, color: Colors.white70).copyWith(height: 1.4)),
+                  if (stats[i].fonte.isNotEmpty || stats[i].ano.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text([stats[i].fonte, stats[i].ano].where((e) => e.isNotEmpty).join(' · '),
+                        style: alnText(10.5, color: kAlnTextSec)),
+                  ],
+                ]),
+              ),
+            ),
+        ]);
+      });
+}
+
+// ───────────────────────────── 2 · TAM / SAM / SOM ─────────────────────────────
+
+class _SizeRings extends StatelessWidget {
+  final ImobSize tam, sam, som;
+  const _SizeRings({required this.tam, required this.sam, required this.som});
 
   @override
   Widget build(BuildContext context) {
     final levels = [
-      ('TAM', 'Mercado total', map.tam, 1.0, const Color(0xFF38BDF8)),
-      ('SAM', 'Mercado alcançável', map.sam, 0.78, const Color(0xFF818CF8)),
-      ('SOM', 'Meta realista', map.som, 0.56, _kGood),
+      ('TAM', 'Mercado total', tam, _kSky),
+      ('SAM', 'Mercado alcançável', sam, _kIndigo),
+      ('SOM', 'Meta realista', som, _kGood),
     ];
-    return ImobSection(
-      title: 'Tamanho do mercado',
-      subtitle: 'Do mercado total até a fatia que o ImobGrowth consegue capturar',
-      icon: Icons.filter_alt_rounded,
-      color: const Color(0xFF818CF8),
-      onEdit: () async {
-        final v = await _editFields(context, 'Tamanho do mercado', [
-          ('TAM · valor', map.tam.valor, false),
-          ('TAM · como chegou no número', map.tam.conta, true),
-          ('SAM · valor', map.sam.valor, false),
-          ('SAM · como chegou no número', map.sam.conta, true),
-          ('SOM · valor', map.som.valor, false),
-          ('SOM · como chegou no número', map.som.conta, true),
-        ]);
-        if (v == null) return;
-        onSave(_replace(map,
-            tam: ImobSize(valor: v[0], conta: v[1]),
-            sam: ImobSize(valor: v[2], conta: v[3]),
-            som: ImobSize(valor: v[4], conta: v[5])));
-      },
-      child: levels.every((l) => l.$3.isEmpty)
-          ? const _Empty('Sem TAM, SAM e SOM ainda.')
-          : LayoutBuilder(builder: (context, c) {
-              return Column(children: [
-                for (final (code, label, size, factor, color) in levels)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Center(
-                      child: Container(
-                        width: c.maxWidth * factor,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: color.withValues(alpha: 0.5)),
-                        ),
-                        child: Column(children: [
-                          Text('$code · $label', style: alnText(10.5, weight: FontWeight.w800, color: color, spacing: 0.8)),
-                          const SizedBox(height: 2),
-                          Text(size.valor.isEmpty ? '—' : size.valor, style: alnText(18, weight: FontWeight.w900)),
-                          if (size.conta.isNotEmpty)
-                            Text(size.conta, textAlign: TextAlign.center, style: alnText(11, color: kAlnTextSec)),
-                        ]),
-                      ),
-                    ),
-                  ),
-              ]);
-            }),
-    );
-  }
-}
-
-class _SegmentsSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _SegmentsSection({required this.map, required this.onSave});
-
-  @override
-  Widget build(BuildContext context) => ImobSection(
-        title: 'Quem compra',
-        subtitle: 'Segmentos do mercado: quantos são, quanto pagam e o que dói',
-        icon: Icons.groups_rounded,
-        color: const Color(0xFF10B981),
-        onEdit: () async {
-          final rows = await _editLines(
-            context,
-            'Segmentos',
-            'nome | quantidade | ticket | dor principal | canal',
-            [for (final s in map.segmentos) [s.nome, s.quantidade, s.ticket, s.dorPrincipal, s.canal]],
-          );
-          if (rows == null) return;
-          onSave(_replace(map, segmentos: [
-            for (final r in rows)
-              ImobSegment(nome: r[0], quantidade: _at(r, 1), ticket: _at(r, 2), dorPrincipal: _at(r, 3), canal: _at(r, 4)),
-          ]));
-        },
-        child: map.segmentos.isEmpty
-            ? const _Empty('Sem segmentos mapeados.')
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Wrap(spacing: 10, runSpacing: 10, children: [
-                  for (final s in map.segmentos)
-                    Container(
-                      width: 300,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0B0D13),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: kAlnBorder),
-                      ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(s.nome, style: alnText(14, weight: FontWeight.w800)),
-                        const SizedBox(height: 6),
-                        Wrap(spacing: 6, runSpacing: 6, children: [
-                          if (s.quantidade.isNotEmpty) _Chip(Icons.people_outline_rounded, s.quantidade, kImobAccent),
-                          if (s.ticket.isNotEmpty) _Chip(Icons.payments_outlined, s.ticket, _kGood),
-                        ]),
-                        if (s.dorPrincipal.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          _Line(Icons.local_fire_department_rounded, s.dorPrincipal, _kBad),
-                        ],
-                        if (s.canal.isNotEmpty) _Line(Icons.campaign_outlined, s.canal, kAlnTextSec),
-                      ]),
-                    ),
-                ]),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
-                    icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                    label: const Text('Ver nichos'),
-                  ),
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 820;
+      final d = math.min(wide ? 400.0 : c.maxWidth, 400.0);
+      final rings = SizedBox(
+        width: d,
+        height: d,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 1300),
+          curve: Curves.easeOutBack,
+          builder: (context, t, _) => Stack(children: [
+            Positioned.fill(child: CustomPaint(painter: _NestedCirclesPainter(t, [for (final l in levels) l.$4]))),
+            for (final (i, (code, _, size, color)) in levels.indexed)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: d * [0.10, 0.40, 0.69][i],
+                child: Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: Column(children: [
+                    Text(code, style: alnText(11, weight: FontWeight.w900, color: color, spacing: 2)),
+                    Text(size.valor.isEmpty ? '—' : size.valor,
+                        textAlign: TextAlign.center,
+                        style: alnText(i == 2 ? 17 : 22, weight: FontWeight.w900)),
+                  ]),
                 ),
-              ]),
-      );
-}
-
-class _JourneySection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _JourneySection({required this.map, required this.onSave});
-
-  Future<void> _edit(BuildContext context, ImobJourneyStage s) async {
-    final result = await showDialog<ImobJourneyStage>(context: context, builder: (_) => _StageDialog(stage: s));
-    if (result == null) return;
-    onSave(_replace(map, jornada: [for (final x in map.jornada) x.etapa == s.etapa ? result : x]));
-  }
-
-  @override
-  Widget build(BuildContext context) => ImobSection(
-        title: 'Onde a IA entra na jornada',
-        subtitle: 'Atrai → Captura → Converte → Entrega → Fideliza. Toque numa etapa para editar.',
-        icon: Icons.route_rounded,
-        color: _kAi,
-        onEdit: null,
-        child: LayoutBuilder(builder: (context, c) {
-          final cards = [
-            for (var i = 0; i < map.jornada.length; i++)
-              _StageCard(index: i, stage: map.jornada[i], onTap: () => _edit(context, map.jornada[i])),
-          ];
-          if (c.maxWidth >= 1000) {
-            return IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < cards.length; i++) ...[
-                  if (i > 0)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 2),
-                      child: Center(child: Icon(Icons.chevron_right_rounded, color: kAlnTextSec, size: 18)),
-                    ),
-                  Expanded(child: cards[i]),
-                ],
-              ]),
-            );
-          }
-          return Column(children: [
-            for (final card in cards) Padding(padding: const EdgeInsets.only(bottom: 10), child: card),
-          ]);
-        }),
-      );
-}
-
-class _StageCard extends StatelessWidget {
-  final int index;
-  final ImobJourneyStage stage;
-  final VoidCallback onTap;
-  const _StageCard({required this.index, required this.stage, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _kStageColors[stage.etapa] ?? kImobAccent;
-    final level = {'baixa': 1, 'media': 2, 'alta': 3}[stage.intensidadeIa] ?? 0;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.4)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6)),
-              child: Text('${index + 1}'.padLeft(2, '0'), style: alnText(11, weight: FontWeight.w800, color: color)),
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: Text(stage.titulo, style: alnText(14, weight: FontWeight.w800))),
-            const Icon(Icons.edit_outlined, size: 14, color: kAlnTextSec),
+              ),
           ]),
-          const SizedBox(height: 8),
-          // Intensidade de IA como barra de calor.
-          Row(children: [
-            Text('IA', style: alnText(10, weight: FontWeight.w800, color: _kAi)),
-            const SizedBox(width: 6),
-            for (var i = 1; i <= 3; i++)
+        ),
+      );
+      final legend = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (code, label, size, color) in levels)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 22),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(width: 4, height: 62, margin: const EdgeInsets.only(right: 14), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
               Expanded(
-                child: Container(
-                  height: 5,
-                  margin: const EdgeInsets.only(right: 3),
-                  decoration: BoxDecoration(
-                    color: i <= level ? _kAi.withValues(alpha: 0.35 + i * 0.2) : kAlnBorder,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-            const SizedBox(width: 4),
-            Text(kImobAiIntensities[stage.intensidadeIa] ?? '—', style: alnText(10, color: kAlnTextSec)),
-          ]),
-          if (stage.isEmpty) ...[
-            const SizedBox(height: 10),
-            Text('Toque para mapear esta etapa.', style: alnText(11.5, color: kAlnTextSec)),
-          ],
-          if (stage.hoje.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _Label('HOJE'),
-            Text(stage.hoje, style: alnText(11.5, color: Colors.white70)),
-          ],
-          if (stage.perda.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _Line(Icons.trending_down_rounded, stage.perda, _kBad),
-          ],
-          if (stage.iaEntra.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _Label('ONDE A IA ENTRA'),
-            for (final a in stage.iaEntra) _Line(Icons.auto_awesome_rounded, a, _kAi),
-          ],
-          if (stage.kpi.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            _Chip(Icons.speed_rounded, stage.kpi, _kGood),
-          ],
-          if (stage.pontosDeContato.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(spacing: 5, runSpacing: 5, children: [
-              for (final p in stage.pontosDeContato)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: color.withValues(alpha: 0.45)),
-                  ),
-                  child: Text(p, style: alnText(10.5, weight: FontWeight.w600)),
-                ),
-            ]),
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-class _PlayersSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _PlayersSection({required this.map, required this.onSave});
-
-  @override
-  Widget build(BuildContext context) => ImobSection(
-        title: 'Players e concorrência',
-        subtitle: 'Quem já disputa o corretor e onde está a brecha',
-        icon: Icons.sports_kabaddi_rounded,
-        color: const Color(0xFFF59E0B),
-        onEdit: () async {
-          final rows = await _editLines(
-            context,
-            'Players',
-            'nome | tipo | preço | força | fraqueza | brecha',
-            [for (final p in map.players) [p.nome, p.tipo, p.preco, p.forca, p.fraqueza, p.brecha]],
-          );
-          if (rows == null) return;
-          onSave(_replace(map, players: [
-            for (final r in rows)
-              ImobPlayer(
-                nome: r[0],
-                tipo: _at(r, 1),
-                preco: _at(r, 2),
-                forca: _at(r, 3),
-                fraqueza: _at(r, 4),
-                brecha: _at(r, 5),
-              ),
-          ]));
-        },
-        child: map.players.isEmpty
-            ? const _Empty('Sem concorrentes mapeados.')
-            : Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final p in map.players)
-                  Container(
-                    width: 300,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0B0D13),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: kAlnBorder),
-                    ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(child: Text(p.nome, style: alnText(14, weight: FontWeight.w800))),
-                        if (p.tipo.isNotEmpty) _Chip(Icons.category_outlined, p.tipo, kImobAccent),
-                      ]),
-                      if (p.preco.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(p.preco, style: alnText(11.5, color: kAlnTextSec)),
-                        ),
-                      const SizedBox(height: 6),
-                      if (p.forca.isNotEmpty) _Line(Icons.add_circle_outline_rounded, p.forca, _kGood),
-                      if (p.fraqueza.isNotEmpty) _Line(Icons.remove_circle_outline_rounded, p.fraqueza, _kBad),
-                      if (p.brecha.isNotEmpty) _Line(Icons.lightbulb_outline_rounded, p.brecha, kImobAccent),
-                    ]),
-                  ),
-              ]),
-      );
-}
-
-class _TrendsSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _TrendsSection({required this.map, required this.onSave});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget column(String title, IconData icon, Color color, List<String> items) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Label(title),
-            if (items.isEmpty) Text('—', style: alnText(12, color: kAlnTextSec)),
-            for (final t in items) _Line(icon, t, color),
-          ],
-        );
-    return ImobSection(
-      title: 'Tendências e regulação',
-      subtitle: 'O que está mudando no setor e as regras do jogo',
-      icon: Icons.trending_up_rounded,
-      color: const Color(0xFF38BDF8),
-      onEdit: () async {
-        final v = await _editFields(context, 'Tendências e regulação', [
-          ('Tendências (uma por linha)', map.tendencias.join('\n'), true),
-          ('Regulação (uma por linha)', map.regulacao.join('\n'), true),
-        ]);
-        if (v == null) return;
-        List<String> lines(String s) => s.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-        onSave(_replace(map, tendencias: lines(v[0]), regulacao: lines(v[1])));
-      },
-      child: map.tendencias.isEmpty && map.regulacao.isEmpty
-          ? const _Empty('Sem tendências nem regulação mapeadas.')
-          : LayoutBuilder(builder: (context, c) {
-              final a = column('TENDÊNCIAS', Icons.north_east_rounded, kImobAccent, map.tendencias);
-              final b = column('REGULAÇÃO', Icons.gavel_rounded, const Color(0xFFF59E0B), map.regulacao);
-              if (c.maxWidth < 640) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 12), b]);
-              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: a),
-                const SizedBox(width: 20),
-                Expanded(child: b),
-              ]);
-            }),
-    );
-  }
-}
-
-class _ThesesSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _ThesesSection({required this.map, required this.onSave});
-
-  @override
-  Widget build(BuildContext context) {
-    final hasTheses = map.teses.values.any((v) => v.isNotEmpty);
-    final hasQuestions = map.perguntas.values.any((v) => v.isNotEmpty);
-    return ImobSection(
-      title: 'Teses e perguntas-chave',
-      subtitle: 'A lógica da oportunidade em 5 passos e as 4 perguntas que validam o mercado',
-      icon: Icons.psychology_alt_rounded,
-      color: const Color(0xFFF472B6),
-      onEdit: () async {
-        final v = await _editFields(context, 'Teses e perguntas-chave', [
-          for (final (k, label) in kImobThesisKeys) ('Tese · $label', map.teses[k] ?? '', true),
-          for (final (k, label) in kImobQuestionKeys) (label, map.perguntas[k] ?? '', true),
-        ]);
-        if (v == null) return;
-        final n = kImobThesisKeys.length;
-        onSave(_replace(
-          map,
-          teses: {for (var i = 0; i < n; i++) kImobThesisKeys[i].$1: v[i]},
-          perguntas: {for (var i = 0; i < kImobQuestionKeys.length; i++) kImobQuestionKeys[i].$1: v[n + i]},
-        ));
-      },
-      child: !hasTheses && !hasQuestions
-          ? const _Empty('Sem teses nem respostas às perguntas-chave.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (hasTheses)
-                Wrap(spacing: 10, runSpacing: 10, children: [
-                  for (var i = 0; i < kImobThesisKeys.length; i++)
-                    if ((map.teses[kImobThesisKeys[i].$1] ?? '').isNotEmpty)
-                      Container(
-                        width: 230,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF472B6).withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFF472B6).withValues(alpha: 0.35)),
-                        ),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${i + 1}. ${kImobThesisKeys[i].$2}'.toUpperCase(),
-                              style: alnText(10, weight: FontWeight.w800, color: const Color(0xFFF472B6), spacing: 0.6)),
-                          const SizedBox(height: 6),
-                          Text(map.teses[kImobThesisKeys[i].$1]!, style: alnText(12, color: Colors.white70)),
-                        ]),
-                      ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('$code · $label'.toUpperCase(), style: alnText(10.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
+                  const SizedBox(height: 2),
+                  Text(size.valor.isEmpty ? '—' : size.valor, style: alnText(22, weight: FontWeight.w900)),
+                  if (size.conta.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(size.conta, style: alnText(12.5, color: Colors.white60).copyWith(height: 1.45)),
+                  ],
                 ]),
-              if (hasQuestions) ...[
-                const SizedBox(height: 12),
-                for (final (k, label) in kImobQuestionKeys)
-                  if ((map.perguntas[k] ?? '').isNotEmpty) ImobQa(label, map.perguntas[k]!),
-              ],
+              ),
             ]),
-    );
+          ),
+      ]);
+      return wide
+          ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [rings, const SizedBox(width: 48), Expanded(child: legend)])
+          : Column(children: [rings, const SizedBox(height: 28), legend]);
+    });
   }
 }
 
-class _SourcesSection extends StatelessWidget {
-  final ImobMarketMap map;
-  final ValueChanged<ImobMarketMap> onSave;
-  const _SourcesSection({required this.map, required this.onSave});
+class _NestedCirclesPainter extends CustomPainter {
+  final double t;
+  final List<Color> colors;
+  _NestedCirclesPainter(this.t, this.colors);
 
   @override
-  Widget build(BuildContext context) => ImobSection(
-        title: 'Fontes',
-        subtitle: 'De onde vieram os números',
-        icon: Icons.menu_book_rounded,
-        color: kAlnTextSec,
-        onEdit: () async {
-          final rows = await _editLines(
-            context,
-            'Fontes',
-            'título | url | ano',
-            [for (final f in map.fontes) [f.titulo, f.url, f.ano]],
-          );
-          if (rows == null) return;
-          onSave(_replace(map, fontes: [for (final r in rows) ImobSource(titulo: r[0], url: _at(r, 1), ano: _at(r, 2))]));
-        },
-        child: map.fontes.isEmpty
-            ? const _Empty('Sem fontes registradas.')
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (final f in map.fontes)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(children: [
-                      const Icon(Icons.link_rounded, size: 14, color: kAlnTextSec),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SelectableText(
-                          [f.titulo, f.ano, f.url].where((e) => e.isNotEmpty).join(' · '),
-                          style: alnText(12, color: Colors.white70),
-                        ),
-                      ),
-                    ]),
+  void paint(Canvas canvas, Size size) {
+    final d = size.width;
+    const factors = [1.0, 0.68, 0.38];
+    final k = t.clamp(0.0, 1.0);
+    for (var i = 0; i < 3; i++) {
+      final r = d * factors[i] / 2 * k;
+      final center = Offset(d / 2, d - r);
+      final rect = Rect.fromCircle(center: center, radius: r);
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()..shader = RadialGradient(colors: [colors[i].withValues(alpha: 0.30), colors[i].withValues(alpha: 0.07)]).createShader(rect),
+      );
+      canvas.drawCircle(center, r, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.6..color = colors[i].withValues(alpha: 0.8));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NestedCirclesPainter old) => old.t != t;
+}
+
+// ───────────────────────────── Tabela aberta (segmentos e players) ─────────────────────────────
+
+class _Col {
+  final String label;
+  final int flex;
+  const _Col(this.label, this.flex);
+}
+
+/// Lista em linhas separadas por filetes, no lugar de cartões.
+/// Em tela larga vira tabela com cabeçalho; em tela estreita cada linha empilha seus campos.
+class _Ledger extends StatelessWidget {
+  final List<_Col> columns;
+  final List<List<Widget?>> rows;
+  final Color color;
+  const _Ledger({required this.columns, required this.rows, required this.color});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth >= 860;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (wide)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                for (final col in columns)
+                  Expanded(
+                    flex: col.flex,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 18),
+                      child: Text(col.label.toUpperCase(), style: alnText(9.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
+                    ),
                   ),
               ]),
-      );
-}
-
-// ───────────────────────────── Peças ─────────────────────────────
-
-class _Label extends StatelessWidget {
-  final String text;
-  const _Label(this.text);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 3),
-        child: Text(text, style: alnText(9.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1)),
-      );
-}
-
-class _Line extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final Color color;
-  const _Line(this.icon, this.text, this.color);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 13, color: color)),
-          const SizedBox(width: 6),
-          Expanded(child: Text(text, style: alnText(11.5, color: Colors.white70))),
-        ]),
-      );
-}
-
-class _Chip extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final Color color;
-  const _Chip(this.icon, this.text, this.color);
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 4),
-          Flexible(child: Text(text, overflow: TextOverflow.ellipsis, style: alnText(10.5, weight: FontWeight.w700, color: color))),
-        ]),
-      );
-}
-
-String _at(List<String> r, int i) => i < r.length ? r[i] : '';
-
-/// Cópia do mapa com as seções informadas substituídas (vazias continuam vazias).
-ImobMarketMap _replace(
-  ImobMarketMap m, {
-  String? resumo,
-  String? teseUmaLinha,
-  List<ImobSectorStat>? contextoSetor,
-  ImobSize? tam,
-  ImobSize? sam,
-  ImobSize? som,
-  List<ImobSegment>? segmentos,
-  List<ImobJourneyStage>? jornada,
-  List<ImobPlayer>? players,
-  List<String>? tendencias,
-  List<String>? regulacao,
-  Map<String, String>? teses,
-  Map<String, String>? perguntas,
-  List<ImobSource>? fontes,
-}) =>
-    ImobMarketMap(
-      resumo: resumo ?? m.resumo,
-      teseUmaLinha: teseUmaLinha ?? m.teseUmaLinha,
-      atualizadoEm: m.atualizadoEm,
-      contextoSetor: contextoSetor ?? m.contextoSetor,
-      tam: tam ?? m.tam,
-      sam: sam ?? m.sam,
-      som: som ?? m.som,
-      segmentos: segmentos ?? m.segmentos,
-      jornada: jornada ?? m.jornada,
-      players: players ?? m.players,
-      tendencias: tendencias ?? m.tendencias,
-      regulacao: regulacao ?? m.regulacao,
-      teses: teses ?? m.teses,
-      perguntas: perguntas ?? m.perguntas,
-      fontes: fontes ?? m.fontes,
-    );
-
-// ───────────────────────────── Diálogos ─────────────────────────────
-
-Future<List<String>?> _editFields(BuildContext context, String title, List<(String, String, bool)> fields) =>
-    showDialog<List<String>>(context: context, builder: (_) => _FieldsDialog(title: title, fields: fields));
-
-/// Edita uma lista: uma linha por item, colunas separadas por " | ".
-Future<List<List<String>>?> _editLines(
-  BuildContext context,
-  String title,
-  String format,
-  List<List<String>> rows,
-) async {
-  final text = rows.map((r) {
-    final cells = [...r];
-    while (cells.isNotEmpty && cells.last.isEmpty) {
-      cells.removeLast();
-    }
-    return cells.join(' | ');
-  }).join('\n');
-  final v = await _editFields(context, title, [('Um item por linha · $format', text, true)]);
-  if (v == null) return null;
-  return [
-    for (final line in v.first.split('\n'))
-      if (line.trim().isNotEmpty) line.split('|').map((c) => c.trim()).toList(),
-  ].where((r) => r.first.isNotEmpty).toList();
-}
-
-class _FieldsDialog extends StatefulWidget {
-  final String title;
-  final List<(String, String, bool)> fields;
-  const _FieldsDialog({required this.title, required this.fields});
-
-  @override
-  State<_FieldsDialog> createState() => _FieldsDialogState();
-}
-
-class _FieldsDialogState extends State<_FieldsDialog> {
-  late final _ctrls = [for (final f in widget.fields) TextEditingController(text: f.$2)];
-
-  @override
-  void dispose() {
-    for (final c in _ctrls) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text(widget.title, style: alnText(16, weight: FontWeight.w800)),
-        content: SizedBox(
-          width: 640,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (var i = 0; i < widget.fields.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: TextField(
-                    controller: _ctrls[i],
-                    minLines: widget.fields[i].$3 ? (widget.fields.length == 1 ? 10 : 2) : 1,
-                    maxLines: widget.fields[i].$3 ? (widget.fields.length == 1 ? 18 : 6) : 1,
-                    decoration: InputDecoration(labelText: widget.fields[i].$1, alignLabelWithHint: true),
-                  ),
-                ),
-            ]),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: kImobAccent),
-            onPressed: () => Navigator.pop(context, [for (final c in _ctrls) c.text.trim()]),
-            child: const Text('Salvar'),
-          ),
-        ],
-      );
-}
-
-class _StageDialog extends StatefulWidget {
-  final ImobJourneyStage stage;
-  const _StageDialog({required this.stage});
-
-  @override
-  State<_StageDialog> createState() => _StageDialogState();
-}
-
-class _StageDialogState extends State<_StageDialog> {
-  late final _hoje = TextEditingController(text: widget.stage.hoje);
-  late final _perda = TextEditingController(text: widget.stage.perda);
-  late final _ia = TextEditingController(text: widget.stage.iaEntra.join('\n'));
-  late final _kpi = TextEditingController(text: widget.stage.kpi);
-  late final _pontos = TextEditingController(text: widget.stage.pontosDeContato.join('\n'));
-  late String _intensity = widget.stage.intensidadeIa;
-
-  @override
-  void dispose() {
-    for (final c in [_hoje, _perda, _ia, _kpi, _pontos]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  List<String> _lines(TextEditingController c) =>
-      c.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text('Jornada · ${widget.stage.titulo}', style: alnText(16, weight: FontWeight.w800)),
-        content: SizedBox(
-          width: 600,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: _hoje,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Como funciona hoje', alignLabelWithHint: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _perda,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Onde se perde dinheiro/tempo', alignLabelWithHint: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _ia,
-                minLines: 3,
-                maxLines: 6,
-                decoration: const InputDecoration(labelText: 'Onde a IA entra (uma ação por linha)', alignLabelWithHint: true),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: TextField(controller: _kpi, decoration: const InputDecoration(labelText: 'KPI impactado'))),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 180,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _intensity.isEmpty ? null : _intensity,
-                    decoration: const InputDecoration(labelText: 'Intensidade de IA'),
-                    items: [
-                      for (final e in kImobAiIntensities.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    ],
-                    onChanged: (v) => setState(() => _intensity = v ?? ''),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _pontos,
-                minLines: 2,
-                maxLines: 5,
-                decoration: const InputDecoration(labelText: 'Pontos de contato (um por linha)', alignLabelWithHint: true),
-              ),
-            ]),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: kImobAccent),
-            onPressed: () => Navigator.pop(
-              context,
-              ImobJourneyStage(
-                etapa: widget.stage.etapa,
-                hoje: _hoje.text.trim(),
-                perda: _perda.text.trim(),
-                iaEntra: _lines(_ia),
-                kpi: _kpi.text.trim(),
-                intensidadeIa: _intensity,
-                pontosDeContato: _lines(_pontos),
+            ),
+          for (final (ri, row) in rows.indexed)
+            _Reveal(
+              delayMs: 70 * (ri % 6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: kAlnBorder))),
+                child: wide
+                    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (final (ci, col) in columns.indexed)
+                          Expanded(
+                            flex: col.flex,
+                            child: Padding(padding: const EdgeInsets.only(right: 18), child: row[ci] ?? const SizedBox.shrink()),
+                          ),
+                      ])
+                    : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (row[0] != null) row[0]!,
+                        for (var ci = 1; ci < columns.length; ci++)
+                          if (row[ci] != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(columns[ci].label.toUpperCase(),
+                                    style: alnText(9.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
+                                const SizedBox(height: 3),
+                                row[ci]!,
+                              ]),
+                            ),
+                      ]),
               ),
             ),
-            child: const Text('Salvar'),
-          ),
+          Container(height: 1, color: kAlnBorder),
+        ]);
+      });
+}
+
+Widget? _body(String text, {Color color = Colors.white70, IconData? icon, Color? iconColor}) {
+  if (text.trim().isEmpty) return null;
+  final t = Text(text, style: alnText(12.5, color: color).copyWith(height: 1.45));
+  if (icon == null) return t;
+  return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 14, color: iconColor)),
+    const SizedBox(width: 7),
+    Expanded(child: t),
+  ]);
+}
+
+// ───────────────────────────── 3 · Segmentos ─────────────────────────────
+
+class _Segments extends StatelessWidget {
+  final List<ImobSegment> items;
+  const _Segments({required this.items});
+
+  @override
+  Widget build(BuildContext context) => _Ledger(
+        color: _kGood,
+        columns: const [_Col('Segmento', 3), _Col('Tamanho e ticket', 3), _Col('Dor principal', 4), _Col('Como alcançar', 3)],
+        rows: [
+          for (final s in items)
+            [
+              Text(s.nome, style: alnText(16, weight: FontWeight.w800)),
+              (s.quantidade.isEmpty && s.ticket.isEmpty)
+                  ? null
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (s.quantidade.isNotEmpty)
+                        _GradientText(s.quantidade, colors: const [Colors.white, _kGood], style: alnText(18, weight: FontWeight.w900)),
+                      if (s.ticket.isNotEmpty) Text(s.ticket, style: alnText(12.5, color: Colors.white60)),
+                    ]),
+              _body(s.dorPrincipal, icon: Icons.local_fire_department_rounded, iconColor: _kBad),
+              _body(s.canal, icon: Icons.campaign_outlined, iconColor: kAlnTextSec),
+            ],
         ],
       );
+}
+
+// ───────────────────────────── 4 · Jornada ─────────────────────────────
+
+class _Journey extends StatefulWidget {
+  final List<ImobJourneyStage> stages;
+  const _Journey({required this.stages});
+
+  @override
+  State<_Journey> createState() => _JourneyState();
+}
+
+class _JourneyState extends State<_Journey> {
+  int _sel = 0;
+
+  int _level(ImobJourneyStage s) => {'baixa': 1, 'media': 2, 'alta': 3}[s.intensidadeIa] ?? 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final stages = widget.stages;
+    final sel = _sel.clamp(0, stages.length - 1);
+    final stage = stages[sel];
+    final color = _kStageColors[stage.etapa] ?? kImobAccent;
+
+    final track = SizedBox(
+      height: 112,
+      child: Stack(children: [
+        Positioned.fill(child: CustomPaint(painter: _TrackPainter(stages.length, sel, [for (final s in stages) _kStageColors[s.etapa] ?? kImobAccent]))),
+        Row(children: [
+          for (var i = 0; i < stages.length; i++)
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => _sel = i),
+                child: Column(children: [
+                  const SizedBox(height: 4),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    width: i == sel ? 46 : 36,
+                    height: i == sel ? 46 : 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (_kStageColors[stages[i].etapa] ?? kImobAccent).withValues(alpha: i == sel ? 1 : 0.22),
+                      border: Border.all(color: _kStageColors[stages[i].etapa] ?? kImobAccent, width: 2),
+                      boxShadow: i == sel
+                          ? [BoxShadow(color: (_kStageColors[stages[i].etapa] ?? kImobAccent).withValues(alpha: 0.55), blurRadius: 22, spreadRadius: 2)]
+                          : null,
+                    ),
+                    child: Text('${i + 1}', style: alnText(15, weight: FontWeight.w900, color: i == sel ? Colors.black : Colors.white)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(stages[i].titulo,
+                      style: alnText(13, weight: i == sel ? FontWeight.w900 : FontWeight.w600, color: i == sel ? Colors.white : kAlnTextSec)),
+                  const SizedBox(height: 5),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var k = 1; k <= 3; k++)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: k <= _level(stages[i]) ? _kAi : kAlnBorder,
+                          boxShadow: k <= _level(stages[i]) ? [BoxShadow(color: _kAi.withValues(alpha: 0.7), blurRadius: 6)] : null,
+                        ),
+                      ),
+                  ]),
+                ]),
+              ),
+            ),
+        ]),
+      ]),
+    );
+
+    final detail = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(anim), child: child),
+      ),
+      child: KeyedSubtree(key: ValueKey(stage.etapa), child: _StageDetail(stage: stage, color: color)),
+    );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      track,
+      const SizedBox(height: 28),
+      detail,
+    ]);
+  }
+}
+
+class _TrackPainter extends CustomPainter {
+  final int count, sel;
+  final List<Color> colors;
+  _TrackPainter(this.count, this.sel, this.colors);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (count < 2) return;
+    final slot = size.width / count;
+    final y = 4 + 23.0;
+    final x0 = slot / 2, x1 = size.width - slot / 2;
+    canvas.drawLine(Offset(x0, y), Offset(x1, y), Paint()..strokeWidth = 2..color = kAlnBorder);
+    final xs = x0 + (x1 - x0) * sel / (count - 1);
+    final rect = Rect.fromPoints(Offset(x0, y), Offset(math.max(xs, x0 + 1), y)).inflate(1);
+    canvas.drawLine(
+      Offset(x0, y),
+      Offset(xs, y),
+      Paint()
+        ..strokeWidth = 3
+        ..shader = LinearGradient(colors: colors.sublist(0, sel + 1).length < 2 ? [colors.first, colors.first] : colors.sublist(0, sel + 1)).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrackPainter old) => old.sel != sel || old.count != count;
+}
+
+class _StageDetail extends StatelessWidget {
+  final ImobJourneyStage stage;
+  final Color color;
+  const _StageDetail({required this.stage, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget block(String label, Widget child, Color c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: alnText(9.5, weight: FontWeight.w800, color: c, spacing: 1.3)),
+          const SizedBox(height: 6),
+          child,
+        ]);
+
+    final left = <Widget>[
+      if (stage.hoje.isNotEmpty) block('COMO FUNCIONA HOJE', Text(stage.hoje, style: alnText(14, color: Colors.white70).copyWith(height: 1.5)), kAlnTextSec),
+      if (stage.perda.isNotEmpty)
+        block('ONDE SE PERDE DINHEIRO OU TEMPO', _body(stage.perda, icon: Icons.trending_down_rounded, iconColor: _kBad)!, _kBad),
+      if (stage.pontosDeContato.isNotEmpty)
+        block(
+          'PONTOS DE CONTATO',
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in stage.pontosDeContato)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: color.withValues(alpha: 0.5))),
+                child: Text(p, style: alnText(11.5, weight: FontWeight.w600)),
+              ),
+          ]),
+          color,
+        ),
+    ];
+
+    final ai = Container(
+      padding: const EdgeInsets.fromLTRB(20, 4, 0, 4),
+      decoration: const BoxDecoration(border: Border(left: BorderSide(color: _kAi, width: 3))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.auto_awesome_rounded, size: 16, color: _kAi),
+          const SizedBox(width: 8),
+          Text('ONDE A IA PODE ENTRAR', style: alnText(10.5, weight: FontWeight.w900, color: _kAi, spacing: 1.4)),
+          const Spacer(),
+          if (kImobAiIntensities[stage.intensidadeIa] != null)
+            Text('intensidade ${kImobAiIntensities[stage.intensidadeIa]!.toLowerCase()}', style: alnText(11, color: kAlnTextSec)),
+        ]),
+        const SizedBox(height: 12),
+        if (stage.iaEntra.isEmpty) Text('Sem sugestões para esta etapa ainda.', style: alnText(12.5, color: kAlnTextSec)),
+        for (final a in stage.iaEntra)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(padding: EdgeInsets.only(top: 3), child: Icon(Icons.bolt_rounded, size: 15, color: _kAi)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(a, style: alnText(14, weight: FontWeight.w600).copyWith(height: 1.45))),
+            ]),
+          ),
+        if (stage.kpi.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.speed_rounded, size: 15, color: _kGood),
+            const SizedBox(width: 6),
+            Flexible(child: Text('KPI: ${stage.kpi}', style: alnText(12.5, weight: FontWeight.w700, color: _kGood))),
+          ]),
+        ],
+      ]),
+    );
+
+    return LayoutBuilder(builder: (context, c) {
+      final leftCol = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (i, w) in left.indexed) Padding(padding: EdgeInsets.only(bottom: i == left.length - 1 ? 0 : 20), child: w),
+      ]);
+      if (c.maxWidth >= 820) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 5, child: leftCol),
+          const SizedBox(width: 40),
+          Expanded(flex: 6, child: ai),
+        ]);
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [leftCol, const SizedBox(height: 24), ai]);
+    });
+  }
+}
+
+// ───────────────────────────── 5 · Players ─────────────────────────────
+
+class _Players extends StatelessWidget {
+  final List<ImobPlayer> items;
+  const _Players({required this.items});
+
+  @override
+  Widget build(BuildContext context) => _Ledger(
+        color: _kAmber,
+        columns: const [_Col('Player', 3), _Col('Força', 3), _Col('Fraqueza', 3), _Col('Brecha', 3)],
+        rows: [
+          for (final p in items)
+            [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.nome, style: alnText(16, weight: FontWeight.w800)),
+                if (p.tipo.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(p.tipo.toUpperCase(), style: alnText(9.5, weight: FontWeight.w800, color: kImobAccent, spacing: 1)),
+                  ),
+                if (p.preco.isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(p.preco, style: alnText(12, color: kAlnTextSec))),
+              ]),
+              _body(p.forca, icon: Icons.add_circle_outline_rounded, iconColor: _kGood),
+              _body(p.fraqueza, icon: Icons.remove_circle_outline_rounded, iconColor: _kBad),
+              _body(p.brecha, color: Colors.white, icon: Icons.lightbulb_rounded, iconColor: kImobAccent),
+            ],
+        ],
+      );
+}
+
+// ───────────────────────────── 6 · Tendências e regulação ─────────────────────────────
+
+class _Trends extends StatelessWidget {
+  final List<String> trends, rules;
+  const _Trends({required this.trends, required this.rules});
+
+  Widget _list(String title, IconData icon, Color color, List<String> items) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Text(title, style: alnText(12, weight: FontWeight.w900, color: color, spacing: 1.5)),
+        ]),
+        const SizedBox(height: 14),
+        if (items.isEmpty) Text('—', style: alnText(13, color: kAlnTextSec)),
+        for (final (i, t) in items.indexed)
+          _Reveal(
+            delayMs: 60 * (i % 6),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(top: 7, right: 12),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 8)]),
+                ),
+                Expanded(child: Text(t, style: alnText(14, color: Colors.white70).copyWith(height: 1.5))),
+              ]),
+            ),
+          ),
+      ]);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final a = _list('TENDÊNCIAS', Icons.north_east_rounded, kImobAccent, trends);
+        final b = _list('REGULAÇÃO', Icons.gavel_rounded, _kAmber, rules);
+        if (c.maxWidth < 700) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 20), b]);
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: a),
+          const SizedBox(width: 48),
+          Expanded(child: b),
+        ]);
+      });
+}
+
+// ───────────────────────────── 7 · Teses e perguntas ─────────────────────────────
+
+class _Theses extends StatelessWidget {
+  final ImobMarketMap map;
+  const _Theses({required this.map});
+
+  @override
+  Widget build(BuildContext context) {
+    final theses = [
+      for (final (i, (k, label)) in kImobThesisKeys.indexed)
+        if ((map.teses[k] ?? '').isNotEmpty) (i + 1, label, map.teses[k]!),
+    ];
+    final questions = [
+      for (final (k, label) in kImobQuestionKeys)
+        if ((map.perguntas[k] ?? '').isNotEmpty) (label, map.perguntas[k]!),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (idx, (n, label, text)) in theses.indexed)
+        _Reveal(
+          delayMs: 90 * idx,
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                width: 44,
+                child: Column(children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _kPink, width: 2),
+                      color: _kPink.withValues(alpha: 0.14),
+                    ),
+                    child: Text('$n', style: alnText(14, weight: FontWeight.w900, color: _kPink)),
+                  ),
+                  if (idx < theses.length - 1)
+                    Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 4), color: _kPink.withValues(alpha: 0.25))),
+                ]),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: idx < theses.length - 1 ? 22 : 0, top: 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(label.toUpperCase(), style: alnText(10.5, weight: FontWeight.w900, color: _kPink, spacing: 1.4)),
+                    const SizedBox(height: 4),
+                    Text(text, style: alnText(16, weight: FontWeight.w600).copyWith(height: 1.45)),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      if (questions.isNotEmpty) ...[
+        const SizedBox(height: 40),
+        Text('AS PERGUNTAS QUE VALIDAM O MERCADO', style: alnText(11, weight: FontWeight.w900, color: kAlnTextSec, spacing: 1.6)),
+        const SizedBox(height: 10),
+        for (final (label, answer) in questions)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: kAlnBorder))),
+            child: LayoutBuilder(builder: (context, c) {
+              final q = Text(label, style: alnText(14, weight: FontWeight.w800, color: kImobAccent));
+              final a = Text(answer, style: alnText(13.5, color: Colors.white70).copyWith(height: 1.5));
+              if (c.maxWidth < 700) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [q, const SizedBox(height: 6), a]);
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(right: 24), child: q)),
+                Expanded(flex: 7, child: a),
+              ]);
+            }),
+          ),
+      ],
+    ]);
+  }
+}
+
+// ───────────────────────────── Fontes ─────────────────────────────
+
+class _Sources extends StatelessWidget {
+  final List<ImobSource> items;
+  const _Sources({required this.items});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(height: 1, margin: const EdgeInsets.only(bottom: 20), color: kAlnBorder),
+        Text('FONTES', style: alnText(10.5, weight: FontWeight.w900, color: kAlnTextSec, spacing: 1.6)),
+        const SizedBox(height: 10),
+        for (final f in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.link_rounded, size: 13, color: kAlnTextSec)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SelectableText(
+                  [f.titulo, f.ano, f.url].where((e) => e.isNotEmpty).join(' · '),
+                  style: alnText(11.5, color: kAlnTextSec),
+                ),
+              ),
+            ]),
+          ),
+      ]);
 }

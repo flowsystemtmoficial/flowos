@@ -423,7 +423,7 @@ Map<String, dynamic> extractAiJson(String text) {
 }
 
 /// Prompt para gerar o mapeamento completo numa IA externa.
-String buildImobMarketPrompt({required String infraName, String mechanism = '', String offer = '', String niche = ''}) {
+String buildImobMarketPrompt() {
   final example = const JsonEncoder.withIndent('  ').convert({
     'resumo': 'Panorama do mercado em 3 a 5 frases.',
     'tese_uma_linha': 'Uma frase com a oportunidade.',
@@ -444,7 +444,7 @@ String buildImobMarketPrompt({required String infraName, String mechanism = '', 
         'hoje': 'como funciona hoje',
         'perda': 'onde perde dinheiro ou tempo',
         'pontos_de_contato': ['Portais', 'Instagram'],
-        'ia_entra': ['ação concreta da IA'],
+        'ia_entra': ['sugestão concreta de onde a IA poderia entrar'],
         'kpi': 'métrica impactada',
         'intensidade_ia': 'baixa | media | alta',
       },
@@ -466,24 +466,18 @@ String buildImobMarketPrompt({required String infraName, String mechanism = '', 
     ],
   });
 
-  String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''
-Você é um analista de mercado sênior especializado no mercado imobiliário brasileiro e em IA aplicada a vendas.
+Você é um analista de mercado sênior especializado no mercado imobiliário brasileiro.
 
-Faça o MAPEAMENTO COMPLETO DO MERCADO para a infraestrutura de IA abaixo e diga exatamente onde a IA entra na jornada do cliente.
-
-INFRAESTRUTURA
-- Nome: $infraName
-- Para quem: corretores de imóveis autônomos e pequenas/médias imobiliárias no Brasil
-${line('Nicho principal', niche)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}- O que o produto já faz: app do corretor para cadastrar imóveis (fotos, preço, características), site-catálogo próprio com a marca do corretor, contato direto pelo WhatsApp e painel com os imóveis.
+Faça o MAPEAMENTO COMPLETO DO MERCADO de intermediação imobiliária no Brasil (corretores de imóveis autônomos e imobiliárias). Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo.
 
 O QUE ENTREGAR
-1. Contexto do setor: 4 a 8 números-chave (corretores ativos, imobiliárias, transações por ano, volume financeiro, tempo de resposta ideal ao lead, conversão média etc.), com fonte e ano.
+1. Contexto do setor: 4 a 8 números-chave (corretores ativos, imobiliárias, transações por ano, volume financeiro, tempo médio de venda, comissão média etc.), com fonte e ano.
 2. Tamanho do mercado: TAM, SAM e SOM em reais por ano, mostrando a conta.
-3. Segmentos que compram: quantidade, quanto pagam por ferramentas hoje, dor principal e canal para alcançá-los.
-4. Jornada do cliente final do corretor nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, onde a IA entra (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
-5. Players e concorrentes no Brasil (CRMs imobiliários, portais, construtores de site, ferramentas de WhatsApp): preço, força, fraqueza e a brecha para nós.
-6. Tendências e regulação (CRECI/COFECI, LGPD, portais, crédito imobiliário/juros).
+3. Segmentos do mercado: quantidade, quanto gastam hoje com ferramentas e marketing, dor principal e canal para alcançá-los.
+4. Jornada do cliente final do corretor nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
+5. Players e concorrentes no Brasil (CRMs imobiliários, portais, construtores de site, ferramentas de atendimento): preço, força, fraqueza e brecha de mercado.
+6. Tendências do setor e regulação (CRECI/COFECI, LGPD, portais, crédito imobiliário/juros).
 7. As 5 teses do mercado e as 4 perguntas-chave.
 8. Fontes usadas.
 

@@ -893,11 +893,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     (label: 'Mercados', icon: Icons.public, asset: 'assets/icons/mercados.png', aba: 8),
     (label: 'Nichos', icon: Icons.workspaces_rounded, asset: null as String?, aba: 17),
     (label: 'Infraestruturas', icon: Icons.hub_rounded, asset: 'assets/icons/infraestrutura.png', aba: 0),
-    (label: 'Ofertas', icon: Icons.diamond_rounded, asset: 'assets/icons/ofertas.png', aba: 5),
-    (label: 'Playbook', icon: Icons.menu_book_rounded, asset: 'assets/icons/playbook.png', aba: 14),
-    (label: 'Marca', icon: Icons.palette_outlined, asset: null as String?, aba: 11),
     (label: 'Sistemas Integrados', icon: Icons.account_tree_rounded, asset: null as String?, aba: 6),
-    (label: 'Banco de Módulos', icon: Icons.extension_rounded, asset: null as String?, aba: 1),
     (label: 'Agentes de IA', icon: Icons.psychology_rounded, asset: null as String?, aba: 3),
     (label: 'Mapas Estratégicos', icon: Icons.map_rounded, asset: null as String?, aba: 4),
   ];
@@ -2642,46 +2638,10 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           crossAxisAlignment: CrossAxisAlignment.stretch,
                                           children: [
                                             _AlnSubNavItem(
-                                              label: 'Imóveis, Leads & Visitas',
-                                              icon: Icons.real_estate_agent_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/operacao',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/operacao'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Usuários',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/usuarios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/usuarios'),
-                                            ),
-                                            _AlnSubNavItem(
                                               label: 'Planos',
                                               icon: Icons.workspace_premium_rounded,
                                               isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/planos',
                                               onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/planos'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Marca',
-                                              icon: Icons.palette_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/marca',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/marca'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Versões & Distribuição',
-                                              icon: Icons.system_update_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/versoes',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/versoes'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Relatórios',
-                                              icon: Icons.analytics_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/relatorios',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/relatorios'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Financeiro',
-                                              icon: Icons.account_balance_wallet_outlined,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/financeiro',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/financeiro'),
                                             ),
                                           ],
                                         ),
@@ -2988,6 +2948,13 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                                 ),
                                               ),
                                             _AlnSubNavItem(
+                                              label: 'Banco de Módulos',
+                                              icon: Icons.extension_rounded,
+                                              isSelected: currentPath == '/alinhamento/business' &&
+                                                  alnCurrentUri(context).queryParameters['aba'] == '1',
+                                              onTap: () => context.go('/alinhamento/business?aba=1'),
+                                            ),
+                                            _AlnSubNavItem(
                                               label: 'Precificação',
                                               icon: Icons.price_change_outlined,
                                               isSelected: currentPath ==
@@ -3002,6 +2969,18 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                                   '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
                                               onTap: () =>
                                                   context.go('/alinhamento/operacao/infra-ia/imobgrowth/relatorios'),
+                                            ),
+                                            _AlnSubNavItem(
+                                              label: 'Versões & Distribuição',
+                                              icon: Icons.system_update_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/versoes'),
+                                            ),
+                                            _AlnSubNavItem(
+                                              label: 'Financeiro',
+                                              icon: Icons.account_balance_wallet_outlined,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/financeiro'),
                                             ),
                                             _AlnSubNavItem(
                                               label: 'Clientes',

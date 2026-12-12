@@ -10,7 +10,6 @@ import '../data/business_market.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'business_cards.dart';
-import 'business_forms.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'business_widgets.dart';
 import 'widgets/business_supreme_mapping_card.dart';
@@ -23,6 +22,7 @@ import 'business_leads_screen.dart';
 import 'business_financeiro_screen.dart';
 import 'business_fornecedores_screen.dart';
 import 'niche_playbook_screen.dart';
+import 'imob_module_bank.dart';
 
 /// Business do Triforce: infraestruturas de IA (stacks) montadas com módulos reutilizáveis do banco.
 class BusinessScreen extends ConsumerStatefulWidget {
@@ -302,7 +302,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                       else if (_aba == 0)
                         _Stacks(data: data)
                       else if (_aba == 1)
-                        _Modulos(data: data)
+                        ImobModuleBank(data: data)
                       else if (_aba == 2)
                         BusinessFinanceiroScreen(data: data, initialSubTab: 2)
                       else if (_aba == 3)
@@ -585,53 +585,6 @@ class _Stacks extends StatelessWidget {
     );
   }
 }
-
-class _Modulos extends StatelessWidget {
-  final BusinessData data;
-  const _Modulos({required this.data});
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF8B5CF6),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => showDialog(context: context, builder: (_) => const BizModuleDialog()),
-            icon: const Icon(Icons.add_rounded, size: 16),
-            label: const Text('Novo módulo'),
-          ),
-        ],
-      ),
-      const SizedBox(height: 12),
-      LayoutBuilder(
-        builder: (context, c) {
-          final colunas = c.maxWidth >= 1800
-              ? 4
-              : (c.maxWidth >= 1350
-                  ? 3
-                  : (c.maxWidth >= 850 ? 2 : 1));
-          final largura = (c.maxWidth - (colunas - 1) * 14) / colunas;
-          return Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              for (final m in data.modules) SizedBox(width: largura, child: BizModuleCard(key: ValueKey(m.id), module: m)),
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 24),
-      BizIdeias(modules: data.modules),
-    ],
-  );
-}
-
 
 class _CtaIniciar extends StatelessWidget {
   final bool carregando;

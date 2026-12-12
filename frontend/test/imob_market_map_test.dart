@@ -93,11 +93,12 @@ Qualquer dúvida, é só falar.
     expect(map.stage('atrai').pontosDeContato, ['Portais']);
   });
 
-  test('prompt traz o contexto da infra e o formato JSON', () {
-    final prompt = buildImobMarketPrompt(infraName: 'ImobGrowth', mechanism: 'IA no WhatsApp');
-    expect(prompt, contains('ImobGrowth'));
-    expect(prompt, contains('IA no WhatsApp'));
+  test('prompt foca só no mercado e traz o formato JSON', () {
+    final prompt = buildImobMarketPrompt();
+    expect(prompt, contains('"tamanho"'));
     expect(prompt, contains('"ia_entra"'));
+    expect(prompt, isNot(contains('Mecanismo')));
+    expect(prompt, isNot(contains('Oferta')));
     expect(prompt, contains('SOMENTE com um JSON'));
   });
 }

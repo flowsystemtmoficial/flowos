@@ -68,7 +68,7 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
     // O primeiro nicho já nasce em foco.
     if (!all.any((n) => n.isEmFoco)) created = created.copyWith(status: 'foco');
     await _save(market, [...all, created], 'Nicho "${created.name}" criado.');
-    if (mounted) context.push('$_kNichesRoute/${created.id}');
+    if (mounted) context.push('$_kNichesRoute/${created.id}/editar');
   }
 
   void _prompt(CompanyRow market, ({String name, String mechanism, String offer, String niche}) ctx) {

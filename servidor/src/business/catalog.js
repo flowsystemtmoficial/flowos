@@ -5,7 +5,7 @@ import {cleanCommercial} from './commercial.js';
 export const BUSINESS_FIELDS = {
   system: ['name','description','status','stages'],
   infrastructure: ['name','description','client','environment','status','revenue','market','niche','pains','mechanism','offer_definition','layers','architecture','commercial','primary_kpi'],
-  module: ['name','kind','description','provider','version','provides','needs','layer'],
+  module: ['name','kind','description','provider','version','provides','needs','layer','deliverables','cover_url','product'],
   connection: ['infrastructure_id','module_id','alias','provider','endpoint','instance','model','credential_ref','notes','status','monthly_cost'],
   tool: ['category','name','provider','pricing_model','cost_monthly','cost_unit','unit_name','notes','plans'],
   strategy: ['name','niche','icp_description','buying_triggers','objections','limiting_beliefs','communication_channels','conversion_points','notes','status'],
@@ -178,6 +178,7 @@ export const validateBusiness = (entity, input) => {
     if (field === 'stages') { values[field] = validateSystemStages(input[field]); continue; }
     if (field === 'plans' && entity === 'offer') { values[field] = cleanOfferPlans(input[field]); continue; }
     if (field === 'one_sentence_offer') { values[field] = typeof input[field] === 'object' && input[field] !== null ? input[field] : {}; continue; }
+    if (field === 'product') { values.product = 'imobgrowth'; continue; }
     if (field === 'primary_kpi') { values[field] = typeof input[field] === 'object' && input[field] !== null ? input[field] : {}; continue; }
     if (field === 'plans') {
       values[field] = cleanToolPlans(input[field]);
@@ -240,6 +241,7 @@ export const validateBusiness = (entity, input) => {
       master_message: 10000,
       commercial_message: 10000,
       logo_url: 10000,
+      cover_url: 2048,
       headline: 255,
       guarantee: 255,
       endpoint: 2048,

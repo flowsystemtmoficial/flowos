@@ -228,9 +228,223 @@ class ImobPersonaImport {
       };
 }
 
+// ───────────────────────────── Marca ─────────────────────────────
+
+/// Campos da marca (chave do JSON/banco, rótulo). Os de lista aceitam uma linha por item.
+const kImobBrandFields = <(String, String)>[
+  ('name', 'Nome da marca'),
+  ('voice_tone', 'Tom de voz'),
+  ('personality', 'Personalidade (uma por linha)'),
+  ('keywords', 'Palavras a usar (uma por linha)'),
+  ('avoid_terms', 'Palavras a evitar (uma por linha)'),
+  ('master_message', 'Mensagem-mestra'),
+  ('commercial_message', 'Mensagem comercial'),
+  ('notes', 'Observações internas'),
+];
+
+class ImobBrandImport {
+  final Map<String, String> values;
+  const ImobBrandImport(this.values);
+
+  static String _text(Object? v) =>
+      v is List ? v.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).join('\n') : (v == null ? '' : '$v'.trim());
+
+  /// Aceita o objeto direto ou dentro de `{"marca": {...}}` / `{"brand": {...}}`.
+  static ImobBrandImport parse(String text) {
+    var json = extractAiJson(text);
+    for (final wrapper in const ['marca', 'brand']) {
+      if (json[wrapper] is Map) json = Map<String, dynamic>.from(json[wrapper] as Map);
+    }
+    final values = {for (final (k, _) in kImobBrandFields) k: _text(json[k])};
+    if (values.values.every((v) => v.isEmpty)) {
+      throw const FormatException('O JSON não tem nenhum campo da marca. Confira se a IA seguiu o formato do prompt.');
+    }
+    return ImobBrandImport(values);
+  }
+
+  Map<String, int> get counts => {'Campos preenchidos': values.values.where((v) => v.isNotEmpty).length};
+
+  /// Mesclar mantém o que já está preenchido; substituir deixa o que veio da IA vencer.
+  Map<String, String> applyTo(Map<String, String> current, {bool replace = false}) => {
+        for (final (k, _) in kImobBrandFields)
+          k: replace
+              ? ((values[k] ?? '').isNotEmpty ? values[k]! : (current[k] ?? ''))
+              : ((current[k] ?? '').isNotEmpty ? current[k]! : (values[k] ?? '')),
+      };
+}
+
+// ───────────────────────────── Mecanismo Único + Oferta ─────────────────────────────
+
+const _kMechanismKeys = [
+  'name_options',
+  'chosen_name',
+  'chosen_suffix',
+  'why_different_new_approach',
+  'why_different_hard_to_compare',
+  'why_different_not_just_automation',
+  'one_liner_mechanism',
+  'one_liner_what',
+  'one_liner_input',
+  'one_liner_output',
+  'one_liner_old_way',
+];
+
+const _kOfferScalarKeys = [
+  'name',
+  'description',
+  'positioning',
+  'personality',
+  'headline',
+  'expanded_promise',
+  'guarantee',
+];
+
+const _kOfferPricingModels = {
+  'mensal', 'uso', 'gratuito', 'recorrente_mensal', 'unico', 'setup_mais_mensal', 'por_performance', 'outro',
+};
+
+const _kOfferTextLimits = {'headline': 255, 'guarantee': 255, 'name': 160, 'positioning': 1000, 'personality': 1000};
+
+String _cleanText(Object? v) =>
+    v is List ? v.map((e) => '$e'.trim()).where((e) => e.isNotEmpty).join('\n') : (v == null ? '' : '$v'.trim());
+
+List<String> _cleanList(Object? v) {
+  final items = v is List ? v.map((e) => '$e') : '${v ?? ''}'.split(RegExp(r'[\n;]+'));
+  return [for (final e in items) if (e.replaceFirst(RegExp(r'^\s*[-•*]\s*'), '').trim().isNotEmpty) e.replaceFirst(RegExp(r'^\s*[-•*]\s*'), '').trim()];
+}
+
+num _cleanMoney(Object? v) {
+  if (v is num) return v < 0 ? 0 : v;
+  final s = '${v ?? ''}'.replaceAll(RegExp(r'[^0-9,.\-]'), '');
+  if (s.isEmpty) return 0;
+  // "1.500,00" (pt-BR) ou "1500.50".
+  // "9.000" (milhar pt-BR, sem vírgula) também é 9000.
+  final thousands = RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(s);
+  final normalized = s.contains(',') ? s.replaceAll('.', '').replaceAll(',', '.') : (thousands ? s.replaceAll('.', '') : s);
+  final n = num.tryParse(normalized) ?? 0;
+  return n < 0 ? 0 : n;
+}
+
+Map<String, dynamic> _asMap(Object? v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+
+/// Resultado da importação do Mecanismo Único e da Oferta (uma resposta da IA com as duas partes).
+class ImobMechanismOfferImport {
+  final Map<String, dynamic> mechanism;
+  final Map<String, dynamic> offer;
+  const ImobMechanismOfferImport(this.mechanism, this.offer);
+
+  /// Aceita `{"mecanismo": {...}, "oferta": {...}}` (também `mechanism`/`offer`).
+  static ImobMechanismOfferImport parse(String text) {
+    final json = extractAiJson(text);
+    final rawMech = _asMap(json['mecanismo'] ?? json['mechanism'] ?? json['unique_mechanism']);
+    final rawOffer = _asMap(json['oferta'] ?? json['offer']);
+
+    final mech = <String, dynamic>{};
+    for (final k in _kMechanismKeys) {
+      if (k == 'name_options') {
+        final list = _cleanList(rawMech[k]).take(5).toList();
+        if (list.isNotEmpty) mech[k] = [...list, for (var i = list.length; i < 5; i++) ''];
+      } else {
+        final t = _cleanText(rawMech[k]);
+        if (t.isNotEmpty) mech[k] = t;
+      }
+    }
+
+    final offer = <String, dynamic>{};
+    for (final k in _kOfferScalarKeys) {
+      var t = _cleanText(rawOffer[k]);
+      final limit = _kOfferTextLimits[k];
+      if (limit != null && t.length > limit) t = t.substring(0, limit).trim();
+      if (t.isNotEmpty) offer[k] = t;
+    }
+    final model = _cleanText(rawOffer['pricing_model']);
+    if (_kOfferPricingModels.contains(model)) offer['pricing_model'] = model;
+    final price = _cleanMoney(rawOffer['price']);
+    if (price > 0) offer['price'] = price;
+    for (final k in const ['deliverables', 'bonuses']) {
+      final l = _cleanList(rawOffer[k]);
+      if (l.isNotEmpty) offer[k] = l;
+    }
+    final one = _asMap(rawOffer['one_sentence_offer']);
+    final oneClean = <String, dynamic>{};
+    for (final k in const ['target', 'problem', 'mechanism', 'result', 'old_method']) {
+      final t = _cleanText(one[k]);
+      if (t.isNotEmpty) oneClean[k] = t;
+    }
+    for (final (group, keys) in const [
+      ('value_equation', ['problem_eliminated', 'result_created', 'financial_impact', 'why_now']),
+      ('monetization', ['setup_fee', 'fulfillment_cost', 'target_cac', 'management_retainer', 'gross_margin']),
+      ('roi_logic', ['results_to_breakeven', 'new_client_value', 'problem_value', 'why_obvious']),
+    ]) {
+      final src = _asMap(one[group]);
+      final out = <String, dynamic>{};
+      for (final k in keys) {
+        final t = _cleanText(src[k]);
+        if (t.isNotEmpty) out[k] = t;
+      }
+      if (out.isNotEmpty) oneClean[group] = out;
+    }
+    if (oneClean.isNotEmpty) offer['one_sentence_offer'] = oneClean;
+
+    final plans = <Map<String, dynamic>>[];
+    for (final p in (rawOffer['plans'] is List ? rawOffer['plans'] as List : const [])) {
+      final m = _asMap(p);
+      final name = _cleanText(m['name']);
+      if (name.isEmpty) continue;
+      final pm = _cleanText(m['model']).toUpperCase();
+      plans.add({
+        'name': name.length > 120 ? name.substring(0, 120) : name,
+        'model': const {'DIY', 'DWY', 'DFY'}.contains(pm) ? pm : 'DIY',
+        'headline': _cleanText(m['headline']),
+        'bullets': _cleanList(m['bullets']),
+        'setup_price': _cleanMoney(m['setup_price']),
+        'monthly_price': _cleanMoney(m['monthly_price']),
+      });
+    }
+    if (plans.isNotEmpty) offer['plans'] = plans.take(12).toList();
+
+    if (mech.isEmpty && offer.isEmpty) {
+      throw const FormatException(
+          'O JSON não tem "mecanismo" nem "oferta". Confira se a IA seguiu o formato do prompt.');
+    }
+    return ImobMechanismOfferImport(mech, offer);
+  }
+
+  Map<String, int> get counts => {
+        'Mecanismo': _filledLeaves(mechanism),
+        'Oferta': _filledLeaves(offer),
+        'Planos': (offer['plans'] as List?)?.length ?? 0,
+      };
+
+  /// Mesclar mantém o que já está preenchido; substituir deixa o que veio da IA vencer.
+  Map<String, dynamic> mergeMechanism(Map<String, dynamic> current, {bool replace = false}) =>
+      Map<String, dynamic>.from(mergeAiJson(current, mechanism, replace: replace) as Map);
+
+  /// [current] deve trazer as chaves do banco (snake_case), inclusive `one_sentence_offer` e `plans`.
+  Map<String, dynamic> mergeOffer(Map<String, dynamic> current, {bool replace = false}) {
+    final merged = Map<String, dynamic>.from(mergeAiJson(current, offer, replace: replace) as Map);
+    // Planos: lista nova substitui a antiga só em "substituir"; senão só entra se não havia nenhum.
+    final mine = current['plans'];
+    if (!replace && mine is List && mine.isNotEmpty) merged['plans'] = mine;
+    return merged;
+  }
+}
+
 // ───────────────────────────── Prompts ─────────────────────────────
 
-String _ctx({required String infraName, String mechanism = '', String offer = '', String marketSummary = ''}) {
+String _ctx({
+  required String infraName,
+  String mechanism = '',
+  String offer = '',
+  String marketSummary = '',
+  bool basicOnly = false,
+}) {
+  if (basicOnly) {
+    return '''INFRAESTRUTURA
+- Nome: $infraName
+- Setor: mercado imobiliário brasileiro (corretores autônomos e imobiliárias)
+''';
+  }
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''INFRAESTRUTURA
 - Nome: $infraName
@@ -295,6 +509,9 @@ const _marketDataHelp = '''MARKET DATA (só números nas faixas, sem "R\$" nem "
 ''';
 
 /// Prompt para descobrir/mapear vários nichos do setor de uma vez.
+///
+/// Foca só nos nichos: não envia Mecanismo, Oferta, Panorama do mercado nem
+/// "O que o produto já faz" (os parâmetros ficam só por compatibilidade).
 String buildImobNichesPrompt({
   required String infraName,
   String mechanism = '',
@@ -310,15 +527,19 @@ String buildImobNichesPrompt({
       : 'Nichos que já mapeei (atualize-os pelo mesmo nome e sugira novos):\n${existingNiches.map((n) => '- $n').join('\n')}\n\n';
   return '''Você é um analista de mercado sênior do setor imobiliário brasileiro e especialista em IA aplicada a vendas.
 
-Mapeie de 4 a 8 NICHOS dentro do setor imobiliário para a infraestrutura abaixo e dê o Market Data e o Niche Score de cada um.
+Mapeie de 4 a 8 NICHOS dentro do setor imobiliário e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam), sem se prender a nenhum produto específico.
 
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, marketSummary: marketSummary)}
+CONTEXTO
+- Infraestrutura: $infraName
+- Setor: mercado imobiliário brasileiro (corretores autônomos e imobiliárias)
+
 $existing$_marketDataHelp
 $_scoreHelp
 $_rules
 $example
 ''';
 }
+
 
 /// Prompt de Market Data + Niche Score de um nicho.
 String buildImobNichePrompt(
@@ -400,7 +621,131 @@ String buildImobPainsPrompt(
 
 Mapeie as DORES do nicho "${niche.name}"${niche.description.isEmpty ? '' : ' (${niche.description})'} e a solução com a infraestrutura abaixo: onde o dinheiro escapa (Money Gap), a oportunidade, a análise do gap e a solução.
 
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer)}
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}
+$_rules
+$example
+''';
+}
+
+/// Prompt do Mecanismo Único + Oferta do ImobGrowth.
+String buildImobMechanismOfferPrompt({
+  required String infraName,
+  String focusNiche = '',
+  String personaSummary = '',
+  String painSummary = '',
+  String currentMechanism = '',
+}) {
+  final example = const JsonEncoder.withIndent('  ').convert({
+    'mecanismo': {
+      'name_options': ['5 opções de nome comercial, curtas e memoráveis'],
+      'chosen_name': 'nome escolhido, sem o sufixo',
+      'chosen_suffix': 'SYSTEM, ENGINE, PROTOCOL, OS, METHOD ou FRAMEWORK',
+      'why_different_new_approach': 'o que existe de novo nessa abordagem',
+      'why_different_hard_to_compare': 'por que é difícil de comparar com outras soluções',
+      'why_different_not_just_automation': 'por que não é só automação',
+      'one_liner_mechanism': 'nome final com sufixo, ex.: "Nome OS™"',
+      'one_liner_what': 'o que o mecanismo usa (a tecnologia/método)',
+      'one_liner_input': 'o que entra (a matéria-prima: leads, imóveis, conversas)',
+      'one_liner_output': 'o que sai (o resultado concreto)',
+      'one_liner_old_way': 'o método antigo de que o corretor deixa de depender',
+    },
+    'oferta': {
+      'name': 'nome da oferta',
+      'description': 'o que é a oferta em 1 a 2 frases',
+      'positioning': 'posicionamento em 1 a 2 frases (até 1000 caracteres)',
+      'personality': 'personalidade da oferta (até 1000 caracteres)',
+      'headline': 'promessa central em 1 frase (até 255 caracteres)',
+      'expanded_promise': 'a promessa expandida, em um parágrafo',
+      'pricing_model': 'setup_mais_mensal (ou: mensal, recorrente_mensal, unico, por_performance, outro)',
+      'price': 297,
+      'guarantee': 'garantia em 1 frase (até 255 caracteres)',
+      'deliverables': ['o que o cliente recebe, um por item'],
+      'bonuses': ['bônus, um por item'],
+      'one_sentence_offer': {
+        'target': 'para quem',
+        'problem': 'qual problema',
+        'mechanism': 'por meio de qual mecanismo',
+        'result': 'com qual resultado',
+        'old_method': 'sem depender de quê',
+        'value_equation': {
+          'problem_eliminated': 'problema que deixa de existir',
+          'result_created': 'resultado criado',
+          'financial_impact': 'impacto financeiro em R\$',
+          'why_now': 'por que agora',
+        },
+        'monetization': {
+          'setup_fee': 'R\$ ...',
+          'fulfillment_cost': 'R\$ ... por cliente/mês',
+          'target_cac': 'R\$ ...',
+          'management_retainer': 'R\$ ... por mês',
+          'gross_margin': '... %',
+        },
+        'roi_logic': {
+          'results_to_breakeven': 'quantos resultados pagam o investimento',
+          'new_client_value': 'quanto vale um novo cliente para o corretor',
+          'problem_value': 'quanto o problema custa hoje',
+          'why_obvious': 'por que o retorno é óbvio',
+        },
+      },
+      'plans': [
+        {
+          'name': 'Essencial',
+          'model': 'DIY',
+          'headline': 'para quem quer fazer sozinho',
+          'bullets': ['o que está incluído'],
+          'setup_price': 0,
+          'monthly_price': 97,
+        },
+      ],
+    },
+  });
+  String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
+  return '''Você é um estrategista de ofertas e produto especializado em SaaS de IA para o mercado imobiliário brasileiro.
+
+Defina o MECANISMO ÚNICO e a OFERTA da infraestrutura abaixo. O mecanismo é o "como" proprietário (nome comercial, frase de uma linha e por que é diferente). A oferta empacota a promessa, a equação de valor, a monetização, o ROI e os planos para vender ao corretor.
+
+${_ctx(infraName: infraName, basicOnly: true)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}${line('Dores principais', painSummary)}${line('Mecanismo já definido', currentMechanism)}
+DIRETRIZES
+- A frase do mecanismo segue: "O [mecanismo] utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
+- Preços em R\$ realistas para corretor autônomo e imobiliária pequena; compare com o que o mercado cobra e explique a margem.
+- Planos: modelo DIY (faz sozinho), DWY (feito junto) ou DFY (feito para o cliente). De 2 a 3 planos. Valores dos planos só em número, sem "R\$".
+- Não invente dados; quando for estimativa, diga que é estimativa.
+
+$_rules
+$example
+''';
+}
+
+/// Prompt da marca do ImobGrowth: tom de voz, personalidade, palavras e mensagens.
+String buildImobBrandPrompt({
+  required String infraName,
+  String mechanism = '',
+  String offer = '',
+  String focusNiche = '',
+  String personaSummary = '',
+}) {
+  final example = const JsonEncoder.withIndent('  ').convert({
+    'name': infraName,
+    'voice_tone': 'Como a marca fala, em 2 a 4 linhas (formalidade, postura, o que nunca faz).',
+    'personality': ['3 a 5 traços da marca, um por item'],
+    'keywords': ['4 a 8 palavras e conceitos que a marca usa'],
+    'avoid_terms': ['4 a 8 palavras, clichês e promessas que a marca evita'],
+    'master_message': 'A frase que resume a marca e a transformação, em 1 frase.',
+    'commercial_message': 'Pitch de 2 a 4 linhas para o corretor: o ganho concreto e o que deixa de fazer à mão.',
+    'notes': 'Diretrizes internas para vendas, onboarding e suporte.',
+  });
+  String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
+  return '''Você é um estrategista de branding especializado no mercado imobiliário brasileiro e em produtos de IA para corretores.
+
+Defina a MARCA da infraestrutura abaixo: nome, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o corretor leva consigo para falar com o cliente dele.
+
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}
+DIRETRIZES
+- Marca para corretor de imóveis: confiável, prática e sem jargão de tecnologia.
+- A IA ajuda o corretor a vender mais; ela não o substitui. Evite promessas milagrosas.
+- Palavras a evitar devem ser termos que baratearam a marca ou geram desconfiança neste setor.
+- Listas (personalidade, palavras a usar e a evitar): um array de textos, ou um por linha no mesmo texto.
+
 $_rules
 $example
 ''';
@@ -420,8 +765,169 @@ String buildImobPersonaPrompt({
 
 Defina a PERSONA (cliente ideal) da infraestrutura abaixo: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala.
 ${focusNiche.isEmpty ? '' : 'O nicho em foco é: $focusNiche.\n'}
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer)}
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}
 Campos em lista (características, frases, objeções): uma por linha no mesmo texto, ou um array de textos.
+
+$_rules
+$example
+''';
+}
+
+// ───────────────────────────── Precificação ─────────────────────────────
+
+/// Os 4 modelos de monetização da Precificação (id gravado em `commercial.pricing_model`, rótulo).
+const kImobPricingModels = <(String, String)>[
+  ('projeto', 'Projeto'),
+  ('setup_recorrencia', 'Setup + recorrência'),
+  ('recorrencia_pura', 'Recorrência pura'),
+  ('fixo_performance', 'Fixo + performance'),
+];
+
+String imobPricingModelLabel(String id) =>
+    kImobPricingModels.where((m) => m.$1 == id).map((m) => m.$2).firstOrNull ?? id;
+
+/// Resultado da importação da Precificação: modelo recomendado + valores de cada um dos 4 modelos.
+class ImobPricingImport {
+  final String recommended;
+  final String rationale;
+  final String metric;
+  final Map<String, Map<String, num>> models; // id → {setup, monthly, fee_percent}
+  final Map<String, String> notes; // id → justificativa
+  const ImobPricingImport({
+    required this.recommended,
+    required this.rationale,
+    required this.metric,
+    required this.models,
+    required this.notes,
+  });
+
+  static ImobPricingImport parse(String text) {
+    final json = extractAiJson(text);
+    final rawModels = _asMap(json['modelos'] ?? json['models']);
+    final ids = {for (final m in kImobPricingModels) m.$1};
+
+    final models = <String, Map<String, num>>{};
+    final notes = <String, String>{};
+    for (final id in ids) {
+      final m = _asMap(rawModels[id]);
+      if (m.isEmpty) continue;
+      final setup = _cleanMoney(m['setup']);
+      final monthly = _cleanMoney(m['monthly'] ?? m['mensal']);
+      var fee = _cleanMoney(m['fee_percent'] ?? m['performance_percent']);
+      if (fee > 100) fee = 100;
+      // Cada modelo só usa os campos que fazem sentido para ele.
+      final values = switch (id) {
+        'projeto' => <String, num>{'setup': setup, 'monthly': 0, 'fee_percent': 0},
+        'setup_recorrencia' => <String, num>{'setup': setup, 'monthly': monthly, 'fee_percent': 0},
+        'recorrencia_pura' => <String, num>{'setup': 0, 'monthly': monthly, 'fee_percent': 0},
+        _ => <String, num>{'setup': 0, 'monthly': monthly, 'fee_percent': fee},
+      };
+      if (values['setup']! <= 0 && values['monthly']! <= 0) continue;
+      models[id] = values;
+      final why = _cleanText(m['justificativa'] ?? m['rationale']);
+      if (why.isNotEmpty) notes[id] = why;
+    }
+
+    var recommended = _cleanText(json['modelo_recomendado'] ?? json['recommended_model']);
+    if (!models.containsKey(recommended)) recommended = models.keys.firstOrNull ?? '';
+
+    if (models.isEmpty) {
+      throw const FormatException(
+          'O JSON não tem valores em "modelos". Confira se a IA seguiu o formato do prompt.');
+    }
+    return ImobPricingImport(
+      recommended: recommended,
+      rationale: _cleanText(json['justificativa'] ?? json['rationale']),
+      metric: _cleanText(_asMap(rawModels['fixo_performance'])['metric'] ?? _asMap(rawModels['fixo_performance'])['metrica']),
+      models: models,
+      notes: notes,
+    );
+  }
+
+  Map<String, int> get counts => {
+        'Modelos com valores': models.length,
+        'Modelo recomendado': recommended.isEmpty ? 0 : 1,
+        'Justificativas': notes.length + (rationale.isEmpty ? 0 : 1),
+      };
+
+  /// Monta o `commercial` da infraestrutura com o modelo recomendado.
+  /// Mesclar: não mexe se a infra já tem modelo definido. Substituir: a IA vence.
+  /// Devolve null quando não há o que alterar.
+  Map<String, dynamic>? applyTo(Map<String, dynamic> current, {bool replace = false}) {
+    final hasModel = '${current['pricing_model'] ?? ''}'.isNotEmpty;
+    if (hasModel && !replace) return null;
+    final v = models[recommended]!;
+    final setup = v['setup']!.toDouble();
+    final monthly = v['monthly']!.toDouble();
+    final fee = v['fee_percent']!.toDouble();
+    String brl(double n) => 'R\$ ${n.round()}';
+    final parts = [
+      if (setup > 0) 'Setup ${brl(setup)}',
+      if (monthly > 0) 'Recorrência ${brl(monthly)}/mês',
+      if (fee > 0) '${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 1)}% performance',
+    ];
+    final why = [notes[recommended] ?? '', rationale].where((e) => e.isNotEmpty).join(' ');
+    return {
+      ...current,
+      'pricing_model': recommended,
+      'setup': setup,
+      'monthly': monthly,
+      'fee_percent': fee,
+      'growth_goal': 'Modelo ${imobPricingModelLabel(recommended).toUpperCase()}: ${parts.join(' + ')}.${why.isEmpty ? '' : ' $why'}',
+      if (recommended == 'fixo_performance' && metric.isNotEmpty) 'metric': metric,
+    };
+  }
+}
+
+/// Prompt da Precificação: recomenda um dos 4 modelos e dá os valores de cada um.
+String buildImobPricingPrompt({
+  required String infraName,
+  String mechanism = '',
+  String offer = '',
+  String focusNiche = '',
+  String nicheEconomics = '',
+  String currentPricing = '',
+}) {
+  final example = const JsonEncoder.withIndent('  ').convert({
+    'modelo_recomendado': 'setup_recorrencia (ou: projeto, recorrencia_pura, fixo_performance)',
+    'justificativa': 'por que este modelo é o melhor para este nicho agora, em 2 a 4 frases',
+    'modelos': {
+      'projeto': {'setup': 9000, 'justificativa': 'por que esse valor'},
+      'setup_recorrencia': {'setup': 3000, 'monthly': 497, 'justificativa': 'por que esses valores'},
+      'recorrencia_pura': {'monthly': 797, 'justificativa': 'por que esse valor'},
+      'fixo_performance': {
+        'monthly': 297,
+        'fee_percent': 5,
+        'metric': 'a variável que a infraestrutura controla (ex.: comissão de vendas fechadas via canal)',
+        'justificativa': 'por que esses valores',
+      },
+    },
+    'conta_do_negocio': {
+      'custo_operacao_cliente_mes': 'R\$ ... para operar um cliente por mês (IA, hospedagem, suporte)',
+      'margem_bruta_percent': '... %',
+      'cac_alvo': 'R\$ ...',
+      'payback_meses': '... meses para recuperar o CAC',
+      'clientes_para_meta': 'quantos clientes para chegar a R\$ 10 mil/mês de recorrência',
+    },
+    'faixa_de_mercado': 'o que concorrentes e soluções parecidas cobram (com fonte; se for estimativa, diga)',
+  });
+  String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
+  return '''Você é um estrategista de precificação de SaaS e serviços de IA para o mercado imobiliário brasileiro.
+
+Precifique a infraestrutura abaixo. Compare os 4 MODELOS DE MONETIZAÇÃO, recomende o melhor para começar e dê os valores de cada um, pensando em corretor autônomo e imobiliária pequena. Considere capacidade de pagamento do nicho, o valor que a infraestrutura gera para o cliente, o custo de operar e a margem do fundador.
+
+${_ctx(infraName: infraName, basicOnly: true)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Precificação atual', currentPricing)}
+OS 4 MODELOS
+- projeto: o cliente paga a implantação uma vez, sem mensalidade. Só "setup" (faixa típica R\$ 5 mil a R\$ 30 mil, ajuste ao porte do corretor).
+- setup_recorrencia: implantação + mensalidade. "setup" e "monthly".
+- recorrencia_pura: sem setup, a implantação está na oferta. Só "monthly".
+- fixo_performance: base fixa mensal + percentual do resultado. "monthly", "fee_percent" (5 a 30) e "metric".
+
+DIRETRIZES
+- Valores em R\$ realistas para o corretor; compare com o que o mercado cobra e explique a margem.
+- Valores dos campos setup, monthly e fee_percent: só número, sem "R\$" nem "%".
+- Preencha os 4 modelos, mesmo o que não recomenda, para eu poder comparar.
+- Não invente dados; quando for estimativa, diga que é estimativa.
 
 $_rules
 $example
