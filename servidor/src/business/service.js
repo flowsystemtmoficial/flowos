@@ -298,12 +298,16 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
     }
     try {
       let rows;
-      if (args.entity === 'module' && args.force === true) {
-        // Exclusão forçada: desconecta o módulo das infraestruturas e apaga, tudo na mesma transação.
+      if (args.entity === 'module') {
+        // O FK composto (module_id, owner_email) dos agentes é ON DELETE SET NULL e anularia também o owner_email
+        // (NOT NULL). Por isso soltamos o vínculo dos agentes antes. Com force, desconecta também das infraestruturas.
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
-          await client.query('DELETE FROM aln_business_connections WHERE module_id = $1 AND owner_email = $2', [businessId(args.id), owner]);
+          await client.query('UPDATE aln_business_agents SET module_id = NULL WHERE module_id = $1 AND owner_email = $2', [businessId(args.id), owner]);
+          if (args.force === true) {
+            await client.query('DELETE FROM aln_business_connections WHERE module_id = $1 AND owner_email = $2', [args.id, owner]);
+          }
           rows = (await client.query(`DELETE FROM ${table} WHERE id = $1 AND owner_email = $2 RETURNING id`, [args.id, owner])).rows;
           await client.query('COMMIT');
         } catch (error) {

@@ -1144,7 +1144,7 @@ const triforceScreens = <TriforceScreenItem>[
   ),
   TriforceScreenItem(
     title: 'Banco de Módulos',
-    route: '/alinhamento/business?aba=1',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
     category: 'Business',
     icon: Icons.extension_rounded,
     color: Color(0xFF14B8A6),

@@ -2950,9 +2950,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                             _AlnSubNavItem(
                                               label: 'Banco de Módulos',
                                               icon: Icons.extension_rounded,
-                                              isSelected: currentPath == '/alinhamento/business' &&
-                                                  alnCurrentUri(context).queryParameters['aba'] == '1',
-                                              onTap: () => context.go('/alinhamento/business?aba=1'),
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/modulos'),
                                             ),
                                             _AlnSubNavItem(
                                               label: 'Precificação',

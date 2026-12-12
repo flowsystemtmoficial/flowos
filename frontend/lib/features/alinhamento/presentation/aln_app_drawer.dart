@@ -33,7 +33,6 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
   bool _grillflowExpanded = false;
   bool _autoflowExpanded = false;
   bool _triforceExpanded = false;
-  bool _corretorExpanded = false;
   bool _bioflowExpanded = false;
   bool _infraIaExpanded = false;
   bool _imobgrowthExpanded = false;
@@ -140,9 +139,6 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
         }
         if (path.contains('/triforce') && !_triforceExpanded) {
           _triforceExpanded = true;
-        }
-        if (path.contains('/corretorlink') && !_corretorExpanded) {
-          _corretorExpanded = true;
         }
         if (path.contains('/bioflow') && !_bioflowExpanded) {
           _bioflowExpanded = true;
@@ -877,8 +873,8 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                             _subItem(
                                               label: 'Banco de Módulos',
                                               icon: Icons.extension_rounded,
-                                              isSelected: activeAba == 1,
-                                              rota: '/alinhamento/business?aba=1',
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
+                                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
                                             ),
                                             _subItem(
                                               label: 'Precificação',
@@ -1319,31 +1315,6 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                               icon: Icons.account_balance_wallet_outlined,
                                               isSelected: currentPath.contains('/triforce/financeiro'),
                                               rota: '/alinhamento/operacao/plataformas/triforce/financeiro',
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                    _subAccordionHeader(
-                                      label: 'CorretorLink',
-                                      icon: Icons.real_estate_agent_rounded,
-                                      ecosystem: 'corretor_link',
-                                      isExpanded: _corretorExpanded,
-                                      cor: const Color(0xFF10B981),
-                                      onToggle: () => setState(
-                                        () => _corretorExpanded = !_corretorExpanded,
-                                      ),
-                                    ),
-                                    if (_corretorExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 14),
-                                        child: Column(
-                                          children: [
-                                            _subItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath.contains('/corretorlink/planos'),
-                                              rota: '/alinhamento/operacao/plataformas/corretorlink/planos',
                                             ),
                                           ],
                                         ),

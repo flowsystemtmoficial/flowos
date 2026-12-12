@@ -894,6 +894,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
         TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados'),
   ),
   GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
+    name: 'alinhamento_operacao_imobgrowth_modulos',
+    builder: (context, state) => const BusinessScreen(initialTab: 1),
+  ),
+  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/precificacao',
     name: 'alinhamento_operacao_imobgrowth_precificacao',
     builder: (context, state) => const TriforceImobGrowthPricingScreen(),
