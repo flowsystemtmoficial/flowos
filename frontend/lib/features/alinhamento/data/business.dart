@@ -698,8 +698,9 @@ class BusinessRepository {
 
   Future<Map<String,dynamic>> growthAction(String action,Map<String,dynamic> data) async => Map<String,dynamic>.from(await client.mutation('alinhamento:$action',data) as Map);
 
-  Future<void> remover(String entity, String id) async {
-    await client.mutation('alinhamento:removeBusiness', {'entity': entity, 'id': id});
+  /// [force] só vale para módulos: desconecta das infraestruturas antes de excluir.
+  Future<void> remover(String entity, String id, {bool force = false}) async {
+    await client.mutation('alinhamento:removeBusiness', {'entity': entity, 'id': id, if (force) 'force': true});
   }
 
   Future<void> iniciar() async {

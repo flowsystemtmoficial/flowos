@@ -164,7 +164,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
     return AlnScaffold(
       backgroundColor: kAlnBackground,
       bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.business),
-      appBar: _aba == 8
+      appBar: (_aba == 8 || _aba == 1)
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,
@@ -278,7 +278,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                       ],
                       _Abas(aba: _aba, stacks: data.infrastructures.length, modulos: data.modules.length, ferramentas: data.tools.length, agentes: data.agents.length, estrategias: data.strategies.length, ofertas: data.offers.length, sistemas: data.systems.length, personas: data.personas.length, marcas: data.brands.length, onChanged: (v) => context.go('/alinhamento/business?aba=$v')),
                     ] else ...[
-                      if (_aba != 8 && _aba != 5 && _aba != 12) ...[
+                      if (_aba != 8 && _aba != 5 && _aba != 12 && _aba != 1) ...[
                         _BusinessAreaHeader(aba: _aba, onOpenHome: () => context.go('/alinhamento/business')),
                         const SizedBox(height: 14),
                       ],

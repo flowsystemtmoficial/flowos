@@ -297,7 +297,24 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
       if(activity.length)throw businessError('Esta infraestrutura possui histórico comercial, resultados ou financeiro. Arquive-a para preservar os registros.',409);
     }
     try {
-      const rows = await query(`DELETE FROM ${table} WHERE id = $1 AND owner_email = $2 RETURNING id`, [businessId(args.id), owner]);
+      let rows;
+      if (args.entity === 'module' && args.force === true) {
+        // Exclusão forçada: desconecta o módulo das infraestruturas e apaga, tudo na mesma transação.
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('DELETE FROM aln_business_connections WHERE module_id = $1 AND owner_email = $2', [businessId(args.id), owner]);
+          rows = (await client.query(`DELETE FROM ${table} WHERE id = $1 AND owner_email = $2 RETURNING id`, [args.id, owner])).rows;
+          await client.query('COMMIT');
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+      } else {
+        rows = await query(`DELETE FROM ${table} WHERE id = $1 AND owner_email = $2 RETURNING id`, [businessId(args.id), owner]);
+      }
       if (!rows.length) throw businessError('Cadastro não encontrado.', 404);
       return { ok: true };
     } catch (error) {

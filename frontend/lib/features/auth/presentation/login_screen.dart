@@ -145,6 +145,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  // No Flutter web, chamar requestFocus() no mesmo frame em que o Enter acabou de
+  // desfocar o campo deixa o <input> do navegador dessincronizado (não digita/apaga).
+  // Por isso, na web não forçamos o foco: o usuário clica no campo e segue normalmente.
+  void _refocusPassword() {
+    if (kIsWeb) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _passwordFocusNode.requestFocus();
+    });
+  }
+
   Future<void> _handleLogin() async {
     if (!kIsWeb) {
       FocusScope.of(context).unfocus();
@@ -175,9 +185,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _errorMsg = e.message;
           _isLoading = false;
         });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _passwordFocusNode.requestFocus();
-        });
+        _refocusPassword();
       }
     } catch (e) {
       if (mounted) {
@@ -185,9 +193,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _errorMsg = 'Ocorreu um erro inesperado.';
           _isLoading = false;
         });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _passwordFocusNode.requestFocus();
-        });
+        _refocusPassword();
       }
     } finally {
       if (mounted && _isLoading) {

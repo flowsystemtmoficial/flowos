@@ -414,9 +414,21 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
   Future<void> _editar() => showDialog<void>(context: context, builder: (_) => BizModuleDialog(module: m));
 
   Future<void> _excluir() async {
-    if (!await confirmarBiz(context, 'Excluir o módulo "${m.name}" do banco?')) return;
+    final data = ref.read(businessProvider).value;
+    final stacks = <String>{
+      if (data != null)
+        for (final c in data.connections.where((c) => c.moduleId == m.id))
+          data.infrastructures.where((i) => i.id == c.infrastructureId).map((i) => i.name).firstOrNull ?? 'Infraestrutura',
+    };
+    final emUso = stacks.isNotEmpty || m.usageCount > 0;
+    final aviso = emUso
+        ? 'O módulo "${m.name}" está conectado a ${stacks.isEmpty ? '${m.usageCount} infraestrutura(s)' : stacks.map((s) => '"$s"').join(', ')}.\n\n'
+            'Ao excluir, ele será desconectado automaticamente e as configurações dessas conexões '
+            '(alias, instância, credencial e custo) serão perdidas. Não dá para desfazer.\n\nExcluir mesmo assim?'
+        : 'Excluir o módulo "${m.name}" do banco?';
+    if (!await confirmarBiz(context, aviso, acao: emUso ? 'Desconectar e excluir' : 'Excluir')) return;
     try {
-      await ref.read(businessRepositoryProvider).remover('module', m.id);
+      await ref.read(businessRepositoryProvider).remover('module', m.id, force: emUso);
       ref.invalidate(businessProvider);
     } catch (e) {
       if (mounted) avisoBiz(context, e);
