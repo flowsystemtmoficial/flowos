@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, MessageCircle } from "lucide-react";
+import { useState, type CSSProperties, type FormEvent } from "react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, MapPin, MessageCircle } from "lucide-react";
 import {
   PURPOSE_LABEL,
   STATUS_LABEL,
@@ -9,6 +9,8 @@ import {
   accentColor,
   formatBRL,
   priceLabel,
+  sendImobLead,
+  trackWhatsappClick,
   whatsappLink,
   type ImobProperty,
   type ImobTenant,
@@ -130,12 +132,15 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
                   href={wa}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackWhatsappClick(tenant.slug, p.slug)}
                   className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#16A34A] py-3.5 font-bold text-white transition hover:brightness-110"
                 >
-                  <MessageCircle className="h-5 w-5" /> Tenho interesse
+                  <MessageCircle className="h-5 w-5" /> Chamar no WhatsApp
                 </a>
               )}
             </div>
+
+            <LeadForm tenant={tenant} property={p} />
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <h2 className="mb-3 font-bold">Ficha do imóvel</h2>
@@ -152,7 +157,84 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
         </div>
       </main>
 
-      <WhatsappFab tenant={tenant} message={message} />
+      <WhatsappFab tenant={tenant} message={message} propertySlug={p.slug} />
     </div>
+  );
+}
+
+/** Formulário "Tenho interesse": vira lead no app do corretor. */
+function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProperty }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [msg, setMsg] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !phone.trim()) {
+      setError("Informe seu nome e telefone.");
+      return;
+    }
+    setState("sending");
+    setError(null);
+    const res = await sendImobLead(tenant.slug, {
+      name: name.trim(),
+      phone: phone.trim(),
+      message: msg.trim() || `Tenho interesse no imóvel "${property.title}".`,
+      propertySlug: property.slug,
+    });
+    if (res.ok) {
+      setState("sent");
+    } else {
+      setState("idle");
+      setError(res.error || "Não foi possível enviar.");
+    }
+  }
+
+  if (state === "sent") {
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+        <p className="flex items-center gap-2 font-bold">
+          <CheckCircle2 className="h-5 w-5" /> Recebemos seu contato!
+        </p>
+        <p className="mt-1 text-sm">{tenant.ownerName || tenant.name} vai falar com você em breve.</p>
+      </div>
+    );
+  }
+
+  const input =
+    "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[var(--imob-accent)]";
+  return (
+    <form onSubmit={submit} className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-5">
+      <h2 className="font-bold">Quero receber mais informações</h2>
+      <input className={input} placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />
+      <input
+        className={input}
+        placeholder="WhatsApp com DDD"
+        inputMode="tel"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        maxLength={40}
+      />
+      <textarea
+        className={input}
+        placeholder="Mensagem (opcional)"
+        rows={3}
+        value={msg}
+        onChange={(e) => setMsg(e.target.value)}
+        maxLength={1000}
+      />
+      {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+      <button
+        type="submit"
+        disabled={state === "sending"}
+        className="w-full rounded-xl py-3 font-bold text-white transition hover:brightness-110 disabled:opacity-60"
+        style={{ background: "var(--imob-accent)" }}
+      >
+        {state === "sending" ? "Enviando..." : "Tenho interesse"}
+      </button>
+      <p className="text-center text-xs text-slate-400">Seus dados vão só para {tenant.name}.</p>
+    </form>
   );
 }

@@ -23,7 +23,7 @@ void imobSnack(BuildContext context, String msg, {bool error = false}) {
   ));
 }
 
-/// Shell do app ImobGrowth: navegação inferior Imóveis · Meu site · Perfil.
+/// Shell do app ImobGrowth: navegação inferior Imóveis · Leads · Meu site · Perfil.
 class ImobShell extends ConsumerWidget {
   final Widget child;
   final String location;
@@ -31,6 +31,7 @@ class ImobShell extends ConsumerWidget {
 
   static const _tabs = [
     (path: '/imobgrowth/imoveis', icon: Icons.home_work_outlined, active: Icons.home_work_rounded, label: 'Imóveis'),
+    (path: '/imobgrowth/leads', icon: Icons.mark_chat_unread_outlined, active: Icons.mark_chat_unread_rounded, label: 'Leads'),
     (path: '/imobgrowth/site', icon: Icons.storefront_outlined, active: Icons.storefront_rounded, label: 'Meu site'),
     (path: '/imobgrowth/perfil', icon: Icons.person_outline_rounded, active: Icons.person_rounded, label: 'Perfil'),
   ];

@@ -33,6 +33,73 @@ void _snack(BuildContext context, String msg, {bool error = false}) {
 
 Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
+String _brl(double v) {
+  final cents = (v * 100).round();
+  final intPart = (cents ~/ 100).abs().toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < intPart.length; i++) {
+    if (i > 0 && (intPart.length - i) % 3 == 0) buf.write('.');
+    buf.write(intPart[i]);
+  }
+  final dec = (cents.abs() % 100).toString().padLeft(2, '0');
+  return 'R\$ ${cents < 0 ? '-' : ''}$buf,$dec';
+}
+
+const _kPaymentColors = {
+  'em_dia': Color(0xFF10B981),
+  'atrasado': Color(0xFFEF4444),
+  'cortesia': Color(0xFFA78BFA),
+  'cancelado': Color(0xFF94A3B8),
+};
+
+/// Saúde e onboarding calculados a partir do uso do cliente.
+extension _ImobHealth on ImobTenant {
+  /// Passos do onboarding: (rótulo, concluído).
+  List<(String, bool)> get onboarding => [
+        ('Perfil completo', (whatsapp ?? '').isNotEmpty && (city ?? '').isNotEmpty && (about ?? '').isNotEmpty),
+        ('Logo', (logoUrl ?? '').isNotEmpty),
+        ('5+ imóveis no site', publishedCount >= 5),
+        ('Domínio próprio', (customDomain ?? '').isNotEmpty),
+        ('Primeiro lead', leadsTotal > 0),
+      ];
+
+  int get onboardingDone => onboarding.where((e) => e.$2).length;
+
+  DateTime? get _lastSeen => DateTime.tryParse(lastSeenAt ?? '')?.toLocal();
+
+  /// Sinais de saúde: (rótulo, ok).
+  List<(String, bool)> get healthSignals {
+    final seen = _lastSeen;
+    return [
+      ('Atualizou imóveis nos últimos 30 dias', recentPropertyCount > 0),
+      ('Recebeu leads ou cliques no mês', leadsMonth + whatsappClicksMonth > 0),
+      ('Usou o app nos últimos 14 dias', seen != null && DateTime.now().difference(seen).inDays <= 14),
+    ];
+  }
+
+  /// verde | amarelo | vermelho | inativo
+  String get health {
+    if (!isActive || isCanceled) return 'inativo';
+    final ok = healthSignals.where((e) => e.$2).length;
+    return ok == 3 ? 'verde' : (ok == 2 ? 'amarelo' : 'vermelho');
+  }
+
+  String get lastSeenLabel {
+    final seen = _lastSeen;
+    if (seen == null) return 'nunca usou o app';
+    final d = DateTime.now().difference(seen);
+    if (d.inHours < 24) return 'usou o app hoje';
+    return 'último uso há ${d.inDays} d';
+  }
+}
+
+const _kHealth = {
+  'verde': (Color(0xFF10B981), 'Saudável'),
+  'amarelo': (Color(0xFFF59E0B), 'Atenção'),
+  'vermelho': (Color(0xFFEF4444), 'Em risco'),
+  'inativo': (Color(0xFF94A3B8), 'Inativo'),
+};
+
 /// Triforce › Operação › Infraestruturas de IA › ImobGrowth › Clientes
 class TriforceImobGrowthClientsScreen extends ConsumerStatefulWidget {
   const TriforceImobGrowthClientsScreen({super.key});
@@ -60,7 +127,9 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
   List<ImobTenant> _filter(List<ImobTenant> all) {
     final q = _search.text.trim().toLowerCase();
     return all.where((t) {
-      if (_status != 'all' && t.status != _status) return false;
+      if (_status == 'atrasado' && t.paymentStatus != 'atrasado') return false;
+      if (_status == 'risco' && t.health != 'vermelho') return false;
+      if ((_status == 'active' || _status == 'suspended') && t.status != _status) return false;
       if (q.isEmpty) return true;
       return [t.name, t.slug, t.customDomain, t.loginEmail, t.city]
           .whereType<String>()
@@ -128,7 +197,18 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
           final list = _filter(all);
           final active = all.where((t) => t.isActive).length;
           final published = all.fold<int>(0, (s, t) => s + t.publishedCount);
-          final domains = all.where((t) => (t.customDomain ?? '').isNotEmpty).length;
+          final paying = all.where((t) => t.isPaying).toList();
+          final mrr = paying.fold<double>(0, (s, t) => s + t.monthlyFee);
+          final late = all.where((t) => t.isActive && t.paymentStatus == 'atrasado').toList();
+          final lateValue = late.fold<double>(0, (s, t) => s + t.monthlyFee);
+          final now = DateTime.now();
+          final canceledMonth = all.where((t) {
+            final d = DateTime.tryParse(t.canceledAt ?? '');
+            return d != null && d.year == now.year && d.month == now.month;
+          }).length;
+          final leadsMonth = all.fold<int>(0, (s, t) => s + t.leadsMonth);
+          final clicksMonth = all.fold<int>(0, (s, t) => s + t.whatsappClicksMonth);
+          final atRisk = all.where((t) => t.health == 'vermelho').length;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(imobAdminTenantsProvider),
             child: ListView(
@@ -141,9 +221,28 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
                 ),
                 const SizedBox(height: 14),
                 Wrap(spacing: 10, runSpacing: 10, children: [
+                  _Kpi(label: 'MRR (${paying.length} pagantes)', value: _brl(mrr), icon: Icons.payments_rounded),
+                  _Kpi(
+                    label: 'Ticket médio',
+                    value: paying.isEmpty ? '—' : _brl(mrr / paying.length),
+                    icon: Icons.sell_rounded,
+                  ),
+                  _Kpi(
+                    label: 'Atrasados (${_brl(lateValue)})',
+                    value: '${late.length}',
+                    icon: Icons.warning_amber_rounded,
+                    color: late.isEmpty ? null : const Color(0xFFEF4444),
+                  ),
+                  _Kpi(label: 'Cancelados no mês', value: '$canceledMonth', icon: Icons.person_off_rounded),
                   _Kpi(label: 'Clientes ativos', value: '$active', icon: Icons.verified_user_rounded),
+                  _Kpi(
+                    label: 'Em risco',
+                    value: '$atRisk',
+                    icon: Icons.monitor_heart_rounded,
+                    color: atRisk == 0 ? null : const Color(0xFFF59E0B),
+                  ),
+                  _Kpi(label: 'Leads no mês ($clicksMonth cliques)', value: '$leadsMonth', icon: Icons.mark_chat_unread_rounded),
                   _Kpi(label: 'Imóveis publicados', value: '$published', icon: Icons.home_work_rounded),
-                  _Kpi(label: 'Domínios próprios', value: '$domains', icon: Icons.language_rounded),
                 ]),
                 const SizedBox(height: 16),
                 Row(children: [
@@ -172,6 +271,8 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
                       DropdownMenuItem(value: 'all', child: Text('Todos')),
                       DropdownMenuItem(value: 'active', child: Text('Ativos')),
                       DropdownMenuItem(value: 'suspended', child: Text('Suspensos')),
+                      DropdownMenuItem(value: 'atrasado', child: Text('Pagamento atrasado')),
+                      DropdownMenuItem(value: 'risco', child: Text('Em risco')),
                     ],
                     onChanged: (v) => setState(() => _status = v ?? 'all'),
                   ),
@@ -199,7 +300,8 @@ class _Kpi extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
-  const _Kpi({required this.label, required this.value, required this.icon});
+  final Color? color;
+  const _Kpi({required this.label, required this.value, required this.icon, this.color});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -211,11 +313,11 @@ class _Kpi extends StatelessWidget {
           border: Border.all(color: kAlnBorder),
         ),
         child: Row(children: [
-          Icon(icon, color: _kImobAccent, size: 22),
+          Icon(icon, color: color ?? _kImobAccent, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(value, style: alnText(20, weight: FontWeight.w800)),
+              Text(value, style: alnText(20, weight: FontWeight.w800, color: color ?? Colors.white)),
               Text(label, style: alnText(11.5, color: kAlnTextSec)),
             ]),
           ),
@@ -299,11 +401,31 @@ class _ClientCard extends StatelessWidget {
                   ),
                 ]),
               ),
+              _HealthChip(tenant: t),
+              const SizedBox(width: 6),
               _StatusChip(active: t.isActive),
             ]),
             const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              _PaymentChip(status: t.paymentStatus),
+              Text(
+                [
+                  t.planName ?? 'Sem plano',
+                  if (t.monthlyFee > 0) '${_brl(t.monthlyFee)}/mês',
+                  if (t.billingDay != null) 'vence dia ${t.billingDay}',
+                ].join(' · '),
+                style: alnText(12.5, weight: FontWeight.w700),
+              ),
+            ]),
+            const SizedBox(height: 8),
             Wrap(spacing: 14, runSpacing: 6, children: [
               _Meta(icon: Icons.home_work_outlined, text: '${t.propertyCount} imóveis (${t.publishedCount} no site)'),
+              _Meta(
+                icon: Icons.mark_chat_unread_outlined,
+                text: '${t.leadsMonth} leads · ${t.whatsappClicksMonth} cliques no mês',
+              ),
+              _Meta(icon: Icons.schedule_rounded, text: t.lastSeenLabel),
+              _Meta(icon: Icons.checklist_rounded, text: 'Onboarding ${t.onboardingDone}/${t.onboarding.length}'),
               _Meta(icon: Icons.link_rounded, text: site.replaceFirst('https://', '')),
             ]),
             const SizedBox(height: 10),
@@ -327,6 +449,44 @@ class _ClientCard extends StatelessWidget {
             ]),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+class _PaymentChip extends StatelessWidget {
+  final String status;
+  const _PaymentChip({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _kPaymentColors[status] ?? kAlnTextSec;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+      child: Text((kImobPaymentStatuses[status] ?? status).toUpperCase(),
+          style: alnText(10, weight: FontWeight.w800, color: c)),
+    );
+  }
+}
+
+class _HealthChip extends StatelessWidget {
+  final ImobTenant tenant;
+  const _HealthChip({required this.tenant});
+
+  @override
+  Widget build(BuildContext context) {
+    final (c, label) = _kHealth[tenant.health]!;
+    return Tooltip(
+      message: [for (final (l, ok) in tenant.healthSignals) '${ok ? '✓' : '✗'} $l'].join('\n'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.circle, size: 8, color: c),
+          const SizedBox(width: 5),
+          Text(label.toUpperCase(), style: alnText(10, weight: FontWeight.w800, color: c)),
+        ]),
       ),
     );
   }
@@ -434,6 +594,8 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
   final _creciUf = TextEditingController();
   final _city = TextEditingController();
   final _domain = TextEditingController();
+  final _plan = TextEditingController();
+  final _fee = TextEditingController();
   bool _slugTouched = false;
   bool _saving = false;
   String? _error;
@@ -441,7 +603,7 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _slug, _email, _pass, _whats, _creci, _creciUf, _city, _domain]) {
+    for (final c in [_name, _slug, _email, _pass, _whats, _creci, _creciUf, _city, _domain, _plan, _fee]) {
       c.dispose();
     }
     super.dispose();
@@ -473,6 +635,9 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
         'creciState': _creciUf.text.trim(),
         'city': _city.text.trim(),
         if (_domain.text.trim().isNotEmpty) 'customDomain': _domain.text.trim(),
+        if (_plan.text.trim().isNotEmpty) 'planName': _plan.text.trim(),
+        if (_fee.text.trim().isNotEmpty) 'monthlyFee': _fee.text.trim().replaceAll('.', '').replaceAll(',', '.'),
+        'startedAt': DateTime.now().toIso8601String().substring(0, 10),
       });
       final token = (await SharedPreferences.getInstance()).getString('auth_jwt_token') ?? '';
       await ref.read(authServiceProvider).createUser(
@@ -532,6 +697,11 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
             ]),
             _Field(_city, 'Cidade'),
             _Field(_domain, 'Domínio próprio (opcional)', hint: 'assisalmeida.com.br'),
+            Row(children: [
+              Expanded(child: _Field(_plan, 'Plano', hint: 'Ex.: Essencial')),
+              const SizedBox(width: 8),
+              Expanded(child: _Field(_fee, 'Mensalidade (R\$)', hint: '199,90', keyboard: TextInputType.number)),
+            ]),
             if (_error != null)
               Text(_error!, style: alnText(12.5, color: Colors.redAccent)),
           ]),
@@ -576,6 +746,13 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _domain = TextEditingController();
   final _color = TextEditingController();
   final _about = TextEditingController();
+  final _plan = TextEditingController();
+  final _fee = TextEditingController();
+  final _setup = TextEditingController();
+  final _billingDay = TextEditingController();
+  final _startedAt = TextEditingController();
+  final _billingNotes = TextEditingController();
+  String _payment = 'em_dia';
 
   @override
   void initState() {
@@ -585,7 +762,10 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _whats, _creci, _creciUf, _city, _domain, _color, _about]) {
+    for (final c in [
+      _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
+      _plan, _fee, _setup, _billingDay, _startedAt, _billingNotes,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -609,6 +789,14 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _domain.text = t.customDomain ?? '';
     _color.text = t.primaryColor ?? '#0EA5E9';
     _about.text = t.about ?? '';
+    String money(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
+    _plan.text = t.planName ?? '';
+    _fee.text = money(t.monthlyFee);
+    _setup.text = money(t.setupFee);
+    _billingDay.text = t.billingDay?.toString() ?? '';
+    _startedAt.text = (t.startedAt ?? '').length >= 10 ? t.startedAt!.substring(0, 10) : '';
+    _billingNotes.text = t.billingNotes ?? '';
+    _payment = kImobPaymentStatuses.containsKey(t.paymentStatus) ? t.paymentStatus : 'em_dia';
     if (mounted) setState(() => _t = t);
   }
 
@@ -624,15 +812,30 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'customDomain': _domain.text.trim(),
         'primaryColor': _color.text.trim(),
         'about': _about.text.trim(),
+        'planName': _plan.text.trim(),
+        'monthlyFee': _num(_fee.text),
+        'setupFee': _num(_setup.text),
+        'billingDay': _billingDay.text.trim().isEmpty ? null : int.tryParse(_billingDay.text.trim()),
+        'startedAt': _startedAt.text.trim().isEmpty ? null : _startedAt.text.trim(),
+        'paymentStatus': _payment,
+        'billingNotes': _billingNotes.text.trim(),
       });
       ref.invalidate(imobAdminTenantsProvider);
-      _fill(t.copyWithCounts(_t));
+      _fill(t);
+      await _load(); // recarrega com as métricas (o update não devolve agregados)
       if (mounted) _snack(context, 'Cliente atualizado.');
     } catch (e) {
       if (mounted) _snack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// "1.234,56" → "1234.56" (0 quando vazio).
+  String _num(String raw) {
+    final s = raw.trim().replaceAll('R\$', '').replaceAll(' ', '');
+    if (s.isEmpty) return '0';
+    return s.contains(',') ? s.replaceAll('.', '').replaceAll(',', '.') : s;
   }
 
   void _manageProperties() {
@@ -686,6 +889,59 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
                               label: Text('Gerenciar imóveis (${t.propertyCount})'),
                             ),
                           ]),
+                        ),
+                        _Section(
+                          title: 'Plano e cobrança',
+                          child: Column(children: [
+                            Row(children: [
+                              Expanded(flex: 2, child: _Field(_plan, 'Plano', hint: 'Ex.: Essencial')),
+                              const SizedBox(width: 8),
+                              Expanded(child: _Field(_fee, 'Mensalidade (R\$)', keyboard: TextInputType.number)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _Field(_setup, 'Setup (R\$)', keyboard: TextInputType.number)),
+                            ]),
+                            Row(children: [
+                              Expanded(child: _Field(_billingDay, 'Dia do vencimento', keyboard: TextInputType.number)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _Field(_startedAt, 'Cliente desde', hint: 'AAAA-MM-DD')),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: _payment,
+                                    dropdownColor: kAlnSurfaceAlt,
+                                    style: alnText(13),
+                                    decoration: InputDecoration(
+                                      labelText: 'Situação',
+                                      labelStyle: alnText(12.5, color: kAlnTextSec),
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: kAlnSurfaceAlt,
+                                      border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                                    ),
+                                    items: [
+                                      for (final e in kImobPaymentStatuses.entries)
+                                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                                    ],
+                                    onChanged: (v) => setState(() => _payment = v ?? _payment),
+                                  ),
+                                ),
+                              ),
+                            ]),
+                            _Field(_billingNotes, 'Anotações internas (o cliente não vê)', maxLines: 2),
+                            if (t.canceledAt != null)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text('Cancelado em ${t.canceledAt!.substring(0, 10)}',
+                                    style: alnText(12, color: kAlnTextSec)),
+                              ),
+                          ]),
+                        ),
+                        _Section(
+                          title: 'Saúde e onboarding',
+                          child: _HealthPanel(tenant: t),
                         ),
                         _Section(
                           title: 'Dados do cliente',
@@ -750,27 +1006,55 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   }
 }
 
-extension on ImobTenant {
-  /// Mantém contagens/login do registro anterior (o update não devolve agregados).
-  ImobTenant copyWithCounts(ImobTenant? prev) => ImobTenant(
-        id: id,
-        slug: slug,
-        name: name,
-        ownerName: ownerName,
-        email: email,
-        whatsapp: whatsapp,
-        creci: creci,
-        creciState: creciState,
-        city: city,
-        logoUrl: logoUrl,
-        primaryColor: primaryColor,
-        about: about,
-        customDomain: customDomain,
-        status: status,
-        propertyCount: prev?.propertyCount ?? propertyCount,
-        publishedCount: prev?.publishedCount ?? publishedCount,
-        loginEmail: prev?.loginEmail ?? loginEmail,
-      );
+class _HealthPanel extends StatelessWidget {
+  final ImobTenant tenant;
+  const _HealthPanel({required this.tenant});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tenant;
+    final (color, label) = _kHealth[t.health]!;
+    Widget item(String text, bool ok) => Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: Row(children: [
+            Icon(ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                size: 16, color: ok ? const Color(0xFF10B981) : kAlnTextSec),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: alnText(12.5, color: ok ? Colors.white : kAlnTextSec))),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(Icons.monitor_heart_rounded, color: color),
+        const SizedBox(width: 8),
+        Text(label, style: alnText(15, weight: FontWeight.w900, color: color)),
+        const SizedBox(width: 10),
+        Expanded(child: Text(t.lastSeenLabel, style: alnText(12, color: kAlnTextSec))),
+      ]),
+      const SizedBox(height: 8),
+      for (final (l, ok) in t.healthSignals) item(l, ok),
+      const SizedBox(height: 10),
+      Wrap(spacing: 14, runSpacing: 6, children: [
+        _Meta(icon: Icons.mark_chat_unread_outlined, text: '${t.leadsMonth} leads no mês (${t.leadsTotal} no total)'),
+        _Meta(icon: Icons.chat_rounded, text: '${t.whatsappClicksMonth} cliques no WhatsApp no mês'),
+      ]),
+      const SizedBox(height: 12),
+      Text('ONBOARDING ${t.onboardingDone}/${t.onboarding.length}',
+          style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec)),
+      const SizedBox(height: 6),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: LinearProgressIndicator(
+          value: t.onboardingDone / t.onboarding.length,
+          minHeight: 6,
+          backgroundColor: kAlnBorder,
+          color: _kImobAccent,
+        ),
+      ),
+      const SizedBox(height: 8),
+      for (final (l, ok) in t.onboarding) item(l, ok),
+    ]);
+  }
 }
 
 class _Section extends StatelessWidget {

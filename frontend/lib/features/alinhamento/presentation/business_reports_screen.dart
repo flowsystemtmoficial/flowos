@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../imobgrowth/data/imobgrowth_repository.dart';
 import '../data/business.dart';
 import 'triforce_imobgrowth_niche_common.dart' show ImobWorkspaceGate, watchImobGrowthInfra;
 import '../data/business_market.dart';
@@ -87,8 +88,14 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
               .toList()
             ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-          final revenue = infras.fold<double>(0, (s, i) => s + i.revenue);
-          final margin = infras.fold<double>(0, (s, i) => s + i.margin);
+          // No ImobGrowth, a receita vem dos clientes (mensalidades), não do valor digitado na infra.
+          final tenants = widget.onlyImob ? ref.watch(imobAdminTenantsProvider).valueOrNull : null;
+          final paying = tenants?.where((t) => t.isPaying).toList();
+          final mrr = paying?.fold<double>(0, (s, t) => s + t.monthlyFee);
+          final revenue = mrr ?? infras.fold<double>(0, (s, i) => s + i.revenue);
+          final margin = mrr == null
+              ? infras.fold<double>(0, (s, i) => s + i.margin)
+              : mrr - infras.fold<double>(0, (s, i) => s + i.monthlyCost);
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
@@ -100,7 +107,23 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
               const SizedBox(height: 14),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 _Kpi(label: 'Infraestruturas', value: '${infras.length}'),
-                _Kpi(label: 'Receita/mês', value: _brl(revenue), color: _kBlue),
+                _Kpi(
+                  label: mrr == null ? 'Receita/mês' : 'MRR real (${paying!.length} clientes pagantes)',
+                  value: _brl(revenue),
+                  color: _kBlue,
+                ),
+                if (tenants != null) ...[
+                  _Kpi(
+                    label: 'Atrasados',
+                    value: '${tenants.where((t) => t.isActive && t.paymentStatus == 'atrasado').length}',
+                    color: const Color(0xFFF87171),
+                  ),
+                  _Kpi(
+                    label: 'Leads dos clientes no mês',
+                    value: '${tenants.fold<int>(0, (s, t) => s + t.leadsMonth)}',
+                    color: _kGreen,
+                  ),
+                ],
                 _Kpi(
                   label: 'Margem/mês',
                   value: _brl(margin),

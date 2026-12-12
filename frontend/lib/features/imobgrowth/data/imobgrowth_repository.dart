@@ -55,6 +55,25 @@ class ImobTenant {
   final int publishedCount;
   final String? loginEmail;
 
+  // Plano e cobrança (Triforce)
+  final String? planName;
+  final double monthlyFee;
+  final double setupFee;
+  final int? billingDay;
+  final String? startedAt;
+  final String paymentStatus;
+  final String? canceledAt;
+  final String? billingNotes;
+
+  // Atividade e resultado
+  final String? lastSeenAt;
+  final String? createdAt;
+  final int recentPropertyCount;
+  final int leadsMonth;
+  final int whatsappClicksMonth;
+  final int leadsTotal;
+  final String? lastLeadAt;
+
   const ImobTenant({
     required this.id,
     required this.slug,
@@ -73,9 +92,28 @@ class ImobTenant {
     this.propertyCount = 0,
     this.publishedCount = 0,
     this.loginEmail,
+    this.planName,
+    this.monthlyFee = 0,
+    this.setupFee = 0,
+    this.billingDay,
+    this.startedAt,
+    this.paymentStatus = 'em_dia',
+    this.canceledAt,
+    this.billingNotes,
+    this.lastSeenAt,
+    this.createdAt,
+    this.recentPropertyCount = 0,
+    this.leadsMonth = 0,
+    this.whatsappClicksMonth = 0,
+    this.leadsTotal = 0,
+    this.lastLeadAt,
   });
 
   bool get isActive => status == 'active';
+  bool get isCanceled => paymentStatus == 'cancelado';
+
+  /// Conta para o MRR: ativo, não cancelado e não cortesia.
+  bool get isPaying => isActive && paymentStatus != 'cancelado' && paymentStatus != 'cortesia';
   Color get color => imobParseColor(primaryColor);
 
   factory ImobTenant.fromJson(Map<String, dynamic> j) => ImobTenant(
@@ -96,6 +134,80 @@ class ImobTenant {
         propertyCount: _i(j['propertyCount']),
         publishedCount: _i(j['publishedCount']),
         loginEmail: _s(j['loginEmail']),
+        planName: _s(j['planName']),
+        monthlyFee: _d(j['monthlyFee']),
+        setupFee: _d(j['setupFee']),
+        billingDay: j['billingDay'] == null ? null : _i(j['billingDay']),
+        startedAt: _s(j['startedAt']),
+        paymentStatus: _s(j['paymentStatus']) ?? 'em_dia',
+        canceledAt: _s(j['canceledAt']),
+        billingNotes: _s(j['billingNotes']),
+        lastSeenAt: _s(j['lastSeenAt']),
+        createdAt: _s(j['createdAt']),
+        recentPropertyCount: _i(j['recentPropertyCount']),
+        leadsMonth: _i(j['leadsMonth']),
+        whatsappClicksMonth: _i(j['whatsappClicksMonth']),
+        leadsTotal: _i(j['leadsTotal']),
+        lastLeadAt: _s(j['lastLeadAt']),
+      );
+}
+
+const kImobPaymentStatuses = {
+  'em_dia': 'Em dia',
+  'atrasado': 'Atrasado',
+  'cortesia': 'Cortesia',
+  'cancelado': 'Cancelado',
+};
+
+const kImobLeadStatuses = {
+  'novo': 'Novo',
+  'em_contato': 'Em contato',
+  'visita': 'Visita',
+  'fechado': 'Fechado',
+  'perdido': 'Perdido',
+};
+
+class ImobLead {
+  final String id;
+  final String? name;
+  final String? phone;
+  final String? email;
+  final String? message;
+  final String source; // form | whatsapp_click
+  final String status;
+  final String? notes;
+  final String? propertyTitle;
+  final String? propertySlug;
+  final DateTime? createdAt;
+
+  const ImobLead({
+    required this.id,
+    this.name,
+    this.phone,
+    this.email,
+    this.message,
+    this.source = 'form',
+    this.status = 'novo',
+    this.notes,
+    this.propertyTitle,
+    this.propertySlug,
+    this.createdAt,
+  });
+
+  bool get isClick => source == 'whatsapp_click';
+
+  factory ImobLead.fromJson(Map<String, dynamic> j) => ImobLead(
+        id: '${j['_id'] ?? j['id'] ?? ''}',
+        name: _s(j['name']),
+        phone: _s(j['phone']),
+        email: _s(j['email']),
+        message: _s(j['message']),
+        source: _s(j['source']) ?? 'form',
+        status: _s(j['status']) ?? 'novo',
+        notes: _s(j['notes']),
+        propertyTitle: _s(j['propertyTitle']),
+        propertySlug: _s(j['propertySlug']),
+        createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
       );
 }
 
@@ -273,6 +385,14 @@ class ImobGrowthRepository {
   Future<void> reorderProperties(List<String> ids, {String? tenantSlug}) =>
       _client.mutation('imob:reorderProperties', _t(tenantSlug, {'ids': ids}));
 
+  Future<List<ImobLead>> listLeads({String? tenantSlug}) async {
+    final res = await _client.query('imob:listLeads', _t(tenantSlug));
+    return [for (final e in (res as List? ?? const [])) ImobLead.fromJson(Map<String, dynamic>.from(e as Map))];
+  }
+
+  Future<void> updateLead(String id, {String? status, String? notes, String? tenantSlug}) =>
+      _client.mutation('imob:updateLead', _t(tenantSlug, {'id': id, 'status': ?status, 'notes': ?notes}));
+
   /// Envia uma imagem e devolve a URL pública (`/uploads/<id>`).
   Future<String> uploadImage(Uint8List bytes, String fileName) async {
     final postUrl = '${await _client.mutation('auth:generateUploadUrl', {})}';
@@ -308,4 +428,9 @@ final imobMyTenantProvider = FutureProvider.autoDispose<ImobTenant>((ref) {
 final imobPropertiesProvider = FutureProvider.autoDispose<List<ImobProperty>>((ref) {
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listProperties(tenantSlug: slug);
+});
+
+final imobLeadsProvider = FutureProvider.autoDispose<List<ImobLead>>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).listLeads(tenantSlug: slug);
 });

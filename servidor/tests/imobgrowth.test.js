@@ -163,3 +163,102 @@ test('acesso extra (user_app_access) libera admin do Triforce e corretor do Imob
   await assert.rejects(svc.queries['imob:getMyTenant']({ email: 'fitextra@x.com' }, {}), (e) => e.statusCode === 403);
   await assert.rejects(svc.queries['imob:adminListTenants']({ email: 'fitextra@x.com' }, {}), (e) => e.statusCode === 403);
 });
+
+// ── Plano/cobrança e leads ───────────────────────────────────────────────────
+
+import { cleanLeadInput, cleanTenantBillingInput } from '../src/imobgrowth/core.js';
+
+test('cleanTenantBillingInput valida plano, valores, dia e situação', () => {
+  assert.deepEqual(
+    cleanTenantBillingInput({ planName: ' Pro ', monthlyFee: '199.9', billingDay: 10, paymentStatus: 'atrasado', startedAt: '2026-01-15' }),
+    { plan_name: 'Pro', monthly_fee: 199.9, billing_day: 10, payment_status: 'atrasado', started_at: '2026-01-15' },
+  );
+  assert.throws(() => cleanTenantBillingInput({ billingDay: 40 }), /1 a 31/);
+  assert.throws(() => cleanTenantBillingInput({ paymentStatus: 'pago' }), /paymentStatus/);
+  assert.throws(() => cleanTenantBillingInput({ startedAt: '15/01/2026' }), /Data inválida/);
+  assert.throws(() => cleanTenantBillingInput({ monthlyFee: -1 }), /monthlyFee/);
+});
+
+test('cleanLeadInput exige nome e contato no formulário, mas não no clique', () => {
+  assert.throws(() => cleanLeadInput({ phone: '85999' }, 'form'), /nome/);
+  assert.throws(() => cleanLeadInput({ name: 'Ana' }, 'form'), /telefone ou e-mail/);
+  assert.throws(() => cleanLeadInput({ name: 'Ana', email: 'x' }, 'form'), /E-mail inválido/);
+  assert.equal(cleanLeadInput({ name: 'Ana', phone: '85999' }, 'form').source, 'form');
+  assert.equal(cleanLeadInput({}, 'whatsapp_click').source, 'whatsapp_click');
+  assert.throws(() => cleanLeadInput({}, 'spam'), /source/);
+});
+
+function leadDb({ dupClick = false } = {}) {
+  const base = fakeDb();
+  const inner = base.query;
+  base.query = async (sql, params = []) => {
+    if (/FROM ig_tenants WHERE slug = \$1 AND status = 'active'/.test(sql)) {
+      const t = TENANTS[params[0]];
+      return { rows: t && t.status === 'active' ? [{ id: t.id }] : [] };
+    }
+    if (/SELECT id FROM ig_properties WHERE tenant_id = \$1 AND slug = \$2/.test(sql)) {
+      return { rows: params[0] === 't-assis' && params[1] === 'casa' ? [{ id: 'p1' }] : [] };
+    }
+    if (/source = 'whatsapp_click' AND client_key/.test(sql)) return { rows: dupClick ? [{ '?column?': 1 }] : [] };
+    if (/^\s*UPDATE ig_leads SET/.test(sql)) {
+      return { rows: params[0] === 'l1' && params[1] === 't-assis' ? [{ id: 'l1', status: params[2] }] : [] };
+    }
+    return inner(sql, params);
+  };
+  return base;
+}
+
+test('lead público: grava no tenant certo, ignora site suspenso e deduplica clique', async () => {
+  const db = leadDb();
+  const svc = createImobService({ db, getEmail: async () => null, toClient: (r) => r });
+  await svc.publicCreateLead('assis', { name: 'Ana', phone: '85999', propertySlug: 'casa' });
+  const insert = db.calls.find((c) => /INSERT INTO ig_leads/.test(c.sql));
+  assert.equal(insert.params[0], 't-assis');
+  assert.equal(insert.params[1], 'p1');
+  assert.equal(insert.params[6], 'form');
+
+  await assert.rejects(svc.publicCreateLead('parado', { name: 'Ana', phone: '1' }), (e) => e.statusCode === 404);
+  await assert.rejects(svc.publicCreateLead('assis', { phone: '1' }), (e) => e.statusCode === 400);
+
+  const dupDb = leadDb({ dupClick: true });
+  const dupSvc = createImobService({ db: dupDb, getEmail: async () => null, toClient: (r) => r });
+  const r = await dupSvc.publicCreateLead('assis', {}, { source: 'whatsapp_click', clientKey: 'k' });
+  assert.equal(r.duplicate, true);
+  assert.equal(dupDb.calls.some((c) => /INSERT INTO ig_leads/.test(c.sql)), false);
+});
+
+test('corretor só lista e atualiza leads do próprio tenant', async () => {
+  const db = leadDb();
+  const svc = createImobService({ db, getEmail: async (req) => req.email ?? null, toClient: (r) => r });
+  const maria = { email: 'maria@x.com' };
+  await svc.queries['imob:listLeads'](maria, { tenantSlug: 'assis' });
+  const list = db.calls.filter((c) => /FROM ig_leads l/.test(c.sql)).at(-1);
+  assert.equal(list.params[0], 't-maria');
+  await assert.rejects(svc.mutations['imob:updateLead'](maria, { id: 'l1', status: 'visita' }), (e) => e.statusCode === 404);
+  const ok = await svc.mutations['imob:updateLead']({ email: 'assis@x.com' }, { id: 'l1', status: 'visita' });
+  assert.equal(ok.status, 'visita');
+  await assert.rejects(svc.mutations['imob:updateLead']({ email: 'assis@x.com' }, { id: 'l1', status: 'xyz' }), /inválido/);
+});
+
+test('corretor não vê anotações internas de cobrança', async () => {
+  const db = fakeDb();
+  const inner = db.query;
+  db.query = async (sql, params) =>
+    /SELECT \* FROM ig_tenants WHERE slug = \$1/.test(sql)
+      ? { rows: [{ ...TENANTS.assis, billing_notes: 'negociar desconto', monthly_fee: 199 }] }
+      : inner(sql, params);
+  const svc = createImobService({ db, getEmail: async (req) => req.email ?? null, toClient: (r) => r });
+  const t = await svc.queries['imob:getMyTenant']({ email: 'assis@x.com' }, {});
+  assert.equal(t.billing_notes, undefined);
+  assert.equal(t.monthly_fee, 199);
+});
+
+test('filtros de leads usam parâmetros posicionais ($2, $3)', async () => {
+  const db = leadDb();
+  const svc = createImobService({ db, getEmail: async (req) => req.email ?? null, toClient: (r) => r });
+  await svc.queries['imob:listLeads']({ email: 'assis@x.com' }, { status: 'novo', source: 'form' });
+  const call = db.calls.filter((c) => /FROM ig_leads l/.test(c.sql)).at(-1);
+  assert.match(call.sql, /l\.status = \$2/);
+  assert.match(call.sql, /l\.source = \$3/);
+  assert.deepEqual(call.params, ['t-assis', 'novo', 'form']);
+});

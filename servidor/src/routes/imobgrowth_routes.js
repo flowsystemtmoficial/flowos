@@ -1,5 +1,7 @@
 // ImobGrowth — handlers Convex-emu (app do corretor + Triforce) e rotas públicas do catálogo.
+import crypto from 'node:crypto';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 import { createImobService } from '../imobgrowth/service.js';
@@ -52,5 +54,31 @@ router.get('/public/site/:slug/imovel/:propertySlug', async (req, res) => {
     res.status(500).json({ error: 'Erro ao carregar o imóvel.' });
   }
 });
+
+// Leads do site público: limite por IP para evitar spam.
+const leadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Muitas mensagens enviadas. Tente novamente mais tarde.' },
+});
+
+// Identifica o visitante sem guardar o IP em si.
+const clientKey = (req) => crypto.createHash('sha256').update(String(req.ip || '')).digest('hex').slice(0, 32);
+
+async function handleLead(req, res, source) {
+  try {
+    const data = await imob.publicCreateLead(req.params.slug, req.body || {}, { source, clientKey: clientKey(req) });
+    res.status(201).json(data);
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] public/lead:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao registrar o contato.' : err.message });
+  }
+}
+
+router.post('/public/site/:slug/lead', leadLimiter, (req, res) => handleLead(req, res, 'form'));
+router.post('/public/site/:slug/whatsapp-click', leadLimiter, (req, res) => handleLead(req, res, 'whatsapp_click'));
 
 export default router;

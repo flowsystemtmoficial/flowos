@@ -8,6 +8,7 @@ import {
   TYPE_LABEL,
   accentColor,
   priceLabel,
+  trackWhatsappClick,
   whatsappLink,
   type ImobProperty,
   type ImobTenant,
@@ -46,7 +47,15 @@ export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string 
   );
 }
 
-export function WhatsappFab({ tenant, message }: { tenant: ImobTenant; message: string }) {
+export function WhatsappFab({
+  tenant,
+  message,
+  propertySlug,
+}: {
+  tenant: ImobTenant;
+  message: string;
+  propertySlug?: string;
+}) {
   const href = whatsappLink(tenant, message);
   if (!href) return null;
   return (
@@ -54,6 +63,7 @@ export function WhatsappFab({ tenant, message }: { tenant: ImobTenant; message: 
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() => trackWhatsappClick(tenant.slug, propertySlug)}
       aria-label="Falar no WhatsApp"
       className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-[#16A34A] px-5 py-3 font-semibold text-white shadow-lg transition hover:brightness-110"
     >

@@ -128,3 +128,35 @@ export function catalogBase(slug: string, headerBase: string | null) {
   // Só aceita o valor vazio vindo do proxy; qualquer outro valor é ignorado.
   return headerBase === "" ? "" : `/imoveis/${encodeURIComponent(slug)}`;
 }
+
+/** Registra o clique no WhatsApp (não bloqueia a abertura do link; falhas são ignoradas). */
+export function trackWhatsappClick(slug: string, propertySlug?: string) {
+  try {
+    void fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/whatsapp-click`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ propertySlug: propertySlug || null }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // sem rede: o link do WhatsApp abre mesmo assim
+  }
+}
+
+export type ImobLeadInput = { name: string; phone?: string; email?: string; message?: string; propertySlug?: string };
+
+/** Envia o formulário "Tenho interesse" do site do corretor. */
+export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/site/${encodeURIComponent(slug)}/lead`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lead),
+    });
+    if (res.ok) return { ok: true };
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    return { ok: false, error: data?.error || "Não foi possível enviar. Tente pelo WhatsApp." };
+  } catch {
+    return { ok: false, error: "Sem conexão. Tente novamente ou chame no WhatsApp." };
+  }
+}

@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_leads_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_profile_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_properties_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_property_editor_screen.dart';
@@ -31,6 +32,11 @@ List<RouteBase> buildImobgrowthRoutes() => [
               propertyId: state.pathParameters['id'],
               initial: state.extra is ImobProperty ? state.extra as ImobProperty : null,
             ),
+          ),
+          GoRoute(
+            path: '/imobgrowth/leads',
+            name: 'imobgrowth_leads',
+            builder: (context, state) => const ImobLeadsScreen(),
           ),
           GoRoute(
             path: '/imobgrowth/site',

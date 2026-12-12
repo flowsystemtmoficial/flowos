@@ -9,6 +9,9 @@ export const PROPERTY_TYPES = new Set([
 ]);
 export const PROPERTY_STATUSES = new Set(['available', 'reserved', 'sold', 'rented', 'hidden']);
 export const TENANT_STATUSES = new Set(['active', 'suspended']);
+export const PAYMENT_STATUSES = new Set(['em_dia', 'atrasado', 'cortesia', 'cancelado']);
+export const LEAD_STATUSES = new Set(['novo', 'em_contato', 'visita', 'fechado', 'perdido']);
+export const LEAD_SOURCES = new Set(['form', 'whatsapp_click']);
 
 const MAX_PHOTOS = 40;
 
@@ -125,6 +128,47 @@ export function cleanTenantInput(args = {}) {
   });
 }
 
+function date(v, field) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const s = String(v).trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw imobError(`Data inválida em ${field}.`);
+  return s;
+}
+
+/** Plano e cobrança do cliente (só o Triforce/admin edita). */
+export function cleanTenantBillingInput(args = {}) {
+  const day = args.billingDay === undefined ? undefined : args.billingDay === null || args.billingDay === '' ? null : int(args.billingDay, 'billingDay');
+  if (day !== undefined && day !== null && (day < 1 || day > 31)) throw imobError('Dia de vencimento deve ser de 1 a 31.');
+  return drop({
+    plan_name: str(args.planName, 80),
+    monthly_fee: num(args.monthlyFee, 'monthlyFee'),
+    setup_fee: num(args.setupFee, 'setupFee'),
+    billing_day: day,
+    started_at: date(args.startedAt, 'startedAt'),
+    payment_status: oneOf(args.paymentStatus, PAYMENT_STATUSES, 'paymentStatus'),
+    canceled_at: date(args.canceledAt, 'canceledAt'),
+    billing_notes: str(args.billingNotes, 2000),
+  });
+}
+
+/** Lead vindo do site público. Formulário exige nome e um contato. */
+export function cleanLeadInput(args = {}, source = 'form') {
+  const lead = {
+    name: str(args.name, 160) ?? null,
+    phone: str(args.phone, 40) ?? null,
+    email: lower(str(args.email, 255)) ?? null,
+    message: str(args.message, 1000) ?? null,
+    source: oneOf(source, LEAD_SOURCES, 'source'),
+  };
+  if (lead.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) throw imobError('E-mail inválido.');
+  if (source === 'form') {
+    if (!lead.name) throw imobError('Informe seu nome.');
+    if (!lead.phone && !lead.email) throw imobError('Informe telefone ou e-mail.');
+  }
+  return lead;
+}
+
 /** Campos editáveis do imóvel (camelCase de entrada → coluna). */
 export function cleanPropertyInput(args = {}) {
   return drop({
@@ -158,7 +202,7 @@ export function toPublic(row) {
     const key = k.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
     out[key] = v instanceof Date ? v.toISOString() : v;
   }
-  for (const k of ['price', 'condoFee', 'iptu', 'areaM2']) {
+  for (const k of ['price', 'condoFee', 'iptu', 'areaM2', 'monthlyFee', 'setupFee']) {
     if (out[k] !== undefined && out[k] !== null) out[k] = Number(out[k]);
   }
   return out;
