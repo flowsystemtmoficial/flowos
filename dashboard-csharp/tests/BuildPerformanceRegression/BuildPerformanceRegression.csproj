@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../src/FgaDashboard.App/Services/FlutterPreparationCache.cs" Link="FlutterPreparationCache.cs" />
     <Compile Include="../../src/FgaDashboard.App/Services/CatalogService.cs" Link="CatalogService.cs" />
+    <Compile Include="../../src/FgaDashboard.App/Services/DeployStamps.cs" Link="DeployStamps.cs" />
     <Compile Include="../../src/FgaDashboard.App/Services/ModuleConfig.cs" Link="ModuleConfig.cs" />
     <Compile Include="../../src/FgaDashboard.App/Models/Catalog.cs" Link="Catalog.cs" />
   </ItemGroup>

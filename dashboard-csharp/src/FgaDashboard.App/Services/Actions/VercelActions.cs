@@ -239,20 +239,25 @@ public sealed class VercelActions
 
     public async Task<int> DeployFlutterAsync(JobContext ctx, ModuleConfig cfg, bool deployOnly)
     {
+        // Impressão digital calculada ANTES do build (o filtro de assets move arquivos durante ele).
+        string? fingerprint = null;
         if (deployOnly)
         {
             ctx.WriteLine($"Deploy rápido Vercel (sem rebuild): {cfg.VercelProject}");
         }
         else
         {
+            fingerprint = DeployStamps.Fingerprint(_paths.Frontend, cfg, _flutterWebBuildFlags);
             ctx.WriteLine($"Build web + deploy Vercel: {cfg.VercelProject}");
             var buildCode = await BuildFlutterWebAsync(ctx, cfg);
             if (buildCode != 0) return buildCode;
         }
 
-        return cfg.Key == "fitflow"
+        var code = cfg.Key == "fitflow"
             ? await DeployFitflowPrebuiltAsync(ctx, cfg)
             : await DeployStaticToVercelAsync(ctx, cfg);
+        if (code == 0 && fingerprint is not null) DeployStamps.Save(cfg.Key, fingerprint);
+        return code;
     }
 
     public async Task<int> RunPaginaDevAsync(JobContext ctx)
@@ -286,6 +291,12 @@ public sealed class VercelActions
         {
             var cfg = ModuleConfig.All[key];
             ctx.WriteLine($"\n═══ {cfg.AppName} (Vercel) ═══");
+            if (DeployStamps.IsUpToDate(cfg.Key, DeployStamps.Fingerprint(_paths.Frontend, cfg, _flutterWebBuildFlags)))
+            {
+                ctx.WriteLine("✓ Sem mudanças desde o último deploy bem-sucedido — pulado. (Use o deploy do produto ou \"Limpar cache\" para forçar.)");
+                ok.Add($"{cfg.AppName} (sem mudanças)");
+                continue;
+            }
             if (await DeployFlutterAsync(ctx, cfg, deployOnly: false) == 0) ok.Add(cfg.AppName);
             else fail.Add(cfg.AppName);
         }

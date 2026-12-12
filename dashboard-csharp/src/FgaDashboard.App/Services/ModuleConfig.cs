@@ -9,6 +9,19 @@ public sealed class ModuleConfig
     public string? Flavor { get; init; }
     public string RunFlavorArgument(string device) =>
         Flavor is not null && device is "mobile" or "windows" ? $"--flavor {Flavor}" : "";
+
+    /// <summary>
+    /// Nome aceito por <c>frontend/scripts/filter_assets.js</c> para podar assets de outros produtos
+    /// (os mesmos filtros que o CI usa nos builds web). null = flavor sem filtro, empacota tudo.
+    /// </summary>
+    public string? AssetFilterName => Flavor switch
+    {
+        "barberflow" or "tracker" or "grillflow" or "admin" or "fitflow" or "autoflow" or "imobgrowth"
+            or "bioflow" or "cerebro" or "financeiro" => Flavor,
+        "alinhamento" => "triforce",
+        _ => null,
+    };
+
     public required string AppName { get; init; }
     public required string VercelProject { get; init; }
     public required string VercelProjectId { get; init; }

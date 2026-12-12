@@ -16,6 +16,15 @@ if (!flavor) {
 
 const commonPatterns = ['fonts/', 'icons/', 'suporte/'];
 
+const TRIFORCE_PATTERNS = [
+  'branding/',
+  'logos/FGA OS/',
+  'logos/agendaos/logo-agendaos.png',
+  'logos/sentinelagps/sentinelagps.png',
+  'images/logo-atualizada.png',
+  'MOTOS/broz2016.png',
+];
+
 const flavorPatterns = {
   tracker: [
     'logos/sentinelagps/',
@@ -59,14 +68,12 @@ const flavorPatterns = {
     'mercadopago.png',
     'logo-john.png',
   ],
-  triforce: [
-    'branding/',
-    'logos/FGA OS/',
-    'logos/agendaos/logo-agendaos.png',
-    'logos/sentinelagps/sentinelagps.png',
-    'images/logo-atualizada.png',
-    'MOTOS/broz2016.png',
-  ],
+  triforce: TRIFORCE_PATTERNS,
+  // Rodam sobre as telas/widgets do Triforce (BioFlow usa o flavor `alinhamento`; Cérebro e Financeiro
+  // importam aln_page_widgets/assistente_bot) e o FlowLogo, então precisam do mesmo conjunto.
+  bioflow: TRIFORCE_PATTERNS,
+  cerebro: TRIFORCE_PATTERNS,
+  financeiro: TRIFORCE_PATTERNS,
   autoflow: [
     'logos/FGA OS/',
   ],

@@ -52,7 +52,36 @@ try
         Check(module.Actions.Any(action => action.Key == "apk"), $"{module.Key}: local APK action missing");
         Check(module.Actions.Any(action => action.Key == "apk-fast"), $"{module.Key}: fast APK action missing");
     }
-    Console.WriteLine("PASS: preparation invalidation, package recovery and APK catalog.");
+    // --- Deploy tudo: pular produtos sem mudança
+    var app = Path.Combine(directory, "app");
+    var stamps = Path.Combine(directory, "stamps");
+    Directory.CreateDirectory(Path.Combine(app, "lib"));
+    Directory.CreateDirectory(Path.Combine(app, "assets"));
+    File.WriteAllText(Path.Combine(app, "lib", "main.dart"), "void main() {}");
+    File.WriteAllText(Path.Combine(app, "assets", "a.png"), "x");
+    File.WriteAllText(Path.Combine(app, "pubspec.yaml"), "name: app");
+    var barber = ModuleConfig.All["barber"];
+    var fp = DeployStamps.Fingerprint(app, barber);
+    Check(!DeployStamps.IsUpToDate("barber", fp, stamps), "No stamp means the product must deploy");
+    DeployStamps.Save("barber", fp, stamps);
+    Check(DeployStamps.IsUpToDate("barber", DeployStamps.Fingerprint(app, barber), stamps), "Unchanged sources must be skipped");
+    Directory.CreateDirectory(Path.Combine(app, "web"));
+    File.WriteAllText(Path.Combine(app, "web", "index.html"), "patched by the build");
+    Check(DeployStamps.Fingerprint(app, barber) == fp, "web/ is rewritten by the build and must not change the fingerprint");
+    File.WriteAllText(Path.Combine(app, "lib", "main.dart"), "void main() { print(1); }");
+    Check(!DeployStamps.IsUpToDate("barber", DeployStamps.Fingerprint(app, barber), stamps), "Changed lib must redeploy");
+    Check(DeployStamps.Fingerprint(app, barber) != DeployStamps.Fingerprint(app, ModuleConfig.All["tracker"]), "Fingerprint is per product");
+    DeployStamps.Clear(stamps);
+    Check(!DeployStamps.IsUpToDate("barber", fp, stamps), "Clear must forget every deploy");
+
+    // --- Filtro de assets: mesmos nomes que o CI usa em filter_assets.js
+    Check(ModuleConfig.All["alinhamento"].AssetFilterName == "triforce", "Triforce maps to the triforce asset filter");
+    Check(ModuleConfig.All["imobgrowth"].AssetFilterName == "imobgrowth", "ImobGrowth must be filtered");
+    Check(ModuleConfig.All["autoflow"].AssetFilterName == "autoflow", "AutoFlow must be filtered");
+    Check(ModuleConfig.All["bioflow"].AssetFilterName == "bioflow", "BioFlow must be filtered");
+    Check(ModuleConfig.All["conectaplay"].AssetFilterName is null, "Products without a flavor stay unfiltered");
+
+    Console.WriteLine("PASS: preparation invalidation, package recovery, APK catalog, deploy stamps and asset filters.");
 }
 finally
 {

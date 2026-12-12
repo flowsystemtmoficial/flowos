@@ -11,6 +11,13 @@
     <Version>1.0.0</Version>
     <InformationalVersion>1.0.0</InformationalVersion>
     <StartupObject>FgaDashboard.App.Program</StartupObject>
+    <!-- Abertura mais rápida: JIT em camadas com PGO e sem satélites de idiomas que o app não usa. -->
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <!-- Só no publish (run.ps1 usa -r win-x64): código pré-compilado reduz o tempo até a janela abrir. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />

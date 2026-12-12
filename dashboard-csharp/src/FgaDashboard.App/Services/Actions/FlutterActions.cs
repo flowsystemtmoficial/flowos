@@ -56,6 +56,7 @@ public sealed class FlutterActions
 
     private async Task CleanAsync(JobContext ctx)
     {
+        DeployStamps.Clear(); // força o próximo "Deploy tudo" a rebuildar todos os produtos
         ctx.WriteLine("Limpando cache do Flutter (flutter clean)...");
         await ctx.RunProcessAsync("flutter", "clean", _paths.Frontend);
         ctx.WriteLine("Restaurando dependências (flutter pub get)...");
@@ -383,11 +384,12 @@ public sealed class FlutterActions
     private async Task<int> RunFilteredBuildAsync(JobContext ctx, ModuleConfig cfg, string arguments)
     {
         var projectDir = Path.Combine(_paths.RootDir, cfg.ProjectSubdir);
-        var filter = cfg.Flavor is "barberflow" or "tracker" or "grillflow" or "admin" or "fitflow";
+        var assetFilter = cfg.AssetFilterName;
+        var filter = assetFilter is not null;
         ctx.WriteLine("Compilação incremental: preservando os caches existentes.");
         try
         {
-            if (filter && await FilterAssetsAsync(ctx, cfg.Flavor!) != 0) return 1;
+            if (filter && await FilterAssetsAsync(ctx, assetFilter!) != 0) return 1;
             return await ctx.RunProcessAsync("flutter", arguments, projectDir);
         }
         finally
@@ -424,9 +426,13 @@ public sealed class FlutterActions
 
         var buildNumber = await GetBuildNumberAsync();
         var flavorArgs = cfg.Flavor is null ? "" : $"--flavor {cfg.Flavor}";
+        // Local: só ARM64 (é o único APK copiado para a Área de Trabalho). Publicação OTA mantém
+        // ARM32 + ARM64 para atender aparelhos antigos.
         var architectures = fast
             ? $"--target-platform {platform}"
-            : "--split-per-abi --target-platform android-arm,android-arm64";
+            : publish
+                ? "--split-per-abi --target-platform android-arm,android-arm64"
+                : "--split-per-abi --target-platform android-arm64";
         var extraDefines = "";
         if (FitflowBackend.IsWhiteLabelProduct(cfg.Key) && !string.IsNullOrWhiteSpace(slug))
         {

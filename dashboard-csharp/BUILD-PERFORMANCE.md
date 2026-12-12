@@ -10,6 +10,13 @@ O dashboard preserva os caches Flutter e Gradle ao gerar APK, AAB e Windows. A l
 
 Para testar alterações de interface no aparelho, prefira **Iniciar frontend → Celular USB** e use Reload/Restart enquanto a sessão estiver aberta.
 
+## Menos trabalho por build
+
+- **APK local** compila só ARM64 (o único arquivo copiado para a Área de Trabalho). **APK e publicar** mantém ARM32 + ARM64 para o OTA.
+- **Filtro de assets**: builds de Triforce, AutoFlow, ImobGrowth e BioFlow agora também podam os assets de outros produtos, com os filtros de `frontend/scripts/filter_assets.js` (os de Triforce, AutoFlow e ImobGrowth são os mesmos do CI). BioFlow, Cérebro e Financeiro usam o mesmo conjunto do Triforce, porque rodam sobre as telas e widgets dele; sobram ~2 MB de assets em vez de ~97 MB. Cérebro e Financeiro ainda não têm módulo no dashboard.
+- **Deploy tudo** pula produtos cujo `lib/`, `assets/` e pubspec não mudaram desde o último deploy bem-sucedido (marcas em `%APPDATA%\FgaDashboard\deploy-stamps`). Como `lib/` é compartilhado, qualquer mudança nele refaz todos. O deploy de um produto isolado sempre roda; **Limpar cache** esquece as marcas.
+- **Dashboard**: TieredPGO e, no `publish` (`-r win-x64`), ReadyToRun, para abrir mais rápido.
+
 ## Preparação e caches
 
 As sessões de execução mantêm seus ambientes por produto. Quando os arquivos de configuração não mudaram, a cópia é dispensada. Alterações em `lib/` e `assets/` aparecem pelos vínculos existentes e não exigem nova cópia.
