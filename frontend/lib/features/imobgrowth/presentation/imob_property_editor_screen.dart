@@ -179,29 +179,41 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     }
   }
 
-  Widget _section(String title, List<Widget> children) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
+  Widget _section(String title, List<Widget> children, {IconData icon = Icons.tune_rounded, Color? accent}) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: kImobSurface,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(color: kImobBorder),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: imobText(14, weight: FontWeight.w800)),
-          const SizedBox(height: 12),
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: (accent ?? kImobTextSec).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 16, color: accent ?? kImobTextSec),
+            ),
+            const SizedBox(width: 10),
+            Text(title, style: imobText(15, weight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 14),
           ...children,
         ]),
       );
 
   Widget _field(TextEditingController c, String label,
-      {String? prefix, String? suffix, bool number = false, int maxLines = 1, String? Function(String?)? validator}) {
+      {String? prefix, String? suffix, bool number = false, int maxLines = 1, String? Function(String?)? validator, VoidCallback? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: TextFormField(
         controller: c,
         maxLines: maxLines,
         validator: validator,
+        onChanged: onChanged == null ? null : (_) => onChanged(),
         style: imobText(14),
         keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : null,
         inputFormatters: number ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))] : null,
@@ -233,112 +245,243 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
         ),
       );
 
-  @override
-  Widget build(BuildContext context) {
-    final accent = imobAccent(ref);
-    return Scaffold(
-      backgroundColor: kImobBg,
-      appBar: imobAppBar(_isNew ? 'Novo imóvel' : 'Editar imóvel', actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: accent),
-            onPressed: _saving || _loading ? null : _save,
-            child: _saving
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Salvar'),
+  Widget _statusChips(Color accent) {
+    const colors = {
+      'available': Color(0xFF10B981),
+      'reserved': Color(0xFFF59E0B),
+      'sold': Color(0xFFA78BFA),
+      'rented': Color(0xFFA78BFA),
+      'hidden': kImobTextSec,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final e in kImobStatuses.entries)
+          GestureDetector(
+            onTap: () => setState(() => _status = e.key),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: _status == e.key ? colors[e.key]!.withValues(alpha: 0.18) : Colors.transparent,
+                border: Border.all(color: _status == e.key ? colors[e.key]! : kImobBorder),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 7, height: 7, decoration: BoxDecoration(color: colors[e.key], shape: BoxShape.circle)),
+                const SizedBox(width: 7),
+                Text(e.value,
+                    style: imobText(12.5, weight: FontWeight.w700, color: _status == e.key ? Colors.white : kImobTextSec)),
+              ]),
+            ),
           ),
-        ),
       ]),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Form(
-              key: _form,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 48),
-                    children: [
-                      _section('Fotos', [
-                        Text('A primeira foto é a capa. Segure e arraste para reordenar.',
-                            style: imobText(12, color: kImobTextSec)),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          height: 110,
-                          child: ReorderableListView(
-                            scrollDirection: Axis.horizontal,
-                            buildDefaultDragHandles: true,
-                            onReorderItem: (o, n) => setState(() {
-                              _photos.insert(n, _photos.removeAt(o));
-                            }),
-                            footer: _AddPhotoTile(
-                              accent: accent,
-                              uploading: _uploading,
-                              onTap: _uploading > 0 ? null : _pickPhotos,
-                            ),
-                            children: [
-                              for (var i = 0; i < _photos.length; i++)
-                                _PhotoTile(
-                                  key: ValueKey('${_photos[i]}#$i'),
-                                  url: _photos[i],
-                                  isCover: i == 0,
-                                  accent: accent,
-                                  onRemove: () => setState(() => _photos.removeAt(i)),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ]),
-                      _section('Anúncio', [
-                        _field(_title, 'Título *',
-                            validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o título' : null),
-                        _row([
-                          _dropdown('Finalidade', _purpose, kImobPurposes, (v) => setState(() => _purpose = v)),
-                          _dropdown('Tipo', _type, kImobTypes, (v) => setState(() => _type = v)),
-                        ]),
-                        _dropdown('Status', _status, kImobStatuses, (v) => setState(() => _status = v)),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _featured,
-                          activeThumbColor: accent,
-                          onChanged: (v) => setState(() => _featured = v),
-                          title: Text('Destaque no site', style: imobText(14)),
-                          subtitle: Text('Aparece primeiro no catálogo', style: imobText(12, color: kImobTextSec)),
-                        ),
-                      ]),
-                      _section('Valores', [
-                        _field(_price, _purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
-                            prefix: 'R\$ ', number: true),
-                        _row([
-                          _field(_condo, 'Condomínio', prefix: 'R\$ ', number: true),
-                          _field(_iptu, 'IPTU (ano)', prefix: 'R\$ ', number: true),
-                        ]),
-                      ]),
-                      _section('Características', [
-                        _row([
-                          _field(_area, 'Área', suffix: 'm²', number: true),
-                          _field(_bedrooms, 'Quartos', number: true),
-                        ]),
-                        _row([
-                          _field(_suites, 'Suítes', number: true),
-                          _field(_bathrooms, 'Banheiros', number: true),
-                          _field(_parking, 'Vagas', number: true),
-                        ]),
-                      ]),
-                      _section('Localização', [
-                        _field(_neighborhood, 'Bairro'),
-                        _row([_field(_city, 'Cidade'), SizedBox(width: 80, child: _field(_state, 'UF'))]),
-                        _field(_address, 'Endereço (opcional, aparece no site)'),
-                      ]),
-                      _section('Descrição', [
-                        _field(_description, 'Conte os diferenciais do imóvel', maxLines: 6),
-                      ]),
-                    ],
+    );
+  }
+
+  Widget _purposeToggle(Color accent) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: kImobBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kImobBorder),
+        ),
+        child: Row(children: [
+          for (final e in kImobPurposes.entries)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _purpose = e.key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: _purpose == e.key ? accent : Colors.transparent,
+                    boxShadow: _purpose == e.key ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
                   ),
+                  child: Text(e.value,
+                      style: imobText(14, weight: FontWeight.w800, color: _purpose == e.key ? imobOn(accent) : kImobTextSec)),
                 ),
               ),
             ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = imobAccent(ref);
+    final price = _num(_price);
+    return Theme(
+      data: Theme.of(context).copyWith(
+        scaffoldBackgroundColor: kImobBg,
+        colorScheme: ColorScheme.dark(primary: accent, secondary: accent, surface: kImobSurface),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+      ),
+      child: Scaffold(
+        backgroundColor: kImobBg,
+        bottomNavigationBar: _loading
+            ? null
+            : Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                decoration: const BoxDecoration(
+                  color: kImobSurface,
+                  border: Border(top: BorderSide(color: kImobBorder)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: ImobCentered(
+                    maxWidth: 760,
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(_purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
+                              style: imobText(11, color: kImobTextSec)),
+                          Text(price > 0 ? imobBrl(price) : '—',
+                              style: imobText(20, weight: FontWeight.w900, color: accent)),
+                        ]),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 20, offset: const Offset(0, 6))],
+                        ),
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: accent,
+                            foregroundColor: imobOn(accent),
+                            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
+                          onPressed: _saving ? null : _save,
+                          icon: _saving
+                              ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: imobOn(accent)))
+                              : const Icon(Icons.check_rounded),
+                          label: Text(_isNew ? 'Publicar' : 'Salvar',
+                              style: imobText(15, weight: FontWeight.w800, color: imobOn(accent))),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+        body: ImobBackdrop(
+          accent: accent,
+          child: _loading
+              ? Center(child: CircularProgressIndicator(color: accent))
+              : Form(
+                  key: _form,
+                  child: ImobCentered(
+                    maxWidth: 760,
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 32),
+                      children: [
+                        ImobHeader(
+                          eyebrow: _isNew ? 'Cadastro rápido' : 'Atualize os dados',
+                          title: _isNew ? 'Novo imóvel' : 'Editar imóvel',
+                          trailing: ImobHeaderButton(
+                            icon: Icons.close_rounded,
+                            tooltip: 'Fechar',
+                            onPressed: () => context.canPop() ? context.pop() : context.go('/imobgrowth/imoveis'),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(children: [
+                            _section('Fotos', accent: accent, icon: Icons.photo_library_rounded, [
+                              Text('A primeira foto é a capa. Segure e arraste para reordenar.',
+                                  style: imobText(12, color: kImobTextSec)),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                height: 124,
+                                child: ReorderableListView(
+                                  scrollDirection: Axis.horizontal,
+                                  buildDefaultDragHandles: true,
+                                  proxyDecorator: (child, _, _) => Material(color: Colors.transparent, child: child),
+                                  onReorderItem: (o, n) => setState(() {
+                                    _photos.insert(n, _photos.removeAt(o));
+                                  }),
+                                  footer: _AddPhotoTile(
+                                    accent: accent,
+                                    uploading: _uploading,
+                                    onTap: _uploading > 0 ? null : _pickPhotos,
+                                  ),
+                                  children: [
+                                    for (var i = 0; i < _photos.length; i++)
+                                      _PhotoTile(
+                                        key: ValueKey('${_photos[i]}#$i'),
+                                        url: _photos[i],
+                                        isCover: i == 0,
+                                        accent: accent,
+                                        onRemove: () => setState(() => _photos.removeAt(i)),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ]),
+                            _section('Anúncio', accent: accent, icon: Icons.campaign_rounded, [
+                              _field(_title, 'Título *',
+                                  validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o título' : null),
+                              _purposeToggle(accent),
+                              _dropdown('Tipo', _type, kImobTypes, (v) => setState(() => _type = v)),
+                              Text('Status', style: imobText(12.5, color: kImobTextSec, weight: FontWeight.w600)),
+                              const SizedBox(height: 8),
+                              _statusChips(accent),
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.1) : kImobSurfaceAlt,
+                                  border: Border.all(color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.5) : Colors.transparent),
+                                ),
+                                child: SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: _featured,
+                                  activeThumbColor: const Color(0xFFFBBF24),
+                                  onChanged: (v) => setState(() => _featured = v),
+                                  secondary: Icon(Icons.star_rounded, color: _featured ? const Color(0xFFFBBF24) : kImobTextSec),
+                                  title: Text('Destaque no site', style: imobText(14, weight: FontWeight.w700)),
+                                  subtitle: Text('Aparece primeiro no catálogo', style: imobText(12, color: kImobTextSec)),
+                                ),
+                              ),
+                            ]),
+                            _section('Valores', accent: accent, icon: Icons.payments_rounded, [
+                              _field(_price, _purpose == 'rent' ? 'Aluguel mensal' : 'Preço de venda',
+                                  prefix: 'R\$ ', number: true, onChanged: () => setState(() {})),
+                              _row([
+                                _field(_condo, 'Condomínio', prefix: 'R\$ ', number: true),
+                                _field(_iptu, 'IPTU (ano)', prefix: 'R\$ ', number: true),
+                              ]),
+                            ]),
+                            _section('Características', accent: accent, icon: Icons.bed_rounded, [
+                              _row([
+                                _field(_area, 'Área', suffix: 'm²', number: true),
+                                _field(_bedrooms, 'Quartos', number: true),
+                              ]),
+                              _row([
+                                _field(_suites, 'Suítes', number: true),
+                                _field(_bathrooms, 'Banheiros', number: true),
+                                _field(_parking, 'Vagas', number: true),
+                              ]),
+                            ]),
+                            _section('Localização', accent: accent, icon: Icons.place_rounded, [
+                              _field(_neighborhood, 'Bairro'),
+                              _row([_field(_city, 'Cidade'), SizedBox(width: 80, child: _field(_state, 'UF'))]),
+                              _field(_address, 'Endereço (opcional, aparece no site)'),
+                            ]),
+                            _section('Descrição', accent: accent, icon: Icons.notes_rounded, [
+                              _field(_description, 'Conte os diferenciais do imóvel', maxLines: 6),
+                            ]),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }
@@ -352,38 +495,40 @@ class _PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: 110,
-            height: 110,
-            child: Stack(fit: StackFit.expand, children: [
-              Image.network(url, fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(color: kImobSurfaceAlt)),
-              if (isCover)
-                Positioned(
-                  left: 6,
-                  bottom: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(6)),
-                    child: Text('CAPA', style: imobText(9.5, weight: FontWeight.w800)),
-                  ),
-                ),
+        padding: const EdgeInsets.only(right: 10),
+        child: Container(
+          width: 124,
+          height: 124,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: isCover ? accent : kImobBorder, width: isCover ? 2 : 1),
+            boxShadow: isCover ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 16)] : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(fit: StackFit.expand, children: [
+            Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: kImobSurfaceAlt)),
+            if (isCover)
               Positioned(
-                right: 2,
-                top: 2,
-                child: IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: Colors.black54, minimumSize: const Size(28, 28)),
-                  iconSize: 16,
-                  tooltip: 'Remover',
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                left: 6,
+                bottom: 6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(8)),
+                  child: Text('CAPA', style: imobText(10, weight: FontWeight.w900, color: imobOn(accent))),
                 ),
               ),
-            ]),
-          ),
+            Positioned(
+              right: 4,
+              top: 4,
+              child: IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54, minimumSize: const Size(28, 28)),
+                iconSize: 16,
+                tooltip: 'Remover',
+                onPressed: onRemove,
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+            ),
+          ]),
         ),
       );
 }
@@ -397,26 +542,30 @@ class _AddPhotoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          width: 110,
-          height: 110,
+          width: 124,
+          height: 124,
           decoration: BoxDecoration(
-            color: kImobSurfaceAlt,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: accent.withValues(alpha: 0.5)),
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [accent.withValues(alpha: 0.18), kImobSurfaceAlt],
+            ),
+            border: Border.all(color: accent.withValues(alpha: 0.6)),
           ),
           child: Center(
             child: uploading > 0
                 ? Column(mainAxisSize: MainAxisSize.min, children: [
-                    const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-                    const SizedBox(height: 6),
+                    SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: accent)),
+                    const SizedBox(height: 8),
                     Text('Enviando $uploading…', style: imobText(11, color: kImobTextSec)),
                   ])
                 : Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.add_a_photo_rounded, color: accent),
+                    Icon(Icons.add_photo_alternate_rounded, color: accent, size: 30),
                     const SizedBox(height: 6),
-                    Text('Adicionar', style: imobText(11.5, color: kImobTextSec)),
+                    Text('Adicionar', style: imobText(12, weight: FontWeight.w700)),
                   ]),
           ),
         ),

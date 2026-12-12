@@ -1326,7 +1326,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         desc = 'Sua vision board: identidade, pilares da vida e grandes sonhos.';
       }
     } else if (config.flavor == Flavor.imobgrowth) {
-      title = 'IMOBGROWTH';
+      title = config.isWhiteLabel && config.appName.isNotEmpty ? config.appName.toUpperCase() : 'IMOBGROWTH';
       subtitle = 'SEUS IMÓVEIS\nNA VITRINE';
       desc = 'Cadastre seus imóveis e envie seu catálogo digital aos clientes.';
     } else if (config.flavor == Flavor.cerebro) {

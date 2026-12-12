@@ -19,6 +19,8 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
   String _purpose = 'all';
   String _status = 'all';
   List<ImobProperty>? _order; // ordem local otimista durante o arrasto
+  int _page = 0;
+  static const _pageSize = 5;
 
   bool get _filtered => _purpose != 'all' || _status != 'all';
 
@@ -63,9 +65,7 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     }
   }
 
-  Future<void> _reorder(List<ImobProperty> list, int oldIndex, int newIndex) async {
-    final next = [...list];
-    next.insert(newIndex, next.removeAt(oldIndex));
+  Future<void> _persistOrder(List<ImobProperty> next) async {
     setState(() => _order = next);
     try {
       await ref.read(imobGrowthRepositoryProvider).reorderProperties(
@@ -80,6 +80,24 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     }
   }
 
+  /// Arrasto na lista (celular): índices relativos à página atual.
+  Future<void> _reorder(List<ImobProperty> full, int oldIndex, int newIndex) {
+    final offset = _page * _pageSize;
+    final next = [...full];
+    next.insert(offset + newIndex, next.removeAt(offset + oldIndex));
+    return _persistOrder(next);
+  }
+
+  /// Mover uma posição para frente/trás (funciona entre páginas e no grid do desktop).
+  Future<void> _move(List<ImobProperty> full, ImobProperty p, int delta) {
+    final i = full.indexWhere((e) => e.id == p.id);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= full.length) return Future.value();
+    final next = [...full];
+    next.insert(j, next.removeAt(i));
+    return _persistOrder(next);
+  }
+
   void _share(ImobTenant? t, ImobProperty p) {
     if (t == null) return;
     final url = ImobUrls.property(t, p);
@@ -92,25 +110,31 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     final accent = imobAccent(ref);
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
     final async = ref.watch(imobPropertiesProvider);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final bottomPad = wide ? 110.0 : 130.0;
 
     return Scaffold(
-      backgroundColor: kImobBg,
-      appBar: imobAppBar(tenant?.name ?? 'Meus imóveis', actions: [
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: () => ref.invalidate(imobPropertiesProvider),
-          icon: const Icon(Icons.refresh_rounded, color: kImobTextSec),
+      backgroundColor: Colors.transparent,
+      floatingActionButtonLocation: wide ? FloatingActionButtonLocation.endFloat : FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: wide ? 0 : 76),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 26, offset: const Offset(0, 8))],
+          ),
+          child: FloatingActionButton.extended(
+            elevation: 0,
+            backgroundColor: accent,
+            foregroundColor: imobOn(accent),
+            onPressed: () => context.push('/imobgrowth/imoveis/novo'),
+            icon: const Icon(Icons.add_home_rounded),
+            label: Text('Novo imóvel', style: imobText(14, weight: FontWeight.w800, color: imobOn(accent))),
+          ),
         ),
-      ]),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        onPressed: () => context.push('/imobgrowth/imoveis/novo'),
-        icon: const Icon(Icons.add_home_rounded),
-        label: const Text('Novo imóvel'),
       ),
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => Center(child: CircularProgressIndicator(color: accent)),
         error: (e, _) => _ErrorView(message: '$e', onRetry: () => ref.invalidate(imobPropertiesProvider)),
         data: (all) {
           final source = _order ?? all;
@@ -119,61 +143,53 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
             if (_status != 'all' && p.status != _status) return false;
             return true;
           }).toList();
-          final available = all.where((p) => p.status == 'available').length;
+          int count(String s) => all.where((p) => p.status == s).length;
 
-          final header = Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${all.length} imóveis · $available disponíveis', style: imobText(13, color: kImobTextSec)),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (final e in const {'all': 'Todos', 'sale': 'Venda', 'rent': 'Aluguel'}.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(e.value),
-                        selected: _purpose == e.key,
-                        selectedColor: accent.withValues(alpha: 0.3),
-                        onSelected: (_) => setState(() => _purpose = e.key),
-                      ),
-                    ),
-                  const SizedBox(width: 4),
-                  DropdownButton<String>(
-                    value: _status,
-                    dropdownColor: kImobSurfaceAlt,
-                    underline: const SizedBox.shrink(),
-                    style: imobText(13),
-                    items: [
-                      const DropdownMenuItem(value: 'all', child: Text('Todos os status')),
-                      for (final s in kImobStatuses.entries) DropdownMenuItem(value: s.key, child: Text(s.value)),
-                    ],
-                    onChanged: (v) => setState(() => _status = v ?? 'all'),
-                  ),
-                ]),
-              ),
-              if (!_filtered && all.length > 1)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text('Arraste pelo ícone ≡ para definir a ordem no site.',
-                      style: imobText(11.5, color: kImobTextSec)),
-                ),
-            ]),
+          final pages = (list.length / _pageSize).ceil().clamp(1, 9999);
+          final page = _page.clamp(0, pages - 1);
+          final from = page * _pageSize;
+          final pageItems = list.skip(from).take(_pageSize).toList();
+
+          final header = _Header(
+            accent: accent,
+            tenant: tenant,
+            total: all.length,
+            available: count('available'),
+            reserved: count('reserved'),
+            closed: count('sold') + count('rented'),
+            purpose: _purpose,
+            status: _status,
+            showDragHint: !_filtered && all.length > 1,
+            gridMode: wide,
+            onPurpose: (v) => setState(() {
+              _purpose = v;
+              _page = 0;
+            }),
+            onStatus: (v) => setState(() {
+              _status = v;
+              _page = 0;
+            }),
+            onRefresh: () => ref.invalidate(imobPropertiesProvider),
           );
 
           if (all.isEmpty) {
-            return ListView(children: [
-              header,
-              _EmptyView(accent: accent, onCreate: () => context.push('/imobgrowth/imoveis/novo')),
-            ]);
+            return _Centered(
+              maxWidth: wide ? 1400 : 1000,
+              child: ListView(children: [
+                header,
+                _EmptyView(accent: accent, onCreate: () => context.push('/imobgrowth/imoveis/novo')),
+              ]),
+            );
           }
 
-          Widget card(ImobProperty p, int i) => _PropertyCard(
+          Widget card(ImobProperty p, int i, {bool grid = false}) => _PropertyCard(
                 key: ValueKey(p.id),
                 property: p,
                 accent: accent,
-                dragIndex: _filtered ? null : i,
+                grid: grid,
+                dragIndex: (_filtered || grid) ? null : i,
+                onMoveUp: (_filtered || !grid) ? null : () => _move(source, p, -1),
+                onMoveDown: (_filtered || !grid) ? null : () => _move(source, p, 1),
                 onTap: () => context.push('/imobgrowth/imoveis/${p.id}', extra: p),
                 onFeatured: () => _toggleFeatured(p),
                 onDelete: () => _delete(p),
@@ -186,21 +202,75 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
                       },
               );
 
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(imobPropertiesProvider),
-            child: _filtered
-                ? ListView(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    children: [header, for (var i = 0; i < list.length; i++) card(list[i], i)],
-                  )
-                : ReorderableListView.builder(
-                    header: header,
-                    padding: const EdgeInsets.only(bottom: 96),
-                    buildDefaultDragHandles: false,
-                    itemCount: list.length,
-                    onReorderItem: (o, n) => _reorder(list, o, n),
-                    itemBuilder: (_, i) => card(list[i], i),
-                  ),
+          final pager = _Pager(
+            accent: accent,
+            page: page,
+            pages: pages,
+            from: list.isEmpty ? 0 : from + 1,
+            to: from + pageItems.length,
+            total: list.length,
+            onPage: (v) => setState(() => _page = v),
+          );
+
+          final empty = list.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(40),
+                  child: Center(child: Text('Nenhum imóvel com esses filtros.', style: imobText(13, color: kImobTextSec))),
+                )
+              : const SizedBox.shrink();
+
+          // Desktop: grid de 3 colunas
+          if (wide) {
+            return _Centered(
+              maxWidth: 1400,
+              child: RefreshIndicator(
+                color: accent,
+                onRefresh: () async => ref.invalidate(imobPropertiesProvider),
+                child: ListView(
+                  padding: EdgeInsets.only(bottom: bottomPad),
+                  children: [
+                    header,
+                    empty,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: LayoutBuilder(builder: (context, c) {
+                        const gap = 16.0;
+                        final w = (c.maxWidth - gap * 2) / 3 - 0.5;
+                        return Wrap(
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [for (var i = 0; i < pageItems.length; i++) SizedBox(width: w, child: card(pageItems[i], i, grid: true))],
+                        );
+                      }),
+                    ),
+                    pager,
+                  ],
+                ),
+              ),
+            );
+          }
+
+          // Celular: lista com arrastar para reordenar (dentro da página)
+          return _Centered(
+            child: RefreshIndicator(
+              color: accent,
+              onRefresh: () async => ref.invalidate(imobPropertiesProvider),
+              child: _filtered
+                  ? ListView(
+                      padding: EdgeInsets.only(bottom: bottomPad),
+                      children: [header, empty, for (var i = 0; i < pageItems.length; i++) card(pageItems[i], i), pager],
+                    )
+                  : ReorderableListView.builder(
+                      header: header,
+                      footer: pager,
+                      padding: EdgeInsets.only(bottom: bottomPad),
+                      buildDefaultDragHandles: false,
+                      proxyDecorator: (child, _, _) => Material(color: Colors.transparent, child: child),
+                      itemCount: pageItems.length,
+                      onReorderItem: (o, n) => _reorder(source, o, n),
+                      itemBuilder: (_, i) => card(pageItems[i], i),
+                    ),
+            ),
           );
         },
       ),
@@ -208,10 +278,320 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
   }
 }
 
+/// Paginação: anterior, números e próxima.
+class _Pager extends StatelessWidget {
+  final Color accent;
+  final int page, pages, from, to, total;
+  final ValueChanged<int> onPage;
+  const _Pager({required this.accent, required this.page, required this.pages, required this.from, required this.to, required this.total, required this.onPage});
+
+  @override
+  Widget build(BuildContext context) {
+    if (total == 0) return const SizedBox.shrink();
+    // janela de até 5 números ao redor da página atual
+    var start = (page - 2).clamp(0, (pages - 5).clamp(0, pages));
+    final end = (start + 5).clamp(0, pages);
+    Widget btn({required Widget child, required VoidCallback? onTap, bool selected = false}) => GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: selected ? accent : kImobSurface,
+              border: Border.all(color: selected ? accent : kImobBorder),
+              boxShadow: selected ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
+            ),
+            child: child,
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+      child: Column(children: [
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+          btn(
+            onTap: page > 0 ? () => onPage(page - 1) : null,
+            child: Icon(Icons.chevron_left_rounded, color: page > 0 ? Colors.white : Colors.white24),
+          ),
+          for (var i = start; i < end; i++)
+            btn(
+              selected: i == page,
+              onTap: () => onPage(i),
+              child: Text('${i + 1}', style: imobText(14, weight: FontWeight.w800, color: i == page ? imobOn(accent) : kImobTextSec)),
+            ),
+          btn(
+            onTap: page < pages - 1 ? () => onPage(page + 1) : null,
+            child: Icon(Icons.chevron_right_rounded, color: page < pages - 1 ? Colors.white : Colors.white24),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Text('Mostrando $from–$to de $total imóveis', style: imobText(12, color: kImobTextSec)),
+      ]),
+    );
+  }
+}
+
+/// Limita a largura do conteúdo em telas grandes.
+class _Centered extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const _Centered({required this.child, this.maxWidth = 1000});
+
+  @override
+  Widget build(BuildContext context) =>
+      Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child));
+}
+
+class _Header extends StatelessWidget {
+  final Color accent;
+  final ImobTenant? tenant;
+  final int total, available, reserved, closed;
+  final String purpose, status;
+  final bool showDragHint;
+  final bool gridMode;
+  final ValueChanged<String> onPurpose, onStatus;
+  final VoidCallback onRefresh;
+
+  const _Header({
+    required this.accent,
+    required this.tenant,
+    required this.total,
+    required this.available,
+    required this.reserved,
+    required this.closed,
+    required this.purpose,
+    required this.status,
+    required this.showDragHint,
+    required this.gridMode,
+    required this.onPurpose,
+    required this.onStatus,
+    required this.onRefresh,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hour = DateTime.now().hour;
+    final greet = hour < 12 ? 'Bom dia' : (hour < 18 ? 'Boa tarde' : 'Boa noite');
+    final name = (tenant?.ownerName?.trim().isNotEmpty == true ? tenant!.ownerName! : tenant?.name ?? '').split(' ').first;
+
+    final stats = [
+      (label: 'Disponíveis', value: available, icon: Icons.check_circle_rounded, color: const Color(0xFF10B981), key: 'available'),
+      (label: 'Reservados', value: reserved, icon: Icons.bookmark_rounded, color: const Color(0xFFF59E0B), key: 'reserved'),
+      (label: 'Fechados', value: closed, icon: Icons.verified_rounded, color: const Color(0xFFA78BFA), key: 'sold'),
+    ];
+
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name.isEmpty ? greet : '$greet, $name 👋', style: imobText(13, color: kImobTextSec, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text('Seus imóveis', style: imobText(28, weight: FontWeight.w900).copyWith(letterSpacing: -0.8)),
+              ]),
+            ),
+            Material(
+              color: kImobSurface,
+              shape: const CircleBorder(side: BorderSide(color: kImobBorder)),
+              child: IconButton(
+                tooltip: 'Atualizar',
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded, color: kImobTextSec),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          // Cartão hero com o total
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [accent.withValues(alpha: 0.30), accent.withValues(alpha: 0.06), kImobSurface],
+              ),
+              border: Border.all(color: accent.withValues(alpha: 0.35)),
+            ),
+            child: Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: accent,
+                  boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 20)],
+                ),
+                child: Icon(Icons.apartment_rounded, color: imobOn(accent), size: 28),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('$total', style: imobText(34, weight: FontWeight.w900).copyWith(height: 1, letterSpacing: -1)),
+                  const SizedBox(height: 4),
+                  Text('imóveis no seu portfólio', style: imobText(12.5, color: kImobTextSec)),
+                ]),
+              ),
+              if (total > 0)
+                _Ring(value: available / total, color: const Color(0xFF10B981), label: '${(available / total * 100).round()}%'),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            for (var i = 0; i < stats.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(
+                child: _StatTile(
+                  label: stats[i].label,
+                  value: stats[i].value,
+                  icon: stats[i].icon,
+                  color: stats[i].color,
+                  selected: status == stats[i].key,
+                  onTap: () => onStatus(status == stats[i].key ? 'all' : stats[i].key),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 16),
+          // Segmentado: finalidade
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: kImobSurface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: kImobBorder),
+            ),
+            child: Row(children: [
+              for (final e in const {'all': 'Todos', 'sale': 'Venda', 'rent': 'Aluguel'}.entries)
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => onPurpose(e.key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: purpose == e.key ? accent : Colors.transparent,
+                        boxShadow: purpose == e.key ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(e.value,
+                          style: imobText(13.5,
+                              weight: FontWeight.w800, color: purpose == e.key ? imobOn(accent) : kImobTextSec)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final e in {'all': 'Todos os status', ...kImobStatuses}.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () => onStatus(e.key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        color: status == e.key ? accent.withValues(alpha: 0.18) : Colors.transparent,
+                        border: Border.all(color: status == e.key ? accent : kImobBorder),
+                      ),
+                      child: Text(e.value,
+                          style: imobText(12, weight: FontWeight.w700, color: status == e.key ? accent : kImobTextSec)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          if (showDragHint)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Row(children: [
+                const Icon(Icons.swap_vert_rounded, size: 15, color: kImobTextSec),
+                const SizedBox(width: 6),
+                Expanded(child: Text(gridMode ? 'Use o menu ••• › Mover para definir a ordem no site.' : 'Arraste pelo ícone ≡ para definir a ordem no site.', style: imobText(11.5, color: kImobTextSec))),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Ring extends StatelessWidget {
+  final double value;
+  final Color color;
+  final String label;
+  const _Ring({required this.value, required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 58,
+        height: 58,
+        child: Stack(alignment: Alignment.center, children: [
+          SizedBox.expand(
+            child: CircularProgressIndicator(
+              value: value.clamp(0.0, 1.0),
+              strokeWidth: 5,
+              strokeCap: StrokeCap.round,
+              backgroundColor: Colors.white10,
+              color: color,
+            ),
+          ),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(label, style: imobText(12.5, weight: FontWeight.w900)),
+          ]),
+        ]),
+      );
+}
+
+class _StatTile extends StatelessWidget {
+  final String label;
+  final int value;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  const _StatTile({required this.label, required this.value, required this.icon, required this.color, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected ? color.withValues(alpha: 0.16) : kImobSurface,
+            border: Border.all(color: selected ? color : kImobBorder),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(height: 8),
+            Text('$value', style: imobText(22, weight: FontWeight.w900).copyWith(height: 1)),
+            const SizedBox(height: 3),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(11, color: kImobTextSec)),
+          ]),
+        ),
+      );
+}
+
 class _PropertyCard extends StatelessWidget {
   final ImobProperty property;
   final Color accent;
   final int? dragIndex;
+  final bool grid;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
   final VoidCallback onTap;
   final VoidCallback onFeatured;
   final VoidCallback onDelete;
@@ -223,6 +603,9 @@ class _PropertyCard extends StatelessWidget {
     required this.property,
     required this.accent,
     required this.dragIndex,
+    this.grid = false,
+    this.onMoveUp,
+    this.onMoveDown,
     required this.onTap,
     required this.onFeatured,
     required this.onDelete,
@@ -237,100 +620,213 @@ class _PropertyCard extends StatelessWidget {
       'available' => const Color(0xFF10B981),
       'reserved' => const Color(0xFFF59E0B),
       'hidden' => kImobTextSec,
+      'sold' || 'rented' => const Color(0xFFA78BFA),
       _ => const Color(0xFFEF4444),
     };
     final specs = [
-      if (p.areaM2 > 0) '${p.areaM2.toStringAsFixed(0)} m²',
-      if (p.bedrooms > 0) '${p.bedrooms} quartos',
-      if (p.bathrooms > 0) '${p.bathrooms} banh.',
-      if (p.parkingSpots > 0) '${p.parkingSpots} vagas',
-    ].join(' · ');
+      if (p.areaM2 > 0) (Icons.square_foot_rounded, '${p.areaM2.toStringAsFixed(0)} m²'),
+      if (p.bedrooms > 0) (Icons.bed_rounded, '${p.bedrooms}'),
+      if (p.bathrooms > 0) (Icons.bathtub_outlined, '${p.bathrooms}'),
+      if (p.parkingSpots > 0) (Icons.directions_car_rounded, '${p.parkingSpots}'),
+    ];
+    final closed = p.status == 'sold' || p.status == 'rented';
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      margin: grid ? EdgeInsets.zero : const EdgeInsets.fromLTRB(16, 0, 16, 14),
       decoration: BoxDecoration(
         color: kImobSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kImobBorder),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: p.featured ? const Color(0xFFFBBF24).withValues(alpha: 0.55) : kImobBorder),
+        boxShadow: [
+          BoxShadow(
+            color: (p.featured ? const Color(0xFFFBBF24) : Colors.black).withValues(alpha: p.featured ? 0.12 : 0.35),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            width: 112,
-            height: 112,
-            child: p.cover != null
-                ? Image.network(p.cover!, fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const _NoPhoto())
-                : const _NoPhoto(),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(kImobStatuses[p.status] ?? p.status,
-                        style: imobText(10, weight: FontWeight.w800, color: statusColor)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // Foto com gradiente e selos
+          AspectRatio(
+            aspectRatio: 16 / 8.5,
+            child: Stack(fit: StackFit.expand, children: [
+              ColorFiltered(
+                colorFilter: closed
+                    ? const ColorFilter.matrix([0.6, 0.3, 0.1, 0, 0, 0.2, 0.7, 0.1, 0, 0, 0.2, 0.3, 0.5, 0, 0, 0, 0, 0, 1, 0])
+                    : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
+                child: p.cover != null
+                    ? Image.network(p.cover!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const _NoPhoto())
+                    : const _NoPhoto(),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.35, 1],
+                    colors: [Colors.transparent, Color(0xE6121826)],
                   ),
-                  const SizedBox(width: 6),
-                  Text(kImobPurposes[p.purpose] ?? '', style: imobText(11, color: kImobTextSec)),
-                ]),
-                const SizedBox(height: 4),
-                Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: imobText(14, weight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(
-                  p.purpose == 'rent' ? '${imobBrl(p.price)}/mês' : imobBrl(p.price),
-                  style: imobText(14, weight: FontWeight.w800, color: accent),
-                ),
-                if (p.location.isNotEmpty || specs.isNotEmpty)
-                  Text([p.location, specs].where((e) => e.isNotEmpty).join(' — '),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(11.5, color: kImobTextSec)),
-              ]),
-            ),
-          ),
-          Column(children: [
-            IconButton(
-              tooltip: p.featured ? 'Remover destaque' : 'Destacar no site',
-              onPressed: onFeatured,
-              icon: Icon(p.featured ? Icons.star_rounded : Icons.star_outline_rounded,
-                  color: p.featured ? const Color(0xFFFBBF24) : kImobTextSec),
-            ),
-            PopupMenuButton<String>(
-              color: kImobSurfaceAlt,
-              icon: const Icon(Icons.more_vert_rounded, color: kImobTextSec),
-              onSelected: (v) => switch (v) {
-                'edit' => onTap(),
-                'share' => onShare(),
-                'copy' => onCopy?.call(),
-                'delete' => onDelete(),
-                _ => null,
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Editar')),
-                PopupMenuItem(value: 'share', child: Text('Enviar no WhatsApp')),
-                PopupMenuItem(value: 'copy', child: Text('Copiar link')),
-                PopupMenuItem(value: 'delete', child: Text('Excluir')),
-              ],
-            ),
-            if (dragIndex != null)
-              ReorderableDragStartListener(
-                index: dragIndex!,
-                child: const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Icon(Icons.drag_handle_rounded, color: kImobTextSec),
                 ),
               ),
-          ]),
+              Positioned(
+                left: 12,
+                top: 12,
+                child: Row(children: [
+                  _Pill(
+                    color: statusColor,
+                    dot: true,
+                    label: kImobStatuses[p.status] ?? p.status,
+                  ),
+                  const SizedBox(width: 6),
+                  _Pill(color: Colors.white, label: kImobPurposes[p.purpose] ?? '', subtle: true),
+                ]),
+              ),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Row(children: [
+                  _RoundBtn(
+                    tooltip: p.featured ? 'Remover destaque' : 'Destacar no site',
+                    onTap: onFeatured,
+                    child: Icon(p.featured ? Icons.star_rounded : Icons.star_outline_rounded,
+                        size: 20, color: p.featured ? const Color(0xFFFBBF24) : Colors.white),
+                  ),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<String>(
+                    color: kImobSurfaceAlt,
+                    padding: EdgeInsets.zero,
+                    tooltip: 'Mais ações',
+                    onSelected: (v) => switch (v) {
+                      'edit' => onTap(),
+                      'share' => onShare(),
+                      'copy' => onCopy?.call(),
+                      'up' => onMoveUp?.call(),
+                      'down' => onMoveDown?.call(),
+                      'delete' => onDelete(),
+                      _ => null,
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'edit', child: Text('Editar')),
+                      const PopupMenuItem(value: 'share', child: Text('Enviar no WhatsApp')),
+                      const PopupMenuItem(value: 'copy', child: Text('Copiar link')),
+                      if (onMoveUp != null) const PopupMenuItem(value: 'up', child: Text('Mover para antes')),
+                      if (onMoveDown != null) const PopupMenuItem(value: 'down', child: Text('Mover para depois')),
+                      const PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                    ],
+                    child: const _RoundBtn(child: Icon(Icons.more_horiz_rounded, size: 20, color: Colors.white)),
+                  ),
+                ]),
+              ),
+              Positioned(
+                left: 14,
+                bottom: 10,
+                right: 14,
+                child: Text(
+                  p.purpose == 'rent' ? '${imobBrl(p.price)}/mês' : imobBrl(p.price),
+                  style: imobText(24, weight: FontWeight.w900, color: accent).copyWith(
+                    letterSpacing: -0.5,
+                    shadows: const [Shadow(color: Colors.black54, blurRadius: 12)],
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: imobText(15.5, weight: FontWeight.w800)),
+                  if (p.location.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      const Icon(Icons.place_rounded, size: 14, color: kImobTextSec),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(p.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(12, color: kImobTextSec)),
+                      ),
+                    ]),
+                  ],
+                  if (specs.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      for (final s in specs)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: kImobSurfaceAlt,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(s.$1, size: 14, color: accent),
+                            const SizedBox(width: 5),
+                            Text(s.$2, style: imobText(12, weight: FontWeight.w700)),
+                          ]),
+                        ),
+                    ]),
+                  ],
+                ]),
+              ),
+              if (dragIndex != null)
+                ReorderableDragStartListener(
+                  index: dragIndex!,
+                  child: const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Icon(Icons.drag_indicator_rounded, color: kImobTextSec),
+                  ),
+                ),
+            ]),
+          ),
         ]),
       ),
     );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final Color color;
+  final String label;
+  final bool dot;
+  final bool subtle;
+  const _Pill({required this.color, required this.label, this.dot = false, this.subtle = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: subtle ? 0.25 : 0.6)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (dot) ...[
+            Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+          ],
+          Text(label, style: imobText(11, weight: FontWeight.w800, color: subtle ? Colors.white70 : color)),
+        ]),
+      );
+}
+
+class _RoundBtn extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final String? tooltip;
+  const _RoundBtn({required this.child, this.onTap, this.tooltip});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+      child: Center(child: child),
+    );
+    if (onTap == null) return w;
+    return Tooltip(message: tooltip ?? '', child: GestureDetector(onTap: onTap, child: w));
   }
 }
 

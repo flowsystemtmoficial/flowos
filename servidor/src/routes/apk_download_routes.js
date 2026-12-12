@@ -591,10 +591,14 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
     slug === 'autoflow' ||
     slug.startsWith('autoflow') ||
     req.body?.platform === 'autoflow';
+  const isImobGrowth =
+    slug === 'imobgrowth' ||
+    slug.startsWith('imobgrowth') ||
+    req.body?.platform === 'imobgrowth';
   const isCorretorLink =
-    slug === 'corretorlink' ||
+    !isImobGrowth && (slug === 'corretorlink' ||
     slug.startsWith('corretor') ||
-    req.body?.platform === 'corretorlink';
+    req.body?.platform === 'corretorlink');
   const isBioflow =
     slug === 'bioflow' ||
     slug.startsWith('bioflow') ||
@@ -607,7 +611,9 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
     ? 'build-sentinela-apk.yml'
     : isAutoflow
       ? 'build-autoflow-apk.yml'
-      : isCorretorLink
+      : isImobGrowth
+        ? 'build-imobgrowth-apk.yml'
+        : isCorretorLink
         ? 'build-corretorlink-apk.yml'
         : isBioflow
           ? 'build-bioflow-apk.yml'
@@ -615,7 +621,7 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
             ? 'build-triforce-apk.yml'
             : 'build-fitflow-apk.yml';
 
-  const inputs = (isSentinela || isAutoflow || isCorretorLink || isBioflow || isTriforce)
+  const inputs = (isSentinela || isAutoflow || isImobGrowth || isCorretorLink || isBioflow || isTriforce)
     ? {
         slug,
         versionName,
@@ -687,6 +693,8 @@ router.get('/android/builds', requireAuth, requireFlowosAdmin, async (req, res) 
     ? 'build-sentinela-apk.yml'
     : wfParam === 'autoflow'
       ? 'build-autoflow-apk.yml'
+      : wfParam === 'imobgrowth'
+        ? 'build-imobgrowth-apk.yml'
       : wfParam === 'corretorlink'
         ? 'build-corretorlink-apk.yml'
         : wfParam === 'bioflow'

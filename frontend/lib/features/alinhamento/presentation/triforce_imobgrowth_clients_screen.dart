@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
@@ -873,20 +874,75 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     }
   }
 
-  Widget _uploadField(TextEditingController c, String label, bool busy, bool video) => Row(
+  /// Prompt para gerar logo/vídeo numa IA, anexando a imagem de referência do cliente.
+  Future<void> _copyPrompt({required bool video}) async {
+    final name = _appName.text.trim().isNotEmpty ? _appName.text.trim() : (_t?.name ?? 'o cliente');
+    final primary = _color.text.trim().isNotEmpty ? _color.text.trim() : '#0EA5E9';
+    final secondary = _color2.text.trim().isNotEmpty ? _color2.text.trim() : '#0B0C10';
+    final dark = _theme != 'light';
+    final prompt = video
+        ? 'Use a imagem anexada (logo/identidade visual de "$name") como referência principal e crie um vídeo '
+            'curto de abertura para a tela de login do app de um corretor de imóveis.\n\n'
+            '- Formato: horizontal 16:9, 1920x1080, 6 a 8 segundos, loop perfeito (o último quadro se conecta ao primeiro).\n'
+            '- Estilo: elegante, premium, minimalista e cinematográfico, com movimento lento e suave '
+            '(partículas de luz, reflexos, névoa sutil ou câmera em dolly leve).\n'
+            '- Cores: base ${dark ? 'escura' : 'clara'} em $secondary com detalhes e brilhos em $primary; '
+            'mantenha as cores da imagem de referência.\n'
+            '- A logo/símbolo da imagem pode surgir de forma discreta, sem distorcer.\n'
+            '- Sem texto, sem legendas, sem pessoas, sem áudio.\n'
+            '- Deixe a área central/direita com pouco contraste, pois o formulário de login aparece sobre o vídeo.\n'
+            '- Entrega em MP4 (H.264), leve (idealmente abaixo de 8 MB).'
+        : 'Use a imagem anexada como referência e recrie a logo de "$name" para um app de corretor de imóveis.\n\n'
+            '- Mantenha fielmente o símbolo, o nome e a identidade da imagem de referência, '
+            'apenas limpando, nivelando e melhorando a qualidade.\n'
+            '- Fundo transparente (PNG), sem sombras no fundo, sem mockup.\n'
+            '- Formato quadrado ou levemente horizontal, 1024x1024 px, com margem interna de cerca de 8%.\n'
+            '- Cores principais: $primary e $secondary; funcione bem em fundo ${dark ? 'escuro' : 'claro'}.\n'
+            '- Traço nítido e vetorial, boa legibilidade mesmo em tamanho pequeno (ícone de 32 px).\n'
+            '- Sem texto extra além do nome da marca.';
+    await Clipboard.setData(ClipboardData(text: prompt));
+    if (mounted) _snack(context, video ? 'Prompt do vídeo copiado!' : 'Prompt da logo copiado!');
+  }
+
+  Widget _uploadField(TextEditingController c, String label, bool busy, bool video) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _Field(c, label, hint: 'https://...')),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: OutlinedButton.icon(
-              onPressed: busy ? null : () => _upload(video: video),
-              icon: busy
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(video ? Icons.video_file_rounded : Icons.image_rounded, size: 16),
-              label: const Text('Enviar'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _Field(c, label, hint: 'https://...')),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : () => _upload(video: video),
+                  icon: busy
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(video ? Icons.video_file_rounded : Icons.image_rounded, size: 16),
+                  label: const Text('Enviar'),
+                ),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => _copyPrompt(video: video),
+              icon: const Icon(Icons.copy_rounded, size: 14),
+              label: Text(video ? 'Copiar prompt do vídeo' : 'Copiar prompt da logo'),
             ),
+          ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: c,
+            builder: (_, v, __) {
+              final url = v.text.trim();
+              if (!url.startsWith('http')) return const SizedBox(height: 10);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _MediaPreview(url: url, video: video),
+              );
+            },
           ),
         ],
       );
@@ -1207,4 +1263,117 @@ class _LinkRow extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// Pré-visualização do que foi enviado (logo ou vídeo da tela de login).
+class _MediaPreview extends StatefulWidget {
+  const _MediaPreview({required this.url, required this.video});
+  final String url;
+  final bool video;
+
+  @override
+  State<_MediaPreview> createState() => _MediaPreviewState();
+}
+
+class _MediaPreviewState extends State<_MediaPreview> {
+  VideoPlayerController? _ctrl;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.video) _initVideo();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MediaPreview old) {
+    super.didUpdateWidget(old);
+    if (widget.video && old.url != widget.url) {
+      _ctrl?.dispose();
+      _ctrl = null;
+      _failed = false;
+      _initVideo();
+    }
+  }
+
+  Future<void> _initVideo() async {
+    final c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _ctrl = c;
+    try {
+      await c.initialize();
+      await c.setLooping(true);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  Widget _box(Widget child, {double? height}) => Container(
+        height: height,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: Colors.black26,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: kAlnBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+
+  Widget _error() => Center(
+        child: Text('Não foi possível carregar a pré-visualização',
+            style: alnText(12, color: kAlnTextSec)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.video) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 240, maxHeight: 140),
+          child: _box(
+            Image.network(
+              widget.url,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => _error(),
+              loadingBuilder: (_, child, p) =>
+                  p == null ? child : const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+            height: 140,
+          ),
+        ),
+      );
+    }
+    final c = _ctrl;
+    if (_failed) return _box(_error(), height: 80);
+    if (c == null || !c.value.isInitialized) {
+      return _box(const Center(child: CircularProgressIndicator(strokeWidth: 2)), height: 80);
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: _box(
+          Stack(alignment: Alignment.center, children: [
+            AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: c,
+              builder: (_, v, __) => IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                onPressed: () => v.isPlaying ? c.pause() : c.play(),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }

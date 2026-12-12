@@ -911,7 +911,12 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
     name: 'alinhamento_operacao_imobgrowth_versoes',
-    builder: (context, state) => const TriforceCorretorLinkVersionsScreen(),
+    builder: (context, state) => const TriforceCorretorLinkVersionsScreen(
+      slug: 'imobgrowth',
+      title: 'ImobGrowth',
+      pwaUrl: 'https://imobgrowth.fgaos.com.br',
+      flavorMatch: 'imob',
+    ),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',

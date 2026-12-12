@@ -26,7 +26,11 @@ public sealed class ProcessJobRunner
         public System.Text.StringBuilder Buffer { get; } = new();
         public readonly object Lock = new();
         public bool LogWriteFailed;
+        public int RestartCount;
     }
+
+    // Cada hot restart no Chrome prende um contexto WebGL (limite ~16 por aba).
+    private const int RestartWarnThreshold = 8;
 
     private readonly AppPaths _paths;
     private readonly HistoryStore _history;
@@ -225,6 +229,12 @@ public sealed class ProcessJobRunner
         if (await state.Context.SendStdinAsync(text).ConfigureAwait(false))
         {
             Emit(jobId, $"[dashboard] {(text == "R" ? "Restart" : "Reload")} solicitado. Aguarde o Flutter concluir.\n");
+            if (text == "R")
+            {
+                var count = Interlocked.Increment(ref state.RestartCount);
+                if (count >= RestartWarnThreshold && count % 4 == 0)
+                    Emit(jobId, $"[dashboard] ⚠ {count} restarts nesta aba. O Chrome limita contextos WebGL e a tela pode começar a piscar/ficar preta. Use Reload (r) ou clique em \"Reabrir aba\" (fechando a anterior).\n");
+            }
             return;
         }
         Emit(jobId, "[dashboard] Não foi possível enviar o comando ao Flutter. Pare a execução e rode novamente.\n");

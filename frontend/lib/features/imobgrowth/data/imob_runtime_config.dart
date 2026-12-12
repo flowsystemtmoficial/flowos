@@ -80,9 +80,8 @@ class ImobRuntimeBootstrap {
       loginVideoUrl: _video,
       themeMode: _theme == 'light' ? 'light' : 'dark',
     );
-    // O dashboard já resolve tudo pelo backend; só busca de novo se faltou a marca.
-    if (_appName.isNotEmpty && _primary.isNotEmpty) return fromDefines;
-
+    // Sempre consulta a marca atual no backend (logo/vídeo/cores podem ter mudado
+    // depois que o dashboard gerou os defines); se falhar, usa os defines.
     final base = _server.trim().isNotEmpty ? _server.trim().replaceAll(RegExp(r'/$'), '') : 'https://api.fgaos.com.br';
     try {
       final res = await http
@@ -90,7 +89,17 @@ class ImobRuntimeBootstrap {
           .timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final cfg = ImobRuntimeConfig.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
-        if (cfg.orgSlug.isNotEmpty) return cfg;
+        if (cfg.orgSlug.isNotEmpty) {
+          return ImobRuntimeConfig(
+            orgSlug: cfg.orgSlug,
+            appName: cfg.appName,
+            primaryColorHex: cfg.primaryColorHex,
+            secondaryColorHex: cfg.secondaryColorHex,
+            logoUrl: cfg.logoUrl.isNotEmpty ? cfg.logoUrl : fromDefines.logoUrl,
+            loginVideoUrl: cfg.loginVideoUrl.isNotEmpty ? cfg.loginVideoUrl : fromDefines.loginVideoUrl,
+            themeMode: cfg.themeMode,
+          );
+        }
       }
     } catch (_) {}
     return fromDefines;

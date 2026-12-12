@@ -12,7 +12,19 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
 class TriforceCorretorLinkVersionsScreen extends ConsumerStatefulWidget {
-  const TriforceCorretorLinkVersionsScreen({super.key});
+  const TriforceCorretorLinkVersionsScreen({
+    super.key,
+    this.slug = 'corretorlink',
+    this.title = 'CorretorLink',
+    this.pwaUrl = 'https://corretorlink.fgaos.com.br',
+    this.flavorMatch = 'corretor',
+  });
+
+  /// Slug OTA / workflow do app (corretorlink ou imobgrowth).
+  final String slug;
+  final String title;
+  final String pwaUrl;
+  final String flavorMatch;
 
   @override
   ConsumerState<TriforceCorretorLinkVersionsScreen> createState() =>
@@ -72,7 +84,7 @@ class _TriforceCorretorLinkVersionsScreenState
             .getAndroidOtaReleases(token: token)
             .catchError((_) => <Map<String, dynamic>>[]),
         authService
-            .getAndroidBuildRuns(token: token, workflow: 'corretorlink')
+            .getAndroidBuildRuns(token: token, workflow: widget.slug)
             .catchError((_) => <Map<String, dynamic>>[]),
       ]);
 
@@ -80,7 +92,7 @@ class _TriforceCorretorLinkVersionsScreenState
       final buildRuns = results[1];
       final filtered = allReleases.where((r) {
         final slug = (r['slug']?.toString() ?? '').toLowerCase();
-        return slug.contains('corretor');
+        return slug.contains(widget.flavorMatch);
       }).toList();
 
       final installs = <String, int>{};
@@ -94,7 +106,7 @@ class _TriforceCorretorLinkVersionsScreenState
               final flavor = (item['appFlavor'] ?? item['app_flavor'] ?? '')
                   .toString()
                   .toLowerCase();
-              if (!flavor.contains('corretor')) continue;
+              if (!flavor.contains(widget.flavorMatch)) continue;
               final plat =
                   (item['platform'] ?? 'unknown').toString().toLowerCase();
               installs[plat] = (installs[plat] ?? 0) + 1;
@@ -147,7 +159,7 @@ class _TriforceCorretorLinkVersionsScreenState
   }
 
   Future<void> _toggleForce(Map<String, dynamic> rel) async {
-    final slug = rel['slug']?.toString() ?? 'corretorlink';
+    final slug = rel['slug']?.toString() ?? widget.slug;
     final currentForce = rel['force'] == true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -236,7 +248,7 @@ class _TriforceCorretorLinkVersionsScreenState
               const Icon(Icons.cloud_upload_rounded, color: _emerald, size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: Text('Gerar APK CorretorLink (OTA)',
+                child: Text('Gerar APK ${widget.title} (OTA)',
                     style: alnText(16, weight: FontWeight.w800)),
               ),
             ],
@@ -248,7 +260,7 @@ class _TriforceCorretorLinkVersionsScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Dispara o workflow GitHub Actions (flavor corretorlink · main_corretorlink.dart) e publica automaticamente em https://api.fgaos.com.br/downloads/android/corretorlink/app.apk.',
+                  'Dispara o workflow GitHub Actions (flavor ${widget.slug} · main_${widget.slug}.dart) e publica automaticamente em https://api.fgaos.com.br/downloads/android/${widget.slug}/app.apk.',
                   style: alnText(12, color: kAlnTextSec),
                 ),
                 const SizedBox(height: 14),
@@ -336,8 +348,8 @@ class _TriforceCorretorLinkVersionsScreenState
                             .read(authServiceProvider)
                             .triggerPlatformApkBuild(
                               token: token,
-                              platform: 'corretorlink',
-                              slug: 'corretorlink',
+                              platform: widget.slug,
+                              slug: widget.slug,
                               versionName: vName,
                               versionCode: vCode,
                               force: force,
@@ -349,7 +361,7 @@ class _TriforceCorretorLinkVersionsScreenState
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Build na nuvem disparado para CorretorLink (v$vName · code ${res['versionCode']})!',
+                              'Build na nuvem disparado para ${widget.title} (v$vName · code ${res['versionCode']})!',
                               style: alnText(12.5,
                                   weight: FontWeight.w700, color: Colors.black),
                             ),
@@ -546,12 +558,14 @@ class _TriforceCorretorLinkVersionsScreenState
 
   @override
   Widget build(BuildContext context) {
-    const apkDirect =
-        'https://api.fgaos.com.br/downloads/android/corretorlink/app.apk';
-    const pwaUrl = 'https://corretorlink.fgaos.com.br';
+    final apkDirect =
+        'https://api.fgaos.com.br/downloads/android/${widget.slug}/app.apk';
+    final pwaUrl = widget.pwaUrl;
 
     return AlnScaffold(
-      navIndex: AlnBottomNav.plataformas,
+      navIndex: widget.slug == 'imobgrowth'
+          ? AlnBottomNav.infraIa
+          : AlnBottomNav.plataformas,
       mostrarAssistente: false,
       body: Column(
         children: [
@@ -585,7 +599,7 @@ class _TriforceCorretorLinkVersionsScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('CorretorLink · Versões & Distribuição',
+                          Text('${widget.title} · Versões & Distribuição',
                               overflow: TextOverflow.ellipsis,
                               style: alnText(16, weight: FontWeight.w800)),
                           Text(
@@ -681,7 +695,7 @@ class _TriforceCorretorLinkVersionsScreenState
                             const SizedBox(height: 10),
                             if (_installByPlatform.isEmpty)
                               Text(
-                                  'Nenhuma instalação registrada para CorretorLink.',
+                                  'Nenhuma instalação registrada para ${widget.title}.',
                                   style: alnText(12, color: kAlnTextSec))
                             else
                               Wrap(
@@ -725,7 +739,7 @@ class _TriforceCorretorLinkVersionsScreenState
                             const SizedBox(height: 10),
                             if (_otaReleases.isEmpty)
                               Text(
-                                  'Nenhum release OTA encontrado para CorretorLink.',
+                                  'Nenhum release OTA encontrado para ${widget.title}.',
                                   style: alnText(12, color: kAlnTextSec))
                             else
                               for (final rel in _otaReleases)
@@ -832,7 +846,7 @@ class _TriforceCorretorLinkVersionsScreenState
                                         tooltip: 'Remover OTA',
                                         onPressed: () => _deleteOta(
                                             rel['slug']?.toString() ??
-                                                'corretorlink'),
+                                                widget.slug),
                                         icon: const Icon(
                                             Icons.delete_outline_rounded,
                                             color: Colors.redAccent,

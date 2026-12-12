@@ -23,106 +23,174 @@ class ImobSiteScreen extends ConsumerWidget {
     final props = ref.watch(imobPropertiesProvider).valueOrNull ?? const <ImobProperty>[];
 
     return Scaffold(
-      backgroundColor: kImobBg,
-      appBar: imobAppBar('Meu site'),
+      backgroundColor: Colors.transparent,
       body: tenantAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => Center(child: CircularProgressIndicator(color: accent)),
         error: (e, _) => Center(child: Text('$e', style: imobText(13, color: Colors.redAccent))),
         data: (t) {
           final url = ImobUrls.site(t);
           final published = props.where((p) => p.status != 'hidden').toList();
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [accent.withValues(alpha: 0.35), kImobSurface]),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: kImobBorder),
+          return ImobCentered(
+            maxWidth: 680,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 130),
+              children: [
+                const ImobHeader(eyebrow: 'Seu catálogo digital', title: 'Meu site'),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [accent.withValues(alpha: 0.38), accent.withValues(alpha: 0.06), kImobSurface],
                     ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Seu catálogo digital', style: imobText(13, color: kImobTextSec)),
-                      const SizedBox(height: 4),
-                      SelectableText(url.replaceFirst('https://', ''),
-                          style: imobText(18, weight: FontWeight.w800)),
-                      const SizedBox(height: 6),
-                      Text('${published.length} imóveis publicados', style: imobText(12.5, color: kImobTextSec)),
-                      const SizedBox(height: 14),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
-                          onPressed: () => _whats('Confira meus imóveis disponíveis: $url'),
-                          icon: const Icon(Icons.chat_rounded, size: 18),
-                          label: const Text('Enviar no WhatsApp'),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: accent.withValues(alpha: 0.4)),
+                    boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.15), blurRadius: 30, offset: const Offset(0, 10))],
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.5)),
                         ),
-                        OutlinedButton.icon(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Container(width: 7, height: 7, decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle)),
+                          const SizedBox(width: 6),
+                          Text('No ar', style: imobText(11.5, weight: FontWeight.w800, color: const Color(0xFF34D399))),
+                        ]),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('${published.length} imóveis publicados', style: imobText(12, color: kImobTextSec)),
+                    ]),
+                    const SizedBox(height: 14),
+                    SelectableText(url.replaceFirst('https://', ''),
+                        style: imobText(20, weight: FontWeight.w900).copyWith(letterSpacing: -0.4)),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF22C55E),
+                          foregroundColor: const Color(0xFF052E16),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () => _whats('Confira meus imóveis disponíveis: $url'),
+                        icon: const Icon(Icons.chat_rounded, size: 18),
+                        label: Text('Enviar no WhatsApp',
+                            style: imobText(14, weight: FontWeight.w800, color: const Color(0xFF052E16))),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: kImobBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: url));
                             imobSnack(context, 'Link copiado.');
                           },
-                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          icon: const Icon(Icons.copy_rounded, size: 17),
                           label: const Text('Copiar link'),
                         ),
-                        OutlinedButton.icon(
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: kImobBorder),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
                           onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
                           label: const Text('Abrir site'),
                         ),
-                      ]),
-                    ]),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                      child: QrImageView(data: url, size: 180),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Center(
-                    child: Text('Use o QR code em placas, cartões e no stories.',
-                        style: imobText(12, color: kImobTextSec)),
-                  ),
-                  const SizedBox(height: 20),
-                  Text('Link de cada imóvel', style: imobText(14, weight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  if (published.isEmpty)
-                    Text('Nenhum imóvel publicado ainda.', style: imobText(13, color: kImobTextSec)),
-                  for (final p in published)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: kImobSurface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: kImobBorder),
                       ),
-                      child: ListTile(
-                        title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(13.5)),
-                        subtitle: Text(imobBrl(p.price), style: imobText(12, color: accent)),
-                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(
-                            tooltip: 'Copiar link',
-                            icon: const Icon(Icons.copy_rounded, size: 18, color: kImobTextSec),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: ImobUrls.property(t, p)));
-                              imobSnack(context, 'Link copiado.');
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Enviar no WhatsApp',
-                            icon: const Icon(Icons.chat_rounded, size: 18, color: Color(0xFF16A34A)),
-                            onPressed: () => _whats('${p.title} — ${imobBrl(p.price)}\n${ImobUrls.property(t, p)}'),
-                          ),
+                    ]),
+                  ]),
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 30)],
+                    ),
+                    child: QrImageView(data: url, size: 180),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Center(
+                  child: Text('Use o QR code em placas, cartões e no stories.', style: imobText(12, color: kImobTextSec)),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 26, 20, 10),
+                  child: Text('Link de cada imóvel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+                ),
+                if (published.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text('Nenhum imóvel publicado ainda.', style: imobText(13, color: kImobTextSec)),
+                  ),
+                for (final p in published)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: kImobSurface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: kImobBorder),
+                    ),
+                    child: Row(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 54,
+                          height: 54,
+                          child: p.cover != null
+                              ? Image.network(p.cover!, fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const ColoredBox(color: kImobSurfaceAlt))
+                              : const ColoredBox(color: kImobSurfaceAlt, child: Icon(Icons.photo_outlined, color: kImobTextSec)),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(13.5, weight: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Text(imobBrl(p.price), style: imobText(13, weight: FontWeight.w800, color: accent)),
                         ]),
                       ),
-                    ),
-                ],
-              ),
+                      IconButton(
+                        tooltip: 'Copiar link',
+                        icon: const Icon(Icons.copy_rounded, size: 18, color: kImobTextSec),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: ImobUrls.property(t, p)));
+                          imobSnack(context, 'Link copiado.');
+                        },
+                      ),
+                      IconButton(
+                        tooltip: 'Enviar no WhatsApp',
+                        icon: const Icon(Icons.chat_rounded, size: 18, color: Color(0xFF22C55E)),
+                        onPressed: () => _whats('${p.title} — ${imobBrl(p.price)}\n${ImobUrls.property(t, p)}'),
+                      ),
+                    ]),
+                  ),
+              ],
             ),
           );
         },

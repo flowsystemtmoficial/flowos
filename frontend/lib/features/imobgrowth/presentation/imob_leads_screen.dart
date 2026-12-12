@@ -64,16 +64,9 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
     final accent = imobAccent(ref);
 
     return Scaffold(
-      backgroundColor: kImobBg,
-      appBar: imobAppBar('Leads', actions: [
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: () => ref.invalidate(imobLeadsProvider),
-          icon: const Icon(Icons.refresh_rounded, color: kImobTextSec),
-        ),
-      ]),
+      backgroundColor: Colors.transparent,
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => Center(child: CircularProgressIndicator(color: accent)),
         error: (e, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -93,58 +86,90 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
             return l.status == _filter;
           }).toList();
 
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(imobLeadsProvider),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-              children: [
-                Row(children: [
-                  _Stat(label: 'Leads no mês', value: '$leadsMonth', color: accent),
-                  const SizedBox(width: 8),
-                  _Stat(label: 'Aguardando', value: '$novos', color: const Color(0xFF38BDF8)),
-                  const SizedBox(width: 8),
-                  _Stat(label: 'Cliques no WhatsApp', value: '$clicksMonth', color: const Color(0xFF16A34A)),
-                ]),
-                const SizedBox(height: 14),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    for (final f in [
-                      ('abertos', 'Abertos'),
-                      ...kImobLeadStatuses.entries.map((e) => (e.key, e.value)),
-                      ('todos', 'Todos'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(f.$2),
-                          selected: _filter == f.$1,
-                          onSelected: (_) => setState(() => _filter = f.$1),
-                        ),
-                      ),
-                  ]),
-                ),
-                const SizedBox(height: 12),
-                if (visible.isEmpty)
+          return ImobCentered(
+            child: RefreshIndicator(
+              color: accent,
+              onRefresh: () async => ref.invalidate(imobLeadsProvider),
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 130),
+                children: [
+                  ImobHeader(
+                    eyebrow: novos > 0 ? '$novos aguardando resposta 🔥' : 'Tudo respondido ✅',
+                    title: 'Leads',
+                    trailing: ImobHeaderButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: 'Atualizar',
+                      onPressed: () => ref.invalidate(imobLeadsProvider),
+                    ),
+                  ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
-                    child: Column(children: [
-                      Icon(Icons.inbox_rounded, size: 44, color: accent.withValues(alpha: 0.6)),
-                      const SizedBox(height: 10),
-                      Text(
-                        leads.isEmpty
-                            ? 'Nenhum lead ainda. Compartilhe o link do seu site e dos imóveis: '
-                                'quem preencher "Tenho interesse" aparece aqui.'
-                            : 'Nenhum lead neste filtro.',
-                        textAlign: TextAlign.center,
-                        style: imobText(13, color: kImobTextSec),
-                      ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(children: [
+                      _Stat(label: 'Leads no mês', value: '$leadsMonth', color: accent, icon: Icons.groups_rounded),
+                      const SizedBox(width: 10),
+                      _Stat(label: 'Aguardando', value: '$novos', color: const Color(0xFF38BDF8), icon: Icons.hourglass_top_rounded),
+                      const SizedBox(width: 10),
+                      _Stat(label: 'Cliques WhatsApp', value: '$clicksMonth', color: const Color(0xFF22C55E), icon: Icons.touch_app_rounded),
                     ]),
-                  )
-                else
-                  for (final l in visible)
-                    _LeadCard(lead: l, onReply: () => _reply(l), onStatus: (s) => _setStatus(l, s)),
-              ],
+                  ),
+                  const SizedBox(height: 16),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(children: [
+                      for (final f in [
+                        ('abertos', 'Abertos'),
+                        ...kImobLeadStatuses.entries.map((e) => (e.key, e.value)),
+                        ('todos', 'Todos'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _filter = f.$1),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                color: _filter == f.$1 ? accent : Colors.transparent,
+                                border: Border.all(color: _filter == f.$1 ? accent : kImobBorder),
+                                boxShadow: _filter == f.$1 ? [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)] : null,
+                              ),
+                              child: Text(f.$2,
+                                  style: imobText(12.5,
+                                      weight: FontWeight.w800, color: _filter == f.$1 ? imobOn(accent) : kImobTextSec)),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                  const SizedBox(height: 14),
+                  if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
+                      child: Column(children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: 0.14)),
+                          child: Icon(Icons.inbox_rounded, size: 34, color: accent),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          leads.isEmpty
+                              ? 'Nenhum lead ainda. Compartilhe o link do seu site e dos imóveis: '
+                                  'quem preencher "Tenho interesse" aparece aqui.'
+                              : 'Nenhum lead neste filtro.',
+                          textAlign: TextAlign.center,
+                          style: imobText(13, color: kImobTextSec),
+                        ),
+                      ]),
+                    )
+                  else
+                    for (final l in visible)
+                      _LeadCard(lead: l, accent: accent, onReply: () => _reply(l), onStatus: (s) => _setStatus(l, s)),
+                ],
+              ),
             ),
           );
         },
@@ -157,20 +182,28 @@ class _Stat extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
-  const _Stat({required this.label, required this.value, required this.color});
+  final IconData icon;
+  const _Stat({required this.label, required this.value, required this.color, required this.icon});
 
   @override
   Widget build(BuildContext context) => Expanded(
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
           decoration: BoxDecoration(
-            color: kImobSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: kImobBorder),
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [color.withValues(alpha: 0.16), kImobSurface],
+            ),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: imobText(22, weight: FontWeight.w900, color: color)),
-            Text(label, style: imobText(11, color: kImobTextSec)),
+            Icon(icon, size: 18, color: color),
+            const SizedBox(height: 8),
+            Text(value, style: imobText(24, weight: FontWeight.w900).copyWith(height: 1)),
+            const SizedBox(height: 3),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(11, color: kImobTextSec)),
           ]),
         ),
       );
@@ -178,57 +211,99 @@ class _Stat extends StatelessWidget {
 
 class _LeadCard extends StatelessWidget {
   final ImobLead lead;
+  final Color accent;
   final VoidCallback onReply;
   final ValueChanged<String> onStatus;
-  const _LeadCard({required this.lead, required this.onReply, required this.onStatus});
+  const _LeadCard({required this.lead, required this.accent, required this.onReply, required this.onStatus});
 
   @override
   Widget build(BuildContext context) {
     final color = _kStatusColors[lead.status] ?? kImobTextSec;
+    final name = lead.name ?? 'Sem nome';
+    final isNew = lead.status == 'novo';
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: kImobSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: lead.status == 'novo' ? color.withValues(alpha: 0.6) : kImobBorder),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isNew ? color.withValues(alpha: 0.7) : kImobBorder),
+        boxShadow: [
+          BoxShadow(
+            color: (isNew ? color : Colors.black).withValues(alpha: isNew ? 0.14 : 0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(lead.name ?? 'Sem nome', style: imobText(15, weight: FontWeight.w800))),
-          Text(_ago(lead.createdAt), style: imobText(11.5, color: kImobTextSec)),
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: [color, color.withValues(alpha: 0.4)]),
+            ),
+            child: Text(name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
+                style: imobText(18, weight: FontWeight.w900, color: imobOn(color))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: imobText(15.5, weight: FontWeight.w800)),
+              Text(_ago(lead.createdAt), style: imobText(11.5, color: kImobTextSec)),
+            ]),
+          ),
+          if (isNew)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+              child: Text('NOVO', style: imobText(10, weight: FontWeight.w900, color: imobOn(color))),
+            ),
         ]),
         if (lead.propertyTitle != null) ...[
-          const SizedBox(height: 4),
-          Row(children: [
-            const Icon(Icons.home_work_outlined, size: 14, color: kImobTextSec),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(lead.propertyTitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: imobText(12.5, color: kImobTextSec)),
-            ),
-          ]),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(color: kImobSurfaceAlt, borderRadius: BorderRadius.circular(10)),
+            child: Row(children: [
+              Icon(Icons.home_work_rounded, size: 15, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(lead.propertyTitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: imobText(12.5, weight: FontWeight.w600)),
+              ),
+            ]),
+          ),
         ],
         if ((lead.message ?? '').isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(lead.message!, style: imobText(13, color: Colors.white70)),
+          const SizedBox(height: 10),
+          Text('“${lead.message!}”', style: imobText(13, color: Colors.white70).copyWith(fontStyle: FontStyle.italic)),
         ],
-        const SizedBox(height: 4),
-        Text([lead.phone, lead.email].whereType<String>().join(' · '), style: imobText(12, color: kImobTextSec)),
-        const SizedBox(height: 10),
+        if ([lead.phone, lead.email].whereType<String>().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text([lead.phone, lead.email].whereType<String>().join(' · '), style: imobText(12, color: kImobTextSec)),
+        ],
+        const SizedBox(height: 12),
         Row(children: [
           PopupMenuButton<String>(
+            color: kImobSurfaceAlt,
             onSelected: onStatus,
             itemBuilder: (_) => [
               for (final e in kImobLeadStatuses.entries) PopupMenuItem(value: e.key, child: Text(e.value)),
             ],
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: color.withValues(alpha: 0.4)),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                const SizedBox(width: 7),
                 Text(kImobLeadStatuses[lead.status] ?? lead.status,
                     style: imobText(12, weight: FontWeight.w800, color: color)),
                 Icon(Icons.arrow_drop_down_rounded, color: color, size: 18),
@@ -238,10 +313,14 @@ class _LeadCard extends StatelessWidget {
           const Spacer(),
           if ((lead.phone ?? '').isNotEmpty)
             FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF22C55E),
+                foregroundColor: const Color(0xFF052E16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
               onPressed: onReply,
               icon: const Icon(Icons.chat_rounded, size: 16),
-              label: const Text('Responder'),
+              label: Text('Responder', style: imobText(13, weight: FontWeight.w800, color: const Color(0xFF052E16))),
             ),
         ]),
       ]),

@@ -118,39 +118,90 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
     final async = ref.watch(imobMyTenantProvider);
     final isActing = ref.watch(imobActingTenantSlugProvider) != null;
     return Scaffold(
-      backgroundColor: kImobBg,
-      appBar: imobAppBar('Perfil'),
+      backgroundColor: Colors.transparent,
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => Center(child: CircularProgressIndicator(color: _color)),
         error: (e, _) => Center(child: Text('$e', style: imobText(13, color: Colors.redAccent))),
         data: (t) {
           _fill(t);
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                children: [
-                  Center(
-                    child: GestureDetector(
-                      onTap: _uploading ? null : _pickLogo,
-                      child: CircleAvatar(
-                        radius: 46,
-                        backgroundColor: _color.withValues(alpha: 0.25),
-                        backgroundImage: _logoUrl != null && _logoUrl!.isNotEmpty ? NetworkImage(_logoUrl!) : null,
-                        child: _uploading
-                            ? const CircularProgressIndicator()
-                            : (_logoUrl == null || _logoUrl!.isEmpty)
-                                ? Icon(Icons.add_a_photo_rounded, color: _color)
-                                : null,
-                      ),
+          final hasLogo = _logoUrl != null && _logoUrl!.isNotEmpty;
+          Widget section(String title, List<Widget> children) => Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+                decoration: BoxDecoration(
+                  color: kImobSurface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: kImobBorder),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: imobText(14, weight: FontWeight.w800)),
+                  const SizedBox(height: 12),
+                  ...children,
+                ]),
+              );
+          return ImobCentered(
+            maxWidth: 680,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 130),
+              children: [
+                const ImobHeader(eyebrow: 'Marca e dados do site', title: 'Perfil'),
+                // Hero com logo
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [_color.withValues(alpha: 0.32), kImobSurface],
                     ),
+                    border: Border.all(color: _color.withValues(alpha: 0.4)),
                   ),
-                  const SizedBox(height: 6),
-                  Center(child: Text('Toque para trocar a logo', style: imobText(12, color: kImobTextSec))),
-                  const SizedBox(height: 18),
+                  child: Column(children: [
+                    GestureDetector(
+                      onTap: _uploading ? null : _pickLogo,
+                      child: Stack(clipBehavior: Clip.none, children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(colors: [_color, _color.withValues(alpha: 0.2)]),
+                            boxShadow: [BoxShadow(color: _color.withValues(alpha: 0.5), blurRadius: 28)],
+                          ),
+                          child: CircleAvatar(
+                            radius: 48,
+                            backgroundColor: kImobSurfaceAlt,
+                            backgroundImage: hasLogo ? NetworkImage(_logoUrl!) : null,
+                            child: _uploading
+                                ? CircularProgressIndicator(color: _color)
+                                : (hasLogo ? null : Icon(Icons.add_a_photo_rounded, color: _color, size: 28)),
+                          ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(color: _color, shape: BoxShape.circle, border: Border.all(color: kImobSurface, width: 3)),
+                            child: Icon(Icons.edit_rounded, size: 14, color: imobOn(_color)),
+                          ),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(_name.text.isEmpty ? 'Seu nome' : _name.text,
+                        textAlign: TextAlign.center, style: imobText(20, weight: FontWeight.w900)),
+                    const SizedBox(height: 2),
+                    Text('Toque na logo para trocar', style: imobText(12, color: kImobTextSec)),
+                  ]),
+                ),
+                section('Identidade', [
                   _field(_name, 'Nome exibido no site *'),
                   _field(_owner, 'Nome do corretor'),
+                  _field(_about, 'Sobre você (aparece no site)', maxLines: 4),
+                ]),
+                section('Contato e registro', [
                   _field(_whats, 'WhatsApp (contato do site)', hint: '(85) 99999-9999', type: TextInputType.phone),
                   Row(children: [
                     Expanded(flex: 3, child: _field(_creci, 'CRECI')),
@@ -158,48 +209,62 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                     Expanded(child: _field(_creciUf, 'UF')),
                   ]),
                   _field(_city, 'Cidade'),
-                  _field(_about, 'Sobre você (aparece no site)', maxLines: 4),
-                  const SizedBox(height: 4),
-                  Text('Cor da marca', style: imobText(13, color: kImobTextSec)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final c in _kPalette)
-                      GestureDetector(
-                        onTap: () => setState(() => _color = c),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: c.toARGB32() == _color.toARGB32() ? Colors.white : Colors.transparent,
-                              width: 3,
+                ]),
+                section('Cor da marca', [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Wrap(spacing: 12, runSpacing: 12, children: [
+                      for (final c in _kPalette)
+                        GestureDetector(
+                          onTap: () => setState(() => _color = c),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: c,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: c.toARGB32() == _color.toARGB32() ? Colors.white : Colors.transparent,
+                                width: 3,
+                              ),
+                              boxShadow: c.toARGB32() == _color.toARGB32()
+                                  ? [BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 14)]
+                                  : null,
                             ),
+                            child: c.toARGB32() == _color.toARGB32()
+                                ? Icon(Icons.check_rounded, size: 18, color: imobOn(c))
+                                : null,
                           ),
                         ),
-                      ),
-                  ]),
-                  const SizedBox(height: 22),
-                  FilledButton.icon(
+                    ]),
+                  ),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: _color,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      foregroundColor: imobOn(_color),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     onPressed: _saving || _uploading ? null : _save,
                     icon: const Icon(Icons.save_rounded),
-                    label: Text(_saving ? 'Salvando…' : 'Salvar perfil'),
+                    label: Text(_saving ? 'Salvando…' : 'Salvar perfil',
+                        style: imobText(15, weight: FontWeight.w800, color: imobOn(_color))),
                   ),
-                  if (!isActing) ...[
-                    const SizedBox(height: 12),
-                    TextButton.icon(
+                ),
+                if (!isActing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextButton.icon(
                       onPressed: () => ref.read(authStateProvider.notifier).logout(),
                       icon: const Icon(Icons.logout_rounded, color: kImobTextSec),
                       label: Text('Sair', style: imobText(14, color: kImobTextSec)),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
           );
         },
