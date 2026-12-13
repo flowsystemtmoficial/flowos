@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +10,9 @@ import 'business_widgets.dart' show brl;
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kBlue = Color(0xFF38BDF8);
+
+/// Intervalo da atualização automática da base e da memória.
+const _kRefresh = Duration(seconds: 30);
 
 const _statusLabels = {
   'available': 'Disponível',
@@ -61,74 +66,108 @@ String imobMarketSummaryText(ImobMarketSummary s) {
   return b.toString().trim();
 }
 
-/// Resumo do mercado calculado sobre a base viva, com botão para gravar como memória.
-class ImobMemorySummary extends ConsumerWidget {
-  final Future<void> Function(BizLayerItem memory) onSave;
-  const ImobMemorySummary({super.key, required this.onSave});
+/// Resumo do mercado calculado sobre a base viva. Atualiza sozinho e grava a memória automaticamente.
+class ImobMemorySummary extends ConsumerStatefulWidget {
+  /// Chamado quando o resumo mudou; o pai grava (ou atualiza) o item de memória automático.
+  final Future<void> Function(BizLayerItem memory) onAutoSave;
+  const ImobMemorySummary({super.key, required this.onAutoSave});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ImobMemorySummary> createState() => _MemoryState();
+}
+
+class _MemoryState extends ConsumerState<ImobMemorySummary> {
+  Timer? _timer;
+  String? _lastHash;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(_kRefresh, (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent != false) ref.invalidate(imobMarketSummaryProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _autoSave(ImobMarketSummary s) {
+    final body = imobMarketSummaryText(s);
+    // O hash ignora a primeira linha (data), para só gravar quando os números mudam.
+    final hash = body.split('\n').skip(1).join('\n');
+    if (hash == _lastHash) return;
+    _lastHash = hash;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onAutoSave(BizLayerItem(
+        type: 'memoria',
+        name: 'Base de imóveis (automático)',
+        description: 'Atualizado automaticamente a cada mudança na base de imóveis.',
+        status: 'ativo',
+        attrs: {
+          'origem': 'Resumo do mercado',
+          'conteudo': body,
+          'evidencia': 'Base viva de imóveis (ig_properties), ${s.total} registros em ${_fmtDate(s.generatedAt)}',
+          'onde': 'Triforce › ImobGrowth › Dados',
+          kImobAutoMemoryKey: '1',
+          'hash': hash.hashCode.toString(),
+        },
+      ));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final async = ref.watch(imobMarketSummaryProvider);
+    final s = async.valueOrNull;
+    if (s != null && s.total > 0) _autoSave(s);
     return ImobSection(
       title: 'Memória do mercado',
-      subtitle: 'Resumo calculado sobre todos os imóveis da base',
+      subtitle: s == null
+          ? 'Resumo calculado sobre todos os imóveis da base'
+          : 'Atualiza sozinho a cada 30 s · salvo automaticamente na memória · ${_fmtDate(s.generatedAt)}',
       icon: Icons.psychology_alt_outlined,
       color: _kBlue,
       onEdit: () => ref.invalidate(imobMarketSummaryProvider),
-      child: async.when(
-        loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-        error: (e, _) => Text('Erro ao calcular: $e', style: alnText(12, color: Colors.redAccent)),
-        data: (s) {
-          if (s.total == 0) return const ImobEmptyHint('Ainda não há imóveis cadastrados pelos clientes.');
-          final t = s.totals;
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              _Stat('Imóveis', '${s.total}'),
-              _Stat('Disponíveis', '${t['available'] ?? 0}'),
-              _Stat('Clientes', '${t['tenants'] ?? 0}'),
-              _Stat('Parados +90d', '${t['stale'] ?? 0}'),
-              _Stat('Sem foto', '${t['noPhoto'] ?? 0}'),
-              _Stat('Sem preço', '${t['noPrice'] ?? 0}'),
-            ]),
-            const SizedBox(height: 12),
-            if (s.topNeighborhoods.isNotEmpty) ...[
-              Text('Bairros com mais oferta', style: alnText(12.5, weight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              for (final h in s.topNeighborhoods.take(6))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    '${h['neighborhood']} · ${_purposeLabels[h['purpose']] ?? h['purpose']} · ${h['n']} imóveis · '
-                    'médio ${brl((h['avgPrice'] as num?)?.toDouble() ?? 0)}',
-                    style: alnText(12, color: kAlnTextSec),
-                  ),
-                ),
-            ],
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: () => onSave(BizLayerItem(
-                  type: 'memoria',
-                  name: 'Resumo do mercado · ${_fmtDate(s.generatedAt)}',
-                  status: 'ativo',
-                  attrs: {
-                    'origem': 'Resumo do mercado',
-                    'conteudo': imobMarketSummaryText(s),
-                    'evidencia': 'Base viva de imóveis (ig_properties), ${s.total} registros em ${_fmtDate(s.generatedAt)}',
-                    'onde': 'Triforce › ImobGrowth › Dados',
-                  },
-                )),
-                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                label: const Text('Salvar como memória'),
-              ),
-            ),
-          ]);
-        },
-      ),
+      child: s == null
+          ? (async.hasError
+              ? Text('Erro ao calcular: ${async.error}', style: alnText(12, color: Colors.redAccent))
+              : const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()))
+          : s.total == 0
+              ? const ImobEmptyHint('Ainda não há imóveis cadastrados pelos clientes.')
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    _Stat('Imóveis', '${s.total}'),
+                    _Stat('Disponíveis', '${s.totals['available'] ?? 0}'),
+                    _Stat('Clientes', '${s.totals['tenants'] ?? 0}'),
+                    _Stat('Parados +90d', '${s.totals['stale'] ?? 0}'),
+                    _Stat('Sem foto', '${s.totals['noPhoto'] ?? 0}'),
+                    _Stat('Sem preço', '${s.totals['noPrice'] ?? 0}'),
+                  ]),
+                  const SizedBox(height: 12),
+                  if (s.topNeighborhoods.isNotEmpty) ...[
+                    Text('Bairros com mais oferta', style: alnText(12.5, weight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    for (final h in s.topNeighborhoods.take(6))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${h['neighborhood']} · ${_purposeLabels[h['purpose']] ?? h['purpose']} · ${h['n']} imóveis · '
+                          'médio ${brl((h['avgPrice'] as num?)?.toDouble() ?? 0)}',
+                          style: alnText(12, color: kAlnTextSec),
+                        ),
+                      ),
+                  ],
+                ]),
     );
   }
 }
+
+/// Chave que marca o item de memória mantido automaticamente (um só, atualizado no lugar).
+const kImobAutoMemoryKey = 'auto';
 
 class _Stat extends StatelessWidget {
   final String label, value;
@@ -165,24 +204,32 @@ class _BaseState extends ConsumerState<ImobPropertyBase> {
   int _total = 0;
   bool _loading = true;
   String? _error;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _timer = Timer.periodic(_kRefresh, (_) {
+      if (mounted && !_loading && ModalRoute.of(context)?.isCurrent != false) _load(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool more = false}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  /// [silent]: atualização automática; recarrega o que já está na tela sem piscar.
+  Future<void> _load({bool more = false, bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final page = await ref.read(imobGrowthRepositoryProvider).adminListAllProperties(
             tenantSlug: _tenant,
@@ -190,7 +237,7 @@ class _BaseState extends ConsumerState<ImobPropertyBase> {
             purpose: _purpose,
             propertyType: _type,
             search: _search.text,
-            limit: _page,
+            limit: silent ? _items.length.clamp(_page, 500) : _page,
             offset: more ? _items.length : 0,
           );
       if (!mounted) return;
@@ -199,9 +246,9 @@ class _BaseState extends ConsumerState<ImobPropertyBase> {
         _total = page.total;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted && !silent) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 

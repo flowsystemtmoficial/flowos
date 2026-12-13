@@ -5,7 +5,7 @@ import {cleanCommercial} from './commercial.js';
 export const BUSINESS_FIELDS = {
   system: ['name','description','status','stages'],
   infrastructure: ['name','description','client','environment','status','revenue','market','niche','pains','mechanism','offer_definition','layers','architecture','commercial','primary_kpi'],
-  module: ['name','kind','description','provider','version','provides','needs','layer','deliverables','cover_url','product'],
+  module: ['name','kind','description','provider','version','provides','needs','layer','deliverables','cover_url','product','status'],
   connection: ['infrastructure_id','module_id','alias','provider','endpoint','instance','model','credential_ref','notes','status','monthly_cost'],
   tool: ['category','name','provider','pricing_model','cost_monthly','cost_unit','unit_name','notes','plans'],
   strategy: ['name','niche','icp_description','buying_triggers','objections','limiting_beliefs','communication_channels','conversion_points','notes','status'],
@@ -34,6 +34,7 @@ const statuses = {
   infrastructure: ['planejada','ativa','pausada','arquivada'], connection: ['configurando','ativa','pausada'],
   strategy: ['ativa','rascunho','pausada','arquivada'], offer: ['ativa','rascunho','pausada','arquivada'],
   agent: ['ativo','treinamento','pausado','arquivado'],
+  module: ['ativo','inativo'],
   persona: ['ativa','rascunho','arquivada'],
   brand: ['ativa','rascunho','arquivada'],
 };
@@ -212,6 +213,7 @@ export const validateBusiness = (entity, input) => {
     }
     let value = String(input[field] ?? '').trim();
     if(field==='layer' && !value)value=layerForKind(input.kind);
+    if(field==='status' && entity==='module' && !value)value='ativo';
     if (field === 'category' && !value) value = entity === 'offer' ? 'Oferta' : 'ferramenta';
     if (field === 'pricing_model' && !value) value = entity === 'offer' ? 'recorrente_mensal' : 'mensal';
     const TEXT_LIMITS = {

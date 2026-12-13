@@ -140,8 +140,8 @@ class ImobNicheSelector extends StatelessWidget {
       ]);
 }
 
-/// Bloco com título, botão "Editar" e conteúdo.
-class ImobSection extends StatelessWidget {
+/// Bloco recolhível com título, botão "Editar" e conteúdo.
+class ImobSection extends StatefulWidget {
   final String title;
   final String subtitle;
   final IconData icon;
@@ -149,6 +149,7 @@ class ImobSection extends StatelessWidget {
   /// Sem ação (null), o botão "Editar" não aparece.
   final VoidCallback? onEdit;
   final Widget child;
+  final bool initiallyExpanded;
   const ImobSection({
     super.key,
     required this.title,
@@ -157,42 +158,69 @@ class ImobSection extends StatelessWidget {
     required this.color,
     required this.onEdit,
     required this.child,
+    this.initiallyExpanded = true,
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: kAlnSurface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(9)),
-              child: Icon(icon, size: 17, color: color),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: alnText(14.5, weight: FontWeight.w800)),
-                Text(subtitle, style: alnText(11.5, color: kAlnTextSec)),
+  State<ImobSection> createState() => _ImobSectionState();
+}
+
+class _ImobSectionState extends State<ImobSection> {
+  late bool _open = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color;
+    final onEdit = widget.onEdit;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(9),
+              onTap: () => setState(() => _open = !_open),
+              child: Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(9)),
+                  child: Icon(widget.icon, size: 17, color: color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.title, style: alnText(14.5, weight: FontWeight.w800)),
+                    Text(widget.subtitle, style: alnText(11.5, color: kAlnTextSec)),
+                  ]),
+                ),
               ]),
             ),
-            if (onEdit != null)
-              TextButton.icon(
+          ),
+          if (onEdit != null)
+            TextButton.icon(
               onPressed: onEdit,
               icon: Icon(Icons.edit_outlined, size: 16, color: color),
               label: Text('Editar', style: alnText(12, weight: FontWeight.w700, color: color)),
             ),
-          ]),
-          const SizedBox(height: 12),
-          child,
+          IconButton(
+            tooltip: _open ? 'Recolher' : 'Expandir',
+            onPressed: () => setState(() => _open = !_open),
+            icon: Icon(_open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 22, color: kAlnTextSec),
+          ),
         ]),
-      );
+        if (_open) ...[
+          const SizedBox(height: 12),
+          widget.child,
+        ],
+      ]),
+    );
+  }
 }
 
 /// Pergunta → resposta (ou "Não preenchido").

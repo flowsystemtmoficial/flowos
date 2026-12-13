@@ -66,12 +66,16 @@ export async function imobOgCard(slug: string, propertySlug?: string) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} width={1200} height={630} style={{ position: "absolute", inset: 0, objectFit: "cover", opacity: 0.55 }} alt="" />
         )}
+        <div style={{ position: "absolute", inset: 0, display: "flex", background: "rgba(7,11,20,0.45)" }} />
         <div
           style={{
             position: "absolute",
-            inset: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 460,
             display: "flex",
-            background: `linear-gradient(100deg, ${accent}66 0%, rgba(7,11,20,.55) 45%, rgba(7,11,20,.95) 100%)`,
+            background: "linear-gradient(to bottom, rgba(7,11,20,0), rgba(7,11,20,0.96))",
           }}
         />
         <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 64, width: "100%" }}>

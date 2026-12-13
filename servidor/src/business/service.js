@@ -130,7 +130,7 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
   };
   const save = async (owner, args) => {
     const table = businessTable(args.entity);
-    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url']:args.entity==='offer'?['plans']:[];
+    const preserved=args.entity==='infrastructure'?['layers','architecture','commercial','primary_kpi']:args.entity==='module'?['layer','deliverables','cover_url','status']:args.entity==='offer'?['plans']:[];
     const missing=preserved.filter(field=>args[field]===undefined);
     if(args.id && missing.length) {
       const existing=await query(`SELECT ${missing.join(',')} FROM ${table} WHERE id=$1 AND owner_email=$2`,[businessId(args.id),owner]);
@@ -160,6 +160,10 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
         JOIN aln_business_modules m ON m.owner_email = i.owner_email
         WHERE i.id = $1 AND m.id = $2 AND i.owner_email = $3`, [values.infrastructure_id, values.module_id, owner]);
       if (!parents.length) throw businessError('Infraestrutura ou módulo indisponível.', 404);
+      if (!args.id) {
+        const mod = await query('SELECT status FROM aln_business_modules WHERE id = $1 AND owner_email = $2', [values.module_id, owner]);
+        if (mod[0]?.status === 'inativo') throw businessError('Módulo desativado. Ative-o no Banco de Módulos antes de conectar.');
+      }
     }
     if (args.entity === 'offer') {
       if (values.strategy_id) {

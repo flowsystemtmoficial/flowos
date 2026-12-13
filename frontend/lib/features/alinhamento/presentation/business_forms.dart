@@ -185,7 +185,7 @@ class _BizInfraDialogState extends ConsumerState<BizInfraDialog> {
       : {
           for (final layer in bizLayers)
             ...widget.modules
-                .where((m) => m.layer == layer.id)
+                .where((m) => m.isActive && m.layer == layer.id)
                 .take(1)
                 .map((m) => m.id),
         };
@@ -1435,7 +1435,7 @@ class _BizInfraDialogState extends ConsumerState<BizInfraDialog> {
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  for (final m in widget.modules)
+                                  for (final m in widget.modules.where((m) => m.isActive))
                                     FilterChip(
                                       selected: _encaixar.contains(m.id),
                                       showCheckmark: false,
@@ -1657,7 +1657,7 @@ class _BizConnectionDialogState extends ConsumerState<BizConnectionDialog> {
         bizDropdown<String>(
           label: 'Módulo do banco',
           value: _moduleId,
-          items: [for (final m in widget.modules) m.id],
+          items: [for (final m in widget.modules) if (m.isActive || m.id == _moduleId) m.id],
           labelOf: (id) => widget.modules.firstWhere((m) => m.id == id).name,
           onChanged: editando ? null : _trocarModulo,
         ),
@@ -1755,6 +1755,7 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
   late final _needs = TextEditingController(text: (widget.module?.needs ?? widget.idea?.needs ?? const []).join(', '));
   late final _deliverables = TextEditingController(text: (widget.module?.deliverables ?? const []).join('\n'));
   late String _coverUrl = widget.module?.coverUrl ?? '';
+  late bool _active = widget.module?.isActive ?? true;
   late String _kind = widget.module?.kind ?? widget.idea?.kind ?? 'atendimento';
   late String _layer = widget.module?.layer ?? widget.presetLayer ?? layerForKind(_kind);
   List<_ModuleToolLink> _moduleTools = [];
@@ -1831,6 +1832,7 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
         'deliverables': [for (final l in _deliverables.text.split('\n')) if (l.trim().isNotEmpty) l.trim()],
         'cover_url': _coverUrl,
         'product': 'imobgrowth',
+        'status': _active ? 'ativo' : 'inativo',
         'tools': [for (final t in _moduleTools) t.toJson()],
       }, id: widget.module?.id);
       ref.invalidate(businessProvider);
@@ -1865,6 +1867,17 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
             const SizedBox(width: 8),
             Expanded(child: Text('Vinculado ao produto ImobGrowth', style: alnText(12.5, weight: FontWeight.w700, color: const Color(0xFFC4B5FD)))),
           ],
+        ),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        value: _active,
+        onChanged: (v) => setState(() => _active = v),
+        title: Text(_active ? 'Módulo ativo' : 'Módulo desativado', style: alnText(13.5, weight: FontWeight.w700)),
+        subtitle: Text(
+          _active ? 'Disponível para conectar às infraestruturas.' : 'Não pode ser conectado a novas infraestruturas.',
+          style: alnText(11.5, color: kAlnTextSec),
         ),
       ),
       bizDropdown<String>(label: 'Camada da infraestrutura', value: _layer, items: bizLayers.map((layer) => layer.id).toList(), labelOf: (id) => '${layerSpec(id).name} · ${layerSpec(id).purpose}', onChanged: (value) => setState(() => _layer = value ?? _layer)),

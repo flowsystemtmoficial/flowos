@@ -413,6 +413,30 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
 
   Future<void> _editar() => showDialog<void>(context: context, builder: (_) => BizModuleDialog(module: m));
 
+  /// Ativa/desativa sem abrir o editor. Reenvia os campos do módulo: o salvamento
+  /// substitui tudo, exceto camada, entregáveis, capa e status.
+  Future<void> _alternarAtivo(bool ativo) async {
+    try {
+      await ref.read(businessRepositoryProvider).salvar('module', {
+        'name': m.name,
+        'kind': m.kind,
+        'layer': m.layer,
+        'description': m.description,
+        'provider': m.provider,
+        'version': m.version,
+        'provides': m.provides,
+        'needs': m.needs,
+        'deliverables': m.deliverables,
+        'cover_url': m.coverUrl,
+        'product': 'imobgrowth',
+        'status': ativo ? 'ativo' : 'inativo',
+      }, id: m.id);
+      ref.invalidate(businessProvider);
+    } catch (e) {
+      if (mounted) avisoBiz(context, e);
+    }
+  }
+
   Future<void> _excluir() async {
     final data = ref.read(businessProvider).value;
     final stacks = <String>{
@@ -460,7 +484,9 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
             color: kAlnSurface,
             child: InkWell(
               onTap: _editar,
-              child: Column(
+              child: Opacity(
+                opacity: m.isActive ? 1 : 0.55,
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
@@ -658,10 +684,25 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
                               Text('${brl(m.totalToolCost)}/mês', style: alnText(12, weight: FontWeight.w800, color: kBizGreen)),
                           ],
                         ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(m.isActive ? Icons.power_settings_new_rounded : Icons.power_off_rounded, size: 15, color: m.isActive ? kBizGreen : kAlnTextSec),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                m.isActive ? 'Ativo' : 'Desativado',
+                                style: alnText(12, weight: FontWeight.w800, color: m.isActive ? kBizGreen : kAlnTextSec),
+                              ),
+                            ),
+                            Switch(value: m.isActive, onChanged: _alternarAtivo),
+                          ],
+                        ),
                       ],
                     ),
                   ),
                 ],
+              ),
               ),
             ),
           ),

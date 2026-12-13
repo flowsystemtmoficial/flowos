@@ -55,12 +55,34 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
     ));
   }
 
-  Future<void> _saveItems(BizInfra infra, List<BizLayerItem> items, String ok) async {
+  /// Mantém um único item de memória automático: cria na primeira vez e atualiza no lugar depois.
+  Future<void> _upsertAutoMemory(BizInfra infra, List<BizLayerItem> items, BizLayerItem memory) async {
+    if (_saving) return;
+    final idx = items.indexWhere((i) => i.type == 'memoria' && i.attrs[kImobAutoMemoryKey] == '1');
+    if (idx >= 0 && items[idx].attrs['hash'] == memory.attrs['hash']) return;
+    final next = [...items];
+    if (idx >= 0) {
+      next[idx] = BizLayerItem(
+        id: items[idx].id,
+        type: memory.type,
+        name: memory.name,
+        description: memory.description,
+        owner: items[idx].owner,
+        status: memory.status,
+        attrs: memory.attrs,
+      );
+    } else {
+      next.add(memory);
+    }
+    await _saveItems(infra, next, '', quiet: true);
+  }
+
+  Future<void> _saveItems(BizInfra infra, List<BizLayerItem> items, String ok, {bool quiet = false}) async {
     setState(() => _saving = true);
     try {
       await ref.read(businessRepositoryProvider).saveInfraLayer(infra.id, widget.layerId, items: items);
       ref.invalidate(businessProvider);
-      _snack(ok);
+      if (!quiet) _snack(ok);
     } catch (e) {
       _snack('$e'.replaceFirst('Exception: ', ''), error: true);
     } finally {
@@ -259,7 +281,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 const ImobPropertyBase(),
                 const SizedBox(height: 12),
                 ImobMemorySummary(
-                  onSave: (memory) => _saveItems(infra, [...items, memory], 'Memória salva no inventário.'),
+                  onAutoSave: (memory) => _upsertAutoMemory(infra, items, memory),
                 ),
                 const SizedBox(height: 12),
                 _SyncedSources(infra: infra),
@@ -422,7 +444,7 @@ class _PlanCard extends StatelessWidget {
       );
 }
 
-class _TypeGroup extends StatelessWidget {
+class _TypeGroup extends StatefulWidget {
   final LayerItemType type;
   final List<BizLayerItem> items;
   final Color color;
@@ -439,7 +461,19 @@ class _TypeGroup extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
+  State<_TypeGroup> createState() => _TypeGroupState();
+}
+
+class _TypeGroupState extends State<_TypeGroup> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = widget.type;
+    final items = widget.items;
+    final color = widget.color;
+    final onAdd = widget.onAdd;
+    return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: kAlnSurface,
@@ -448,25 +482,41 @@ class _TypeGroup extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Icon(type.icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            Expanded(child: Text('${type.label} (${items.length})', style: alnText(13.5, weight: FontWeight.w800))),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _open = !_open),
+                child: Row(children: [
+                  Icon(type.icon, size: 18, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('${type.label} (${items.length})', style: alnText(13.5, weight: FontWeight.w800))),
+                ]),
+              ),
+            ),
             if (onAdd != null)
               IconButton(
                 tooltip: 'Adicionar ${type.label.toLowerCase()}',
                 onPressed: onAdd,
                 icon: Icon(Icons.add_circle_outline_rounded, size: 20, color: color),
               ),
+            IconButton(
+              tooltip: _open ? 'Recolher' : 'Expandir',
+              onPressed: () => setState(() => _open = !_open),
+              icon: Icon(_open ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 22, color: kAlnTextSec),
+            ),
           ]),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: ImobEmptyHint('Nenhum item ainda.'),
-            )
-          else
-            for (final item in items) _ItemTile(item: item, type: type, onEdit: onEdit, onRemove: onRemove),
+          if (_open) ...[
+            if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: ImobEmptyHint('Nenhum item ainda.'),
+              )
+            else
+              for (final item in items) _ItemTile(item: item, type: type, onEdit: widget.onEdit, onRemove: widget.onRemove),
+          ],
         ]),
       );
+  }
 }
 
 class _ItemTile extends StatelessWidget {

@@ -252,12 +252,16 @@ class BizModule {
   final String id, name, kind, description, provider, version;
   final List<String> provides, needs, deliverables;
   final String coverUrl;
+  final String status;
   final List<BizTool> tools;
   final double totalToolCost;
   final int usageCount;
 
+  bool get isActive => status != 'inativo';
+
   BizModule.fromJson(Map<String, dynamic> j)
-    : layer = _s(j, 'layer').isEmpty ? layerForKind(_s(j, 'kind')) : _s(j, 'layer'),
+    : status = _s(j, 'status') == 'inativo' ? 'inativo' : 'ativo',
+      layer = _s(j, 'layer').isEmpty ? layerForKind(_s(j, 'kind')) : _s(j, 'layer'),
       id = _s(j, 'id'),
       name = _s(j, 'name'),
       kind = _s(j, 'kind'),
