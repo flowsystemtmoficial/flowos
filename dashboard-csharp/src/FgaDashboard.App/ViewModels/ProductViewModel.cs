@@ -26,6 +26,10 @@ public sealed partial class HistoryItemVm : ObservableObject
         (Entry.Slug is null ? "" : $" · {Entry.Slug}") +
         (Entry.Device is null ? "" : $" · {Entry.Device}");
     public bool CanRepeat => Entry.Status != JobStatus.Running;
+    public bool IsRunning => Entry.Status == JobStatus.Running;
+
+    /// <summary>Job vivo que aceita "r"/"R" pelo stdin (flutter run pronto e sem operação em andamento).</summary>
+    [ObservableProperty] private bool _canHot;
     public string ExitCodeLabel => Entry.ExitCode is { } code ? $"Código de saída: {code}" : "";
     public string StatusLabel => Entry.Status switch
     {

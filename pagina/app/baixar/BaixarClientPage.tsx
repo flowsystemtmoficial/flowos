@@ -8,6 +8,36 @@ import {
   type DownloadsManifest,
 } from "@/components/app-download/site-data";
 
+const ANDROID_BASE = "https://api.fgaos.com.br/downloads/android";
+const ANDROID_PUBLIC_URL = "https://api.fgaos.com.br/admin/downloads/android/public";
+const KNOWN_ANDROID_SLUGS = [
+  "imobgrowth",
+  "sentinelagps",
+  "triforce",
+  "autoflow",
+  "bioflow",
+  "corretorlink",
+  "fitflow",
+];
+const ANDROID_NAMES: Record<string, string> = {
+  imobgrowth: "ImobGrowth",
+  sentinelagps: "Sentinela GPS",
+  triforce: "Triforce",
+  autoflow: "AutoFlow",
+  bioflow: "BioFlow",
+  corretorlink: "CorretorLink",
+  fitflow: "FitFlow",
+};
+
+type AndroidLatest = {
+  slug: string;
+  versionCode?: number;
+  versionName?: string;
+  apkUrl?: string;
+  sizeBytes?: number;
+  updatedAt: string;
+};
+
 function formatBytes(bytes: number) {
   if (!bytes) return "—";
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -75,16 +105,62 @@ export default function BaixarClientPage() {
   }, []);
 
   useEffect(() => {
-    fetch(MANIFEST_URL, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { apps: [] }))
-      .then((data: DownloadsManifest) => {
-        const list = [...(data.apps || [])].sort(
-          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    let cancelled = false;
+
+    const getJson = async <T,>(url: string): Promise<T | null> => {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return null;
+        return (await res.json()) as T;
+      } catch {
+        return null;
+      }
+    };
+
+    const toApp = (a: AndroidLatest): DownloadApp => ({
+      id: `android:${a.slug}`,
+      slug: a.slug,
+      name: ANDROID_NAMES[a.slug] || a.slug,
+      file: a.apkUrl || `${ANDROID_BASE}/${a.slug}/app.apk`,
+      versionName: a.versionName ?? null,
+      buildNumber: a.versionCode ? String(a.versionCode) : null,
+      abi: null,
+      sizeBytes: a.sizeBytes || 0,
+      featured: false,
+      updatedAt: a.updatedAt,
+    });
+
+    (async () => {
+      const [manifest, publicList] = await Promise.all([
+        getJson<DownloadsManifest>(MANIFEST_URL),
+        getJson<{ apps?: AndroidLatest[] }>(ANDROID_PUBLIC_URL),
+      ]);
+
+      let android = publicList?.apps ?? null;
+      // Fallback: endpoint de listagem ainda não publicado → sonda os slugs conhecidos.
+      if (!android) {
+        const probes = await Promise.all(
+          KNOWN_ANDROID_SLUGS.map((s) => getJson<AndroidLatest>(`${ANDROID_BASE}/${s}/latest.json`)),
         );
+        android = probes.filter((p): p is AndroidLatest => !!p && !!p.slug);
+      }
+
+      const byFile = new Map<string, DownloadApp>();
+      for (const app of [...(manifest?.apps || []), ...android.map(toApp)]) {
+        byFile.set(app.file, app);
+      }
+      const list = [...byFile.values()].sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+      if (!cancelled) {
         setApps(list);
-      })
-      .catch(() => setApps([]))
-      .finally(() => setLoading(false));
+        setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const filtered = useMemo(() => {

@@ -179,3 +179,9 @@ C:\Users\gabriel.vasconcelos\AppData\Local\Temp\fgadash-check\FgaDashboard.deps.
 C:\Users\gabriel.vasconcelos\AppData\Local\Temp\fgadash-check\FgaDashboard.runtimeconfig.json
 C:\Users\gabriel.vasconcelos\AppData\Local\Temp\fgadash-check\FgaDashboard.dll
 C:\Users\gabriel.vasconcelos\AppData\Local\Temp\fgadash-check\FgaDashboard.pdb
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\appsettings.json
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\FgaDashboard.exe
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\FgaDashboard.deps.json
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\FgaDashboard.runtimeconfig.json
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\FgaDashboard.dll
+C:\Users\gabriel.vasconcelos\AppData\Local\Temp\claude\s\269989548101\scratchpad\out\FgaDashboard.pdb

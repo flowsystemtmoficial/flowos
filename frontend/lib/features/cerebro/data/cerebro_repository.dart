@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/network/convex_client.dart';
 import 'acervo.dart';
 import 'aprendizado.dart';
+import 'caderno.dart';
 import 'camadas.dart';
 import 'conhecimento.dart';
 import 'curso.dart';
@@ -299,6 +300,42 @@ class CerebroRepository {
     final url = await _client.query('files:getUrl', {'storageId': storageId});
     return url as String?;
   }
+
+  // ── Cadernos de notas (escrita à mão) ──
+
+  Future<List<CadernoResumo>> listCadernos() async {
+    final res = Map<String, dynamic>.from(await _client.query('cerebro:listCadernos', {}) as Map);
+    return [
+      for (final c in (res['cadernos'] as List?) ?? const []) CadernoResumo.fromJson(Map<String, dynamic>.from(c as Map)),
+    ];
+  }
+
+  Future<Caderno> getCaderno(String id) async =>
+      Caderno.fromJson(Map<String, dynamic>.from(await _client.query('cerebro:getCaderno', {'id': id}) as Map));
+
+  Future<String> salvarCaderno(Map<String, dynamic> data) async =>
+      (await _client.mutation('cerebro:salvarCaderno', data) as Map)['id'] as String;
+
+  Future<void> excluirCaderno(String id) => _client.mutation('cerebro:excluirCaderno', {'id': id});
+
+  /// Sem [id] cria uma página nova no fim; com [id] atualiza fundo e/ou traços.
+  Future<String> salvarPagina({
+    required String cadernoId,
+    String? id,
+    FundoPagina? fundo,
+    List<Traco>? tracos,
+  }) async {
+    final res = await _client.mutation('cerebro:salvarPagina', {
+      'cadernoId': cadernoId,
+      'id': ?id,
+      if (fundo != null) 'fundo': fundo.api,
+      if (tracos != null) 'tracos': [for (final t in tracos) t.toJson()],
+    });
+    return (res as Map)['id'] as String;
+  }
+
+  Future<void> excluirPagina(String cadernoId, String id) =>
+      _client.mutation('cerebro:excluirPagina', {'cadernoId': cadernoId, 'id': id});
 }
 
 /// O backend usa o subtipo do Content-Type como extensão do arquivo salvo,
@@ -329,6 +366,10 @@ final bibliotecaProvider = FutureProvider.autoDispose<BibliotecaPayload>((ref) {
 
 final livroProvider = FutureProvider.autoDispose.family<Livro, String>((ref, id) {
   return ref.watch(cerebroRepositoryProvider).getLivro(id);
+});
+
+final cadernosProvider = FutureProvider.autoDispose<List<CadernoResumo>>((ref) {
+  return ref.watch(cerebroRepositoryProvider).listCadernos();
 });
 
 final cursosProvider = FutureProvider.autoDispose<CursosPayload>((ref) {

@@ -503,6 +503,41 @@ function readAndroidLatest(slug) {
 }
 
 /**
+ * GET /admin/downloads/android/public — lista pública (sem auth) dos APKs Android
+ * publicados, para a página de downloads do site. Só expõe dados já públicos
+ * (os mesmos de /downloads/android/{slug}/latest.json) e só lista quem tem app.apk.
+ */
+router.get('/android/public', (_req, res) => {
+  ensureDirs();
+  let slugs = [];
+  try {
+    slugs = fs
+      .readdirSync(ANDROID_DIR, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+  } catch (e) {
+    return res.status(500).json({ error: `Falha ao listar releases: ${e.message}` });
+  }
+
+  const apps = slugs
+    .filter((slug) => fs.existsSync(path.join(ANDROID_DIR, slug, 'app.apk')))
+    .map((slug) => readAndroidLatest(slug))
+    .filter((entry) => entry !== null)
+    .map(({ slug, versionCode, versionName, apkUrl, sizeBytes, updatedAt }) => ({
+      slug,
+      versionCode,
+      versionName,
+      apkUrl,
+      sizeBytes,
+      updatedAt,
+    }))
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
+  res.set('Cache-Control', 'public, max-age=60');
+  return res.json({ apps });
+});
+
+/**
  * GET /admin/downloads/android — lista todos os releases OTA Android publicados
  * (um por slug white-label). Usado pela tela de gerenciamento no FGA Admin.
  */

@@ -36,6 +36,11 @@ const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
     icone: Icons.psychology_outlined,
   ),
   (
+    titulo: 'Cadernos',
+    rota: '/cerebro/cadernos',
+    icone: Icons.draw_outlined,
+  ),
+  (
     titulo: 'Mapas Mentais',
     rota: '/alinhamento/mapas-mentais',
     icone: Icons.account_tree_outlined,

@@ -30,6 +30,16 @@ interface RouteCard {
 
 const ROUTES: RouteCard[] = [
   {
+    title: "Baixar apps — FGA OS",
+    description: "Todos os APKs Android disponíveis para download (ImobGrowth, Sentinela GPS e demais apps FGA), sempre na última versão publicada.",
+    path: "/baixar",
+    category: "services",
+    badge: "Downloads",
+    icon: <Smartphone className="w-6 h-6" />,
+    themeColor: "from-orange-400 to-orange-600",
+    glowColor: "rgba(249, 115, 22, 0.25)"
+  },
+  {
     title: "Gabriel Santos — Hub",
     description: "Hub pessoal editorial e portfólio de SaaS (Fightflow, Corretor Link e Auflow) com animações Framer Motion, stack técnica e formulário de contato.",
     path: "/gabrielsantos",

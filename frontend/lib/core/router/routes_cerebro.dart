@@ -5,6 +5,8 @@ import '../../features/alinhamento/presentation/aln_page_widgets.dart'
 import '../../features/alinhamento/presentation/assistente_bot.dart'
     show AssistenteRedirectScreen;
 import '../../features/cerebro/presentation/biblioteca_screen.dart';
+import '../../features/cerebro/presentation/cadernos_screen.dart';
+import '../../features/cerebro/presentation/caderno_editor_screen.dart';
 import '../../features/cerebro/presentation/livro_form_screen.dart';
 import '../../features/cerebro/presentation/livro_detail_screen.dart';
 import '../../features/cerebro/presentation/cursos_screen.dart';
@@ -107,6 +109,17 @@ List<RouteBase> buildCerebroRoutes(AppConfig config) => [
         name: 'cerebro_ideia',
         builder: (context, state) =>
             IdeiaFormScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/cerebro/cadernos',
+        name: 'cerebro_cadernos',
+        builder: (context, state) => const CadernosScreen(),
+      ),
+      GoRoute(
+        path: '/cerebro/cadernos/:id',
+        name: 'cerebro_caderno',
+        builder: (context, state) =>
+            CadernoEditorScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
         path: '/cerebro/hierarquia',

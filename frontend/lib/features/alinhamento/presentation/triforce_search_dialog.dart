@@ -1334,6 +1334,15 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Origem de materiais, links e autores',
   ),
   TriforceScreenItem(
+    title: 'Cadernos de Notas',
+    route: '/cerebro/cadernos',
+    category: '2º Cérebro',
+    icon: Icons.draw_outlined,
+    color: Color(0xFF8B7CF6),
+    keywords: ['caderno', 'cadernos', 'caneta', 'stylus', 'escrever', 'desenho', 'manuscrito', 'tablet'],
+    description: 'Escreva à mão com caneta no tablet',
+  ),
+  TriforceScreenItem(
     title: 'Links Importantes',
     route: '/cerebro/links',
     category: '2º Cérebro',

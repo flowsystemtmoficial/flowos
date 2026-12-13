@@ -108,13 +108,29 @@
                                 <Button Style="{StaticResource ActivityButton}"
                                         Command="{Binding DataContext.OpenRecenteCommand, ElementName=RecentesItemsControl}" CommandParameter="{Binding}">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <Ellipse Width="7" Height="7" HorizontalAlignment="Left" Fill="{Binding Entry.Status, Converter={StaticResource JobStatusDotBrush}}" />
                                         <StackPanel Grid.Column="1" Margin="0,0,16,0">
                                             <TextBlock Text="{Binding Icon}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" FontSize="12" />
                                             <TextBlock Text="{Binding ActionLabelComDevice}" Foreground="{StaticResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRunning}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
+                                            <Button Content="⚡ Reload (r)" Style="{StaticResource ActionButton}"
+                                                    Command="{Binding DataContext.HotReloadRecenteCommand, ElementName=RecentesItemsControl}" CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanHot}"
+                                                    ToolTip="Hot reload: aplica a mudança sem recriar o app" />
+                                            <Button Content="⟲ Restart (R)" Style="{StaticResource ActionButton}" Margin="8,0,0,0"
+                                                    Command="{Binding DataContext.HotRestartRecenteCommand, ElementName=RecentesItemsControl}" CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanHot}"
+                                                    ToolTip="Hot restart: recria o app" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" HorizontalAlignment="Right">
                                             <TextBlock Text="{Binding StatusLabel}" Foreground="{StaticResource TextBrush}" FontSize="11" HorizontalAlignment="Right" />
                                             <TextBlock Text="{Binding TimeAgo}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
                                         </StackPanel>

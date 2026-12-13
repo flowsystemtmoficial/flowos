@@ -52,6 +52,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     private readonly Action<string> _navigateToModule;
     private readonly Action<JobRecord> _onJobStarted;
     private readonly Action<JobRecord> _onJobExited;
+    private readonly Action<JobRecord> _onJobUpdated;
     private readonly Action _onHistoryChanged;
 
     private readonly List<ModuleListItemVm> _allModules = [];
@@ -98,6 +99,8 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
         _onJobExited = _ => RunOnUiThread(RefreshRunningDots);
         _jobs.JobStarted += _onJobStarted;
         _jobs.JobExited += _onJobExited;
+        _onJobUpdated = _ => RunOnUiThread(RefreshHotFlags);
+        _jobs.JobUpdated += _onJobUpdated;
         _onHistoryChanged = () => RunOnUiThread(ReloadRecentes);
         _history.Changed += _onHistoryChanged;
         RefreshRunningDots();
@@ -132,6 +135,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
                 Entry = entry,
                 Icon = $"{module?.Icon} {module?.Label ?? entry.ModuleKey}",
                 ActionLabel = action?.Label ?? entry.ActionKey,
+                CanHot = CanHotOps(entry.Id),
             });
         }
 
@@ -160,6 +164,22 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     {
         _dialogs.ShowConsole(item.Entry.Id);
     }
+
+    private bool CanHotOps(string jobId) =>
+        _jobs.TryGet(jobId) is { Status: JobStatus.Running, CanSendStdin: true };
+
+    private void RefreshHotFlags()
+    {
+        foreach (var item in Recentes) item.CanHot = CanHotOps(item.Entry.Id);
+    }
+
+    /// <summary>Hot reload ("r") direto da lista de atividade recente.</summary>
+    [RelayCommand]
+    private async Task HotReloadRecente(HistoryItemVm item) => await _jobs.SendStdinAsync(item.Entry.Id, "r");
+
+    /// <summary>Hot restart ("R") direto da lista de atividade recente.</summary>
+    [RelayCommand]
+    private async Task HotRestartRecente(HistoryItemVm item) => await _jobs.SendStdinAsync(item.Entry.Id, "R");
 
     private static void RunOnUiThread(Action action)
     {
@@ -211,6 +231,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     {
         _jobs.JobStarted -= _onJobStarted;
         _jobs.JobExited -= _onJobExited;
+        _jobs.JobUpdated -= _onJobUpdated;
         _history.Changed -= _onHistoryChanged;
         Downloads.Dispose();
     }

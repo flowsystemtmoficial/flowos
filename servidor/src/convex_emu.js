@@ -30,6 +30,7 @@ import { cerebroQueries, cerebroMutations } from './routes/cerebro_routes.js';
 import { cerebroCursosQueries, cerebroCursosMutations } from './routes/cerebro_cursos_routes.js';
 import { cerebroConhecimentoQueries, cerebroConhecimentoMutations } from './routes/cerebro_conhecimento_routes.js';
 import { cerebroAcervoQueries, cerebroAcervoMutations } from './routes/cerebro_acervo_routes.js';
+import { cerebroCadernosQueries, cerebroCadernosMutations } from './routes/cerebro_cadernos_routes.js';
 import { cerebroAprendizadoQueries, cerebroAprendizadoMutations } from './routes/cerebro_aprendizado_routes.js';
 import { cerebroHierarquiaQueries, cerebroHierarquiaMutations } from './routes/cerebro_hierarquia_routes.js';
 import { cerebroCamadasQueries, cerebroCamadasMutations } from './routes/cerebro_camadas_routes.js';
@@ -374,6 +375,7 @@ const queryHandlers = {
   ...cerebroCursosQueries,
   ...cerebroConhecimentoQueries,
   ...cerebroAcervoQueries,
+  ...cerebroCadernosQueries,
   ...cerebroAprendizadoQueries,
   ...cerebroHierarquiaQueries,
   ...cerebroCamadasQueries,
@@ -483,6 +485,7 @@ const mutationHandlers = {
   ...cerebroCursosMutations,
   ...cerebroConhecimentoMutations,
   ...cerebroAcervoMutations,
+  ...cerebroCadernosMutations,
   ...cerebroAprendizadoMutations,
   ...cerebroHierarquiaMutations,
   ...cerebroCamadasMutations,
