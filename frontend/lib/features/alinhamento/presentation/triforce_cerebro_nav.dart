@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../cerebro/data/cerebro_repository.dart' show fontesProvider;
 import '../data/alinhamento_repository.dart' show zonaAlinhamentoProvider;
 import 'alinhamento_theme.dart';
-import 'aln_page_widgets.dart' show alnCurrentUri, navSaudeBarra;
+import 'aln_page_widgets.dart' show AlnRailFlyout, alnCurrentUri, navSaudeBarra;
 
 const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
   (
@@ -35,11 +35,7 @@ const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
     rota: '/alinhamento/cerebro',
     icone: Icons.psychology_outlined,
   ),
-  (
-    titulo: 'Cadernos',
-    rota: '/cerebro/cadernos',
-    icone: Icons.draw_outlined,
-  ),
+  (titulo: 'Cadernos', rota: '/cerebro/cadernos', icone: Icons.draw_outlined),
   (
     titulo: 'Mapas Mentais',
     rota: '/alinhamento/mapas-mentais',
@@ -87,7 +83,11 @@ const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
   (titulo: 'Insights', rota: '/cerebro/insights', icone: Icons.bolt_outlined),
   (titulo: 'Sementes', rota: '/cerebro/sementes', icone: Icons.eco_outlined),
   (titulo: 'Tópicos', rota: '/cerebro/topicos', icone: Icons.tag_rounded),
-  (titulo: 'E-mails', rota: '/cerebro/emails', icone: Icons.alternate_email_rounded),
+  (
+    titulo: 'E-mails',
+    rota: '/cerebro/emails',
+    icone: Icons.alternate_email_rounded,
+  ),
   (titulo: 'Links', rota: '/cerebro/links', icone: Icons.link_rounded),
   (titulo: 'Fontes', rota: '/cerebro/fontes', icone: Icons.source_outlined),
 ];
@@ -162,7 +162,12 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
   final GlobalKey _activeItemKey = GlobalKey();
   String? _lastFocusedPath;
 
-  static const _bancoDadosRotas = {'/cerebro/biblioteca', '/cerebro/cursos', '/cerebro/fontes', '/cerebro/pesquisas'};
+  static const _bancoDadosRotas = {
+    '/cerebro/biblioteca',
+    '/cerebro/cursos',
+    '/cerebro/fontes',
+    '/cerebro/pesquisas',
+  };
 
   void _focarItemAtivo(String currentPath) {
     if (_lastFocusedPath == currentPath) return;
@@ -183,7 +188,8 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
   @override
   Widget build(BuildContext context) {
     final currentPath = alnCurrentUri(context).path;
-    final zonaModulos = ref.watch(zonaAlinhamentoProvider).asData?.value.modulos ?? const [];
+    final zonaModulos =
+        ref.watch(zonaAlinhamentoProvider).asData?.value.modulos ?? const [];
     final fontes = ref.watch(fontesProvider).asData?.value.fontes ?? const [];
     final novosYt = fontes.fold<int>(0, (s, f) => s + f.novosVideosYoutube);
     int? saudePara(String rota) {
@@ -192,14 +198,20 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
       }
       return null;
     }
+
     final hasActiveChild = triforceCerebroLinks.any(
       (link) => _isCerebroLinkActive(currentPath, link.rota),
     );
     final isParentActive =
-        widget.selecionado || hasActiveChild || currentPath.startsWith('/cerebro');
+        widget.selecionado ||
+        hasActiveChild ||
+        currentPath.startsWith('/cerebro');
     final isExpanded = _expandedOverride ?? isParentActive;
-    final isBancoDadosActive = _bancoDadosRotas.any((r) => _isCerebroLinkActive(currentPath, r));
-    final isBancoDadosExpanded = _bancoDadosExpandedOverride ?? isBancoDadosActive;
+    final isBancoDadosActive = _bancoDadosRotas.any(
+      (r) => _isCerebroLinkActive(currentPath, r),
+    );
+    final isBancoDadosExpanded =
+        _bancoDadosExpandedOverride ?? isBancoDadosActive;
     if (isExpanded && hasActiveChild && !widget.recolhida) {
       _focarItemAtivo(currentPath);
     }
@@ -218,10 +230,14 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
-                color: isSelected ? kAlnPrimary.withValues(alpha: 0.16) : Colors.transparent,
+                color: isSelected
+                    ? kAlnPrimary.withValues(alpha: 0.16)
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: isSelected ? kAlnPrimary.withValues(alpha: 0.45) : Colors.transparent,
+                  color: isSelected
+                      ? kAlnPrimary.withValues(alpha: 0.45)
+                      : Colors.transparent,
                 ),
               ),
               child: Row(
@@ -247,15 +263,24 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                   if (link.rota == '/cerebro/fontes' && novosYt > 0) ...[
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFEF4444).withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.6)),
+                        border: Border.all(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.6),
+                        ),
                       ),
                       child: Text(
                         '▶ $novosYt',
-                        style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 9.5, fontWeight: FontWeight.w800),
+                        style: const TextStyle(
+                          color: Color(0xFFFCA5A5),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
@@ -272,12 +297,20 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
     }
 
     if (widget.recolhida) {
-      return IconButton(
-        tooltip: 'Segundo Cérebro',
-        onPressed: () => abrirMenuCerebro(context),
-        icon: Icon(
-          Icons.psychology_outlined,
-          color: isParentActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+      return AlnRailFlyout(
+        title: 'Segundo Cérebro',
+        trigger: IconButton(
+          onPressed: () => abrirMenuCerebro(context),
+          icon: Icon(
+            Icons.psychology_outlined,
+            color: isParentActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+          ),
+        ),
+        menu: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final link in triforceCerebroLinks) buildLinkItem(link),
+          ],
         ),
       );
     }
@@ -297,7 +330,10 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                 });
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6.5,
+                ),
                 decoration: BoxDecoration(
                   color: isParentActive
                       ? kAlnPrimary.withValues(alpha: 0.16)
@@ -314,7 +350,9 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                     Icon(
                       Icons.psychology_outlined,
                       size: 16,
-                      color: isParentActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+                      color: isParentActive
+                          ? const Color(0xFFA78BFA)
+                          : kAlnTextSec,
                     ),
                     const SizedBox(width: 9),
                     Expanded(
@@ -322,7 +360,9 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                         'Segundo Cérebro',
                         style: alnText(
                           11.5,
-                          weight: isParentActive ? FontWeight.w700 : FontWeight.w500,
+                          weight: isParentActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: isParentActive ? Colors.white : kAlnTextSec,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -333,7 +373,9 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                           ? Icons.keyboard_arrow_down_rounded
                           : Icons.keyboard_arrow_right_rounded,
                       size: 16,
-                      color: isParentActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+                      color: isParentActive
+                          ? const Color(0xFFA78BFA)
+                          : kAlnTextSec,
                     ),
                   ],
                 ),
@@ -357,18 +399,32 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final link in triforceCerebroLinks)
-                    if (!_bancoDadosRotas.contains(link.rota)) buildLinkItem(link),
+                    if (!_bancoDadosRotas.contains(link.rota))
+                      buildLinkItem(link),
                   Padding(
-                    padding: const EdgeInsets.only(left: 6, right: 6, top: 2, bottom: 1),
+                    padding: const EdgeInsets.only(
+                      left: 6,
+                      right: 6,
+                      top: 2,
+                      bottom: 1,
+                    ),
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(6),
-                        onTap: () => setState(() => _bancoDadosExpandedOverride = !isBancoDadosExpanded),
+                        onTap: () => setState(
+                          () => _bancoDadosExpandedOverride =
+                              !isBancoDadosExpanded,
+                        ),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
-                            color: isBancoDadosActive ? kAlnPrimary.withValues(alpha: 0.14) : Colors.transparent,
+                            color: isBancoDadosActive
+                                ? kAlnPrimary.withValues(alpha: 0.14)
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Row(
@@ -376,7 +432,9 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                               Icon(
                                 Icons.storage_rounded,
                                 size: 13.5,
-                                color: isBancoDadosActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+                                color: isBancoDadosActive
+                                    ? const Color(0xFFA78BFA)
+                                    : kAlnTextSec,
                               ),
                               const SizedBox(width: 7),
                               Expanded(
@@ -384,8 +442,12 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                                   'Banco de Dados',
                                   style: alnText(
                                     11,
-                                    weight: isBancoDadosActive ? FontWeight.w700 : FontWeight.w500,
-                                    color: isBancoDadosActive ? Colors.white : kAlnTextSec,
+                                    weight: isBancoDadosActive
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isBancoDadosActive
+                                        ? Colors.white
+                                        : kAlnTextSec,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
@@ -394,21 +456,34 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                               if (!isBancoDadosExpanded && novosYt > 0) ...[
                                 Container(
                                   margin: const EdgeInsets.only(right: 4),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1.5,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFEF4444).withValues(alpha: 0.22),
+                                    color: const Color(
+                                      0xFFEF4444,
+                                    ).withValues(alpha: 0.22),
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                   child: Text(
                                     '▶ $novosYt',
-                                    style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 9, fontWeight: FontWeight.w800),
+                                    style: const TextStyle(
+                                      color: Color(0xFFFCA5A5),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
                               ],
                               Icon(
-                                isBancoDadosExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded,
+                                isBancoDadosExpanded
+                                    ? Icons.keyboard_arrow_down_rounded
+                                    : Icons.keyboard_arrow_right_rounded,
                                 size: 15,
-                                color: isBancoDadosActive ? const Color(0xFFA78BFA) : kAlnTextSec,
+                                color: isBancoDadosActive
+                                    ? const Color(0xFFA78BFA)
+                                    : kAlnTextSec,
                               ),
                             ],
                           ),
@@ -423,7 +498,8 @@ class _TriforceCerebroNavState extends ConsumerState<TriforceCerebroNav> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final link in triforceCerebroLinks)
-                            if (_bancoDadosRotas.contains(link.rota)) buildLinkItem(link),
+                            if (_bancoDadosRotas.contains(link.rota))
+                              buildLinkItem(link),
                         ],
                       ),
                     ),

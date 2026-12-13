@@ -656,6 +656,13 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
             ? 'build-triforce-apk.yml'
             : 'build-fitflow-apk.yml';
 
+  const orgSlugInput = isImobGrowth
+    ? String(req.body?.orgSlug || '').trim().toLowerCase()
+    : '';
+  if (orgSlugInput && !/^[a-z0-9][a-z0-9-]{0,59}$/.test(orgSlugInput)) {
+    return res.status(400).json({ error: 'orgSlug inválido' });
+  }
+
   const inputs = (isSentinela || isAutoflow || isImobGrowth || isCorretorLink || isBioflow || isTriforce)
     ? {
         slug,
@@ -663,6 +670,7 @@ router.post('/android/trigger-build', requireAuth, requireFlowosAdmin, express.j
         versionCode: String(nextVersionCode),
         force: force ? 'true' : 'false',
         releaseNotes,
+        ...(isImobGrowth ? { orgSlug: orgSlugInput } : {}),
       }
     : {
         slug,

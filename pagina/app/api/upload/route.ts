@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
@@ -12,11 +14,23 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!file.type.startsWith('image/')) {
+      return NextResponse.json(
+        { success: false, error: 'Apenas imagens são aceitas.' },
+        { status: 400 }
+      );
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { success: false, error: 'Imagem muito grande (máximo 10 MB).' },
+        { status: 413 }
+      );
+    }
+
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
     const backendUrl = process.env.FITFLOW_API_URL || 'https://api.fgaos.com.br';
-    console.log(`[API Next.js Upload] Enviando arquivo para o backend: ${backendUrl}/api/convex_upload`);
 
     const response = await fetch(`${backendUrl}/api/convex_upload`, {
       method: 'POST',
@@ -54,10 +68,10 @@ export async function POST(req: Request) {
       url: fileUrl,
     });
 
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API Next.js Upload] Erro no upload:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Erro interno do servidor' },
+      { success: false, error: (err instanceof Error && err.message) || 'Erro interno do servidor' },
       { status: 500 }
     );
   }

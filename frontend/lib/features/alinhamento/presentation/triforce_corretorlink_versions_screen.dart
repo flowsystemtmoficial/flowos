@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/network/convex_client.dart';
+import '../../imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 
@@ -234,6 +235,28 @@ class _TriforceCorretorLinkVersionsScreenState
     var force = false;
     var sending = false;
 
+    // ImobGrowth: permite gerar o APK de um cliente (white-label) além do app padrão.
+    final isImob = widget.slug == 'imobgrowth';
+    var tenants = <ImobTenant>[];
+    if (isImob) {
+      try {
+        tenants = await ref.read(imobAdminTenantsProvider.future);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    String? orgSlug; // null = app padrão
+    String targetSlug() => orgSlug == null ? widget.slug : '${widget.slug}-$orgSlug';
+    void syncVersion() {
+      final rel = _otaReleases.cast<Map<String, dynamic>?>().firstWhere(
+            (r) => r?['slug']?.toString() == targetSlug(),
+            orElse: () => null,
+          );
+      final code = int.tryParse('${rel?['versionCode'] ?? rel?['version_code'] ?? 0}') ?? 0;
+      versionCodeCtrl.text = '${code + 1}';
+      versionNameCtrl.text =
+          (rel?['versionName'] ?? rel?['version_name'] ?? '1.0.0').toString();
+    }
+
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -263,6 +286,44 @@ class _TriforceCorretorLinkVersionsScreenState
                   'Dispara o workflow GitHub Actions (flavor ${widget.slug} · main_${widget.slug}.dart) e publica automaticamente em https://api.fgaos.com.br/downloads/android/${widget.slug}/app.apk.',
                   style: alnText(12, color: kAlnTextSec),
                 ),
+                if (isImob) ...[
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String?>(
+                    initialValue: orgSlug,
+                    isExpanded: true,
+                    dropdownColor: _bgCard,
+                    style: alnText(13),
+                    decoration: InputDecoration(
+                      labelText: 'Cliente',
+                      labelStyle: alnText(11.5, color: kAlnTextSec),
+                      filled: true,
+                      fillColor: kAlnSurface,
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                          value: null, child: Text('App padrão ImobGrowth')),
+                      for (final t in tenants)
+                        DropdownMenuItem<String?>(
+                          value: t.slug,
+                          child: Text('${t.name} (${t.slug})',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: sending
+                        ? null
+                        : (v) => setModalState(() {
+                              orgSlug = v;
+                              syncVersion();
+                            }),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Publica em https://api.fgaos.com.br/downloads/android/${targetSlug()}/app.apk',
+                    style: alnText(11, color: kAlnTextSec),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -349,7 +410,8 @@ class _TriforceCorretorLinkVersionsScreenState
                             .triggerPlatformApkBuild(
                               token: token,
                               platform: widget.slug,
-                              slug: widget.slug,
+                              slug: targetSlug(),
+                              orgSlug: orgSlug ?? '',
                               versionName: vName,
                               versionCode: vCode,
                               force: force,
@@ -361,7 +423,7 @@ class _TriforceCorretorLinkVersionsScreenState
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'Build na nuvem disparado para ${widget.title} (v$vName · code ${res['versionCode']})!',
+                              'Build na nuvem disparado para ${orgSlug ?? widget.title} (v$vName · code ${res['versionCode']})!',
                               style: alnText(12.5,
                                   weight: FontWeight.w700, color: Colors.black),
                             ),

@@ -59,7 +59,7 @@ async function getDisabledPaths(): Promise<string[]> {
   const timer = setTimeout(() => ctrl.abort(), 1500);
   try {
     const res = await fetch(SITES_STATUS_URL, {
-      cache: "no-store",
+      next: { revalidate: 30 },
       signal: ctrl.signal,
     });
     if (!res.ok) return [];

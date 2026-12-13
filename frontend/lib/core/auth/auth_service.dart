@@ -789,6 +789,7 @@ class AuthService {
     bool autoIncrement = true,
     bool force = false,
     String releaseNotes = '',
+    String orgSlug = '',
   }) async {
     final uri = Uri.parse('$_baseUrl/admin/downloads/android/trigger-build');
     final response = await http.post(
@@ -805,6 +806,7 @@ class AuthService {
         'autoIncrement': autoIncrement,
         'force': force,
         'releaseNotes': releaseNotes,
+        if (orgSlug.isNotEmpty) 'orgSlug': orgSlug,
       }),
     );
 

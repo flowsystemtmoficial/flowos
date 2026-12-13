@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -469,7 +471,7 @@ class _AlnSideNavItemState extends ConsumerState<_AlnSideNavItem> {
         ),
       ),
     );
-    return widget.recolhida
+    return widget.recolhida && !_AlnRailFlyoutScope.active(context)
         ? Tooltip(message: d.label, waitDuration: const Duration(milliseconds: 300), child: item)
         : item;
   }
@@ -1157,7 +1159,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                 ),
               ),
             Expanded(
-              child: ListView(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: ListView(
                 key: const PageStorageKey<String>('triforce_sidebar_scroll'),
                 controller: _sideScroll,
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1220,8 +1224,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               isGratidaoActive ||
                               isBancoDadosActive;
 
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          return _RailGroup(
+                            recolhida: recolhida,
                             children: [
                               _AlnSideNavItem(
                                 destino: d,
@@ -1260,7 +1264,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                   }
                                 },
                               ),
-                              if (_alinhamentoExpanded && !recolhida) ...[
+                              if (_alinhamentoExpanded || recolhida) ...[
                                 Padding(
                                   padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                   child: Container(
@@ -1388,8 +1392,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               isTarefasActive ||
                               isHabitosActive;
 
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          return _RailGroup(
+                            recolhida: recolhida,
                             children: [
                               _AlnSideNavItem(
                                 destino: d,
@@ -1428,7 +1432,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                   }
                                 },
                               ),
-                              if (_acaoExpanded && !recolhida) ...[
+                              if (_acaoExpanded || recolhida) ...[
                                 Padding(
                                   padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                   child: Container(
@@ -1499,8 +1503,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               isInvestimentosActive ||
                               isRendimentosActive;
 
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          return _RailGroup(
+                            recolhida: recolhida,
                             children: [
                               _AlnSideNavItem(
                                 destino: d,
@@ -1539,7 +1543,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                   }
                                 },
                               ),
-                              if (_financeiroExpanded && !recolhida) ...[
+                              if (_financeiroExpanded || recolhida) ...[
                                 Padding(
                                   padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                   child: Container(
@@ -1643,8 +1647,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           final isAno = currentPath.startsWith('/alinhamento/anos');
                           final isRevisaoActive = isVisaoGeral || isDia || isSemana || isMes || isTrimestre || isAno;
 
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          return _RailGroup(
+                            recolhida: recolhida,
                             children: [
                               _AlnSideNavItem(
                                 destino: d,
@@ -1681,7 +1685,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                   }
                                 },
                               ),
-                              if (_revisaoExpanded && !recolhida) ...[
+                              if (_revisaoExpanded || recolhida) ...[
                                 Padding(
                                   padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                   child: Container(
@@ -1774,8 +1778,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           currentPath.startsWith('/alinhamento/operacao/vps') ||
                           currentPath.startsWith('/alinhamento/operacao/monitor-vps');
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      return _RailGroup(
+                        recolhida: recolhida,
                         children: [
                           _AlnSideNavItem(
                             destino: const (
@@ -1819,7 +1823,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               });
                             },
                           ),
-                          if (_operacaoExpanded && !recolhida) ...[
+                          if (_operacaoExpanded || recolhida) ...[
                             Padding(
                               padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                               child: Container(
@@ -1986,8 +1990,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           currentPath.contains('/alinhamento/operacao/agenda') ||
                           currentPath.startsWith('/alinhamento/business/iptv');
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      return _RailGroup(
+                        recolhida: recolhida,
                         children: [
                           _AlnSideNavItem(
                             destino: const (
@@ -2031,7 +2035,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               });
                             },
                           ),
-                          if (_plataformasExpanded && !recolhida) ...[
+                          if (_plataformasExpanded || recolhida) ...[
                             Padding(
                               padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                               child: Container(
@@ -2780,8 +2784,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                         });
                       }
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      return _RailGroup(
+                        recolhida: recolhida,
                         children: [
                           _AlnSideNavItem(
                             destino: const (
@@ -2816,7 +2820,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                 ? () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/clientes')
                                 : toggle,
                           ),
-                          if (_infraIaExpanded && !recolhida)
+                          if (_infraIaExpanded || recolhida)
                             Padding(
                               padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                               child: Container(
@@ -3023,8 +3027,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     activeAba != 2 &&
                                     activeAba != 15 &&
                                     activeAba != 16);
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            return _RailGroup(
+                              recolhida: recolhida,
                               children: [
                                 _AlnSideNavItem(
                                   destino: d,
@@ -3064,7 +3068,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     }
                                   },
                                 ),
-                                if (_businessExpanded && !recolhida) ...[
+                                if (_businessExpanded || recolhida) ...[
                                   Padding(
                                     padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                     child: Container(
@@ -3123,8 +3127,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                             final isMarketingActive = (isBiz && activeAba == 16) ||
                                 currentUri.path == '/alinhamento/business/imagens-marketing' ||
                                 currentUri.path == '/alinhamento/business/links';
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            return _RailGroup(
+                              recolhida: recolhida,
                               children: [
                                 _AlnSideNavItem(
                                   destino: d,
@@ -3160,7 +3164,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     AlnBottomNav.ir(context, '/alinhamento/business?aba=16');
                                   },
                                 ),
-                                if (_marketingExpanded && !recolhida) ...[
+                                if (_marketingExpanded || recolhida) ...[
                                   Padding(
                                     padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                     child: Container(
@@ -3218,8 +3222,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                             final activeSub = isBiz
                                 ? int.tryParse(currentUri.queryParameters['sub'] ?? (activeAba == 2 ? '2' : '0')) ?? 0
                                 : -1;
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            return _RailGroup(
+                              recolhida: recolhida,
                               children: [
                                 _AlnSideNavItem(
                                   destino: d,
@@ -3255,7 +3259,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     AlnBottomNav.ir(context, '/alinhamento/business?aba=13&sub=0');
                                   },
                                 ),
-                                if (_bizFinanceiroExpanded && !recolhida) ...[
+                                if (_bizFinanceiroExpanded || recolhida) ...[
                                   Padding(
                                     padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
                                     child: Container(
@@ -3304,6 +3308,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                   ],
                   ],
                 ],
+              ),
               ),
             ),
             // Recolher / expandir
@@ -4144,6 +4149,160 @@ class AlnLembretesCard extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Grupo da barra lateral. Expandida: coluna normal (item + subitens).
+/// Recolhida: só o item (ícone); os subitens aparecem num flyout ao passar o mouse.
+class _RailGroup extends StatelessWidget {
+  final bool recolhida;
+  final List<Widget> children;
+  const _RailGroup({required this.recolhida, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!recolhida || children.length < 2) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    }
+    final header = children.first;
+    return AlnRailFlyout(
+      title: header is _AlnSideNavItem ? header.destino.label : null,
+      trigger: header,
+      menu: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children.sublist(1),
+      ),
+    );
+  }
+}
+
+class _AlnRailFlyoutScope extends InheritedWidget {
+  const _AlnRailFlyoutScope({required super.child});
+  static bool active(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AlnRailFlyoutScope>() != null;
+  @override
+  bool updateShouldNotify(covariant InheritedWidget oldWidget) => false;
+}
+
+/// Mostra [menu] num painel flutuante ao lado do [trigger] enquanto o mouse estiver
+/// sobre um dos dois. A rolagem do painel funciona, mas a barra de rolagem fica oculta.
+class AlnRailFlyout extends StatefulWidget {
+  final Widget trigger;
+  final Widget menu;
+  final String? title;
+  const AlnRailFlyout({super.key, required this.trigger, required this.menu, this.title});
+
+  @override
+  State<AlnRailFlyout> createState() => _AlnRailFlyoutState();
+}
+
+class _AlnRailFlyoutState extends State<AlnRailFlyout> {
+  final OverlayPortalController _portal = OverlayPortalController();
+  final GlobalKey _triggerKey = GlobalKey();
+  Timer? _closeTimer;
+  String? _path;
+
+  void _open() {
+    _closeTimer?.cancel();
+    if (!_portal.isShowing) _portal.show();
+  }
+
+  void _scheduleClose() {
+    _closeTimer?.cancel();
+    _closeTimer = Timer(const Duration(milliseconds: 180), () {
+      if (mounted && _portal.isShowing) _portal.hide();
+    });
+  }
+
+  @override
+  void dispose() {
+    _closeTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _buildOverlay(BuildContext ctx) {
+    final box = _triggerKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return const SizedBox.shrink();
+    final origin = box.localToGlobal(Offset.zero);
+    final screen = MediaQuery.sizeOf(ctx);
+    final left = origin.dx + box.size.width + 2;
+    final nearBottom = origin.dy > screen.height * 0.5;
+
+    final panel = ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: 200,
+        maxWidth: 240,
+        maxHeight: nearBottom ? origin.dy + box.size.height - 8 : screen.height - origin.dy - 8,
+      ),
+      child: Material(
+        color: kAlnSurface,
+        elevation: 8,
+        shadowColor: Colors.black,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: kAlnBorder),
+          ),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(ctx).copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.title != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                      child: Text(
+                        widget.title!.toUpperCase(),
+                        style: alnText(9.5, weight: FontWeight.w800, spacing: 1.0, color: kAlnTextSec),
+                      ),
+                    ),
+                  widget.menu,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Positioned(
+      left: left,
+      top: nearBottom ? null : origin.dy,
+      bottom: nearBottom ? screen.height - (origin.dy + box.size.height) : null,
+      child: MouseRegion(
+        onEnter: (_) => _open(),
+        onExit: (_) => _scheduleClose(),
+        child: panel,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = alnCurrentUri(context).path;
+    if (_path != null && _path != path && _portal.isShowing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _portal.isShowing) _portal.hide();
+      });
+    }
+    _path = path;
+
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: _buildOverlay,
+      child: MouseRegion(
+        key: _triggerKey,
+        onEnter: (_) => _open(),
+        onExit: (_) => _scheduleClose(),
+        child: _AlnRailFlyoutScope(child: widget.trigger),
       ),
     );
   }
