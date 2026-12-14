@@ -85,7 +85,7 @@ class MentorStart extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              '🔱 Jarvis com acesso total ao Triforce, BioFlow e todas as plataformas do ecossistema.',
+              '🔱 Jarvis com acesso total ao Triforce, às Infraestruturas de IA (ImobGrowth), ao BioFlow e a todas as plataformas do ecossistema.',
               textAlign: TextAlign.center,
               style: alnText(11, color: kAlnTextSec),
             ),

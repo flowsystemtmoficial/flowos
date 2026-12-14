@@ -65,7 +65,7 @@ class MentorController extends ChangeNotifier {
         if (savedId != null && savedId.isNotEmpty) {
           final found = savedId == kMentorSupremo.id
               ? kMentorSupremo
-              : kPlatformRoles.cast<MentorSpecialist?>().firstWhere(
+              : kAllJarvisRoles.cast<MentorSpecialist?>().firstWhere(
                     (r) => r?.id == savedId,
                     orElse: () => null,
                   );
@@ -220,7 +220,7 @@ class MentorController extends ChangeNotifier {
   }
 
   Future<void> dailyBriefing() => ask(
-    'Faça meu Briefing Executivo de Hoje: cruze minhas contas atrasadas ou vencendo hoje, saldo das contas, Top 3 batalhas e hábitos do dia, E TAMBÉM o pulso de todas as plataformas (BioFlow visitas/cliques/NFC, Sentinela GPS faturas/veículos, GrillFlow vendas/fiado, AutoFlow estoque/parcelas, CorretorLink leads, Agenda OS e FitFlow), me dando um plano de ataque direto e prático.',
+    'Faça meu Briefing Executivo de Hoje: cruze minhas contas atrasadas ou vencendo hoje, saldo das contas, Top 3 batalhas e hábitos do dia, E TAMBÉM o pulso de todas as plataformas (BioFlow visitas/cliques/NFC, Sentinela GPS faturas/veículos, GrillFlow vendas/fiado, AutoFlow estoque/parcelas, CorretorLink leads, Agenda OS e FitFlow) e da Infraestrutura de IA ImobGrowth (clientes white-label, MRR, imóveis, leads e chamados de suporte), me dando um plano de ataque direto e prático.',
   );
 
   Future<void> ask(String input) async {

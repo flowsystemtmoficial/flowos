@@ -6,6 +6,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../cerebro/data/cerebro_repository.dart' show fontesProvider;
 import '../data/alinhamento_repository.dart';
 import '../data/spotify_repository.dart';
+import '../data/triforce_build_watcher.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart' show alnCurrentUri, alnNavFechadaProvider;
 import 'spotify_player_dialog.dart';
@@ -26,6 +27,29 @@ class TriforceAccountActions extends ConsumerWidget {
         ref.watch(lembretesProvider).asData?.value ??
         const <Map<String, dynamic>>[];
     final spotifyConnected = ref.watch(spotifyStatusProvider).asData?.value.connected == true;
+    final buildNotices = ref.watch(buildWatcherProvider).notices;
+    final totalNotif = lembretes.length + buildNotices.length;
+
+    // Toast quando um build termina (o som/notificação do navegador vêm do vigia).
+    ref.listen(buildWatcherProvider, (_, next) {
+      if (next.pendingToast == null) return;
+      final n = ref.read(buildWatcherProvider.notifier).takeToast();
+      if (n == null || !context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          backgroundColor: n.ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+          duration: const Duration(seconds: 8),
+          content: Text(n.titulo, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+          action: SnackBarAction(
+            label: 'ABRIR',
+            textColor: Colors.white,
+            onPressed: () => context.go(n.route),
+          ),
+        ),
+      );
+    });
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -44,9 +68,9 @@ class TriforceAccountActions extends ConsumerWidget {
           tooltip: 'Notificações',
           visualDensity: VisualDensity.compact,
           icon: Badge(
-            isLabelVisible: lembretes.isNotEmpty,
+            isLabelVisible: totalNotif > 0,
             backgroundColor: const Color(0xFFEF4444),
-            label: Text('${lembretes.length}'),
+            label: Text('$totalNotif'),
             child: const Icon(Icons.notifications_outlined, size: 19, color: Colors.white70),
           ),
           onPressed: () => _abrirCentralNotificacoes(context),
@@ -343,6 +367,10 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
 
   Future<void> _marcarVistas(List<String> chaves) async {
     if (chaves.isEmpty || _marcando) return;
+    final buildKeys = chaves.where((c) => c.startsWith('build:')).toList();
+    if (buildKeys.isNotEmpty) ref.read(buildWatcherProvider.notifier).dismiss(buildKeys);
+    chaves = chaves.where((c) => !c.startsWith('build:')).toList();
+    if (chaves.isEmpty) return;
     setState(() => _marcando = true);
     try {
       await ref.read(alinhamentoRepositoryProvider).marcarLembreteVisto(chaves: chaves);
@@ -355,7 +383,8 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
     }
   }
 
-  Color _corTipo(String tipo) => switch (tipo) {
+  Color _corTipo(String tipo, [bool ok = true]) => switch (tipo) {
+    'build' => ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
     'youtube' => const Color(0xFFEF4444),
     'sequencia' => const Color(0xFFF59E0B),
     'capsula' => const Color(0xFF38BDF8),
@@ -363,6 +392,7 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
   };
 
   String _tagTipo(String tipo) => switch (tipo) {
+    'build' => 'Build',
     'youtube' => 'YouTube',
     'sequencia' => 'Hábito',
     'dia' => 'Hoje',
@@ -377,7 +407,10 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(lembretesProvider);
-    final items = async.asData?.value ?? const <Map<String, dynamic>>[];
+    final items = [
+      for (final n in ref.watch(buildWatcherProvider).notices) n.toItem(),
+      ...(async.asData?.value ?? const <Map<String, dynamic>>[]),
+    ];
     final ytCount = items.where((x) => x['tipo'] == 'youtube').length;
     final rotinaCount = items.length - ytCount;
 
@@ -545,7 +578,7 @@ class _CentralNotificacoesSheetState extends ConsumerState<_CentralNotificacoesS
                     itemBuilder: (ctx, i) {
                       final l = filtrados[i];
                       final tipo = '${l['tipo'] ?? ''}';
-                      final cor = _corTipo(tipo);
+                      final cor = _corTipo(tipo, l['ok'] != false);
                       final emoji = '${l['emoji'] ?? '🔔'}';
                       final titulo = '${l['titulo'] ?? l['mensagem'] ?? 'Lembrete'}';
                       final texto = '${l['texto'] ?? ''}';

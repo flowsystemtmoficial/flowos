@@ -1,6 +1,7 @@
 import { mentorCatalog, sanitizeMentorData } from './catalog.js';
 import { selectMemoryContext } from './memory-context.js';
 import { selectMarketContext } from './market-context.js';
+import { buildImobGrowthSnapshot } from './imobgrowth-context.js';
 const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const qSafe = async (pool, sql, params) => pool ? pool.query(sql, params).then(r => r.rows).catch(() => []) : [];
 
@@ -103,6 +104,7 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         qSafe(fin, 'SELECT to_jsonb(a) AS raw FROM fin_ativos_caixa a WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
         qSafe(fin, 'SELECT to_jsonb(r) AS raw FROM fin_rendimentos_ativos r WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
     ]);
+    const imobGrowth = await buildImobGrowthSnapshot(pools, owner).catch(() => null);
     const unwrapRaw = rows => rows.map(r => r.raw);
     const itensPorId = {};
     for (const item of identidadeItens) {
@@ -126,6 +128,12 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
         { source: 'triforce:metas_planner', label: 'Planner de Metas Anuais e 3 Níveis Elásticos', route: '/alinhamento/metas-planner', data: { metasAtivas: metas.filter(m => !m.pausada), metasPausadas: metas.filter(m => m.pausada) } },
         { source: 'triforce:execucao_acao', label: 'Zona de Ação, Check-in do Dia, Hábitos e Tarefas', route: '/alinhamento/acao', data: { hoje: today, checkinDia: execDia[0] || null, habitosAtivos: habitos, tarefasAbertas, projetosAtivos: projetos, habilidadesAtivas: skills } },
         { source: 'triforce:business_cerebro', label: 'Infra IA, Negócios, Produtos, Ofertas e Segundo Cérebro', route: '/alinhamento/business', data: { infraestruturas: infras, produtos: produtosNegocio, ofertas, mercados, notasRecentes: notasCer } },
+        ...(imobGrowth ? [{
+            source: 'triforce:infra_ia_imobgrowth',
+            label: 'Infraestrutura de IA · ImobGrowth (mercado, nichos, dores, personas, marca, oferta, camadas, módulos, precificação, financeiro, clientes, tarefas e operação real: clientes white-label, imóveis, leads e suporte)',
+            route: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
+            data: imobGrowth,
+        }] : []),
         {
             source: 'triforce:iptv_revenda',
             label: 'IPTV Revenda: Clientes, Vencimentos, Painéis, Créditos, Planos e MRR',
@@ -363,7 +371,7 @@ export const buildMentorContext = async (pools, owner, question, focus = 'geral'
         label: 'Limites deste contexto (o que não foi carregado ou foi truncado)',
         route: '/alinhamento',
         data: {
-            aviso: 'Listas como BioSites (40 mais recentes), plaquinhas NFC (60), clientes e veículos recentes são truncadas. Se algo que o usuário citou não aparece, diga que pode estar fora do recorte em vez de afirmar que não existe.',
+            aviso: 'Listas como BioSites (40 mais recentes), plaquinhas NFC (60), clientes e veículos recentes, e no ImobGrowth clientes white-label (200), leads dos últimos 30 dias (60) e chamados abertos (40) são truncadas. Se algo que o usuário citou não aparece, diga que pode estar fora do recorte em vez de afirmar que não existe.',
             camadasNaoCarregadas: omitted,
         },
     });

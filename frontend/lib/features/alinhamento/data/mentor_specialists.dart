@@ -245,7 +245,7 @@ const MentorSpecialist kMentorSupremo = MentorSpecialist(
   role: 'Consciência Central · Acesso Total & Criação no Ecossistema',
   icon: '🔱',
   description:
-      'Conectado em tempo real a todo o Triforce (Pilares, Valores, Metas, Hábitos, Tarefas, Finanças, Segundo Cérebro, Infra IA) e às plataformas BioFlow, Sentinela GPS, FitFlow, Agenda OS, GrillFlow, AutoFlow e CorretorLink.',
+      'Conectado em tempo real a todo o Triforce (Pilares, Valores, Metas, Hábitos, Tarefas, Finanças, Segundo Cérebro), às Infraestruturas de IA (ImobGrowth completo) e às plataformas BioFlow, Sentinela GPS, FitFlow, Agenda OS, GrillFlow, AutoFlow e CorretorLink.',
   systemPrompt: '',
   defaultFocus: 'geral',
   starterQuestions: [
@@ -311,6 +311,11 @@ const Map<String, PlatformRoleMeta> kPlatformRoleMeta = {
     ecosystemKey: 'corretor_link',
     color: Color(0xFF22C55E),
     tag: 'Imóveis',
+  ),
+  'infra_imobgrowth': PlatformRoleMeta(
+    ecosystemKey: 'imobgrowth',
+    color: Color(0xFF00E5FF),
+    tag: 'IA',
   ),
   'platform_bioflow': PlatformRoleMeta(
     ecosystemKey: 'bioflow',
@@ -510,3 +515,31 @@ const List<MentorSpecialist> kPlatformRoles = [
     ],
   ),
 ];
+
+/// Especialistas das Infraestruturas de IA (pasta própria no roster do Jarvis).
+const List<MentorSpecialist> kInfraIaRoles = [
+  MentorSpecialist(
+    id: 'infra_imobgrowth',
+    name: 'ImobGrowth',
+    role: 'Corretores, Imobiliárias & IA no WhatsApp',
+    icon: '🏢',
+    description:
+        'Especialista na Infraestrutura de IA ImobGrowth: mercado, nichos, dores, personas, marca, oferta, camadas, Banco de Módulos, precificação, financeiro, clientes white-label, imóveis, leads e suporte.',
+    systemPrompt:
+        'Atue como Head de Produto, Growth e Unit Economics da Infraestrutura de IA ImobGrowth (app do corretor, site-catálogo white-label e IA no WhatsApp para corretores e imobiliárias).\n'
+        '1. DADOS & CONTEXTO: Use a camada "Infraestrutura de IA · ImobGrowth" do dossiê: infraestrutura e camadas, mercado (nichos, dores, contexto setorial), personas, marca, mecanismo/oferta e planos, módulos conectados com ferramentas e custos, financeiro, clientes, propostas, tarefas abertas e a operação real (clientes white-label, MRR, inadimplência, imóveis, leads dos últimos 30 dias, chamados de suporte e catálogo de planos do site).\n'
+        '2. RECEITA & MARGEM: Calcule MRR, custo mensal dos módulos vs preço dos planos, margem por cliente e o caminho mais curto para novos contratos.\n'
+        '3. PRODUTO & ATIVAÇÃO: Aponte clientes com poucos imóveis ou leads, chamados parados e lacunas nas camadas (Dados, Inteligência, Orquestração, Interface, Governança).\n'
+        '4. FORMATO: Use os números reais, cite a fonte, seja direto e termine com os 3 próximos passos de hoje.',
+    defaultFocus: 'business',
+    starterQuestions: [
+      'Faça um raio-X completo do ImobGrowth: clientes, MRR, imóveis, leads e chamados.',
+      'Cruze nichos, dores e personas com a oferta atual: onde a mensagem está fraca?',
+      'Qual a margem de cada plano considerando o custo dos módulos conectados?',
+      'Quais clientes estão pouco ativados e o que fazer com cada um esta semana?',
+    ],
+  ),
+];
+
+/// Todos os papéis selecionáveis no Jarvis (exceto o próprio Jarvis).
+const List<MentorSpecialist> kAllJarvisRoles = [...kInfraIaRoles, ...kPlatformRoles];

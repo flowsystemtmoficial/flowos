@@ -11,6 +11,7 @@ import 'aln_page_widgets.dart';
 import 'front_office_pricing_dialog.dart' show PricingModelType;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
+import 'imob_site_plans_section.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_economics.dart';
 
@@ -332,6 +333,14 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     color: kImobAiColor,
                     onEdit: null,
                     child: const ImobNicheEconomicsSection(),
+                  ),
+                  const ImobChapter(
+                    number: 6,
+                    title: 'Planos do site',
+                    subtitle: 'Monte os planos com os módulos do Banco de Módulos e publique em /planos.',
+                    color: kImobAccent,
+                    onEdit: null,
+                    child: ImobSitePlansSection(),
                   ),
                 ]),
               ),

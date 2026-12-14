@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { ImobPlans } from "@/components/imobgrowth/landing/ImobPlans";
 import { IMOB_SITE_URL } from "@/components/imobgrowth/landing/config";
+import { usableCatalog } from "@/components/imobgrowth/landing/plans";
+import { fetchImobPlans } from "@/lib/imobgrowth";
 
 const title = "Planos e preços · ImobGrowth";
 const description =
@@ -18,6 +20,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0B0B14" };
 
-export default function ImobGrowthPlansPage() {
-  return <ImobPlans />;
+/** Planos vêm do Triforce; a página é regenerada a cada 60s. */
+export const revalidate = 60;
+
+export default async function ImobGrowthPlansPage() {
+  const catalog = usableCatalog(await fetchImobPlans());
+  return <ImobPlans catalog={catalog} />;
 }

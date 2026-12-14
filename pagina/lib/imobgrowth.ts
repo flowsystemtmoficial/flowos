@@ -1,5 +1,7 @@
 // ImobGrowth — catálogo público de imóveis (dados vêm da API em /api/imobgrowth/public/*).
 
+import type { PlanCatalog } from "@/components/imobgrowth/landing/plans";
+
 export const IMOB_API_URL =
   process.env.FLOWOS_API_URL || process.env.NEXT_PUBLIC_FLOWOS_API_URL || "https://api.fgaos.com.br";
 
@@ -158,5 +160,20 @@ export async function sendImobLead(slug: string, lead: ImobLeadInput): Promise<{
     return { ok: false, error: data?.error || "Não foi possível enviar. Tente pelo WhatsApp." };
   } catch {
     return { ok: false, error: "Sem conexão. Tente novamente ou chame no WhatsApp." };
+  }
+}
+
+/**
+ * Planos publicados no Triforce (ImobGrowth › Precificação › Planos do site).
+ * Revalida a cada 60s; null se a API falhar ou nada tiver sido publicado (a página usa o fallback).
+ */
+export async function fetchImobPlans(): Promise<PlanCatalog | null> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public/plans`, { next: { revalidate: 60 } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { catalog?: PlanCatalog | null };
+    return data.catalog ?? null;
+  } catch {
+    return null;
   }
 }

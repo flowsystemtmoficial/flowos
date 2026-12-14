@@ -342,8 +342,9 @@ class _JarvisRosterSidebar extends ConsumerStatefulWidget {
 
 class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
   final _searchCtrl = TextEditingController();
-  int _tab = 0; // 0 = Todos, 1 = Plataformas
+  int _tab = 0; // 0 = Todos, 1 = Plataformas, 2 = Infra IA
   bool _platformsExpanded = true;
+  bool _infraExpanded = true;
 
   @override
   void dispose() {
@@ -356,11 +357,12 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
     final logos = ref.watch(ecosystemLogosProvider).asData?.value ?? const {};
     final activeSpec = widget.controller.specialist ?? kMentorSupremo;
     final query = _searchCtrl.text.trim().toLowerCase();
-    final filteredRoles = kPlatformRoles.where((r) {
-      if (query.isEmpty) return true;
-      return r.name.toLowerCase().contains(query) ||
-          r.role.toLowerCase().contains(query);
-    }).toList();
+    bool matches(MentorSpecialist r) =>
+        query.isEmpty ||
+        r.name.toLowerCase().contains(query) ||
+        r.role.toLowerCase().contains(query);
+    final filteredRoles = kPlatformRoles.where(matches).toList();
+    final filteredInfra = kInfraIaRoles.where(matches).toList();
 
     return Container(
       color: const Color(0xFF0C0E14),
@@ -421,6 +423,8 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
                 _rosterTab('Todos', 0),
                 const SizedBox(width: 14),
                 _rosterTab('Plataformas', 1, count: kPlatformRoles.length),
+                const SizedBox(width: 14),
+                _rosterTab('Infra IA', 2, count: kInfraIaRoles.length),
               ],
             ),
           ),
@@ -488,7 +492,7 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
                                       border: Border.all(color: Colors.white24),
                                     ),
                                     child: Text(
-                                      '${kPlatformRoles.length}',
+                                      '${kAllJarvisRoles.length}',
                                       style: alnText(9.5, weight: FontWeight.w800),
                                     ),
                                   ),
@@ -515,40 +519,62 @@ class _JarvisRosterSidebarState extends ConsumerState<_JarvisRosterSidebar> {
                     ),
                   ),
 
-                // Collapsible Folder Header: Plataformas
-                InkWell(
-                  onTap: () => setState(() => _platformsExpanded = !_platformsExpanded),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                    child: Row(
-                      children: [
-                        Text(
-                          'Plataformas (${filteredRoles.length})',
-                          style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          _platformsExpanded
-                              ? Icons.folder_open_rounded
-                              : Icons.folder_rounded,
-                          size: 15,
-                          color: kAlnTextSec,
-                        ),
-                      ],
-                    ),
+                // Pasta: Infraestruturas de IA
+                if (_tab != 1) ...[
+                  _folderHeader(
+                    'Infraestruturas de IA (${filteredInfra.length})',
+                    _infraExpanded,
+                    () => setState(() => _infraExpanded = !_infraExpanded),
                   ),
-                ),
+                  if (_infraExpanded) ...[
+                    const SizedBox(height: 4),
+                    for (final role in filteredInfra)
+                      _platformRoleTile(role, activeSpec.id == role.id, logos),
+                  ],
+                  const SizedBox(height: 10),
+                ],
 
-                if (_platformsExpanded) ...[
-                  const SizedBox(height: 4),
-                  for (final role in filteredRoles)
-                    _platformRoleTile(role, activeSpec.id == role.id, logos),
+                // Pasta: Plataformas
+                if (_tab != 2) ...[
+                  _folderHeader(
+                    'Plataformas (${filteredRoles.length})',
+                    _platformsExpanded,
+                    () => setState(() => _platformsExpanded = !_platformsExpanded),
+                  ),
+                  if (_platformsExpanded) ...[
+                    const SizedBox(height: 4),
+                    for (final role in filteredRoles)
+                      _platformRoleTile(role, activeSpec.id == role.id, logos),
+                  ],
                 ],
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _folderHeader(String label, bool expanded, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec),
+            ),
+            const Spacer(),
+            Icon(
+              expanded ? Icons.folder_open_rounded : Icons.folder_rounded,
+              size: 15,
+              color: kAlnTextSec,
+            ),
+          ],
+        ),
       ),
     );
   }

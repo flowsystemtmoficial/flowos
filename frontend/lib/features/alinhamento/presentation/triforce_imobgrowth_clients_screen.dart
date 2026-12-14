@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
@@ -579,6 +580,79 @@ class _Field extends StatelessWidget {
       );
 }
 
+const _kNoPlan = '';
+const _kCustomPlan = '__custom';
+
+String _moneyText(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
+
+/// Plano do cliente: um dos planos publicados em Precificação › Planos do site,
+/// ou um nome livre (legado / negociação especial).
+class _PlanPicker extends ConsumerWidget {
+  final String value; // planId, [_kNoPlan] ou [_kCustomPlan]
+  final TextEditingController customName;
+  final void Function(String value, ImobSitePlan? plan) onChanged;
+  const _PlanPicker({required this.value, required this.customName, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plans = ref.watch(imobPlanCatalogProvider).valueOrNull?.published?.plans ?? const <ImobSitePlan>[];
+    final known = value == _kNoPlan || value == _kCustomPlan || plans.any((p) => p.id == value);
+    final current = known ? value : _kCustomPlan;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('plan-$current-${plans.length}'),
+          initialValue: current,
+          isExpanded: true,
+          isDense: true,
+          dropdownColor: kAlnSurfaceAlt,
+          style: alnText(13),
+          decoration: InputDecoration(
+            labelText: 'Plano',
+            labelStyle: alnText(12.5, color: kAlnTextSec),
+            isDense: true,
+            filled: true,
+            fillColor: kAlnSurfaceAlt,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+          ),
+          items: [
+            DropdownMenuItem(value: _kNoPlan, child: Text('Sem plano', style: alnText(13, color: kAlnTextSec))),
+            for (final p in plans)
+              DropdownMenuItem(value: p.id, child: Text('${p.name} · ${_moneyText(p.monthlyPrice)}/mês', overflow: TextOverflow.ellipsis)),
+            const DropdownMenuItem(value: _kCustomPlan, child: Text('Personalizado (nome livre)')),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            ImobSitePlan? plan;
+            for (final p in plans) {
+              if (p.id == v) plan = p;
+            }
+            onChanged(v, plan);
+          },
+        ),
+      ),
+      if (current == _kCustomPlan) _Field(customName, 'Nome do plano personalizado', hint: 'Ex.: Parceria Assis'),
+      if (plans.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text('Nenhum plano publicado. Publique em Precificação › Planos do site.',
+              style: alnText(11.5, color: kAlnTextSec)),
+        ),
+    ]);
+  }
+}
+
+/// Campos de plano enviados ao servidor: com planId, o nome vem do catálogo publicado.
+/// Um planId que saiu do catálogo publicado vira plano personalizado (mantém o nome).
+Map<String, dynamic> _planPayload(WidgetRef ref, String value, TextEditingController customName) {
+  final published = ref.read(imobPlanCatalogProvider).valueOrNull?.published;
+  final stale = value != _kNoPlan && value != _kCustomPlan && published != null && published.plan(value) == null;
+  if (value == _kNoPlan) return {'planId': null, 'planName': null};
+  if (value == _kCustomPlan || stale) return {'planId': null, 'planName': customName.text.trim()};
+  return {'planId': value};
+}
+
 class _NewClientDialog extends ConsumerStatefulWidget {
   const _NewClientDialog();
 
@@ -598,6 +672,7 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
   final _domain = TextEditingController();
   final _plan = TextEditingController();
   final _fee = TextEditingController();
+  String _planValue = _kNoPlan;
   bool _slugTouched = false;
   bool _saving = false;
   String? _error;
@@ -637,7 +712,7 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
         'creciState': _creciUf.text.trim(),
         'city': _city.text.trim(),
         if (_domain.text.trim().isNotEmpty) 'customDomain': _domain.text.trim(),
-        if (_plan.text.trim().isNotEmpty) 'planName': _plan.text.trim(),
+        if (_planValue != _kNoPlan) ..._planPayload(ref, _planValue, _plan),
         if (_fee.text.trim().isNotEmpty) 'monthlyFee': _fee.text.trim().replaceAll('.', '').replaceAll(',', '.'),
         'startedAt': DateTime.now().toIso8601String().substring(0, 10),
       });
@@ -699,11 +774,15 @@ class _NewClientDialogState extends ConsumerState<_NewClientDialog> {
             ]),
             _Field(_city, 'Cidade'),
             _Field(_domain, 'Domínio próprio (opcional)', hint: 'assisalmeida.com.br'),
-            Row(children: [
-              Expanded(child: _Field(_plan, 'Plano', hint: 'Ex.: Essencial')),
-              const SizedBox(width: 8),
-              Expanded(child: _Field(_fee, 'Mensalidade (R\$)', hint: '199,90', keyboard: TextInputType.number)),
-            ]),
+            _PlanPicker(
+              value: _planValue,
+              customName: _plan,
+              onChanged: (v, plan) => setState(() {
+                _planValue = v;
+                if (plan != null && _fee.text.trim().isEmpty) _fee.text = _moneyText(plan.monthlyPrice);
+              }),
+            ),
+            _Field(_fee, 'Mensalidade (R\$)', hint: '199,90', keyboard: TextInputType.number),
             if (_error != null)
               Text(_error!, style: alnText(12.5, color: Colors.redAccent)),
           ]),
@@ -762,6 +841,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _startedAt = TextEditingController();
   final _billingNotes = TextEditingController();
   String _payment = 'em_dia';
+  String _planValue = _kNoPlan;
 
   @override
   void initState() {
@@ -806,6 +886,11 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _theme = t.themeMode;
     String money(double v) => v == 0 ? '' : v.toStringAsFixed(2).replaceAll('.', ',');
     _plan.text = t.planName ?? '';
+    _planValue = (t.planId ?? '').isNotEmpty
+        ? t.planId!
+        : (t.planName ?? '').isNotEmpty
+            ? _kCustomPlan
+            : _kNoPlan;
     _fee.text = money(t.monthlyFee);
     _setup.text = money(t.setupFee);
     _billingDay.text = t.billingDay?.toString() ?? '';
@@ -832,7 +917,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'loginVideoUrl': _video.text.trim(),
         'secondaryColor': _color2.text.trim(),
         'themeMode': _theme,
-        'planName': _plan.text.trim(),
+        ..._planPayload(ref, _planValue, _plan),
         'monthlyFee': _num(_fee.text),
         'setupFee': _num(_setup.text),
         'billingDay': _billingDay.text.trim().isEmpty ? null : int.tryParse(_billingDay.text.trim()),
@@ -1050,9 +1135,19 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
                         _Section(
                           title: 'Plano e cobrança',
                           child: Column(children: [
+                            _PlanPicker(
+                              value: _planValue,
+                              customName: _plan,
+                              onChanged: (v, plan) => setState(() {
+                                _planValue = v;
+                                if (plan == null) return;
+                                if (_fee.text.trim().isEmpty) _fee.text = _moneyText(plan.monthlyPrice);
+                                if (_setup.text.trim().isEmpty && plan.setupPrice > 0) {
+                                  _setup.text = _moneyText(plan.setupPrice);
+                                }
+                              }),
+                            ),
                             Row(children: [
-                              Expanded(flex: 2, child: _Field(_plan, 'Plano', hint: 'Ex.: Essencial')),
-                              const SizedBox(width: 8),
                               Expanded(child: _Field(_fee, 'Mensalidade (R\$)', keyboard: TextInputType.number)),
                               const SizedBox(width: 8),
                               Expanded(child: _Field(_setup, 'Setup (R\$)', keyboard: TextInputType.number)),

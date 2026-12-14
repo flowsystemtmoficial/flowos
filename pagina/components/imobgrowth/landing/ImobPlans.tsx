@@ -2,11 +2,47 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Check, Globe, Info, Palette, Rocket, Star, X } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  Globe,
+  Info,
+  Palette,
+  Rocket,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Star,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { whatsappLink } from "./config";
 import { Footer, Header, Kicker } from "./shared";
-import { PLAN_FEATURES, PLANS, YEARLY_DISCOUNT, brl, planPrice, type BillingCycle, type Plan } from "./plans";
+import {
+  addonPrice,
+  brl,
+  planPrice,
+  planValue,
+  type AddonIcon,
+  type BillingCycle,
+  type FeatureValue,
+  type Plan,
+  type PlanCatalog,
+} from "./plans";
+
+const ADDON_ICONS: Record<AddonIcon, LucideIcon> = {
+  globe: Globe,
+  palette: Palette,
+  rocket: Rocket,
+  sparkles: Sparkles,
+  shield: ShieldCheck,
+  chart: BarChart3,
+  users: Users,
+  phone: Smartphone,
+};
 
 const CYCLES: { id: BillingCycle; label: string }[] = [
   { id: "monthly", label: "Mensal" },
@@ -15,7 +51,15 @@ const CYCLES: { id: BillingCycle; label: string }[] = [
 
 /* ───────────────────────── Hero ───────────────────────── */
 
-function Hero({ cycle, setCycle }: { cycle: BillingCycle; setCycle: (c: BillingCycle) => void }) {
+function Hero({
+  cycle,
+  setCycle,
+  yearlyDiscount,
+}: {
+  cycle: BillingCycle;
+  setCycle: (c: BillingCycle) => void;
+  yearlyDiscount: number;
+}) {
   return (
     <section className="relative overflow-hidden pb-16 pt-32 md:pt-40">
       <div aria-hidden className="absolute left-6 top-24 hidden gap-1 md:flex">
@@ -52,9 +96,11 @@ function Hero({ cycle, setCycle }: { cycle: BillingCycle; setCycle: (c: BillingC
           <div className="rounded-2xl border border-black/5 bg-[#F4F5F8] p-5 text-[#0B1020] shadow-2xl">
             <div className="flex items-center justify-between">
               <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#0B1020]/50">Ciclo de cobrança</p>
-              <span className="rounded-full border border-[#16A34A]/30 bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#15803D]">
-                Economize {Math.round(YEARLY_DISCOUNT * 100)}% no anual
-              </span>
+              {yearlyDiscount > 0 && (
+                <span className="rounded-full border border-[#16A34A]/30 bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#15803D]">
+                  Economize {Math.round(yearlyDiscount * 100)}% no anual
+                </span>
+              )}
             </div>
             <div className="mt-3 grid grid-cols-2 rounded-full border border-[#0B1020]/10 bg-white p-1" role="radiogroup" aria-label="Ciclo de cobrança">
               {CYCLES.map((c) => (
@@ -81,7 +127,7 @@ function Hero({ cycle, setCycle }: { cycle: BillingCycle; setCycle: (c: BillingC
 
 /* ───────────────────────── Cards ───────────────────────── */
 
-function FeatureRow({ label, value }: { label: string; value: Plan["features"][number] }) {
+function FeatureRow({ label, value }: { label: string; value: FeatureValue }) {
   const included = value !== false;
   return (
     <li className="flex items-start gap-2.5 py-2 text-sm">
@@ -100,8 +146,18 @@ function FeatureRow({ label, value }: { label: string; value: Plan["features"][n
   );
 }
 
-function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: BillingCycle; index: number }) {
-  const { perMonth, yearlyTotal } = planPrice(plan, cycle);
+function PlanCard({
+  plan,
+  cycle,
+  index,
+  catalog,
+}: {
+  plan: Plan;
+  cycle: BillingCycle;
+  index: number;
+  catalog: PlanCatalog;
+}) {
+  const { perMonth, yearlyTotal } = planPrice(plan, cycle, catalog.yearlyDiscount);
   return (
     <div className={`relative flex h-full flex-col p-7 md:p-8 ${plan.popular ? "bg-[#EEF1F6]" : "bg-white"}`}>
       {plan.popular && (
@@ -132,11 +188,15 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: BillingCycle; ind
           ? `Valor equivalente à média mensal do plano anual, totalizando ${brl(yearlyTotal)}.`
           : "Sem fidelidade. Troque para o anual quando quiser e economize."}
       </p>
-      <p className="mt-3 text-xs italic text-[#0B1020]/45">Consulte valor de implantação</p>
+      {plan.setupPrice > 0 ? (
+        <p className="mt-3 text-xs text-[#0B1020]/55">Implantação: {brl(plan.setupPrice)}</p>
+      ) : plan.setupNote ? (
+        <p className="mt-3 text-xs italic text-[#0B1020]/45">{plan.setupNote}</p>
+      ) : null}
 
       <ul className="mt-6 flex-1 border-t border-[#0B1020]/10 pt-4">
-        {PLAN_FEATURES.map((label, i) => (
-          <FeatureRow key={label} label={label} value={plan.features[i]} />
+        {catalog.rows.map((row) => (
+          <FeatureRow key={row.id} label={row.label} value={planValue(plan, row.id)} />
         ))}
       </ul>
 
@@ -153,14 +213,24 @@ function PlanCard({ plan, cycle, index }: { plan: Plan; cycle: BillingCycle; ind
   );
 }
 
-function Plans({ cycle }: { cycle: BillingCycle }) {
+const GRID_COLS: Record<number, string> = {
+  1: "md:grid-cols-1 md:max-w-md md:mx-auto",
+  2: "md:grid-cols-2",
+  3: "md:grid-cols-3",
+  4: "md:grid-cols-2 xl:grid-cols-4",
+  5: "md:grid-cols-3 xl:grid-cols-5",
+  6: "md:grid-cols-3",
+};
+
+function Plans({ cycle, catalog }: { cycle: BillingCycle; catalog: PlanCatalog }) {
+  const cols = GRID_COLS[Math.min(catalog.plans.length, 6)] ?? "md:grid-cols-3";
   return (
     <section className="relative mx-auto max-w-6xl px-5 pb-24">
       <Reveal>
-        <div className="grid overflow-hidden rounded-sm text-[#0B1020] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] md:grid-cols-3 md:divide-x md:divide-[#0B1020]/10">
-          {PLANS.map((p, i) => (
+        <div className={`grid overflow-hidden rounded-sm text-[#0B1020] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] md:divide-x md:divide-[#0B1020]/10 ${cols}`}>
+          {catalog.plans.map((p, i) => (
             <div key={p.id} className="border-b border-[#0B1020]/10 md:border-b-0">
-              <PlanCard plan={p} cycle={cycle} index={i} />
+              <PlanCard plan={p} cycle={cycle} index={i} catalog={catalog} />
             </div>
           ))}
         </div>
@@ -171,13 +241,9 @@ function Plans({ cycle }: { cycle: BillingCycle }) {
 
 /* ───────────────────────── Extras ───────────────────────── */
 
-const EXTRAS = [
-  { icon: Globe, name: "Domínio próprio", text: "Seu catálogo no seu endereço, com HTTPS e links curtos para cada imóvel.", href: "/produtos/sites" },
-  { icon: Palette, name: "App com sua marca", text: "Nome, logo, cores, tema e vídeo de login com a identidade da imobiliária.", href: "/produtos/app" },
-  { icon: Rocket, name: "Implantação assistida", text: "Nossa equipe configura a conta e coloca o site no ar com você.", href: null },
-];
-
-function Extras() {
+function Extras({ catalog }: { catalog: PlanCatalog }) {
+  const extras = catalog.addons;
+  if (!extras.length) return null;
   return (
     <section className="border-t border-white/10">
       <div className="mx-auto max-w-6xl px-5 py-24">
@@ -196,20 +262,24 @@ function Extras() {
         </div>
         <Reveal delay={0.1}>
           <div className="mt-12 grid border border-white/10 md:grid-cols-3 md:divide-x md:divide-white/10">
-            {EXTRAS.map((e) => (
-              <a
-                key={e.name}
-                href={e.href ?? whatsappLink(`Olá! Quero saber mais sobre: ${e.name}.`)}
-                {...(e.href ? {} : { target: "_blank", rel: "noopener noreferrer" })}
-                className="group block border-b border-white/10 bg-white/[0.02] p-6 transition-colors last:border-b-0 hover:bg-white/[0.05] md:border-b-0"
-              >
-                <span className="grid h-8 w-8 place-items-center rounded-md bg-[#0EA5E9]/15 text-[#38BDF8]">
-                  <e.icon className="h-4 w-4" />
-                </span>
-                <p className="mt-6 font-bold text-white">{e.name}</p>
-                <p className="mt-1.5 text-sm text-white/55">{e.text}</p>
-              </a>
-            ))}
+            {extras.map((e) => {
+              const Icon = ADDON_ICONS[e.icon] ?? Sparkles;
+              return (
+                <a
+                  key={e.id}
+                  href={e.href ?? whatsappLink(`Olá! Quero saber mais sobre: ${e.label}.`)}
+                  {...(e.href ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+                  className="group block border-b border-white/10 bg-white/[0.02] p-6 transition-colors last:border-b-0 hover:bg-white/[0.05] md:border-b-0"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-md bg-[#0EA5E9]/15 text-[#38BDF8]">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <p className="mt-6 font-bold text-white">{e.label}</p>
+                  {e.description && <p className="mt-1.5 text-sm text-white/55">{e.description}</p>}
+                  <p className="mt-3 font-mono text-[11px] uppercase tracking-wider text-[#38BDF8]">{addonPrice(e)}</p>
+                </a>
+              );
+            })}
           </div>
         </Reveal>
       </div>
@@ -278,15 +348,15 @@ function LinksBar() {
   );
 }
 
-export function ImobPlans() {
+export function ImobPlans({ catalog }: { catalog: PlanCatalog }) {
   const [cycle, setCycle] = useState<BillingCycle>("yearly");
   return (
     <div className="min-h-screen overflow-x-clip bg-[radial-gradient(ellipse_at_top_left,#3B1230_0%,transparent_45%),radial-gradient(ellipse_at_top_right,#0E1E3D_0%,transparent_50%)] bg-[#0B0B14] font-[family-name:var(--font-plus-jakarta-sans)] text-white antialiased selection:bg-[#0EA5E9]/40">
       <Header />
       <main>
-        <Hero cycle={cycle} setCycle={setCycle} />
-        <Plans cycle={cycle} />
-        <Extras />
+        <Hero cycle={cycle} setCycle={setCycle} yearlyDiscount={catalog.yearlyDiscount} />
+        <Plans cycle={cycle} catalog={catalog} />
+        <Extras catalog={catalog} />
         <Checklist />
         <LinksBar />
       </main>
