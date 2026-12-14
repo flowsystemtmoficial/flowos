@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import {
-  ArrowLeft,
   Bath,
   BedDouble,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Car,
-  Expand,
   MapPin,
   MessageCircle,
   Ruler,
@@ -30,11 +29,19 @@ import {
   type ImobProperty,
   type ImobTenant,
 } from "@/lib/imobgrowth";
-import { ImobHeader, WhatsappFab } from "./ImobCatalog";
+import { ImobHeader, PropertyCard, WhatsappFab } from "./ImobCatalog";
 
-type Props = { tenant: ImobTenant; property: ImobProperty; base: string; pageUrl: string };
+type Props = {
+  tenant: ImobTenant;
+  property: ImobProperty;
+  base: string;
+  pageUrl: string;
+  similar?: ImobProperty[];
+};
 
-export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) {
+const BOX = "rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6";
+
+export function ImobPropertyView({ tenant, property: p, base, pageUrl, similar = [] }: Props) {
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -48,6 +55,12 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
   );
   const unavailable = p.status !== "available";
   const location = [p.address, p.neighborhood, p.city, p.state].filter(Boolean).join(", ");
+  const typeLabel = TYPE_LABEL[p.propertyType] || p.propertyType;
+  const root = base || "/";
+  const openAt = (i: number) => {
+    setIndex(i);
+    setOpen(true);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -85,203 +98,194 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
     p.parkingSpots > 0 && { icon: <Car className="h-5 w-5" />, v: String(p.parkingSpots), l: p.parkingSpots > 1 ? "Vagas" : "Vaga" },
   ].filter(Boolean) as { icon: React.ReactNode; v: string; l: string }[];
 
+  const values = [
+    [p.purpose === "rent" ? "Aluguel" : "Venda", priceLabel(p)],
+    p.condoFee > 0 && ["Condomínio", `${formatBRL(p.condoFee)}/mês`],
+    p.iptu > 0 && ["IPTU", `${formatBRL(p.iptu)}/ano`],
+    p.condoFee + p.iptu / 12 > 0 &&
+      p.price > 0 &&
+      p.purpose === "rent" && ["Total estimado", `${formatBRL(p.price + p.condoFee + p.iptu / 12)}/mês`],
+  ].filter(Boolean) as [string, string][];
+
   const facts = [
-    ["Tipo", TYPE_LABEL[p.propertyType] || p.propertyType],
+    ["Tipo", typeLabel],
     ["Finalidade", PURPOSE_LABEL[p.purpose]],
     p.areaM2 > 0 && ["Área", `${Math.round(p.areaM2)} m²`],
     p.bedrooms > 0 && ["Quartos", String(p.bedrooms)],
     p.suites > 0 && ["Suítes", String(p.suites)],
     p.bathrooms > 0 && ["Banheiros", String(p.bathrooms)],
     p.parkingSpots > 0 && ["Vagas", String(p.parkingSpots)],
-    p.condoFee > 0 && ["Condomínio", `${formatBRL(p.condoFee)}/mês`],
-    p.iptu > 0 && ["IPTU", `${formatBRL(p.iptu)}/ano`],
   ].filter(Boolean) as [string, string][];
 
-  const mosaic = photos.slice(1, 5);
-  const card =
-    "rounded-3xl bg-[#0f1626] p-6 shadow-[0_2px_20px_-8px_rgba(0,0,0,.6)] ring-1 ring-white/10";
+  const side = photos.slice(1, 4);
 
   return (
     <div style={style} className="min-h-screen bg-[#070b14] font-[family-name:var(--font-manrope)] text-slate-100">
       <style>{`
         @keyframes imob-rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
-        .imob-rise{animation:imob-rise .7s cubic-bezier(.2,.7,.2,1) both}
-        @media (prefers-reduced-motion:reduce){.imob-rise{animation:none}}
+        .imob-rise,.imob-card{animation:imob-rise .7s cubic-bezier(.2,.7,.2,1) both}
+        .imob-noscroll{scrollbar-width:none}.imob-noscroll::-webkit-scrollbar{display:none}
+        @media (prefers-reduced-motion:reduce){.imob-rise,.imob-card{animation:none}}
       `}</style>
       <ImobHeader tenant={tenant} base={base} />
 
-      <main className="mx-auto max-w-6xl px-4 pb-32 pt-4 lg:pb-16">
-        <div className="mb-4 flex items-center justify-between">
-          <a href={base || "/"} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-300 hover:text-slate-100">
-            <ArrowLeft className="h-4 w-4" /> Todos os imóveis
-          </a>
+      {/* GALERIA */}
+      <div className="relative mx-auto max-w-7xl px-0 sm:px-4 sm:pt-4">
+        {photos.length ? (
+          <div className="flex h-[260px] gap-1.5 overflow-hidden sm:h-[380px] sm:rounded-2xl lg:h-[440px]">
+            <button
+              type="button"
+              onClick={() => openAt(0)}
+              aria-label="Ampliar foto principal"
+              className="group relative min-w-0 flex-[2] overflow-hidden bg-slate-800"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photos[0]}
+                alt={`${p.title} — foto 1`}
+                className={`h-full w-full object-cover transition duration-700 group-hover:scale-105 ${unavailable ? "grayscale-[.5]" : ""}`}
+              />
+            </button>
+            {side.map((src, i) => (
+              <button
+                key={src + i}
+                type="button"
+                onClick={() => openAt(i + 1)}
+                aria-label={`Ampliar foto ${i + 2}`}
+                className="group relative hidden min-w-0 flex-1 overflow-hidden bg-slate-800 md:block"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex h-[260px] items-center justify-center bg-slate-800 text-slate-400 sm:rounded-2xl">Sem fotos</div>
+        )}
+        {photos.length > 0 && (
+          <div className="absolute bottom-4 left-4 flex gap-2 sm:bottom-8 sm:left-8">
+            <button
+              type="button"
+              onClick={() => openAt(0)}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-900 shadow-lg ring-1 ring-white/15"
+            >
+              <Camera className="h-4 w-4" /> {photos.length} {photos.length === 1 ? "foto" : "fotos"}
+            </button>
+          </div>
+        )}
+        {unavailable && (
+          <span className="absolute right-4 top-4 rounded-md bg-slate-900/90 px-3 py-1.5 text-xs font-bold uppercase text-white sm:right-8 sm:top-8">
+            {STATUS_LABEL[p.status] || p.status}
+          </span>
+        )}
+      </div>
+
+      <main className="mx-auto max-w-7xl px-4 pb-32 pt-4 lg:pb-16">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <nav className="min-w-0 truncate text-xs text-slate-400" aria-label="Navegação">
+            <a href={root} className="hover:underline">
+              Início
+            </a>{" "}
+            ›{" "}
+            <a href={`${root}?finalidade=${p.purpose}#imoveis`} className="hover:underline">
+              {p.purpose === "rent" ? "Alugar" : "Comprar"}
+            </a>{" "}
+            › <span>{typeLabel}</span>
+          </nav>
           <button
+            type="button"
             onClick={share}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-4 py-2 text-sm font-semibold text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:border-white/40"
           >
             <Share2 className="h-4 w-4" /> {copied ? "Link copiado!" : "Compartilhar"}
           </button>
         </div>
 
-        {/* GALERIA EM MOSAICO */}
-        <div className="imob-rise relative">
-          {photos.length ? (
-            <div
-              className={`grid gap-2 overflow-hidden rounded-3xl ${
-                mosaic.length >= 2 ? "md:grid-cols-[2fr_1fr_1fr] md:grid-rows-2" : ""
-              }`}
-            >
-              <button
-                onClick={() => {
-                  setIndex(0);
-                  setOpen(true);
-                }}
-                aria-label="Ampliar foto principal"
-                className={`group relative aspect-[4/3] overflow-hidden bg-slate-800 md:aspect-auto md:min-h-[440px] ${
-                  mosaic.length >= 2 ? "md:row-span-2" : ""
-                }`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={photos[0]}
-                  alt={`${p.title} — foto 1`}
-                  className={`h-full w-full object-cover transition duration-700 group-hover:scale-105 ${unavailable ? "grayscale-[.5]" : ""}`}
-                />
-              </button>
-              {mosaic.length >= 2 &&
-                mosaic.map((src, i) => (
-                  <button
-                    key={src + i}
-                    onClick={() => {
-                      setIndex(i + 1);
-                      setOpen(true);
-                    }}
-                    aria-label={`Ampliar foto ${i + 2}`}
-                    className="group relative hidden overflow-hidden bg-slate-800 md:block"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-110" />
-                  </button>
-                ))}
-            </div>
-          ) : (
-            <div className="flex aspect-[16/7] items-center justify-center rounded-3xl bg-gradient-to-br from-slate-800 to-slate-900 text-slate-400">
-              Sem fotos
-            </div>
-          )}
-          {photos.length > 0 && (
-            <button
-              onClick={() => {
-                setIndex(0);
-                setOpen(true);
-              }}
-              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-2 text-sm font-bold shadow-lg backdrop-blur transition hover:scale-105"
-            >
-              <Expand className="h-4 w-4" /> Ver {photos.length} {photos.length === 1 ? "foto" : "fotos"}
-            </button>
-          )}
-          <div className="absolute left-4 top-4 flex gap-2">
-            <span
-              className="rounded-full px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider text-white shadow"
-              style={{ background: "var(--imob-accent)" }}
-            >
-              {PURPOSE_LABEL[p.purpose]}
-            </span>
-            {unavailable && (
-              <span className="rounded-full bg-slate-900/85 px-3.5 py-1.5 text-xs font-bold uppercase text-white">
-                {STATUS_LABEL[p.status] || p.status}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.6fr_1fr]">
+        <div className="grid gap-8 lg:grid-cols-[1.7fr_1fr]">
           <div className="space-y-6">
-            <div className="imob-rise" style={{ animationDelay: ".08s" }}>
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-slate-400">
-                {TYPE_LABEL[p.propertyType] || p.propertyType}
-              </p>
-              <h1 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{p.title}</h1>
+            {/* TÍTULO */}
+            <section className={BOX}>
+              <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">{p.title}</h1>
               {location && (
-                <p className="mt-3 flex items-start gap-1.5 text-slate-400">
+                <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-300">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--imob-accent)" }} />
                   {location}
                 </p>
               )}
-            </div>
+              {tiles.length > 0 && (
+                <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3 border-t border-white/10 pt-5">
+                  {tiles.map((t) => (
+                    <div key={t.l} className="flex items-center gap-2.5 text-slate-200">
+                      <span style={{ color: "var(--imob-accent)" }}>{t.icon}</span>
+                      <span>
+                        <span className="block text-base font-extrabold leading-tight text-slate-100">{t.v}</span>
+                        <span className="text-xs text-slate-400">{t.l}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
-            {tiles.length > 0 && (
-              <div className="imob-rise grid grid-cols-2 gap-3 sm:grid-cols-4" style={{ animationDelay: ".14s" }}>
-                {tiles.map((t) => (
-                  <div key={t.l} className="rounded-2xl bg-[#0f1626] p-4 text-center ring-1 ring-white/10">
-                    <span
-                      className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full text-white"
-                      style={{ background: "var(--imob-accent)" }}
-                    >
-                      {t.icon}
-                    </span>
-                    <p className="text-xl font-extrabold">{t.v}</p>
-                    <p className="text-xs uppercase tracking-wider text-slate-400">{t.l}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {p.description && (
-              <section className={`${card} imob-rise`} style={{ animationDelay: ".2s" }}>
-                <h2 className="mb-3 text-xl font-extrabold">Sobre este imóvel</h2>
-                <p className="whitespace-pre-line leading-relaxed text-slate-300">{p.description}</p>
-              </section>
-            )}
-
-            <section className={card}>
-              <h2 className="mb-4 text-xl font-extrabold">Ficha do imóvel</h2>
-              <dl className="divide-y divide-white/10 text-sm">
-                {facts.map(([k, v]) => (
-                  <div key={k} className="flex justify-between py-2.5">
-                    <dt className="text-slate-400">{k}</dt>
-                    <dd className="font-semibold">{v}</dd>
+            {/* VALORES */}
+            <section className={BOX}>
+              <h2 className="mb-3 text-lg font-extrabold">Valores</h2>
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {values.map(([k, v], i) => (
+                  <div key={k}>
+                    <dt className="text-xs text-slate-400">{k}</dt>
+                    <dd className={`font-extrabold ${i === 0 ? "text-xl" : "text-base"}`} style={i === 0 ? { color: "var(--imob-accent)" } : undefined}>
+                      {v}
+                    </dd>
                   </div>
                 ))}
               </dl>
             </section>
+
+            {/* CARACTERÍSTICAS */}
+            <section className={BOX}>
+              <h2 className="mb-3 text-lg font-extrabold">Características</h2>
+              <ul className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+                {facts.map(([k, v]) => (
+                  <li key={k} className="flex justify-between border-b border-white/10 py-2">
+                    <span className="text-slate-400">{k}</span>
+                    <span className="font-semibold text-slate-100">{v}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* DESCRIÇÃO */}
+            {p.description && (
+              <section className={BOX}>
+                <h2 className="mb-3 text-lg font-extrabold">Sobre este imóvel</h2>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-200">{p.description}</p>
+              </section>
+            )}
+
+            {/* SEGURANÇA */}
+            <section className={BOX}>
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-extrabold">
+                <ShieldCheck className="h-5 w-5" style={{ color: "var(--imob-accent)" }} /> Segurança em primeiro lugar
+              </h2>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
+                <li>Nunca faça pagamentos antes de visitar o imóvel e conferir a documentação.</li>
+                <li>Não compartilhe dados pessoais ou bancários por mensagem.</li>
+                <li>Em caso de dúvida, fale diretamente com o corretor responsável.</li>
+              </ul>
+            </section>
           </div>
 
-          <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-            <div className="relative overflow-hidden rounded-3xl bg-slate-950 p-6 text-white shadow-2xl ring-1 ring-white/10">
-              <div
-                className="absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-40 blur-3xl"
-                style={{ background: "var(--imob-accent)" }}
-              />
-              <p className="relative text-xs font-semibold uppercase tracking-[.16em] text-white/60">
-                {p.purpose === "rent" ? "Aluguel" : "Valor"}
-              </p>
-              <p className="relative mt-1 text-4xl font-extrabold">{priceLabel(p)}</p>
-              {(p.condoFee > 0 || p.iptu > 0) && (
-                <p className="relative mt-1 text-sm text-white/60">
-                  {[p.condoFee > 0 && `Cond. ${formatBRL(p.condoFee)}`, p.iptu > 0 && `IPTU ${formatBRL(p.iptu)}/ano`]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              )}
-              {wa && (
-                <a
-                  href={wa}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => trackWhatsappClick(tenant.slug, p.slug)}
-                  className="relative mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#16A34A] py-3.5 font-bold text-white shadow-[0_10px_30px_-8px_rgba(22,163,74,.8)] transition hover:scale-[1.02] hover:brightness-110"
-                >
-                  <MessageCircle className="h-5 w-5" /> Chamar no WhatsApp
-                </a>
-              )}
-              <div className="relative mt-5 flex items-center gap-3 border-t border-white/10 pt-4">
+          {/* CONTATO */}
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            <div className={BOX}>
+              <div className="flex items-center gap-3">
                 {tenant.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={tenant.logoUrl} alt="" className="h-11 w-11 rounded-full object-cover ring-2 ring-white/20" />
+                  <img src={tenant.logoUrl} alt="" className="h-12 w-12 rounded-full object-cover ring-1 ring-white/15" />
                 ) : (
                   <span
-                    className="flex h-11 w-11 items-center justify-center rounded-full font-bold"
+                    className="flex h-12 w-12 items-center justify-center rounded-full font-bold text-white"
                     style={{ background: "var(--imob-accent)" }}
                   >
                     {tenant.name.charAt(0).toUpperCase()}
@@ -290,22 +294,55 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
                 <div className="min-w-0 text-sm">
                   <p className="truncate font-bold">{tenant.ownerName || tenant.name}</p>
                   {tenant.creci && (
-                    <p className="flex items-center gap-1 text-xs text-white/60">
-                      <ShieldCheck className="h-3.5 w-3.5" /> CRECI {tenant.creci}
+                    <p className="text-xs text-slate-400">
+                      CRECI {tenant.creci}
                       {tenant.creciState ? `/${tenant.creciState}` : ""}
                     </p>
                   )}
                 </div>
               </div>
+              <p className="mt-4 text-xs text-slate-400">{p.purpose === "rent" ? "Aluguel" : "Valor"}</p>
+              <p className="text-3xl font-extrabold" style={{ color: "var(--imob-accent)" }}>
+                {priceLabel(p)}
+              </p>
             </div>
 
             <LeadForm tenant={tenant} property={p} />
+
+            {wa && (
+              <div className={BOX}>
+                <h2 className="mb-3 text-base font-extrabold">Conversar com anunciante</h2>
+                <a
+                  href={wa}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackWhatsappClick(tenant.slug, p.slug)}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#16A34A] py-3 font-bold text-white shadow transition hover:brightness-110"
+                >
+                  <MessageCircle className="h-5 w-5" /> Conversar pelo WhatsApp
+                </a>
+              </div>
+            )}
           </aside>
         </div>
+
+        {/* PARECIDOS */}
+        {similar.length > 0 && (
+          <section className="mt-14">
+            <h2 className="mb-5 text-xl font-extrabold">Outros imóveis parecidos que você pode gostar</h2>
+            <div className="imob-noscroll -mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-2">
+              {similar.map((s, i) => (
+                <div key={s.id} className="w-[78%] shrink-0 snap-start sm:w-[300px]">
+                  <PropertyCard p={s} tenant={tenant} base={base} index={i} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       {/* BARRA FIXA MOBILE */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-white/10 bg-[#0b1020]/90 px-4 py-3 backdrop-blur-xl lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-white/10 bg-[#0b1020]/95 px-4 py-3 backdrop-blur-xl lg:hidden">
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-extrabold leading-tight" style={{ color: "var(--imob-accent)" }}>
             {priceLabel(p)}
@@ -328,7 +365,7 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
             className="rounded-full px-5 py-3 text-sm font-bold text-white"
             style={{ background: "var(--imob-accent)" }}
           >
-            Tenho interesse
+            Contatar
           </a>
         )}
       </div>
@@ -412,11 +449,12 @@ export function ImobPropertyView({ tenant, property: p, base, pageUrl }: Props) 
   );
 }
 
-/** Formulário "Tenho interesse": vira lead no app do corretor. */
+/** Formulário "Contatar anunciante": vira lead no app do corretor. */
 function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProperty }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [msg, setMsg] = useState("");
+  const [email, setEmail] = useState("");
+  const [msg, setMsg] = useState(`Olá, gostaria de ter mais informações sobre "${property.title}".`);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -431,6 +469,7 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
     const res = await sendImobLead(tenant.slug, {
       name: name.trim(),
       phone: phone.trim(),
+      email: email.trim() || undefined,
       message: msg.trim() || `Tenho interesse no imóvel "${property.title}".`,
       propertySlug: property.slug,
     });
@@ -444,7 +483,7 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
 
   if (state === "sent") {
     return (
-      <div className="rounded-3xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-emerald-200">
+      <div id="interesse" className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-emerald-200">
         <p className="flex items-center gap-2 font-bold">
           <CheckCircle2 className="h-5 w-5" /> Recebemos seu contato!
         </p>
@@ -454,35 +493,36 @@ function LeadForm({ tenant, property }: { tenant: ImobTenant; property: ImobProp
   }
 
   const input =
-    "w-full rounded-xl border-0 bg-white/5 px-4 py-3 text-sm text-white ring-1 ring-white/10 outline-none transition placeholder:text-slate-500 focus:bg-white/10 focus:ring-2 focus:ring-[var(--imob-accent)]";
+    "w-full rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[var(--imob-accent)] focus:ring-2 focus:ring-[var(--imob-accent)]/20";
   return (
-    <form onSubmit={submit} id="interesse" className="scroll-mt-24 space-y-3 rounded-3xl bg-[#0f1626] p-6 shadow-[0_2px_20px_-8px_rgba(0,0,0,.6)] ring-1 ring-white/10">
-      <h2 className="text-lg font-extrabold">Quero receber mais informações</h2>
+    <form id="interesse" onSubmit={submit} className="scroll-mt-24 space-y-3 rounded-2xl border border-white/10 bg-[#0f1626] p-5 sm:p-6">
+      <h2 className="text-lg font-extrabold">Contatar anunciante</h2>
       <input className={input} placeholder="Seu nome" value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />
       <input
         className={input}
-        placeholder="WhatsApp com DDD"
+        placeholder="Seu e-mail (opcional)"
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        maxLength={160}
+      />
+      <input
+        className={input}
+        placeholder="Seu telefone com DDD"
         inputMode="tel"
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         maxLength={40}
       />
-      <textarea
-        className={input}
-        placeholder="Mensagem (opcional)"
-        rows={3}
-        value={msg}
-        onChange={(e) => setMsg(e.target.value)}
-        maxLength={1000}
-      />
+      <textarea className={input} rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={1000} />
       {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
       <button
         type="submit"
         disabled={state === "sending"}
-        className="w-full rounded-xl py-3.5 font-bold text-white shadow-lg transition hover:scale-[1.02] hover:brightness-110 disabled:opacity-60"
+        className="w-full rounded-full py-3 font-bold text-white shadow transition hover:brightness-110 disabled:opacity-60"
         style={{ background: "var(--imob-accent)" }}
       >
-        {state === "sending" ? "Enviando..." : "Tenho interesse"}
+        {state === "sending" ? "Enviando..." : "Enviar mensagem"}
       </button>
       <p className="text-center text-xs text-slate-400">Seus dados vão só para {tenant.name}.</p>
     </form>

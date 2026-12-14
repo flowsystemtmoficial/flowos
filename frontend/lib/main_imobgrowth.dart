@@ -7,6 +7,7 @@ import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
 import 'app.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
+import 'features/imobgrowth/data/imobgrowth_repository.dart' show ImobAccentCache;
 
 /// ImobGrowth — infraestrutura de IA white-label para corretores.
 /// O corretor cadastra os imóveis aqui; o catálogo público é servido pela `pagina/` (`/imoveis/<slug>`).
@@ -23,13 +24,14 @@ void main() {
       await AppConfig.initEnv(Flavor.imobgrowth);
 
       // White-label: marca do cliente via --dart-define (dashboard) ou API pública.
+      await ImobAccentCache.load();
       final runtime = await ImobRuntimeBootstrap.load();
 
       final config = AppConfig(
         flavor: Flavor.imobgrowth,
         appName: runtime?.appName ?? 'ImobGrowth',
         initialRoute: '/imobgrowth/imoveis',
-        primaryColor: runtime?.primaryColor ?? const Color(0xFF0EA5E9),
+        primaryColor: runtime?.primaryColor ?? ImobAccentCache.color ?? const Color(0xFF0EA5E9),
         isWhiteLabel: runtime != null,
         orgSlug: runtime?.orgSlug,
       );

@@ -48,6 +48,7 @@ import '../../features/alinhamento/presentation/triforce_chips_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_versions_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_market_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niches_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_niche_focus_screen.dart';
@@ -935,6 +936,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
     name: 'alinhamento_operacao_imobgrowth_clientes',
     builder: (context, state) => const TriforceImobGrowthClientsScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/suporte',
+    name: 'alinhamento_operacao_imobgrowth_suporte',
+    builder: (context, state) => const TriforceImobGrowthSupportScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/clientes/:id',

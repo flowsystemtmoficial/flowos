@@ -2,8 +2,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/spotify_repository.dart';
 import 'aln_page_widgets.dart';
@@ -222,6 +224,7 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
                     ),
                     const SizedBox(height: 12),
                     _perfil(d),
+                    _SuporteImobSecao(fotoUrl: d['fotoUrl'] as String?),
                     const _TelegramSecao(),
                     const SizedBox(height: 12),
                     const _SpotifySecao(),
@@ -269,6 +272,135 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Contato de suporte exibido aos corretores do ImobGrowth: WhatsApp + a foto de perfil acima.
+class _SuporteImobSecao extends ConsumerStatefulWidget {
+  final String? fotoUrl;
+  const _SuporteImobSecao({required this.fotoUrl});
+
+  @override
+  ConsumerState<_SuporteImobSecao> createState() => _SuporteImobSecaoState();
+}
+
+class _SuporteImobSecaoState extends ConsumerState<_SuporteImobSecao> {
+  final _whats = TextEditingController();
+  bool _preenchido = false;
+  bool _salvando = false;
+  String? _fotoSincronizada; // evita repetir a sincronização automática da foto
+
+  @override
+  void dispose() {
+    _whats.dispose();
+    super.dispose();
+  }
+
+  void _snack(String msg, {bool erro = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: erro ? const Color(0xFFB91C1C) : null,
+    ));
+  }
+
+  Future<void> _salvar() async {
+    setState(() => _salvando = true);
+    try {
+      final info = await ref.read(imobGrowthRepositoryProvider).adminSaveSupportSettings(
+            whatsapp: _whats.text.trim(),
+            photoUrl: widget.fotoUrl,
+          );
+      _fotoSincronizada = widget.fotoUrl;
+      ref.invalidate(imobSupportInfoProvider);
+      _whats.text = info.whatsapp ?? '';
+      _snack(info.hasWhatsapp ? '✅ WhatsApp do suporte salvo' : 'WhatsApp do suporte removido');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), erro: true);
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  /// Quando a foto de perfil muda e já existe número salvo, copia a nova foto para o suporte.
+  void _sincronizarFoto(ImobSupportInfo info) {
+    final foto = widget.fotoUrl;
+    if (!info.hasWhatsapp || info.photoUrl == foto || _fotoSincronizada == foto) return;
+    _fotoSincronizada = foto;
+    ref
+        .read(imobGrowthRepositoryProvider)
+        .adminSaveSupportSettings(whatsapp: info.whatsapp, photoUrl: foto, displayName: info.name)
+        .then((_) => ref.invalidate(imobSupportInfoProvider))
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = ref.watch(imobSupportInfoProvider).valueOrNull;
+    if (info != null) {
+      if (!_preenchido) {
+        _preenchido = true;
+        _whats.text = info.whatsapp ?? '';
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sincronizarFoto(info);
+      });
+    }
+    final foto = widget.fotoUrl;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kAlnBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('🛟 Suporte ImobGrowth', style: alnText(15, weight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(
+            'Número que os corretores usam para falar com você na tela Suporte do app. '
+            'A foto exibida é a do seu perfil, acima.',
+            style: alnText(12, color: kAlnTextSec),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            AlnAvatarUsuario(url: foto, email: '', size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _whats,
+                keyboardType: TextInputType.phone,
+                style: alnText(14),
+                decoration: const InputDecoration(
+                  labelText: 'WhatsApp do suporte',
+                  hintText: '(85) 99999-9999',
+                  isDense: true,
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+              onPressed: _salvando ? null : _salvar,
+              icon: _salvando
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save_rounded, size: 18),
+              label: const Text('Salvar número'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => context.push('/alinhamento/operacao/infra-ia/imobgrowth/suporte'),
+              icon: const Icon(Icons.inbox_rounded, size: 18),
+              label: const Text('Ver chamados'),
+            ),
+          ]),
+        ],
       ),
     );
   }

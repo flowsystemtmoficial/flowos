@@ -290,3 +290,55 @@ test('base de imóveis cruzada: só admin, filtros parametrizados e limite', asy
     /status/,
   );
 });
+
+// ── Suporte ──────────────────────────────────────────────────────────────────
+
+import { cleanSupportWhatsapp, cleanTicketInput } from '../src/imobgrowth/core.js';
+
+test('cleanSupportWhatsapp normaliza dígitos, assume 55 e rejeita inválidos', () => {
+  assert.equal(cleanSupportWhatsapp('(85) 99999-1234'), '5585999991234');
+  assert.equal(cleanSupportWhatsapp('+55 85 99999-1234'), '5585999991234');
+  assert.equal(cleanSupportWhatsapp(''), null);
+  assert.throws(() => cleanSupportWhatsapp('123'), /WhatsApp inválido/);
+});
+
+test('cleanTicketInput exige assunto e mensagem', () => {
+  assert.deepEqual(cleanTicketInput({ subject: ' Erro ao salvar ', message: ' Não consigo publicar ' }), {
+    subject: 'Erro ao salvar',
+    message: 'Não consigo publicar',
+  });
+  assert.throws(() => cleanTicketInput({ subject: 'x', message: 'mensagem longa' }), /assunto/);
+  assert.throws(() => cleanTicketInput({ subject: 'Assunto', message: 'oi' }), /Descreva/);
+});
+
+test('suporte: só admin salva contato; corretor cria/lista só os próprios chamados', async () => {
+  const { svc, db } = service();
+  const maria = { email: 'maria@x.com' };
+  const admin = { email: 'gabriel@x.com' };
+
+  await assert.rejects(
+    svc.mutations['imob:adminSaveSupportSettings'](maria, { whatsapp: '85999991234' }),
+    (e) => e.statusCode === 403,
+  );
+  await assert.rejects(svc.queries['imob:adminListTickets'](maria, {}), (e) => e.statusCode === 403);
+  await assert.rejects(
+    svc.mutations['imob:adminReplyTicket'](maria, { id: 'k1', reply: 'oi' }),
+    (e) => e.statusCode === 403,
+  );
+  await assert.rejects(
+    svc.mutations['imob:adminSaveSupportSettings'](admin, { whatsapp: '12' }),
+    /WhatsApp inválido/,
+  );
+
+  await svc.mutations['imob:adminSaveSupportSettings'](admin, { whatsapp: '85999991234', photoUrl: 'https://x/f.jpg' });
+  assert.deepEqual(db.calls.at(-1).params.slice(0, 2), ['5585999991234', 'https://x/f.jpg']);
+
+  // tenantSlug de outro tenant é ignorado para corretor: sempre o dele
+  await svc.mutations['imob:createTicket'](maria, { subject: 'Ajuda', message: 'Preciso de ajuda', tenantSlug: 'assis' });
+  const ins = db.calls.filter((c) => /INSERT INTO ig_support_tickets/.test(c.sql)).at(-1);
+  assert.equal(ins.params[0], 't-maria');
+
+  await svc.queries['imob:listMyTickets'](maria, { tenantSlug: 'assis' });
+  const sel = db.calls.filter((c) => /FROM ig_support_tickets WHERE tenant_id/.test(c.sql)).at(-1);
+  assert.equal(sel.params[0], 't-maria');
+});

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { ImobPropertyView } from "@/components/imobgrowth/ImobPropertyView";
-import { catalogBase, fetchImobProperty, priceLabel } from "@/lib/imobgrowth";
+import { catalogBase, fetchImobProperty, fetchImobSite, priceLabel } from "@/lib/imobgrowth";
 
 export const dynamic = "force-dynamic";
 
@@ -52,5 +52,16 @@ export default async function ImobPropertyPage({ params }: Params) {
   const host = h.get("x-forwarded-host") || h.get("host") || "sites.fgaos.com.br";
   const proto = host.startsWith("localhost") ? "http" : "https";
   const pageUrl = `${proto}://${host}${base}/${data.property.slug}`;
-  return <ImobPropertyView tenant={data.tenant} property={data.property} base={base} pageUrl={pageUrl} />;
+  const site = await fetchImobSite(slug);
+  const similar = (site?.properties || [])
+    .filter((x) => x.id !== data.property.id && x.status === "available" && x.photoUrls[0])
+    .sort(
+      (a, b) =>
+        Number(b.purpose === data.property.purpose) - Number(a.purpose === data.property.purpose) ||
+        Number(b.propertyType === data.property.propertyType) - Number(a.propertyType === data.property.propertyType),
+    )
+    .slice(0, 8);
+  return (
+    <ImobPropertyView tenant={data.tenant} property={data.property} base={base} pageUrl={pageUrl} similar={similar} />
+  );
 }

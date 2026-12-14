@@ -116,7 +116,8 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButtonLocation: wide ? FloatingActionButtonLocation.endFloat : FloatingActionButtonLocation.endFloat,
-      floatingActionButton: Padding(
+      // No celular, "Novo imóvel" fica no "+" da navbar; o botão flutuante só existe no desktop.
+      floatingActionButton: !wide ? null : Padding(
         padding: EdgeInsets.only(bottom: wide ? 0 : 76),
         child: Container(
           decoration: BoxDecoration(
@@ -134,7 +135,7 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
         ),
       ),
       body: async.when(
-        loading: () => Center(child: CircularProgressIndicator(color: accent)),
+        loading: () => const ImobListSkeleton(),
         error: (e, _) => _ErrorView(message: '$e', onRetry: () => ref.invalidate(imobPropertiesProvider)),
         data: (all) {
           final source = _order ?? all;
@@ -169,7 +170,6 @@ class _ImobPropertiesScreenState extends ConsumerState<ImobPropertiesScreen> {
               _status = v;
               _page = 0;
             }),
-            onRefresh: () => ref.invalidate(imobPropertiesProvider),
           );
 
           if (all.isEmpty) {
@@ -352,7 +352,6 @@ class _Header extends StatelessWidget {
   final bool showDragHint;
   final bool gridMode;
   final ValueChanged<String> onPurpose, onStatus;
-  final VoidCallback onRefresh;
 
   const _Header({
     required this.accent,
@@ -367,7 +366,6 @@ class _Header extends StatelessWidget {
     required this.gridMode,
     required this.onPurpose,
     required this.onStatus,
-    required this.onRefresh,
   });
 
   @override
@@ -394,15 +392,6 @@ class _Header extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('Seus imóveis', style: imobText(28, weight: FontWeight.w900).copyWith(letterSpacing: -0.8)),
               ]),
-            ),
-            Material(
-              color: kImobSurface,
-              shape: const CircleBorder(side: BorderSide(color: kImobBorder)),
-              child: IconButton(
-                tooltip: 'Atualizar',
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh_rounded, color: kImobTextSec),
-              ),
             ),
           ]),
           const SizedBox(height: 16),
@@ -438,7 +427,11 @@ class _Header extends StatelessWidget {
                 ]),
               ),
               if (total > 0)
-                _Ring(value: available / total, color: const Color(0xFF10B981), label: '${(available / total * 100).round()}%'),
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  _Ring(value: available / total, color: const Color(0xFF10B981), label: '${(available / total * 100).round()}%'),
+                  const SizedBox(height: 4),
+                  Text('disponíveis', style: imobText(11, weight: FontWeight.w600, color: kImobTextSec)),
+                ]),
             ]),
           ),
           const SizedBox(height: 12),
@@ -488,37 +481,42 @@ class _Header extends StatelessWidget {
                 ),
             ]),
           ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final e in {'all': 'Todos os status', ...kImobStatuses}.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => onStatus(e.key),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+          // Os cards acima já filtram por status; aqui só aparece o atalho para limpar.
+          if (status != 'all' || showDragHint)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(children: [
+                if (status != 'all')
+                  GestureDetector(
+                    onTap: () => onStatus('all'),
+                    child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
-                        color: status == e.key ? accent.withValues(alpha: 0.18) : Colors.transparent,
-                        border: Border.all(color: status == e.key ? accent : kImobBorder),
+                        color: accent.withValues(alpha: 0.18),
+                        border: Border.all(color: accent),
                       ),
-                      child: Text(e.value,
-                          style: imobText(12, weight: FontWeight.w700, color: status == e.key ? accent : kImobTextSec)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(kImobStatuses[status] ?? status,
+                            style: imobText(12, weight: FontWeight.w800, color: accent)),
+                        const SizedBox(width: 6),
+                        Icon(Icons.close_rounded, size: 14, color: accent),
+                      ]),
                     ),
                   ),
-                ),
-            ]),
-          ),
-          if (showDragHint)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Row(children: [
-                const Icon(Icons.swap_vert_rounded, size: 15, color: kImobTextSec),
-                const SizedBox(width: 6),
-                Expanded(child: Text(gridMode ? 'Use o menu ••• › Mover para definir a ordem no site.' : 'Arraste pelo ícone ≡ para definir a ordem no site.', style: imobText(11.5, color: kImobTextSec))),
+                const Spacer(),
+                if (showDragHint)
+                  Tooltip(
+                    message: gridMode
+                        ? 'Use o menu ••• › Mover para definir a ordem no site.'
+                        : 'Arraste pelo ícone ≡ para definir a ordem no site.',
+                    triggerMode: TooltipTriggerMode.tap,
+                    showDuration: const Duration(seconds: 4),
+                    child: const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Icon(Icons.swap_vert_rounded, size: 20, color: kImobTextSec),
+                    ),
+                  ),
               ]),
             ),
         ]),
@@ -613,6 +611,17 @@ class _PropertyCard extends StatelessWidget {
     required this.onCopy,
   });
 
+  Widget _cover(ImobProperty p) => p.cover != null
+      ? Image.network(
+          p.cover!,
+          fit: BoxFit.cover,
+          cacheWidth: 900,
+          filterQuality: FilterQuality.low,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const _NoPhoto(),
+        )
+      : const _NoPhoto();
+
   @override
   Widget build(BuildContext context) {
     final p = property;
@@ -640,8 +649,8 @@ class _PropertyCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: (p.featured ? const Color(0xFFFBBF24) : Colors.black).withValues(alpha: p.featured ? 0.12 : 0.35),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -653,14 +662,14 @@ class _PropertyCard extends StatelessWidget {
           AspectRatio(
             aspectRatio: 16 / 8.5,
             child: Stack(fit: StackFit.expand, children: [
-              ColorFiltered(
-                colorFilter: closed
-                    ? const ColorFilter.matrix([0.6, 0.3, 0.1, 0, 0, 0.2, 0.7, 0.1, 0, 0, 0.2, 0.3, 0.5, 0, 0, 0, 0, 0, 1, 0])
-                    : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
-                child: p.cover != null
-                    ? Image.network(p.cover!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const _NoPhoto())
-                    : const _NoPhoto(),
-              ),
+              // Decodifica a foto no tamanho de exibição (não 2000px) e só aplica filtro quando fechado.
+              if (closed)
+                ColorFiltered(
+                  colorFilter: const ColorFilter.matrix([0.6, 0.3, 0.1, 0, 0, 0.2, 0.7, 0.1, 0, 0, 0.2, 0.3, 0.5, 0, 0, 0, 0, 0, 1, 0]),
+                  child: _cover(p),
+                )
+              else
+                _cover(p),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

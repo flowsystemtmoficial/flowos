@@ -158,6 +158,34 @@ export function cleanTenantBillingInput(args = {}) {
 }
 
 /** Lead vindo do site público. Formulário exige nome e um contato. */
+export const TICKET_STATUSES = new Set(['open', 'answered', 'closed']);
+
+/** WhatsApp do suporte: só dígitos (10–15). Vazio limpa o número. Sem DDI de 2 dígitos, assume Brasil (55). */
+export function cleanSupportWhatsapp(value) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length < 10 || digits.length > 15) throw imobError('WhatsApp inválido. Use DDD + número.');
+  return digits.length <= 11 ? `55${digits}` : digits;
+}
+
+export function cleanSupportSettingsInput(args = {}) {
+  let photo = args.photoUrl == null ? null : String(args.photoUrl).trim().slice(0, 2000);
+  if (photo && !/^https?:\/\//i.test(photo)) photo = null;
+  return {
+    whatsapp: cleanSupportWhatsapp(args.whatsapp),
+    photo_url: photo || null,
+    display_name: args.displayName == null ? null : String(args.displayName).trim().slice(0, 80) || null,
+  };
+}
+
+export function cleanTicketInput(args = {}) {
+  const subject = String(args.subject ?? '').trim().slice(0, 140);
+  const message = String(args.message ?? '').trim().slice(0, 4000);
+  if (subject.length < 3) throw imobError('Informe o assunto do chamado.');
+  if (message.length < 5) throw imobError('Descreva o problema com mais detalhes.');
+  return { subject, message };
+}
+
 export function cleanLeadInput(args = {}, source = 'form') {
   const lead = {
     name: str(args.name, 160) ?? null,

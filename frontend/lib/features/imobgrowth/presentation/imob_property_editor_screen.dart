@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,21 +115,177 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
     return double.tryParse(s) ?? 0;
   }
 
-  Future<void> _pickPhotos() async {
-    final files = await ImagePicker().pickMultiImage(maxWidth: 2000, imageQuality: 82);
-    if (files.isEmpty) return;
+  static const _maxPhotoBytes = 25 * 1024 * 1024; // mesmo limite do servidor
+  bool _selecting = false;
+  final Set<String> _selected = {}; // chaves '<url>#<índice>' das fotos marcadas
+
+  String _key(int i) => '${_photos[i]}#$i';
+
+  /// Escolhe de onde vir as fotos: galeria (rápido) ou arquivos/pastas (para quem organiza por imóvel).
+  Future<void> _addPhotos() async {
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: kImobSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: kImobBorder, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: Text('Galeria', style: imobText(15, weight: FontWeight.w700)),
+              subtitle: Text('Fotos do aparelho', style: imobText(12, color: kImobTextSec)),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_open_rounded),
+              title: Text('Arquivos e pastas', style: imobText(15, weight: FontWeight.w700)),
+              subtitle: Text('Abra a pasta do imóvel e marque várias fotos', style: imobText(12, color: kImobTextSec)),
+              onTap: () => Navigator.pop(ctx, 'files'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final picked = <({String name, Future<Uint8List> Function() read})>[];
+      if (source == 'gallery') {
+        final files = await ImagePicker().pickMultiImage(maxWidth: 2000, imageQuality: 82);
+        for (final f in files) {
+          picked.add((name: f.name, read: f.readAsBytes));
+        }
+      } else {
+        // FileType.custom abre o seletor de documentos (com pastas), não só a galeria.
+        final files = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'],
+        );
+        for (final f in files) {
+          picked.add((name: f.name, read: f.readAsBytes));
+        }
+      }
+      if (picked.isEmpty) return;
+      await _uploadAll(picked);
+    } catch (e) {
+      if (mounted) imobSnack(context, 'Não foi possível abrir as fotos: $e', error: true);
+    }
+  }
+
+  /// Envia em paralelo (3 por vez), com 3 tentativas por foto e mensagem clara de erro.
+  Future<void> _uploadAll(List<({String name, Future<Uint8List> Function() read})> files) async {
     setState(() => _uploading += files.length);
     final repo = ref.read(imobGrowthRepositoryProvider);
-    for (final f in files) {
-      try {
-        final url = await repo.uploadImage(await f.readAsBytes(), f.name);
-        if (mounted) setState(() => _photos.add(url));
-      } catch (e) {
-        if (mounted) imobSnack(context, 'Falha ao enviar ${f.name}: $e', error: true);
-      } finally {
-        if (mounted) setState(() => _uploading--);
+    final results = List<String?>.filled(files.length, null);
+    final failed = <String>[];
+    var next = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        final i = next++;
+        if (i >= files.length) return;
+        final f = files[i];
+        try {
+          final bytes = await f.read();
+          if (bytes.length > _maxPhotoBytes) {
+            final mb = (bytes.length / 1024 / 1024).toStringAsFixed(1);
+            throw Exception('tem $mb MB (o máximo é ${_maxPhotoBytes ~/ 1024 ~/ 1024} MB)');
+          }
+          results[i] = await _uploadWithRetry(repo, bytes, f.name);
+        } catch (e) {
+          failed.add('${f.name}: ${'$e'.replaceFirst('Exception: ', '')}');
+        } finally {
+          if (mounted) setState(() => _uploading--);
+        }
       }
     }
+
+    await Future.wait([for (var w = 0; w < 3; w++) worker()]);
+    if (!mounted) return;
+    // Mantém a ordem em que o corretor selecionou, mesmo com envio paralelo.
+    setState(() => _photos.addAll(results.whereType<String>()));
+    if (failed.isNotEmpty) {
+      imobSnack(context, 'Não enviou ${failed.length} foto(s): ${failed.first}', error: true);
+    }
+  }
+
+  Future<String> _uploadWithRetry(ImobGrowthRepository repo, Uint8List bytes, String name) async {
+    Object? last;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await repo.uploadImage(bytes, name);
+      } catch (e) {
+        last = e;
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+      }
+    }
+    throw Exception('falha de conexão ao enviar (${last ?? 'erro'})');
+  }
+
+  void _removeSelected() {
+    final keep = <String>[];
+    for (var i = 0; i < _photos.length; i++) {
+      if (!_selected.contains(_key(i))) keep.add(_photos[i]);
+    }
+    setState(() {
+      _photos = keep;
+      _selected.clear();
+      _selecting = false;
+    });
+  }
+
+  /// Ações por toque (sem arrastar): capa, mover e remover.
+  Future<void> _photoActions(int i) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: kImobSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (i > 0)
+              ListTile(
+                leading: const Icon(Icons.star_rounded),
+                title: Text('Definir como capa', style: imobText(15, weight: FontWeight.w700)),
+                onTap: () => Navigator.pop(ctx, 'cover'),
+              ),
+            if (i > 0)
+              ListTile(
+                leading: const Icon(Icons.arrow_back_rounded),
+                title: Text('Mover para antes', style: imobText(15, weight: FontWeight.w700)),
+                onTap: () => Navigator.pop(ctx, 'left'),
+              ),
+            if (i < _photos.length - 1)
+              ListTile(
+                leading: const Icon(Icons.arrow_forward_rounded),
+                title: Text('Mover para depois', style: imobText(15, weight: FontWeight.w700)),
+                onTap: () => Navigator.pop(ctx, 'right'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+              title: Text('Remover foto', style: imobText(15, weight: FontWeight.w700, color: const Color(0xFFEF4444))),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    setState(() {
+      switch (action) {
+        case 'cover':
+          _photos.insert(0, _photos.removeAt(i));
+        case 'left':
+          _photos.insert(i - 1, _photos.removeAt(i));
+        case 'right':
+          _photos.insert(i + 1, _photos.removeAt(i));
+        case 'remove':
+          _photos.removeAt(i);
+      }
+    });
   }
 
   Future<void> _save() async {
@@ -331,8 +488,12 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                 ),
                 child: SafeArea(
                   top: false,
-                  child: ImobCentered(
-                    maxWidth: 760,
+                  // heightFactor: 1 — sem isso o Align ocupa a altura toda e espreme o formulário a 0.
+                  child: Align(
+                    heightFactor: 1,
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
                     child: Row(children: [
                       Expanded(
                         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -363,6 +524,7 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                         ),
                       ),
                     ]),
+                    ),
                   ),
                 ),
               ),
@@ -390,14 +552,54 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Column(children: [
                             _section('Fotos', accent: accent, icon: Icons.photo_library_rounded, [
-                              Text('A primeira foto é a capa. Segure e arraste para reordenar.',
+                              Text(
+                                  _selecting
+                                      ? 'Toque nas fotos para marcar e remova várias de uma vez.'
+                                      : 'A primeira foto é a capa. Toque numa foto para capa, mover ou remover; ou segure e arraste.',
                                   style: imobText(12, color: kImobTextSec)),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
+                              if (_photos.isNotEmpty)
+                                Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                  if (!_selecting)
+                                    TextButton.icon(
+                                      onPressed: () => setState(() => _selecting = true),
+                                      icon: const Icon(Icons.checklist_rounded, size: 18),
+                                      label: const Text('Selecionar'),
+                                    )
+                                  else ...[
+                                    TextButton(
+                                      onPressed: () => setState(() {
+                                        if (_selected.length == _photos.length) {
+                                          _selected.clear();
+                                        } else {
+                                          _selected
+                                            ..clear()
+                                            ..addAll([for (var i = 0; i < _photos.length; i++) _key(i)]);
+                                        }
+                                      }),
+                                      child: Text(_selected.length == _photos.length ? 'Limpar' : 'Selecionar todas'),
+                                    ),
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+                                      onPressed: _selected.isEmpty ? null : _removeSelected,
+                                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                      label: Text('Remover (${_selected.length})'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(() {
+                                        _selecting = false;
+                                        _selected.clear();
+                                      }),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                  ],
+                                ]),
+                              const SizedBox(height: 4),
                               SizedBox(
                                 height: 124,
                                 child: ReorderableListView(
                                   scrollDirection: Axis.horizontal,
-                                  buildDefaultDragHandles: true,
+                                  buildDefaultDragHandles: !_selecting,
                                   proxyDecorator: (child, _, _) => Material(color: Colors.transparent, child: child),
                                   onReorderItem: (o, n) => setState(() {
                                     _photos.insert(n, _photos.removeAt(o));
@@ -405,15 +607,27 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                   footer: _AddPhotoTile(
                                     accent: accent,
                                     uploading: _uploading,
-                                    onTap: _uploading > 0 ? null : _pickPhotos,
+                                    onTap: _uploading > 0 ? null : _addPhotos,
                                   ),
                                   children: [
                                     for (var i = 0; i < _photos.length; i++)
                                       _PhotoTile(
-                                        key: ValueKey('${_photos[i]}#$i'),
+                                        key: ValueKey(_key(i)),
                                         url: _photos[i],
                                         isCover: i == 0,
                                         accent: accent,
+                                        selecting: _selecting,
+                                        selected: _selected.contains(_key(i)),
+                                        onTap: () {
+                                          if (_selecting) {
+                                            setState(() {
+                                              final k = _key(i);
+                                              if (!_selected.remove(k)) _selected.add(k);
+                                            });
+                                          } else {
+                                            _photoActions(i);
+                                          }
+                                        },
                                         onRemove: () => setState(() => _photos.removeAt(i)),
                                       ),
                                   ],
@@ -428,14 +642,18 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                               Text('Status', style: imobText(12.5, color: kImobTextSec, weight: FontWeight.w600)),
                               const SizedBox(height: 8),
                               _statusChips(accent),
-                              Container(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                                margin: const EdgeInsets.only(bottom: 12),
-                                decoration: BoxDecoration(
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                // Material (não Container colorido) para o ListTile pintar o fundo/ripple corretamente.
+                                child: Material(
+                                color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.1) : kImobSurfaceAlt,
+                                shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
-                                  color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.1) : kImobSurfaceAlt,
-                                  border: Border.all(color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.5) : Colors.transparent),
+                                  side: BorderSide(color: _featured ? const Color(0xFFFBBF24).withValues(alpha: 0.5) : Colors.transparent),
                                 ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
                                 child: SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
                                   value: _featured,
@@ -444,6 +662,8 @@ class _EditorState extends ConsumerState<ImobPropertyEditorScreen> {
                                   secondary: Icon(Icons.star_rounded, color: _featured ? const Color(0xFFFBBF24) : kImobTextSec),
                                   title: Text('Destaque no site', style: imobText(14, weight: FontWeight.w700)),
                                   subtitle: Text('Aparece primeiro no catálogo', style: imobText(12, color: kImobTextSec)),
+                                ),
+                                ),
                                 ),
                               ),
                             ]),
@@ -490,13 +710,27 @@ class _PhotoTile extends StatelessWidget {
   final String url;
   final bool isCover;
   final Color accent;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback onTap;
   final VoidCallback onRemove;
-  const _PhotoTile({super.key, required this.url, required this.isCover, required this.accent, required this.onRemove});
+  const _PhotoTile({
+    super.key,
+    required this.url,
+    required this.isCover,
+    required this.accent,
+    required this.selecting,
+    required this.selected,
+    required this.onTap,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(right: 10),
-        child: Container(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
           width: 124,
           height: 124,
           decoration: BoxDecoration(
@@ -506,7 +740,7 @@ class _PhotoTile extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(fit: StackFit.expand, children: [
-            Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: kImobSurfaceAlt)),
+            Image.network(url, fit: BoxFit.cover, cacheWidth: 300, gaplessPlayback: true, errorBuilder: (_, _, _) => Container(color: kImobSurfaceAlt)),
             if (isCover)
               Positioned(
                 left: 6,
@@ -517,18 +751,36 @@ class _PhotoTile extends StatelessWidget {
                   child: Text('CAPA', style: imobText(10, weight: FontWeight.w900, color: imobOn(accent))),
                 ),
               ),
-            Positioned(
-              right: 4,
-              top: 4,
-              child: IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: Colors.black54, minimumSize: const Size(28, 28)),
-                iconSize: 16,
-                tooltip: 'Remover',
-                onPressed: onRemove,
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
+            if (selecting) ...[
+              if (selected) Container(color: accent.withValues(alpha: 0.35)),
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? accent : Colors.black54,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: selected ? Icon(Icons.check_rounded, size: 16, color: imobOn(accent)) : null,
+                ),
               ),
-            ),
+            ] else
+              Positioned(
+                right: 4,
+                top: 4,
+                child: IconButton.filled(
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54, minimumSize: const Size(28, 28)),
+                  iconSize: 16,
+                  tooltip: 'Remover',
+                  onPressed: onRemove,
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ),
           ]),
+        ),
         ),
       );
 }

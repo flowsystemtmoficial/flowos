@@ -1,12 +1,31 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
-import { ArrowDown, ArrowUpRight, Bath, BedDouble, Car, MapPin, MessageCircle, Ruler, Search, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  ArrowDown,
+  Bath,
+  BedDouble,
+  Car,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Menu,
+  MessageCircle,
+  Ruler,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Star,
+  User,
+  X,
+} from "lucide-react";
 import {
   PURPOSE_LABEL,
   STATUS_LABEL,
   TYPE_LABEL,
   accentColor,
+  formatBRL,
   priceLabel,
   trackWhatsappClick,
   whatsappLink,
@@ -16,14 +35,100 @@ import {
 
 type Props = { tenant: ImobTenant; properties: ImobProperty[]; base: string };
 
-export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string }) {
+const NAV_TYPES: [string, string][] = [
+  ["house", "Casas"],
+  ["apartment", "Apartamentos"],
+  ["land", "Terrenos"],
+  ["commercial", "Comerciais"],
+];
+
+const TYPE_PLURAL: Record<string, string> = {
+  apartment: "Apartamentos",
+  house: "Casas",
+  condo_house: "Casas em condomínio",
+  studio: "Studios / Flats",
+  land: "Terrenos",
+  commercial: "Imóveis comerciais",
+  farm: "Sítios / Fazendas",
+  other: "Imóveis",
+};
+
+type NavItem = { href: string; text: string; external?: boolean; onClick?: () => void };
+
+function NavDropdown({
+  label,
+  items,
+  open,
+  onToggle,
+}: {
+  label: string;
+  items: NavItem[];
+  open: boolean;
+  onToggle: (v: boolean) => void;
+}) {
   return (
-    <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0b1020]/80 shadow-[0_1px_30px_-12px_rgba(0,0,0,.8)] backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-        <a href={base || "/"} className="flex min-w-0 items-center gap-3">
+    <div className="relative" onMouseEnter={() => onToggle(true)} onMouseLeave={() => onToggle(false)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => onToggle(!open)}
+        className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-slate-200 transition hover:text-white"
+      >
+        {label}
+        <ChevronDown className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-30 w-60 pt-1">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0f1626] py-2 shadow-xl">
+            {items.map((it) => (
+              <a
+                key={it.text}
+                href={it.href}
+                onClick={it.onClick}
+                {...(it.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                className="block px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white"
+              >
+                {it.text}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string }) {
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [mobile, setMobile] = useState(false);
+  const root = base || "/";
+  const catalogHref = (purpose: string, type?: string) =>
+    `${root}?finalidade=${purpose}${type ? `&tipo=${type}` : ""}#imoveis`;
+  const buy: NavItem[] = [
+    { href: catalogHref("sale"), text: "Todos os imóveis à venda" },
+    ...NAV_TYPES.map(([t, l]) => ({ href: catalogHref("sale", t), text: l })),
+  ];
+  const rent: NavItem[] = [
+    { href: catalogHref("rent"), text: "Todos os imóveis para alugar" },
+    ...NAV_TYPES.map(([t, l]) => ({ href: catalogHref("rent", t), text: l })),
+  ];
+  const adHref = whatsappLink(tenant, "Olá! Quero anunciar meu imóvel com você.");
+  const sell: NavItem[] = adHref
+    ? [
+        { href: adHref, text: "Quero vender meu imóvel", external: true, onClick: () => trackWhatsappClick(tenant.slug) },
+        { href: adHref, text: "Quero alugar meu imóvel", external: true, onClick: () => trackWhatsappClick(tenant.slug) },
+      ]
+    : [];
+  const waHref = whatsappLink(tenant, "Olá! Vi seu catálogo de imóveis e gostaria de mais informações.");
+  const toggle = (k: string) => (v: boolean) => setOpenMenu(v ? k : openMenu === k ? null : openMenu);
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020]/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+        <a href={root} className="flex min-w-0 items-center gap-3">
           {tenant.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={tenant.logoUrl} alt={tenant.name} className="h-10 w-10 rounded-full object-cover ring-2 ring-white/20 shadow" />
+            <img src={tenant.logoUrl} alt={tenant.name} className="h-10 w-10 rounded-full object-cover ring-1 ring-white/15" />
           ) : (
             <span
               className="flex h-10 w-10 items-center justify-center rounded-full text-lg font-bold text-white"
@@ -33,7 +138,7 @@ export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string 
             </span>
           )}
           <span className="min-w-0">
-            <span className="block truncate font-semibold text-slate-100">{tenant.name}</span>
+            <span className="block truncate font-bold text-slate-100">{tenant.name}</span>
             {tenant.creci && (
               <span className="block text-xs text-slate-400">
                 CRECI {tenant.creci}
@@ -42,7 +147,87 @@ export function ImobHeader({ tenant, base }: { tenant: ImobTenant; base: string 
             )}
           </span>
         </a>
+
+        <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Menu principal">
+          <a
+            href={`${root}#destaques`}
+            className="rounded-full px-3 py-2 text-sm font-semibold text-slate-200 transition hover:text-white"
+          >
+            Destaques
+          </a>
+          <NavDropdown label="Alugar" items={rent} open={openMenu === "rent"} onToggle={toggle("rent")} />
+          <NavDropdown label="Comprar" items={buy} open={openMenu === "buy"} onToggle={toggle("buy")} />
+          {sell.length > 0 && (
+            <NavDropdown label="Anunciar" items={sell} open={openMenu === "sell"} onToggle={toggle("sell")} />
+          )}
+          {waHref && (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackWhatsappClick(tenant.slug)}
+              className="ml-2 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition hover:bg-white/10"
+              style={{ borderColor: "var(--imob-accent)", color: "var(--imob-accent)" }}
+            >
+              <User className="h-4 w-4" /> Falar com corretor
+            </a>
+          )}
+        </nav>
+
+        <button
+          type="button"
+          aria-label="Abrir menu"
+          aria-expanded={mobile}
+          onClick={() => setMobile((v) => !v)}
+          className="ml-auto flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-white/15 md:hidden"
+        >
+          {mobile ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
       </div>
+
+      {mobile && (
+        <nav className="max-h-[75vh] overflow-y-auto border-t border-white/10 bg-[#0b1020] px-4 py-3 md:hidden" aria-label="Menu principal">
+          <a href={`${root}#destaques`} onClick={() => setMobile(false)} className="block py-2 text-sm font-bold text-slate-100">
+            Destaques
+          </a>
+          {(
+            [
+              ["Alugar", rent],
+              ["Comprar", buy],
+              ["Anunciar", sell],
+            ] as [string, NavItem[]][]
+          ).map(([title, items]) =>
+            items.length ? (
+              <div key={title} className="border-t border-white/10 py-2">
+                <p className="py-1 text-xs font-bold uppercase tracking-wider text-slate-400">{title}</p>
+                {items.map((it) => (
+                  <a
+                    key={it.text}
+                    href={it.href}
+                    onClick={() => setMobile(false)}
+                    {...(it.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                    className="block py-2 pl-2 text-sm text-slate-200"
+                  >
+                    {it.text}
+                  </a>
+                ))}
+              </div>
+            ) : null,
+          )}
+          {waHref && (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackWhatsappClick(tenant.slug)}
+              className="mt-2 flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold text-white"
+              style={{ background: "var(--imob-accent)" }}
+            >
+              <MessageCircle className="h-4 w-4" /> Falar com corretor
+            </a>
+          )}
+        </nav>
+      )}
     </header>
   );
 }
@@ -77,15 +262,15 @@ export function Specs({ p, size = "sm" }: { p: ImobProperty; size?: "sm" | "lg" 
   const cls = size === "lg" ? "h-5 w-5" : "h-4 w-4";
   const items = [
     p.areaM2 > 0 && { icon: <Ruler className={cls} />, label: `${Math.round(p.areaM2)} m²` },
-    p.bedrooms > 0 && { icon: <BedDouble className={cls} />, label: `${p.bedrooms} quarto${p.bedrooms > 1 ? "s" : ""}` },
-    p.bathrooms > 0 && { icon: <Bath className={cls} />, label: `${p.bathrooms} banh.` },
-    p.parkingSpots > 0 && { icon: <Car className={cls} />, label: `${p.parkingSpots} vaga${p.parkingSpots > 1 ? "s" : ""}` },
+    p.bedrooms > 0 && { icon: <BedDouble className={cls} />, label: `${p.bedrooms}` },
+    p.bathrooms > 0 && { icon: <Bath className={cls} />, label: `${p.bathrooms}` },
+    p.parkingSpots > 0 && { icon: <Car className={cls} />, label: `${p.parkingSpots}` },
   ].filter(Boolean) as { icon: React.ReactNode; label: string }[];
   if (!items.length) return null;
   return (
     <div className={`flex flex-wrap gap-x-4 gap-y-1 text-slate-300 ${size === "lg" ? "text-base" : "text-sm"}`}>
-      {items.map((it) => (
-        <span key={it.label} className="inline-flex items-center gap-1.5">
+      {items.map((it, i) => (
+        <span key={i} className="inline-flex items-center gap-1.5">
           {it.icon}
           {it.label}
         </span>
@@ -94,48 +279,199 @@ export function Specs({ p, size = "sm" }: { p: ImobProperty; size?: "sm" | "lg" 
   );
 }
 
+/** Card de imóvel no estilo portal (carrossel de fotos + preço + botão Contatar). */
+export function PropertyCard({
+  p,
+  tenant,
+  base,
+  index = 0,
+}: {
+  p: ImobProperty;
+  tenant: ImobTenant;
+  base: string;
+  index?: number;
+}) {
+  const [i, setI] = useState(0);
+  const photos = p.photoUrls;
+  const href = `${base}/${p.slug}`;
+  const unavailable = p.status !== "available";
+  const step = (d: number) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setI((v) => (v + d + photos.length) % photos.length);
+  };
+  const kind = `${TYPE_LABEL[p.propertyType] || p.propertyType} ${p.purpose === "rent" ? "para alugar" : "à venda"}`;
+  const place = [p.neighborhood, p.city].filter(Boolean).join(", ");
+  const extra = [p.condoFee > 0 && `Cond. ${formatBRL(p.condoFee)}`, p.iptu > 0 && `IPTU ${formatBRL(p.iptu)}`]
+    .filter(Boolean)
+    .join(" • ");
+  return (
+    <article
+      className="imob-card flex flex-col"
+      style={{ animationDelay: `${Math.min(index, 9) * 40}ms` }}
+    >
+      <a href={href} className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-slate-800">
+        {photos[0] ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photos[i]}
+            alt={p.title}
+            loading="lazy"
+            className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${unavailable ? "grayscale-[.6]" : ""}`}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-slate-400">Sem foto</div>
+        )}
+        <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 to-transparent" />
+        <div className="absolute left-3 top-3 flex gap-2">
+          {p.featured && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-1 text-[11px] font-extrabold text-slate-900">
+              <Star className="h-3 w-3 fill-slate-900" /> Destaque
+            </span>
+          )}
+          {unavailable && (
+            <span className="rounded-md bg-slate-900/85 px-2 py-1 text-[11px] font-bold uppercase text-white">
+              {STATUS_LABEL[p.status] || p.status}
+            </span>
+          )}
+        </div>
+        {photos.length > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label="Foto anterior"
+              onClick={step(-1)}
+              className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-100 opacity-0 shadow transition group-hover:opacity-100"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Próxima foto"
+              onClick={step(1)}
+              className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <span className="absolute bottom-2 right-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">
+              {i + 1}/{photos.length}
+            </span>
+          </>
+        )}
+      </a>
+      <a href={href} className="mt-3 block">
+        <p className="line-clamp-1 text-xs text-slate-400">
+          {kind}
+          {p.areaM2 > 0 ? ` com ${Math.round(p.areaM2)} m²` : ""}
+          {place ? ` em ${place}` : ""}
+        </p>
+        <p className="mt-1 text-xl font-extrabold text-slate-100">
+          {priceLabel(p).replace("/mês", "")}
+          {p.purpose === "rent" && p.price > 0 && <span className="text-sm font-medium text-slate-400">/mês</span>}
+        </p>
+        {extra && <p className="text-xs text-slate-400">{extra}</p>}
+        <h3 className="mt-1 line-clamp-1 text-sm font-semibold text-slate-100">{p.title}</h3>
+        <div className="mt-2">
+          <Specs p={p} />
+        </div>
+        {place && (
+          <p className="mt-2 flex items-center gap-1 text-sm font-semibold" style={{ color: "var(--imob-accent)" }}>
+            <MapPin className="h-4 w-4 shrink-0" />
+            <span className="truncate">{place}</span>
+          </p>
+        )}
+        {p.address && <p className="truncate text-xs text-slate-400">{p.address}</p>}
+      </a>
+      <a
+        href={`${href}#interesse`}
+        data-tenant={tenant.slug}
+        className="mt-3 block rounded-full py-2.5 text-center text-sm font-bold text-white transition hover:brightness-110"
+        style={{ background: "var(--imob-accent)" }}
+      >
+        Contatar
+      </a>
+    </article>
+  );
+}
+
+const SELECT =
+  "rounded-full border border-white/15 bg-[#0f1626] px-4 py-2 text-sm font-semibold text-slate-200 outline-none transition hover:border-white/40 focus:border-[var(--imob-accent)]";
+
 export function ImobCatalog({ tenant, properties, base }: Props) {
   const [purpose, setPurpose] = useState<"all" | "sale" | "rent">("all");
   const [type, setType] = useState("all");
   const [bedrooms, setBedrooms] = useState(0);
+  const [bathrooms, setBathrooms] = useState(0);
+  const [parking, setParking] = useState(0);
+  const [sort, setSort] = useState<"relevance" | "price_asc" | "price_desc" | "area_desc">("relevance");
   const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const f = sp.get("finalidade");
+    const t = sp.get("tipo");
+    if (f === "sale" || f === "rent") setPurpose(f);
+    if (t) setType(t);
+  }, []);
 
   const types = useMemo(() => Array.from(new Set(properties.map((p) => p.propertyType))), [properties]);
-  const hasRent = properties.some((p) => p.purpose === "rent");
-  const hasSale = properties.some((p) => p.purpose === "sale");
-  const available = properties.filter((p) => p.status === "available");
   const featured = useMemo(() => properties.filter((p) => p.featured && p.photoUrls[0]), [properties]);
   const heroPhoto = (featured[0] || properties.find((p) => p.photoUrls[0]))?.photoUrls[0];
-  const neighborhoods = useMemo(
-    () => new Set(properties.map((p) => p.neighborhood).filter(Boolean)).size,
-    [properties],
-  );
-  const hasFilters = purpose !== "all" || type !== "all" || bedrooms > 0 || query.trim() !== "";
+  const hasFilters =
+    purpose !== "all" || type !== "all" || bedrooms > 0 || bathrooms > 0 || parking > 0 || query.trim() !== "";
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return properties.filter((p) => {
+    const out = properties.filter((p) => {
       if (purpose !== "all" && p.purpose !== purpose) return false;
       if (type !== "all" && p.propertyType !== type) return false;
       if (bedrooms > 0 && p.bedrooms < bedrooms) return false;
-      if (q && ![p.title, p.neighborhood, p.city].some((v) => (v || "").toLowerCase().includes(q))) return false;
+      if (bathrooms > 0 && p.bathrooms < bathrooms) return false;
+      if (parking > 0 && p.parkingSpots < parking) return false;
+      if (q && ![p.title, p.neighborhood, p.city, p.address].some((v) => (v || "").toLowerCase().includes(q)))
+        return false;
       return true;
     });
-  }, [properties, purpose, type, bedrooms, query]);
+    if (sort === "price_asc") out.sort((a, b) => a.price - b.price);
+    else if (sort === "price_desc") out.sort((a, b) => b.price - a.price);
+    else if (sort === "area_desc") out.sort((a, b) => b.areaM2 - a.areaM2);
+    return out;
+  }, [properties, purpose, type, bedrooms, bathrooms, parking, query, sort]);
 
   const style = { "--imob-accent": accentColor(tenant) } as CSSProperties;
   const waHref = whatsappLink(tenant, "Olá! Vi seu catálogo de imóveis e gostaria de mais informações.");
-  const chip = (active: boolean) =>
-    `rounded-full px-4 py-2 text-sm font-semibold transition ${
-      active ? "text-white shadow-lg" : "bg-white/5 text-slate-200 ring-1 ring-white/10 hover:bg-white/10"
-    }`;
+  const typeWord = type !== "all" ? TYPE_PLURAL[type] || "Imóveis" : "Imóveis";
+  const purposeWord = purpose === "rent" ? " para alugar" : purpose === "sale" ? " à venda" : "";
+  const single = type !== "all" ? TYPE_LABEL[type] || "Imóvel" : "Imóvel";
+  const title = `${list.length} ${list.length === 1 ? single : typeWord}${purposeWord}${
+    tenant.city ? ` em ${tenant.city}` : ""
+  }`;
+  const clear = () => {
+    setPurpose("all");
+    setType("all");
+    setBedrooms(0);
+    setBathrooms(0);
+    setParking(0);
+    setQuery("");
+  };
+
+  const numberSelect = (label: string, value: number, set: (n: number) => void, max = 4) => (
+    <select value={value} onChange={(e) => set(Number(e.target.value))} aria-label={label} className={SELECT}>
+      <option value={0}>{label}</option>
+      {Array.from({ length: max }, (_, k) => k + 1).map((n) => (
+        <option key={n} value={n}>
+          {n}+
+        </option>
+      ))}
+    </select>
+  );
 
   return (
     <div style={style} className="min-h-screen bg-[#070b14] font-[family-name:var(--font-manrope)] text-slate-100">
       <style>{`
         @keyframes imob-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
         @keyframes imob-kenburns{from{transform:scale(1.05)}to{transform:scale(1.18) translate(-1.5%,-1%)}}
-        @keyframes imob-float{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
         .imob-rise{animation:imob-rise .8s cubic-bezier(.2,.7,.2,1) both}
         .imob-card{animation:imob-rise .7s cubic-bezier(.2,.7,.2,1) both}
         .imob-kb{animation:imob-kenburns 24s ease-in-out infinite alternate}
@@ -144,143 +480,145 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
       `}</style>
       <ImobHeader tenant={tenant} base={base} />
 
-      {/* HERO */}
+      {/* HERO + BUSCA */}
       <section className="relative isolate overflow-hidden bg-slate-950 text-white">
         {heroPhoto && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={heroPhoto} alt="" className="imob-kb absolute inset-0 -z-20 h-full w-full object-cover opacity-50" />
+          <img src={heroPhoto} alt="" className="imob-kb absolute inset-0 -z-20 h-full w-full object-cover opacity-60" />
         )}
         <div
           className="absolute inset-0 -z-10"
           style={{
             background:
-              "radial-gradient(ellipse at 15% 10%, color-mix(in srgb, var(--imob-accent) 55%, transparent), transparent 55%), linear-gradient(to bottom, rgba(2,6,23,.55), rgba(2,6,23,.92) 85%, #070b14)",
+              "radial-gradient(ellipse at 15% 10%, color-mix(in srgb, var(--imob-accent) 45%, transparent), transparent 55%), linear-gradient(to bottom, rgba(2,6,23,.45), rgba(2,6,23,.8))",
           }}
         />
-        <div className="mx-auto max-w-6xl px-4 pb-28 pt-16 sm:pt-24">
-          <span className="imob-rise inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[.18em] ring-1 ring-white/20 backdrop-blur">
-            <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--imob-accent)" }} />
-            Seu próximo endereço começa aqui
-          </span>
-          <h1
-            className="imob-rise mt-6 max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl"
-            style={{ animationDelay: ".08s" }}
-          >
-            Imóveis selecionados por{" "}
-            <span
-              className="bg-clip-text text-transparent"
-              style={{ backgroundImage: "linear-gradient(90deg,#fff,var(--imob-accent))" }}
-            >
-              {tenant.name}
-            </span>
+        <div className="mx-auto max-w-7xl px-4 pb-14 pt-14 sm:pb-20 sm:pt-20">
+          <h1 className="imob-rise max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            Encontre o imóvel ideal com {tenant.name}
           </h1>
-          <p className="imob-rise mt-5 max-w-xl text-base text-white/75 sm:text-lg" style={{ animationDelay: ".16s" }}>
+          <p className="imob-rise mt-3 max-w-xl text-base text-white/80 sm:text-lg" style={{ animationDelay: ".08s" }}>
             {tenant.about ||
-              `Terrenos, casas e oportunidades${tenant.city ? ` em ${tenant.city}` : ""} com atendimento direto, transparente e sem enrolação.`}
+              `Casas, apartamentos e terrenos${tenant.city ? ` em ${tenant.city}` : ""} com atendimento direto e transparente.`}
           </p>
-          <div className="imob-rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: ".24s" }}>
-            <a
-              href="#imoveis"
-              className="inline-flex items-center gap-2 rounded-full px-6 py-3 font-bold text-white shadow-xl transition hover:scale-105"
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.getElementById("imoveis")?.scrollIntoView({ behavior: "smooth" });
+            }}
+            className="imob-rise mt-8 flex max-w-4xl flex-col gap-3 rounded-[2rem] bg-white/15 p-3 ring-1 ring-white/30 backdrop-blur-xl sm:flex-row sm:items-center sm:rounded-full"
+            style={{ animationDelay: ".16s" }}
+          >
+            <div className="flex rounded-full bg-white p-1">
+              {(["sale", "rent"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setPurpose(purpose === v ? "all" : v)}
+                  className={`flex-1 rounded-full px-5 py-2.5 text-sm font-bold transition ${
+                    purpose === v ? "text-white" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                  style={purpose === v ? { background: "var(--imob-accent)" } : undefined}
+                >
+                  {v === "sale" ? "Comprar" : "Alugar"}
+                </button>
+              ))}
+            </div>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              aria-label="Tipo de imóvel"
+              className="rounded-full border-0 bg-white px-5 py-3.5 text-sm font-medium text-slate-700 sm:w-52"
+            >
+              <option value="all">Tipo de imóvel</option>
+              {types.map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABEL[t] || t}
+                </option>
+              ))}
+            </select>
+            <label className="flex flex-1 items-center gap-2 rounded-full bg-white px-5 py-3.5">
+              <Search className="h-4 w-4 text-slate-500" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cidade, bairro ou rua"
+                className="w-full bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400"
+              />
+            </label>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110"
               style={{ background: "var(--imob-accent)" }}
             >
-              Ver imóveis <ArrowDown className="h-4 w-4" />
-            </a>
-            {waHref && (
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => trackWhatsappClick(tenant.slug)}
-                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-6 py-3 font-semibold ring-1 ring-white/25 backdrop-blur transition hover:bg-white/20"
-              >
-                <MessageCircle className="h-4 w-4" /> Falar com o corretor
-              </a>
-            )}
-          </div>
-
-          <div
-            className="imob-rise mt-12 grid max-w-2xl grid-cols-3 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur-md"
-            style={{ animationDelay: ".32s" }}
-          >
-            {[
-              { n: properties.length, l: properties.length === 1 ? "imóvel" : "imóveis" },
-              { n: available.length, l: "disponíveis" },
-              neighborhoods > 0
-                ? { n: neighborhoods, l: neighborhoods === 1 ? "bairro" : "bairros" }
-                : { n: featured.length, l: "destaques" },
-            ].map((s) => (
-              <div key={s.l} className="px-4 py-4 text-center sm:px-6">
-                <p className="text-2xl font-extrabold sm:text-3xl">{s.n}</p>
-                <p className="text-xs uppercase tracking-wider text-white/60">{s.l}</p>
-              </div>
-            ))}
-          </div>
+              <Search className="h-4 w-4" /> Buscar
+            </button>
+          </form>
+          <a href="#imoveis" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-white/80 hover:text-white">
+            Ver todos os imóveis <ArrowDown className="h-4 w-4" />
+          </a>
         </div>
       </section>
 
       {/* DESTAQUES */}
       {featured.length > 0 && (
-        <section className="relative z-10 -mt-20">
-          <div className="mx-auto max-w-6xl px-4">
-            <h2 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[.18em] text-white">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> Destaques
-            </h2>
-            <div className="imob-noscroll -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4">
-              {featured.slice(0, 8).map((p, i) => (
-                <a
-                  key={p.id}
-                  href={`${base}/${p.slug}`}
-                  className="imob-card group relative aspect-[4/5] w-[78%] shrink-0 snap-start overflow-hidden rounded-3xl bg-slate-800 shadow-2xl sm:w-[330px]"
-                  style={{ animationDelay: `${i * 70}ms` }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={p.photoUrls[0]}
-                    alt={p.title}
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
-                  <span className="absolute left-4 top-4 rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold text-slate-900">
-                    ★ Destaque
-                  </span>
-                  <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-                    <p className="text-2xl font-extrabold">{priceLabel(p)}</p>
-                    <p className="mt-1 line-clamp-2 text-sm font-medium text-white/85">{p.title}</p>
-                    {(p.neighborhood || p.city) && (
-                      <p className="mt-2 flex items-center gap-1 text-xs text-white/65">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {[p.neighborhood, p.city].filter(Boolean).join(", ")}
-                      </p>
-                    )}
-                  </div>
-                </a>
-              ))}
-            </div>
+        <section id="destaques" className="mx-auto max-w-7xl scroll-mt-20 px-4 pt-10">
+          <h2 className="mb-4 flex items-center gap-2 text-xl font-extrabold">
+            <Star className="h-5 w-5 fill-amber-400 text-amber-400" /> Imóveis em destaque
+          </h2>
+          <div className="imob-noscroll -mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-2">
+            {featured.slice(0, 8).map((p, idx) => (
+              <div key={p.id} className="w-[78%] shrink-0 snap-start sm:w-[300px]">
+                <PropertyCard p={p} tenant={tenant} base={base} index={idx} />
+              </div>
+            ))}
           </div>
         </section>
       )}
 
       {/* FILTROS */}
-      <div id="imoveis" className="sticky top-[65px] z-10 scroll-mt-16 border-y border-white/10 bg-[#070b14]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
-          {hasSale &&
-            hasRent &&
-            (["all", "sale", "rent"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setPurpose(v)}
-                className={chip(purpose === v)}
-                style={purpose === v ? { background: "var(--imob-accent)" } : undefined}
-              >
-                {v === "all" ? "Todos" : PURPOSE_LABEL[v]}
+      <div id="imoveis" className="sticky top-[65px] z-20 mt-8 scroll-mt-16 border-y border-white/10 bg-[#0b1020]/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3">
+          <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-full border border-white/15 bg-[#0f1626] px-4 py-2 focus-within:border-[var(--imob-accent)] sm:max-w-xs">
+            <Search className="h-4 w-4 text-slate-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cidade, bairro ou rua"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
+            />
+            {query && (
+              <button type="button" aria-label="Limpar busca" onClick={() => setQuery("")}>
+                <X className="h-4 w-4 text-slate-400" />
               </button>
-            ))}
-          {types.length > 1 && (
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`${SELECT} inline-flex items-center gap-2 md:hidden`}
+          >
+            <SlidersHorizontal className="h-4 w-4" /> Filtros
+          </button>
+          <div className={`${filtersOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 md:flex md:w-auto`}>
+            <select
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value as "all" | "sale" | "rent")}
+              aria-label="Finalidade"
+              className={SELECT}
+              style={purpose !== "all" ? { borderColor: "var(--imob-accent)", color: "var(--imob-accent)" } : undefined}
+            >
+              <option value="all">Comprar ou alugar</option>
+              <option value="rent">{PURPOSE_LABEL.rent}</option>
+              <option value="sale">{PURPOSE_LABEL.sale}</option>
+            </select>
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="rounded-full border-0 bg-[#0f1626] px-4 py-2 text-sm font-medium text-slate-100 ring-1 ring-white/10 [color-scheme:dark]"
+              aria-label="Tipo"
+              className={SELECT}
+              style={type !== "all" ? { borderColor: "var(--imob-accent)", color: "var(--imob-accent)" } : undefined}
             >
               <option value="all">Todos os tipos</option>
               {types.map((t) => (
@@ -289,148 +627,69 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
                 </option>
               ))}
             </select>
-          )}
+            {numberSelect("Quartos", bedrooms, setBedrooms)}
+            {numberSelect("Banheiros", bathrooms, setBathrooms)}
+            {numberSelect("Vagas", parking, setParking)}
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clear}
+                className="px-2 text-sm font-semibold underline underline-offset-4"
+                style={{ color: "var(--imob-accent)" }}
+              >
+                Limpar
+              </button>
+            )}
+          </div>
           <select
-            value={bedrooms}
-            onChange={(e) => setBedrooms(Number(e.target.value))}
-            className="rounded-full border-0 bg-[#0f1626] px-4 py-2 text-sm font-medium text-slate-100 ring-1 ring-white/10 [color-scheme:dark]"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+            aria-label="Ordenar por"
+            className={`${SELECT} ml-auto`}
           >
-            <option value={0}>Quartos</option>
-            {[1, 2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n}+ quartos
-              </option>
-            ))}
+            <option value="relevance">Ordenar por</option>
+            <option value="price_asc">Menor preço</option>
+            <option value="price_desc">Maior preço</option>
+            <option value="area_desc">Maior área</option>
           </select>
-          <label className="ml-auto flex min-w-[200px] flex-1 items-center gap-2 rounded-full bg-[#0f1626] px-4 py-2 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-[var(--imob-accent)] sm:flex-none sm:basis-72">
-            <Search className="h-4 w-4 text-slate-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Bairro, cidade ou título"
-              className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-400"
-            />
-          </label>
-          {hasFilters && (
-            <button
-              onClick={() => {
-                setPurpose("all");
-                setType("all");
-                setBedrooms(0);
-                setQuery("");
-              }}
-              className="text-sm font-semibold underline underline-offset-4"
-              style={{ color: "var(--imob-accent)" }}
-            >
-              Limpar
-            </button>
-          )}
         </div>
       </div>
 
       {/* LISTAGEM */}
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-8">
-        <div className="mb-6 flex items-end justify-between">
-          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {hasFilters ? "Resultados" : "Todos os imóveis"}
-          </h2>
-          <p className="text-sm text-slate-400">
-            {list.length} {list.length === 1 ? "imóvel" : "imóveis"}
-          </p>
-        </div>
+      <main className="mx-auto max-w-7xl px-4 pb-20 pt-5">
+        <nav className="mb-2 text-xs text-slate-400" aria-label="Navegação">
+          <a href={base || "/"} className="hover:underline">
+            Início
+          </a>{" "}
+          › <span>Imóveis{tenant.city ? ` em ${tenant.city}` : ""}</span>
+        </nav>
+        <h2 className="mb-6 text-lg font-extrabold sm:text-xl">{title}</h2>
 
         {list.length === 0 ? (
           <p className="py-20 text-center text-slate-400">
             {properties.length === 0 ? "Nenhum imóvel publicado no momento." : "Nenhum imóvel com esses filtros."}
           </p>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {list.map((p, i) => {
-              const unavailable = p.status !== "available";
-              return (
-                <a
-                  key={p.id}
-                  href={`${base}/${p.slug}`}
-                  className="imob-card group flex flex-col overflow-hidden rounded-3xl bg-[#0f1626] shadow-[0_2px_20px_-8px_rgba(0,0,0,.6)] ring-1 ring-white/10 transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_24px_50px_-16px_rgba(0,0,0,.9)] hover:ring-white/25"
-                  style={{ animationDelay: `${Math.min(i, 9) * 50}ms` }}
-                >
-                  <div className="relative aspect-[4/3] overflow-hidden bg-slate-800">
-                    {p.photoUrls[0] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={p.photoUrls[0]}
-                        alt={p.title}
-                        loading="lazy"
-                        className={`h-full w-full object-cover transition duration-700 group-hover:scale-110 ${unavailable ? "grayscale-[.6]" : ""}`}
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-slate-400">
-                        Sem foto
-                      </div>
-                    )}
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-slate-950/70 to-transparent" />
-                    <div className="absolute left-3 top-3 flex gap-2">
-                      <span
-                        className="rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white shadow"
-                        style={{ background: "var(--imob-accent)" }}
-                      >
-                        {PURPOSE_LABEL[p.purpose]}
-                      </span>
-                      {unavailable && (
-                        <span className="rounded-full bg-slate-900/85 px-3 py-1 text-[11px] font-bold uppercase text-white">
-                          {STATUS_LABEL[p.status] || p.status}
-                        </span>
-                      )}
-                    </div>
-                    {p.featured && (
-                      <span className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow">
-                        <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                      </span>
-                    )}
-                    <p className="absolute bottom-3 left-4 text-2xl font-extrabold text-white drop-shadow">
-                      {priceLabel(p)}
-                    </p>
-                    <span className="absolute bottom-3 right-3 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-white text-slate-900 opacity-0 shadow transition group-hover:translate-y-0 group-hover:opacity-100">
-                      <ArrowUpRight className="h-4 w-4" />
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col gap-2.5 p-5">
-                    <p className="text-[11px] font-bold uppercase tracking-[.14em] text-slate-400">
-                      {TYPE_LABEL[p.propertyType] || p.propertyType}
-                    </p>
-                    <h3 className="line-clamp-2 text-base font-bold leading-snug">{p.title}</h3>
-                    {(p.neighborhood || p.city) && (
-                      <p className="flex items-center gap-1 text-sm text-slate-400">
-                        <MapPin className="h-4 w-4 shrink-0" style={{ color: "var(--imob-accent)" }} />
-                        <span className="truncate">{[p.neighborhood, p.city].filter(Boolean).join(", ")}</span>
-                      </p>
-                    )}
-                    <div className="mt-auto border-t border-white/10 pt-3">
-                      <Specs p={p} />
-                    </div>
-                  </div>
-                </a>
-              );
-            })}
+          <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {list.map((p, idx) => (
+              <PropertyCard key={p.id} p={p} tenant={tenant} base={base} index={idx} />
+            ))}
           </div>
         )}
       </main>
 
       {/* CTA FINAL */}
       {waHref && (
-        <section className="mx-auto mb-16 max-w-6xl px-4">
+        <section className="mx-auto mb-16 max-w-7xl px-4">
           <div
             className="relative overflow-hidden rounded-[2rem] p-8 text-white sm:p-12"
-            style={{
-              background:
-                "linear-gradient(135deg, color-mix(in srgb, var(--imob-accent) 85%, #000), #0b1220 80%)",
-            }}
+            style={{ background: "linear-gradient(135deg, var(--imob-accent), color-mix(in srgb, var(--imob-accent) 40%, #0b1220))" }}
           >
             <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
             <h2 className="relative max-w-xl text-3xl font-extrabold leading-tight sm:text-4xl">
               Não achou o que procura? Vamos encontrar juntos.
             </h2>
-            <p className="relative mt-3 max-w-lg text-white/75">
+            <p className="relative mt-3 max-w-lg text-white/80">
               Conte o que você busca e receba opções que ainda nem entraram no catálogo.
             </p>
             <a
@@ -447,7 +706,7 @@ export function ImobCatalog({ tenant, properties, base }: Props) {
       )}
 
       <footer className="border-t border-white/10 bg-[#0b1020] py-8 text-center text-xs text-slate-400">
-        <p className="inline-flex items-center gap-1.5 font-semibold text-slate-400">
+        <p className="inline-flex items-center gap-1.5 font-semibold">
           <ShieldCheck className="h-4 w-4" />
           {tenant.name}
           {tenant.creci ? ` · CRECI ${tenant.creci}${tenant.creciState ? `/${tenant.creciState}` : ""}` : ""}

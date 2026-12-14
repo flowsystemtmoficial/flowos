@@ -667,7 +667,8 @@ router.all('/triforce/leitura', async (req, res) => {
 });
 
 // Rota de upload emulado para simular o Convex Storage
-router.post('/convex_upload', express.raw({ type: '*/*', limit: '10mb' }), async (req, res) => {
+// Limite 25 MB (Nginx aceita 350 MB): fotos de celulares atuais passam de 10 MB sem compressão.
+router.post('/convex_upload', express.raw({ type: '*/*', limit: '25mb' }), async (req, res) => {
   try {
     const bytes = req.body;
     if (!bytes || bytes.length === 0) {

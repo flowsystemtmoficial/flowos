@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:flow_os/core/auth/auth_service.dart';
@@ -240,6 +241,25 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                     ]),
                   ),
                 ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Material(
+                    color: kImobSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: const BorderSide(color: kImobBorder),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      onTap: () => context.push('/imobgrowth/suporte'),
+                      leading: Icon(Icons.support_agent_rounded, color: _color),
+                      title: Text('Suporte', style: imobText(14, weight: FontWeight.w800)),
+                      subtitle: Text('Fale com a gente, veja dúvidas frequentes e seus chamados',
+                          style: imobText(12, color: kImobTextSec)),
+                      trailing: const Icon(Icons.chevron_right_rounded, color: kImobTextSec),
+                    ),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: FilledButton.icon(

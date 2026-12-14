@@ -7,6 +7,9 @@ import {
   IMOB_TENANT_ROLES,
   LEAD_STATUSES,
   TENANT_STATUSES,
+  TICKET_STATUSES,
+  cleanSupportSettingsInput,
+  cleanTicketInput,
   cleanLeadInput,
   cleanPropertyInput,
   cleanTenantBillingInput,
@@ -104,6 +107,27 @@ CREATE TABLE IF NOT EXISTS ig_leads (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_ig_leads_tenant ON ig_leads(tenant_id, created_at DESC);
+
+-- Suporte: contato do suporte (singleton, definido no Triforce) e chamados dos corretores. Aditivo.
+CREATE TABLE IF NOT EXISTS ig_support_settings (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  whatsapp VARCHAR(20),
+  photo_url TEXT,
+  display_name VARCHAR(80),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS ig_support_tickets (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES ig_tenants(id) ON DELETE CASCADE,
+  subject VARCHAR(140) NOT NULL,
+  message TEXT NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'open',
+  admin_reply TEXT,
+  replied_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_ig_support_tickets_tenant ON ig_support_tickets(tenant_id, created_at DESC);
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -501,7 +525,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       clauses.push(`l.source = $${params.length}`);
     }
     const res = await db.query(
-      `SELECT l.*, p.title AS property_title, p.slug AS property_slug
+      `SELECT l.*, p.title AS property_title, p.slug AS property_slug, p.photo_urls->>0 AS property_cover
          FROM ig_leads l LEFT JOIN ig_properties p ON p.id = l.property_id AND p.tenant_id = l.tenant_id
         WHERE ${clauses.join(' AND ')}
         ORDER BY l.created_at DESC LIMIT 300`,
@@ -526,6 +550,99 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       [args.id, tenant.id, ...values],
     );
     if (!res.rows[0]) throw imobError('Lead não encontrado.', 404);
+    return toClient(res.rows[0]);
+  }
+
+  // ── Suporte ───────────────────────────────────────────────────────────────
+
+  const MAX_OPEN_TICKETS = 5;
+
+  /** Contato do suporte (definido pelo admin no Triforce). Qualquer corretor logado pode ler. */
+  async function getSupportInfo(req) {
+    await ensureSchema();
+    const user = await currentUser(req);
+    if (!user.isAdmin && !user.imobSlug) throw imobError('Usuário sem acesso ao ImobGrowth.', 403);
+    const res = await db.query('SELECT whatsapp, photo_url, display_name FROM ig_support_settings WHERE id = 1');
+    const r = res.rows[0] || {};
+    return { whatsapp: r.whatsapp || null, photoUrl: r.photo_url || null, name: r.display_name || null };
+  }
+
+  async function adminSaveSupportSettings(req, args = {}) {
+    await requireAdmin(req);
+    const f = cleanSupportSettingsInput(args);
+    await db.query(
+      `INSERT INTO ig_support_settings (id, whatsapp, photo_url, display_name, updated_at)
+       VALUES (1, $1, $2, $3, NOW())
+       ON CONFLICT (id) DO UPDATE SET whatsapp = EXCLUDED.whatsapp, photo_url = EXCLUDED.photo_url,
+         display_name = EXCLUDED.display_name, updated_at = NOW()`,
+      [f.whatsapp, f.photo_url, f.display_name],
+    );
+    return { success: true, whatsapp: f.whatsapp, photoUrl: f.photo_url, name: f.display_name };
+  }
+
+  async function listMyTickets(req, args = {}) {
+    const { tenant } = await getImobTenant(req, args);
+    const res = await db.query(
+      'SELECT * FROM ig_support_tickets WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 100',
+      [tenant.id],
+    );
+    return res.rows.map(toClient);
+  }
+
+  async function createTicket(req, args = {}) {
+    const { tenant } = await getImobTenant(req, args);
+    const f = cleanTicketInput(args);
+    const open = await db.query(
+      "SELECT COUNT(*)::int AS n FROM ig_support_tickets WHERE tenant_id = $1 AND status <> 'closed'",
+      [tenant.id],
+    );
+    if ((open.rows[0]?.n ?? 0) >= MAX_OPEN_TICKETS) {
+      throw imobError('Você já tem vários chamados em aberto. Aguarde a resposta antes de abrir outro.', 429);
+    }
+    const res = await db.query(
+      'INSERT INTO ig_support_tickets (tenant_id, subject, message) VALUES ($1, $2, $3) RETURNING *',
+      [tenant.id, f.subject, f.message],
+    );
+    return toClient(res.rows[0]);
+  }
+
+  async function adminListTickets(req, args = {}) {
+    await requireAdmin(req);
+    const params = [];
+    let where = '';
+    if (args.status && args.status !== 'all') {
+      if (!TICKET_STATUSES.has(args.status)) throw imobError('Status inválido.');
+      params.push(args.status);
+      where = 'WHERE k.status = $1';
+    }
+    const res = await db.query(
+      `SELECT k.*, t.name AS tenant_name, t.slug AS tenant_slug, t.whatsapp AS tenant_whatsapp
+         FROM ig_support_tickets k JOIN ig_tenants t ON t.id = k.tenant_id
+         ${where}
+        ORDER BY (k.status = 'open') DESC, k.created_at DESC LIMIT 300`,
+      params,
+    );
+    return res.rows.map(toClient);
+  }
+
+  async function adminReplyTicket(req, args = {}) {
+    await requireAdmin(req);
+    if (!args.id) throw imobError('id é obrigatório.');
+    const reply = args.reply == null ? null : String(args.reply).trim().slice(0, 4000) || null;
+    let status = args.status;
+    if (status === undefined) status = reply ? 'answered' : null;
+    if (status !== null && !TICKET_STATUSES.has(status)) throw imobError('Status inválido.');
+    if (!reply && !status) throw imobError('Nada para atualizar.');
+    const res = await db.query(
+      `UPDATE ig_support_tickets
+          SET admin_reply = COALESCE($2, admin_reply),
+              replied_at = CASE WHEN $2 IS NOT NULL THEN NOW() ELSE replied_at END,
+              status = COALESCE($3, status),
+              updated_at = NOW()
+        WHERE id = $1 RETURNING *`,
+      [args.id, reply, status],
+    );
+    if (!res.rows[0]) throw imobError('Chamado não encontrado.', 404);
     return toClient(res.rows[0]);
   }
 
@@ -665,6 +782,9 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:listProperties': listProperties,
       'imob:getProperty': getProperty,
       'imob:listLeads': listLeads,
+      'imob:getSupportInfo': getSupportInfo,
+      'imob:listMyTickets': listMyTickets,
+      'imob:adminListTickets': adminListTickets,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -675,6 +795,9 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:deleteProperty': deleteProperty,
       'imob:reorderProperties': reorderProperties,
       'imob:updateLead': updateLead,
+      'imob:createTicket': createTicket,
+      'imob:adminSaveSupportSettings': adminSaveSupportSettings,
+      'imob:adminReplyTicket': adminReplyTicket,
     },
     publicSite,
     publicCreateLead,

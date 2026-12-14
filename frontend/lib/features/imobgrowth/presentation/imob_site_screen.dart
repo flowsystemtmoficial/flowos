@@ -162,7 +162,7 @@ class ImobSiteScreen extends ConsumerWidget {
                           width: 54,
                           height: 54,
                           child: p.cover != null
-                              ? Image.network(p.cover!, fit: BoxFit.cover,
+                              ? Image.network(p.cover!, fit: BoxFit.cover, cacheWidth: 160, gaplessPlayback: true,
                                   errorBuilder: (_, _, _) => const ColoredBox(color: kImobSurfaceAlt))
                               : const ColoredBox(color: kImobSurfaceAlt, child: Icon(Icons.photo_outlined, color: kImobTextSec)),
                         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 
@@ -10,11 +12,71 @@ const kImobSurfaceAlt = Color(0xFF1A2233);
 const kImobBorder = Color(0xFF243047);
 const kImobTextSec = Color(0xFF94A3B8);
 
+/// Texto padrão do app (Plus Jakarta Sans, já usada em outros módulos via google_fonts).
 TextStyle imobText(double size, {FontWeight weight = FontWeight.w500, Color color = Colors.white}) =>
-    TextStyle(fontSize: size, fontWeight: weight, color: color, height: 1.3);
+    GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: weight, color: color, height: 1.3);
+
+/// Caixa cinza pulsante usada como "esqueleto" enquanto os dados carregam.
+class ImobSkeleton extends StatefulWidget {
+  final double? width;
+  final double height;
+  final double radius;
+  const ImobSkeleton({super.key, this.width, required this.height, this.radius = 16});
+
+  @override
+  State<ImobSkeleton> createState() => _ImobSkeletonState();
+}
+
+class _ImobSkeletonState extends State<ImobSkeleton> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            color: Color.lerp(kImobSurface, kImobSurfaceAlt, 0.3 + 0.7 * _c.value),
+          ),
+        ),
+      );
+}
+
+/// Lista de cards "esqueleto" (imóveis/leads) para o estado de carregamento.
+class ImobListSkeleton extends StatelessWidget {
+  final int count;
+  final double itemHeight;
+  const ImobListSkeleton({super.key, this.count = 3, this.itemHeight = 250});
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 56, 16, 0),
+        children: [
+          const ImobSkeleton(height: 28, width: 180, radius: 10),
+          const SizedBox(height: 16),
+          const ImobSkeleton(height: 96, radius: 22),
+          const SizedBox(height: 12),
+          for (var i = 0; i < count; i++) ...[
+            ImobSkeleton(height: itemHeight, radius: 22),
+            const SizedBox(height: 14),
+          ],
+        ],
+      );
+}
 
 /// Cor da marca do tenant (fallback azul ImobGrowth enquanto carrega).
-Color imobAccent(WidgetRef ref) => ref.watch(imobMyTenantProvider).valueOrNull?.color ?? const Color(0xFF0EA5E9);
+Color imobAccent(WidgetRef ref) =>
+    ref.watch(imobMyTenantProvider).valueOrNull?.color ?? ImobAccentCache.color ?? const Color(0xFF0EA5E9);
 
 void imobSnack(BuildContext context, String msg, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -34,32 +96,37 @@ class ImobBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-        const Positioned.fill(child: ColoredBox(color: kImobBg)),
-        Positioned(
-          top: -180,
-          right: -120,
-          child: IgnorePointer(
-            child: Container(
-              width: 520,
-              height: 520,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [accent.withValues(alpha: 0.20), accent.withValues(alpha: 0)]),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: -220,
-          left: -160,
-          child: IgnorePointer(
-            child: Container(
-              width: 460,
-              height: 460,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [accent.withValues(alpha: 0.09), accent.withValues(alpha: 0)]),
-              ),
+        // Glows estáticos em camada própria: não são repintados a cada frame de rolagem.
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: IgnorePointer(
+              child: Stack(children: [
+                const Positioned.fill(child: ColoredBox(color: kImobBg)),
+                Positioned(
+                  top: -180,
+                  right: -120,
+                  child: Container(
+                    width: 520,
+                    height: 520,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [accent.withValues(alpha: 0.20), accent.withValues(alpha: 0)]),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -220,
+                  left: -160,
+                  child: Container(
+                    width: 460,
+                    height: 460,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [accent.withValues(alpha: 0.09), accent.withValues(alpha: 0)]),
+                    ),
+                  ),
+                ),
+              ]),
             ),
           ),
         ),
@@ -85,7 +152,9 @@ class ImobShell extends ConsumerWidget {
     final accent = imobAccent(ref);
     final acting = ref.watch(imobActingTenantSlugProvider);
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
-    final index = _tabs.indexWhere((t) => location.startsWith(t.path)).clamp(0, _tabs.length - 1);
+    // Suporte abre a partir do Perfil: mantém a aba Perfil destacada.
+    final tabLocation = location.startsWith('/imobgrowth/suporte') ? '/imobgrowth/perfil' : location;
+    final index = _tabs.indexWhere((t) => tabLocation.startsWith(t.path)).clamp(0, _tabs.length - 1);
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     final content = Column(children: [
@@ -294,11 +363,37 @@ class _FloatingNav extends StatelessWidget {
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 28, offset: const Offset(0, 10))],
           ),
           child: Row(children: [
-            for (var i = 0; i < ImobShell._tabs.length; i++)
+            for (var i = 0; i < ImobShell._tabs.length; i++) ...[
+              // Botão "+" central (entre Leads e Meu site) com as ações de criação.
+              if (i == 2)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Builder(
+                    builder: (context) => GestureDetector(
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        _showCreateSheet(context, accent);
+                      },
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: accent,
+                          boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 16, offset: const Offset(0, 4))],
+                        ),
+                        child: Icon(Icons.add_rounded, color: imobOn(accent), size: 28),
+                      ),
+                    ),
+                  ),
+                ),
               Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => onTap(i),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onTap(i);
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOutCubic,
@@ -313,16 +408,49 @@ class _FloatingNav extends StatelessWidget {
                           size: 22, color: i == index ? imobOn(accent) : kImobTextSec),
                       const SizedBox(height: 2),
                       Text(ImobShell._tabs[i].label,
-                          style: imobText(10.5,
+                          style: imobText(11.5,
                               weight: i == index ? FontWeight.w800 : FontWeight.w600,
                               color: i == index ? imobOn(accent) : kImobTextSec)),
                     ]),
                   ),
                 ),
               ),
+            ],
           ]),
         ),
       );
+
+  void _showCreateSheet(BuildContext context, Color accent) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kImobSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: kImobBorder, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(height: 16),
+            ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              leading: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.add_home_rounded, color: imobOn(accent)),
+              ),
+              title: Text('Novo imóvel', style: imobText(15, weight: FontWeight.w800)),
+              subtitle: Text('Cadastre e publique no seu site', style: imobText(12, color: kImobTextSec)),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.push('/imobgrowth/imoveis/novo');
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 /// Cabeçalho grande das telas (eyebrow + título + ação opcional).

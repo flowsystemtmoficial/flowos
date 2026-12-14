@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flow_os/core/network/convex_client.dart';
 
@@ -193,6 +195,7 @@ class ImobLead {
   final String? notes;
   final String? propertyTitle;
   final String? propertySlug;
+  final String? propertyCover;
   final DateTime? createdAt;
 
   const ImobLead({
@@ -206,6 +209,7 @@ class ImobLead {
     this.notes,
     this.propertyTitle,
     this.propertySlug,
+    this.propertyCover,
     this.createdAt,
   });
 
@@ -222,9 +226,63 @@ class ImobLead {
         notes: _s(j['notes']),
         propertyTitle: _s(j['propertyTitle']),
         propertySlug: _s(j['propertySlug']),
+        propertyCover: _s(j['propertyCover']),
         createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
       );
 }
+
+/// Contato do suporte definido pelo admin no Triforce.
+class ImobSupportInfo {
+  final String? whatsapp;
+  final String? photoUrl;
+  final String? name;
+  const ImobSupportInfo({this.whatsapp, this.photoUrl, this.name});
+
+  bool get hasWhatsapp => whatsapp != null && whatsapp!.isNotEmpty;
+
+  factory ImobSupportInfo.fromJson(Map<String, dynamic> j) =>
+      ImobSupportInfo(whatsapp: _s(j['whatsapp']), photoUrl: _s(j['photoUrl']), name: _s(j['name']));
+}
+
+/// Chamado de suporte aberto pelo corretor.
+class ImobTicket {
+  final String id;
+  final String subject;
+  final String message;
+  final String status; // open | answered | closed
+  final String? adminReply;
+  final DateTime? repliedAt;
+  final DateTime? createdAt;
+  // Só no Triforce (admin)
+  final String? tenantName;
+  final String? tenantWhatsapp;
+
+  const ImobTicket({
+    required this.id,
+    required this.subject,
+    required this.message,
+    this.status = 'open',
+    this.adminReply,
+    this.repliedAt,
+    this.createdAt,
+    this.tenantName,
+    this.tenantWhatsapp,
+  });
+
+  factory ImobTicket.fromJson(Map<String, dynamic> j) => ImobTicket(
+        id: '${j['_id'] ?? j['id'] ?? ''}',
+        subject: _s(j['subject']) ?? '',
+        message: _s(j['message']) ?? '',
+        status: _s(j['status']) ?? 'open',
+        adminReply: _s(j['adminReply']),
+        repliedAt: DateTime.tryParse('${j['repliedAt'] ?? ''}')?.toLocal(),
+        createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}')?.toLocal(),
+        tenantName: _s(j['tenantName']),
+        tenantWhatsapp: _s(j['tenantWhatsapp']),
+      );
+}
+
+const kImobTicketStatuses = {'open': 'Aberto', 'answered': 'Respondido', 'closed': 'Encerrado'};
 
 const kImobPurposes = {'sale': 'Venda', 'rent': 'Aluguel'};
 const kImobTypes = {
@@ -499,6 +557,38 @@ class ImobGrowthRepository {
   Future<void> updateLead(String id, {String? status, String? notes, String? tenantSlug}) =>
       _client.mutation('imob:updateLead', _t(tenantSlug, {'id': id, 'status': ?status, 'notes': ?notes}));
 
+  // ── Suporte ──
+  Future<ImobSupportInfo> getSupportInfo({String? tenantSlug}) async {
+    final res = await _client.query('imob:getSupportInfo', _t(tenantSlug));
+    return ImobSupportInfo.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<List<ImobTicket>> listMyTickets({String? tenantSlug}) async {
+    final res = await _client.query('imob:listMyTickets', _t(tenantSlug));
+    return [for (final e in (res as List? ?? const [])) ImobTicket.fromJson(Map<String, dynamic>.from(e as Map))];
+  }
+
+  Future<void> createTicket(String subject, String message, {String? tenantSlug}) =>
+      _client.mutation('imob:createTicket', _t(tenantSlug, {'subject': subject, 'message': message}));
+
+  /// Triforce: define o WhatsApp (e a foto) que os corretores veem na tela de Suporte.
+  Future<ImobSupportInfo> adminSaveSupportSettings({String? whatsapp, String? photoUrl, String? displayName}) async {
+    final res = await _client.mutation('imob:adminSaveSupportSettings', {
+      'whatsapp': whatsapp ?? '',
+      'photoUrl': photoUrl,
+      'displayName': displayName,
+    });
+    return ImobSupportInfo.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<List<ImobTicket>> adminListTickets({String status = 'all'}) async {
+    final res = await _client.query('imob:adminListTickets', {'status': status});
+    return [for (final e in (res as List? ?? const [])) ImobTicket.fromJson(Map<String, dynamic>.from(e as Map))];
+  }
+
+  Future<void> adminReplyTicket(String id, {String? reply, String? status}) =>
+      _client.mutation('imob:adminReplyTicket', {'id': id, 'reply': ?reply, 'status': ?status});
+
   /// Envia uma imagem e devolve a URL pública (`/uploads/<id>`).
   Future<String> uploadImage(Uint8List bytes, String fileName) async {
     final postUrl = '${await _client.mutation('auth:generateUploadUrl', {})}';
@@ -520,25 +610,84 @@ class ImobGrowthRepository {
 final imobGrowthRepositoryProvider =
     Provider<ImobGrowthRepository>((ref) => ImobGrowthRepository(ref.watch(convexClientProvider)));
 
-final imobAdminTenantsProvider =
-    FutureProvider.autoDispose<List<ImobTenant>>((ref) => ref.watch(imobGrowthRepositoryProvider).adminListTenants());
+/// Atualização automática: reexecuta o provider a cada [every] enquanto houver tela ouvindo.
+/// Durante o refresh o valor anterior continua na tela (sem piscar o loading).
+void _imobAutoRefresh(Ref ref, {Duration every = const Duration(seconds: 30)}) {
+  final timer = Timer.periodic(every, (_) {
+    // Não consome rede/CPU com o app em segundo plano.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    ref.invalidateSelf();
+  });
+  ref.onDispose(timer.cancel);
+}
+
+final imobAdminTenantsProvider = FutureProvider.autoDispose<List<ImobTenant>>((ref) {
+  _imobAutoRefresh(ref);
+  return ref.watch(imobGrowthRepositoryProvider).adminListTenants();
+});
 
 /// Slug do tenant que o admin está "gerenciando" dentro do app (null = o próprio usuário logado).
 final imobActingTenantSlugProvider = StateProvider<String?>((ref) => null);
 
-final imobMyTenantProvider = FutureProvider.autoDispose<ImobTenant>((ref) {
+/// Última cor do corretor (persistida): evita o "flash" azul padrão enquanto o tenant carrega.
+class ImobAccentCache {
+  ImobAccentCache._();
+  static const _key = 'imob_last_accent';
+  static Color? color;
+
+  static Future<void> load() async {
+    try {
+      final hex = (await SharedPreferences.getInstance()).getString(_key);
+      if (hex != null && hex.isNotEmpty) color = imobParseColor(hex);
+    } catch (_) {}
+  }
+
+  static Future<void> save(String? hex) async {
+    if (hex == null || hex.isEmpty) return;
+    color = imobParseColor(hex);
+    try {
+      await (await SharedPreferences.getInstance()).setString(_key, hex);
+    } catch (_) {}
+  }
+}
+
+final imobMyTenantProvider = FutureProvider.autoDispose<ImobTenant>((ref) async {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 30));
   final slug = ref.watch(imobActingTenantSlugProvider);
-  return ref.watch(imobGrowthRepositoryProvider).getMyTenant(tenantSlug: slug);
+  final tenant = await ref.watch(imobGrowthRepositoryProvider).getMyTenant(tenantSlug: slug);
+  if (slug == null) ImobAccentCache.save(tenant.primaryColor);
+  return tenant;
 });
 
 final imobPropertiesProvider = FutureProvider.autoDispose<List<ImobProperty>>((ref) {
+  _imobAutoRefresh(ref);
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listProperties(tenantSlug: slug);
 });
 
 final imobLeadsProvider = FutureProvider.autoDispose<List<ImobLead>>((ref) {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 10));
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).listLeads(tenantSlug: slug);
+});
+
+final imobSupportInfoProvider = FutureProvider.autoDispose<ImobSupportInfo>((ref) {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 60));
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getSupportInfo(tenantSlug: slug);
+});
+
+final imobTicketsProvider = FutureProvider.autoDispose<List<ImobTicket>>((ref) {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 20));
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).listMyTickets(tenantSlug: slug);
+});
+
+/// Triforce: todos os chamados dos clientes.
+final imobAdminTicketsProvider = FutureProvider.autoDispose<List<ImobTicket>>((ref) {
+  _imobAutoRefresh(ref, every: const Duration(seconds: 20));
+  return ref.watch(imobGrowthRepositoryProvider).adminListTickets();
 });
 
 final imobMarketSummaryProvider = FutureProvider.autoDispose<ImobMarketSummary>(

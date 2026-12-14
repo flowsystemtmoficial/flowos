@@ -172,9 +172,9 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
         ]),
         actions: [
           IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(imobAdminTenantsProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
+            tooltip: 'Chamados de suporte',
+            onPressed: () => context.push('/alinhamento/operacao/infra-ia/imobgrowth/suporte'),
+            icon: const Icon(Icons.support_agent_rounded, color: kAlnTextSec),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),

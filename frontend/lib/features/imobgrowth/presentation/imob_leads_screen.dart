@@ -66,7 +66,7 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: async.when(
-        loading: () => Center(child: CircularProgressIndicator(color: accent)),
+        loading: () => const ImobListSkeleton(itemHeight: 170),
         error: (e, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -96,11 +96,6 @@ class _ImobLeadsScreenState extends ConsumerState<ImobLeadsScreen> {
                   ImobHeader(
                     eyebrow: novos > 0 ? '$novos aguardando resposta 🔥' : 'Tudo respondido ✅',
                     title: 'Leads',
-                    trailing: ImobHeaderButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Atualizar',
-                      onPressed: () => ref.invalidate(imobLeadsProvider),
-                    ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -265,16 +260,31 @@ class _LeadCard extends StatelessWidget {
         ]),
         if (lead.propertyTitle != null) ...[
           const SizedBox(height: 12),
+          // Foto do imóvel: identifica de relance qual anúncio gerou o interesse.
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(color: kImobSurfaceAlt, borderRadius: BorderRadius.circular(10)),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: kImobSurfaceAlt, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              Icon(Icons.home_work_rounded, size: 15, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(lead.propertyTitle!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: imobText(12.5, weight: FontWeight.w600)),
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: lead.propertyCover != null
+                    ? Image.network(lead.propertyCover!,
+                        fit: BoxFit.cover,
+                        cacheWidth: 160,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => Icon(Icons.home_work_rounded, size: 22, color: accent))
+                    : Icon(Icons.home_work_rounded, size: 22, color: accent),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(lead.propertyTitle!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: imobText(12.5, weight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(width: 10),
             ]),
           ),
         ],

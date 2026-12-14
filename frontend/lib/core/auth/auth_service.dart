@@ -107,21 +107,32 @@ class AuthService {
   }
 
   /// Tenta renovar o access token usando o refresh token
+  ///
+  /// Retorna `null` somente quando o servidor REJEITA o token (400/401/403): aí a sessão é inválida.
+  /// Falha de rede/timeout/5xx lança [AuthTransientException]: a sessão local deve ser mantida
+  /// (antes, qualquer erro momentâneo apagava o login e o app pedia senha de novo).
   Future<Map<String, dynamic>?> refresh(String refreshToken) async {
+    final http.Response response;
     try {
       final uri = Uri.parse('$_baseUrl/auth/refresh');
-      final response = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refreshToken': refreshToken}),
-      );
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      }
+      response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refreshToken': refreshToken}),
+          )
+          .timeout(const Duration(seconds: 12));
     } catch (e) {
-      debugPrint('[AuthService] Erro no refresh: $e');
+      debugPrint('[AuthService] Erro de rede no refresh: $e');
+      throw AuthTransientException('$e');
     }
-    return null;
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    if (response.statusCode == 400 || response.statusCode == 401 || response.statusCode == 403) {
+      return null;
+    }
+    throw AuthTransientException('HTTP ${response.statusCode}');
   }
 
   /// Logout — invalida o refresh token no servidor
@@ -852,6 +863,14 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+/// Falha momentânea (rede/timeout/5xx) ao renovar a sessão: não deve deslogar o usuário.
+class AuthTransientException implements Exception {
+  final String message;
+  const AuthTransientException(this.message);
+  @override
+  String toString() => message;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Providers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -975,7 +994,24 @@ class AuthNotifier extends StateNotifier<bool> {
   /// Tenta renovar o access token
   Future<void> _attemptRefresh(String refreshToken, SharedPreferences prefs) async {
     final service = ref.read(authServiceProvider);
-    final result = await service.refresh(refreshToken);
+    Map<String, dynamic>? result;
+    var transientFailure = false;
+    // Rede instável no boot é comum no celular: tenta 3 vezes antes de desistir.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        result = await service.refresh(refreshToken);
+        transientFailure = false;
+        break;
+      } on AuthTransientException {
+        transientFailure = true;
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 800 * (attempt + 1)));
+      }
+    }
+    if (transientFailure) {
+      // Sem conexão com o servidor: NÃO apaga a sessão salva; na próxima abertura tenta de novo.
+      debugPrint('[AuthNotifier] Refresh indisponível (rede). Sessão local mantida.');
+      return;
+    }
     if (result != null) {
       final newToken = result['token'] as String;
       await prefs.setString(_kJwtToken, newToken);

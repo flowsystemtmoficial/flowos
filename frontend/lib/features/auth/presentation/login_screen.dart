@@ -1414,7 +1414,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 )
               else
                 Text(
-                  'DESENVOLVIDO POR FGA GROUP',
+                  config.flavor == Flavor.imobgrowth ? 'DESENVOLVIDO POR LAISNEX' : 'DESENVOLVIDO POR FGA GROUP',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.4),
                     fontSize: 10,
