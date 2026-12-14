@@ -152,8 +152,9 @@ class ImobShell extends ConsumerWidget {
     final accent = imobAccent(ref);
     final acting = ref.watch(imobActingTenantSlugProvider);
     final tenant = ref.watch(imobMyTenantProvider).valueOrNull;
-    // Suporte abre a partir do Perfil: mantém a aba Perfil destacada.
-    final tabLocation = location.startsWith('/imobgrowth/suporte') ? '/imobgrowth/perfil' : location;
+    // Suporte e Meu plano abrem a partir do Perfil: mantém a aba Perfil destacada.
+    final fromProfile = location.startsWith('/imobgrowth/suporte') || location.startsWith('/imobgrowth/plano');
+    final tabLocation = fromProfile ? '/imobgrowth/perfil' : location;
     final index = _tabs.indexWhere((t) => tabLocation.startsWith(t.path)).clamp(0, _tabs.length - 1);
     final wide = MediaQuery.sizeOf(context).width >= 900;
 

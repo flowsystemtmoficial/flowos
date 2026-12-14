@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -842,20 +844,32 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _billingNotes = TextEditingController();
   String _payment = 'em_dia';
   String _planValue = _kNoPlan;
+  String? _snapshot; // payload logo após carregar/salvar, para "alterações não salvas"
+
+  List<TextEditingController> get _controllers => [
+        _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
+        _appName, _logo, _video, _color2,
+        _plan, _fee, _setup, _billingDay, _startedAt, _billingNotes,
+      ];
+
+  bool get _dirty => _snapshot != null && jsonEncode(_payload()) != _snapshot;
 
   @override
   void initState() {
     super.initState();
+    for (final c in _controllers) {
+      c.addListener(_onEdit);
+    }
     _load();
+  }
+
+  void _onEdit() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    for (final c in [
-      _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
-      _appName, _logo, _video, _color2,
-      _plan, _fee, _setup, _billingDay, _startedAt, _billingNotes,
-    ]) {
+    for (final c in _controllers) {
       c.dispose();
     }
     super.dispose();
@@ -897,13 +911,11 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _startedAt.text = (t.startedAt ?? '').length >= 10 ? t.startedAt!.substring(0, 10) : '';
     _billingNotes.text = t.billingNotes ?? '';
     _payment = kImobPaymentStatuses.containsKey(t.paymentStatus) ? t.paymentStatus : 'em_dia';
+    _snapshot = jsonEncode(_payload());
     if (mounted) setState(() => _t = t);
   }
 
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    try {
-      final t = await ref.read(imobGrowthRepositoryProvider).adminUpdateTenant(widget.tenantId, {
+  Map<String, dynamic> _payload() => {
         'name': _name.text.trim(),
         'whatsapp': _whats.text.trim(),
         'creci': _creci.text.trim(),
@@ -924,7 +936,41 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'startedAt': _startedAt.text.trim().isEmpty ? null : _startedAt.text.trim(),
         'paymentStatus': _payment,
         'billingNotes': _billingNotes.text.trim(),
-      });
+      };
+
+  Future<void> _toggleStatus() async {
+    final t = _t;
+    if (t == null) return;
+    try {
+      await ref.read(imobGrowthRepositoryProvider).adminUpdateTenant(t.id, {'status': t.isActive ? 'suspended' : 'active'});
+      ref.invalidate(imobAdminTenantsProvider);
+      await _load();
+      if (mounted) _snack(context, t.isActive ? '${t.name} suspenso (site e app bloqueados).' : '${t.name} reativado.');
+    } catch (e) {
+      if (mounted) _snack(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  /// Troca o plano. Atualiza mensalidade/setup quando o valor atual ainda é o
+  /// preço de tabela (vazio ou igual ao do plano anterior); valor negociado fica.
+  void _selectPlan(String value, ImobSitePlan? plan, ImobSitePlan? previous) {
+    setState(() {
+      _planValue = value;
+      if (plan == null) return;
+      bool isTable(TextEditingController c, double? prev) {
+        final v = double.tryParse(_num(c.text)) ?? 0;
+        return c.text.trim().isEmpty || (prev != null && (v - prev).abs() < 0.005);
+      }
+
+      if (isTable(_fee, previous?.monthlyPrice)) _fee.text = _moneyText(plan.monthlyPrice);
+      if (isTable(_setup, previous?.setupPrice)) _setup.text = _moneyText(plan.setupPrice);
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      final t = await ref.read(imobGrowthRepositoryProvider).adminUpdateTenant(widget.tenantId, _payload());
       ref.invalidate(imobAdminTenantsProvider);
       _fill(t);
       await _load(); // recarrega com as métricas (o update não devolve agregados)
@@ -1061,6 +1107,191 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     context.push('/imobgrowth/imoveis');
   }
 
+  Widget _overviewTab(ImobTenant t) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _Section(
+            title: 'Acessos',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _LinkRow(label: 'Site-catálogo', url: ImobUrls.site(t)),
+              if ((t.customDomain ?? '').isNotEmpty)
+                _LinkRow(label: 'Link alternativo', url: '${ImobUrls.catalogBase}/${t.slug}'),
+              _LinkRow(label: 'App do corretor', url: ImobUrls.appUrl),
+              const SizedBox(height: 6),
+              Text('Login: ${t.loginEmail ?? '— nenhum usuário vinculado'}', style: alnText(12.5, color: kAlnTextSec)),
+            ]),
+          ),
+          _Section(title: 'Saúde e onboarding', child: _HealthPanel(tenant: t)),
+        ],
+      );
+
+  Widget _planTab(ImobTenant t) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _Section(
+            title: 'Plano do cliente',
+            trailing: TextButton.icon(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => context.push('/alinhamento/operacao/infra-ia/imobgrowth/precificacao'),
+              icon: const Icon(Icons.tune_rounded, size: 16),
+              label: const Text('Editar planos'),
+            ),
+            child: _PlanSelector(
+              value: _planValue,
+              customName: _plan,
+              fee: _fee,
+              onSelect: _selectPlan,
+              onUsePlanPrice: (plan) => setState(() {
+                _fee.text = _moneyText(plan.monthlyPrice);
+                _setup.text = _moneyText(plan.setupPrice);
+              }),
+            ),
+          ),
+          _Section(
+            title: 'Cobrança',
+            child: Column(children: [
+              Row(children: [
+                Expanded(child: _Field(_fee, 'Mensalidade (R\$)', keyboard: TextInputType.number)),
+                const SizedBox(width: 8),
+                Expanded(child: _Field(_setup, 'Setup (R\$)', keyboard: TextInputType.number)),
+              ]),
+              Row(children: [
+                Expanded(child: _Field(_billingDay, 'Dia do vencimento', keyboard: TextInputType.number)),
+                const SizedBox(width: 8),
+                Expanded(child: _Field(_startedAt, 'Cliente desde', hint: 'AAAA-MM-DD')),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final e in kImobPaymentStatuses.entries)
+                    ChoiceChip(
+                      label: Text(e.value),
+                      selected: _payment == e.key,
+                      selectedColor: (_kPaymentColors[e.key] ?? _kImobAccent).withValues(alpha: 0.25),
+                      side: BorderSide(color: _payment == e.key ? (_kPaymentColors[e.key] ?? _kImobAccent) : kAlnBorder),
+                      labelStyle: alnText(12.5,
+                          weight: FontWeight.w700,
+                          color: _payment == e.key ? (_kPaymentColors[e.key] ?? Colors.white) : kAlnTextSec),
+                      onSelected: (_) => setState(() => _payment = e.key),
+                    ),
+                ]),
+              ),
+              _Field(_billingNotes, 'Anotações internas (o cliente não vê)', maxLines: 2),
+              if (t.canceledAt != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Cancelado em ${t.canceledAt!.substring(0, 10)}', style: alnText(12, color: kAlnTextSec)),
+                ),
+            ]),
+          ),
+        ],
+      );
+
+  Widget _brandTab(ImobTenant t) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _Section(
+            title: 'App do cliente (white-label)',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _Field(_appName, 'Nome do app', hint: t.name),
+              _uploadField(_logo, 'Logo (URL)', _uploadingLogo, false),
+              _uploadField(_video, 'Vídeo da tela de login (URL)', _uploadingVideo, true),
+              Row(children: [
+                Expanded(child: _colorField(_color, 'Cor primária')),
+                const SizedBox(width: 12),
+                Expanded(child: _colorField(_color2, 'Cor secundária')),
+              ]),
+              Text('Tema', style: alnText(12.5, color: kAlnTextSec)),
+              const SizedBox(height: 6),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'dark', label: Text('Escuro'), icon: Icon(Icons.dark_mode_rounded, size: 16)),
+                  ButtonSegment(value: 'light', label: Text('Claro'), icon: Icon(Icons.light_mode_rounded, size: 16)),
+                ],
+                selected: {_theme},
+                onSelectionChanged: (s) => setState(() => _theme = s.first),
+              ),
+              const SizedBox(height: 6),
+              Text('Salve para aplicar. O dashboard puxa esta configuração ao rodar o app deste cliente.',
+                  style: alnText(11.5, color: kAlnTextSec)),
+            ]),
+          ),
+        ],
+      );
+
+  Widget _dataTab(ImobTenant t) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _Section(
+            title: 'Dados do cliente',
+            child: Column(children: [
+              _Field(_name, 'Nome'),
+              _Field(_whats, 'WhatsApp (botão do site)'),
+              Row(children: [
+                Expanded(flex: 3, child: _Field(_creci, 'CRECI')),
+                const SizedBox(width: 8),
+                Expanded(child: _Field(_creciUf, 'UF')),
+              ]),
+              _Field(_city, 'Cidade'),
+              _Field(_about, 'Sobre (aparece no site)', maxLines: 3),
+            ]),
+          ),
+          _Section(
+            title: 'Domínio próprio',
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _Field(_domain, 'Domínio', hint: 'assisalmeida.com.br'),
+              Text('Para ativar o domínio:', style: alnText(12.5, weight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              for (final step in const [
+                '1. Salve o domínio aqui.',
+                '2. No registro.br (ou onde o domínio está), aponte: registro A @ → 76.76.21.21 '
+                    'e CNAME www → cname.vercel-dns.com.',
+                '3. Adicione o domínio (com e sem www) no projeto da pagina na Vercel (sites.fgaos.com.br).',
+                '4. Aguarde a propagação do DNS e o certificado SSL (até algumas horas).',
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(step, style: alnText(12, color: kAlnTextSec)),
+                ),
+            ]),
+          ),
+        ],
+      );
+
+  Widget _saveBar() => Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          color: kAlnSurface,
+          border: Border(top: BorderSide(color: kAlnBorder)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(children: [
+            Icon(_dirty ? Icons.edit_note_rounded : Icons.cloud_done_rounded,
+                size: 18, color: _dirty ? const Color(0xFFF59E0B) : kAlnTextSec),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_dirty ? 'Alterações não salvas' : 'Tudo salvo',
+                  style: alnText(12.5, weight: FontWeight.w600, color: _dirty ? const Color(0xFFF59E0B) : kAlnTextSec)),
+            ),
+            if (_dirty)
+              TextButton(
+                onPressed: _saving || _t == null ? null : () => _fill(_t!),
+                child: const Text('Descartar'),
+              ),
+            const SizedBox(width: 6),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
+              onPressed: _saving || !_dirty ? null : _save,
+              icon: _saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_rounded, size: 18),
+              label: const Text('Salvar'),
+            ),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final t = _t;
@@ -1081,179 +1312,384 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
           ? Center(child: Text(_error!, style: alnText(13, color: Colors.redAccent)))
           : t == null
               ? const Center(child: CircularProgressIndicator())
-              : Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                      children: [
-                        _Section(
-                          title: 'Acessos',
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            _LinkRow(label: 'Site-catálogo', url: ImobUrls.site(t)),
-                            if ((t.customDomain ?? '').isNotEmpty)
-                              _LinkRow(label: 'Link alternativo', url: '${ImobUrls.catalogBase}/${t.slug}'),
-                            _LinkRow(label: 'App do corretor', url: ImobUrls.appUrl),
-                            const SizedBox(height: 6),
-                            Text('Login: ${t.loginEmail ?? '— nenhum usuário vinculado'}',
-                                style: alnText(12.5, color: kAlnTextSec)),
-                            const SizedBox(height: 12),
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-                              onPressed: _manageProperties,
-                              icon: const Icon(Icons.home_work_rounded, size: 18),
-                              label: Text('Gerenciar imóveis (${t.propertyCount})'),
-                            ),
-                          ]),
-                        ),
-                        _Section(
-                          title: 'App do cliente (white-label)',
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            _Field(_appName, 'Nome do app', hint: t.name),
-                            _uploadField(_logo, 'Logo (URL)', _uploadingLogo, false),
-                            _uploadField(_video, 'Vídeo da tela de login (URL)', _uploadingVideo, true),
-                            Row(children: [
-                              Expanded(child: _colorField(_color, 'Cor primária')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _colorField(_color2, 'Cor secundária')),
-                            ]),
-                            Text('Tema', style: alnText(12.5, color: kAlnTextSec)),
-                            const SizedBox(height: 6),
-                            SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(value: 'dark', label: Text('Escuro'), icon: Icon(Icons.dark_mode_rounded, size: 16)),
-                                ButtonSegment(value: 'light', label: Text('Claro'), icon: Icon(Icons.light_mode_rounded, size: 16)),
-                              ],
-                              selected: {_theme},
-                              onSelectionChanged: (s) => setState(() => _theme = s.first),
-                            ),
-                            const SizedBox(height: 6),
-                            Text('Salve para aplicar. O dashboard puxa esta configuração ao rodar o app deste cliente.',
-                                style: alnText(11.5, color: kAlnTextSec)),
-                          ]),
-                        ),
-                        _Section(
-                          title: 'Plano e cobrança',
-                          child: Column(children: [
-                            _PlanPicker(
-                              value: _planValue,
-                              customName: _plan,
-                              onChanged: (v, plan) => setState(() {
-                                _planValue = v;
-                                if (plan == null) return;
-                                if (_fee.text.trim().isEmpty) _fee.text = _moneyText(plan.monthlyPrice);
-                                if (_setup.text.trim().isEmpty && plan.setupPrice > 0) {
-                                  _setup.text = _moneyText(plan.setupPrice);
-                                }
-                              }),
-                            ),
-                            Row(children: [
-                              Expanded(child: _Field(_fee, 'Mensalidade (R\$)', keyboard: TextInputType.number)),
-                              const SizedBox(width: 8),
-                              Expanded(child: _Field(_setup, 'Setup (R\$)', keyboard: TextInputType.number)),
-                            ]),
-                            Row(children: [
-                              Expanded(child: _Field(_billingDay, 'Dia do vencimento', keyboard: TextInputType.number)),
-                              const SizedBox(width: 8),
-                              Expanded(child: _Field(_startedAt, 'Cliente desde', hint: 'AAAA-MM-DD')),
-                              const SizedBox(width: 8),
-                              Expanded(
+              : DefaultTabController(
+                  length: 4,
+                  child: Column(children: [
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 820),
+                          child: NestedScrollView(
+                            headerSliverBuilder: (context, _) => [
+                              SliverToBoxAdapter(
                                 child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: DropdownButtonFormField<String>(
-                                    initialValue: _payment,
-                                    dropdownColor: kAlnSurfaceAlt,
-                                    style: alnText(13),
-                                    decoration: InputDecoration(
-                                      labelText: 'Situação',
-                                      labelStyle: alnText(12.5, color: kAlnTextSec),
-                                      isDense: true,
-                                      filled: true,
-                                      fillColor: kAlnSurfaceAlt,
-                                      border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                                    ),
-                                    items: [
-                                      for (final e in kImobPaymentStatuses.entries)
-                                        DropdownMenuItem(value: e.key, child: Text(e.value)),
-                                    ],
-                                    onChanged: (v) => setState(() => _payment = v ?? _payment),
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                                  child: _ClientHero(
+                                    tenant: t,
+                                    planLabel: _planLabel(),
+                                    feeLabel: _fee.text.trim().isEmpty ? null : 'R\$ ${_fee.text.trim()}/mês',
+                                    onManageProperties: _manageProperties,
+                                    onToggleStatus: _saving ? null : _toggleStatus,
                                   ),
                                 ),
                               ),
+                              SliverPersistentHeader(pinned: true, delegate: _TabsHeader()),
+                            ],
+                            body: TabBarView(children: [
+                              _overviewTab(t),
+                              _planTab(t),
+                              _brandTab(t),
+                              _dataTab(t),
                             ]),
-                            _Field(_billingNotes, 'Anotações internas (o cliente não vê)', maxLines: 2),
-                            if (t.canceledAt != null)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text('Cancelado em ${t.canceledAt!.substring(0, 10)}',
-                                    style: alnText(12, color: kAlnTextSec)),
-                              ),
-                          ]),
-                        ),
-                        _Section(
-                          title: 'Saúde e onboarding',
-                          child: _HealthPanel(tenant: t),
-                        ),
-                        _Section(
-                          title: 'Dados do cliente',
-                          child: Column(children: [
-                            _Field(_name, 'Nome'),
-                            _Field(_whats, 'WhatsApp (botão do site)'),
-                            Row(children: [
-                              Expanded(flex: 3, child: _Field(_creci, 'CRECI')),
-                              const SizedBox(width: 8),
-                              Expanded(child: _Field(_creciUf, 'UF')),
-                            ]),
-                            _Field(_city, 'Cidade'),
-                            _Field(_about, 'Sobre (aparece no site)', maxLines: 3),
-                          ]),
-                        ),
-                        _Section(
-                          title: 'Domínio próprio',
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            _Field(_domain, 'Domínio', hint: 'assisalmeida.com.br'),
-                            Text('Para ativar o domínio:', style: alnText(12.5, weight: FontWeight.w700)),
-                            const SizedBox(height: 6),
-                            for (final step in const [
-                              '1. Salve o domínio aqui.',
-                              '2. No registro.br (ou onde o domínio está), aponte: registro A @ → 76.76.21.21 '
-                                  'e CNAME www → cname.vercel-dns.com.',
-                              '3. Adicione o domínio (com e sem www) no projeto da pagina na Vercel (sites.fgaos.com.br).',
-                              '4. Aguarde a propagação do DNS e o certificado SSL (até algumas horas).',
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Text(step, style: alnText(12, color: kAlnTextSec)),
-                              ),
-                          ]),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(children: [
-                          OutlinedButton(
-                            onPressed: _saving
-                                ? null
-                                : () async {
-                                    await ref.read(imobGrowthRepositoryProvider).adminUpdateTenant(
-                                        t.id, {'status': t.isActive ? 'suspended' : 'active'});
-                                    ref.invalidate(imobAdminTenantsProvider);
-                                    await _load();
-                                  },
-                            child: Text(t.isActive ? 'Suspender cliente' : 'Reativar cliente'),
                           ),
-                          const Spacer(),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: _kImobAccent),
-                            onPressed: _saving ? null : _save,
-                            icon: const Icon(Icons.save_rounded, size: 18),
-                            label: const Text('Salvar'),
-                          ),
-                        ]),
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
+                    _saveBar(),
+                  ]),
                 ),
     );
+  }
+
+  /// Nome do plano selecionado no formulário (reflete a escolha antes de salvar).
+  String _planLabel() {
+    if (_planValue == _kNoPlan) return 'Sem plano';
+    if (_planValue == _kCustomPlan) return _plan.text.trim().isEmpty ? 'Plano personalizado' : _plan.text.trim();
+    return ref.read(imobPlanCatalogProvider).valueOrNull?.published?.plan(_planValue)?.name ?? _t?.planName ?? _planValue;
+  }
+}
+
+class _TabsHeader extends SliverPersistentHeaderDelegate {
+  @override
+  double get minExtent => 48;
+  @override
+  double get maxExtent => 48;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => Container(
+        color: kAlnBackground,
+        child: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelColor: Colors.white,
+          unselectedLabelColor: kAlnTextSec,
+          indicatorColor: _kImobAccent,
+          dividerColor: kAlnBorder,
+          labelStyle: alnText(13, weight: FontWeight.w700),
+          unselectedLabelStyle: alnText(13, weight: FontWeight.w600),
+          tabs: const [
+            Tab(height: 46, child: Text('Visão geral')),
+            Tab(height: 46, child: Text('Plano e cobrança')),
+            Tab(height: 46, child: Text('Marca do app')),
+            Tab(height: 46, child: Text('Dados e domínio')),
+          ],
+        ),
+      );
+
+  @override
+  bool shouldRebuild(covariant _TabsHeader oldDelegate) => false;
+}
+
+/// Topo do detalhe: identidade do cliente, situação, plano e ações rápidas.
+class _ClientHero extends StatelessWidget {
+  final ImobTenant tenant;
+  final String planLabel;
+  final String? feeLabel;
+  final VoidCallback onManageProperties;
+  final VoidCallback? onToggleStatus;
+  const _ClientHero({
+    required this.tenant,
+    required this.planLabel,
+    required this.feeLabel,
+    required this.onManageProperties,
+    required this.onToggleStatus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tenant;
+    final site = ImobUrls.site(t);
+    final hasLogo = (t.logoUrl ?? '').isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [t.color.withValues(alpha: 0.22), kAlnSurface],
+        ),
+        border: Border.all(color: t.isActive ? kAlnBorder : const Color(0xFF7F1D1D)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: kAlnBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: hasLogo
+                ? Image.network(t.logoUrl!, fit: BoxFit.contain, errorBuilder: (_, _, _) => _initial(t))
+                : _initial(t),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t.appName?.isNotEmpty == true ? t.appName! : t.name, style: alnText(19, weight: FontWeight.w900)),
+              const SizedBox(height: 2),
+              Text(
+                [t.loginEmail ?? 'sem login', if ((t.city ?? '').isNotEmpty) t.city!, '/${t.slug}'].join(' · '),
+                style: alnText(12, color: kAlnTextSec),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                _StatusChip(active: t.isActive),
+                _HealthChip(tenant: t),
+                _PaymentChip(status: t.paymentStatus),
+              ]),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: kAlnBorder),
+          ),
+          child: Row(children: [
+            const Icon(Icons.workspace_premium_rounded, color: _kImobAccent, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('PLANO', style: alnText(10, weight: FontWeight.w800, color: kAlnTextSec)),
+                Text(planLabel, style: alnText(14, weight: FontWeight.w800)),
+              ]),
+            ),
+            if (feeLabel != null) Text(feeLabel!, style: alnText(13.5, weight: FontWeight.w800, color: _kImobAccent)),
+            const SizedBox(width: 12),
+            _HeroStat(value: '${t.publishedCount}/${t.propertyCount}', label: 'no site'),
+            const SizedBox(width: 12),
+            _HeroStat(value: '${t.leadsMonth}', label: 'leads/mês'),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _kImobAccent, visualDensity: VisualDensity.compact),
+            onPressed: onManageProperties,
+            icon: const Icon(Icons.home_work_rounded, size: 16),
+            label: Text('Gerenciar imóveis (${t.propertyCount})'),
+          ),
+          _ActionBtn(
+            icon: Icons.copy_rounded,
+            label: 'Copiar link do site',
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: site));
+              _snack(context, 'Link copiado: $site');
+            },
+          ),
+          _ActionBtn(icon: Icons.open_in_new_rounded, label: 'Abrir site', onTap: () => _open(site)),
+          _ActionBtn(icon: Icons.phone_iphone_rounded, label: 'Abrir app', onTap: () => _open(ImobUrls.appUrl)),
+          if (onToggleStatus != null)
+            _ActionBtn(
+              icon: t.isActive ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
+              label: t.isActive ? 'Suspender' : 'Reativar',
+              onTap: onToggleStatus!,
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _initial(ImobTenant t) => Center(
+        child: Text(t.name.isEmpty ? '?' : t.name[0].toUpperCase(),
+            style: alnText(26, weight: FontWeight.w900, color: t.color)),
+      );
+}
+
+class _HeroStat extends StatelessWidget {
+  final String value;
+  final String label;
+  const _HeroStat({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Text(value, style: alnText(14, weight: FontWeight.w800)),
+        Text(label, style: alnText(10.5, color: kAlnTextSec)),
+      ]);
+}
+
+/// Seleção do plano em cartões: planos publicados + "Sem plano" + "Personalizado",
+/// com a lista do que está incluso no plano escolhido.
+class _PlanSelector extends ConsumerWidget {
+  final String value; // planId, [_kNoPlan] ou [_kCustomPlan]
+  final TextEditingController customName;
+  final TextEditingController fee;
+  final void Function(String value, ImobSitePlan? plan, ImobSitePlan? previous) onSelect;
+  final ValueChanged<ImobSitePlan> onUsePlanPrice;
+  const _PlanSelector({
+    required this.value,
+    required this.customName,
+    required this.fee,
+    required this.onSelect,
+    required this.onUsePlanPrice,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(imobPlanCatalogProvider);
+    final catalog = async.valueOrNull?.published;
+    final plans = catalog?.plans ?? const <ImobSitePlan>[];
+    final rows = catalog?.rows ?? const <ImobPlanRow>[];
+    final known = value == _kNoPlan || value == _kCustomPlan || plans.any((p) => p.id == value);
+    final current = known ? value : _kCustomPlan;
+    final selected = catalog?.plan(current);
+    final feeValue = double.tryParse(fee.text.trim().replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+
+    Widget card({
+      required String id,
+      required String title,
+      required String subtitle,
+      String? price,
+      bool popular = false,
+      IconData? icon,
+    }) {
+      final on = current == id;
+      return SizedBox(
+        width: 200,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => onSelect(id, catalog?.plan(id), selected),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: on ? _kImobAccent.withValues(alpha: 0.12) : kAlnSurfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: on ? _kImobAccent : kAlnBorder, width: on ? 1.6 : 1),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (icon != null) ...[Icon(icon, size: 16, color: kAlnTextSec), const SizedBox(width: 6)],
+                Expanded(
+                  child: Text(title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: alnText(13.5, weight: FontWeight.w800)),
+                ),
+                Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                    size: 18, color: on ? _kImobAccent : kAlnTextSec),
+              ]),
+              if (popular)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('★ MAIS POPULAR', style: alnText(9.5, weight: FontWeight.w800, color: const Color(0xFFF59E0B))),
+                ),
+              if (price != null) ...[
+                const SizedBox(height: 6),
+                Text(price, style: alnText(15, weight: FontWeight.w900, color: _kImobAccent)),
+              ],
+              const SizedBox(height: 4),
+              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: alnText(11.5, color: kAlnTextSec)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (async.isLoading && catalog == null)
+        const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(minHeight: 2)),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final p in plans)
+          card(
+            id: p.id,
+            title: p.name,
+            subtitle: p.audience.isEmpty
+                ? '${rows.where((r) => p.value(r.id) is! ImobPlanExcluded).length} recursos'
+                : p.audience,
+            price: '${_brl(p.monthlyPrice)}/mês',
+            popular: p.popular,
+          ),
+        card(id: _kCustomPlan, title: 'Personalizado', subtitle: 'Nome e valor negociados', icon: Icons.handshake_rounded),
+        card(id: _kNoPlan, title: 'Sem plano', subtitle: 'Cliente sem plano definido', icon: Icons.block_rounded),
+      ]),
+      const SizedBox(height: 12),
+      if (current == _kCustomPlan) _Field(customName, 'Nome do plano personalizado', hint: 'Ex.: Parceria Assis'),
+      if (!known && value.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text('O plano "$value" saiu do catálogo publicado; ao salvar ele vira personalizado.',
+              style: alnText(11.5, color: const Color(0xFFF59E0B))),
+        ),
+      if (plans.isEmpty && !async.isLoading)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text('Nenhum plano publicado. Publique em Precificação › Planos do site.',
+              style: alnText(11.5, color: kAlnTextSec)),
+        ),
+      if (selected != null) ...[
+        if ((feeValue - selected.monthlyPrice).abs() >= 0.005)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(children: [
+              const Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFFF59E0B)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Mensalidade diferente da tabela (${_brl(selected.monthlyPrice)}).',
+                    style: alnText(12, color: kAlnTextSec)),
+              ),
+              TextButton(onPressed: () => onUsePlanPrice(selected), child: const Text('Usar preço do plano')),
+            ]),
+          ),
+        if (rows.isNotEmpty) ...[
+          Text('O QUE ESTÁ INCLUSO NO ${selected.name.toUpperCase()}',
+              style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 16, runSpacing: 6, children: [
+            for (final r in rows)
+              SizedBox(
+                width: 340,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(
+                    switch (selected.value(r.id)) {
+                      ImobPlanIncluded() => Icons.check_circle_rounded,
+                      ImobPlanNote() => Icons.info_rounded,
+                      ImobPlanExcluded() => Icons.remove_circle_outline_rounded,
+                    },
+                    size: 16,
+                    color: switch (selected.value(r.id)) {
+                      ImobPlanIncluded() => const Color(0xFF10B981),
+                      ImobPlanNote() => _kImobAccent,
+                      ImobPlanExcluded() => kAlnTextSec,
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      switch (selected.value(r.id)) {
+                        ImobPlanNote(:final note) => '${r.label} — $note',
+                        _ => r.label,
+                      },
+                      style: alnText(12.5,
+                          color: selected.value(r.id) is ImobPlanExcluded ? kAlnTextSec : Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
+          ]),
+        ],
+      ],
+    ]);
   }
 }
 
@@ -1311,7 +1747,8 @@ class _HealthPanel extends StatelessWidget {
 class _Section extends StatelessWidget {
   final String title;
   final Widget child;
-  const _Section({required this.title, required this.child});
+  final Widget? trailing;
+  const _Section({required this.title, required this.child, this.trailing});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1323,7 +1760,10 @@ class _Section extends StatelessWidget {
           border: Border.all(color: kAlnBorder),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: alnText(14, weight: FontWeight.w800)),
+          Row(children: [
+            Expanded(child: Text(title, style: alnText(14, weight: FontWeight.w800))),
+            ?trailing,
+          ]),
           const SizedBox(height: 10),
           child,
         ]),

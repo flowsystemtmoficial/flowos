@@ -433,6 +433,35 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     return forTenant(tenant);
   }
 
+  /**
+   * Plano do corretor + catálogo publicado (o que está incluso, outros planos e adicionais).
+   * Plano personalizado (só `plan_name`) ou fora do catálogo publicado → `plan: null`.
+   */
+  async function getMyPlan(req, args) {
+    const { tenant } = await getImobTenant(req, args);
+    const t = toPublic({
+      plan_id: tenant.plan_id ?? null,
+      plan_name: tenant.plan_name ?? null,
+      monthly_fee: tenant.monthly_fee ?? 0,
+      setup_fee: tenant.setup_fee ?? 0,
+      billing_day: tenant.billing_day ?? null,
+      started_at: tenant.started_at ?? null,
+      payment_status: tenant.payment_status ?? 'em_dia',
+      status: tenant.status ?? 'active',
+    });
+    const published = (await readCatalogRow())?.published ?? null;
+    const plans = Array.isArray(published?.plans) ? published.plans : [];
+    const plan = t.planId ? plans.find((p) => p.id === t.planId) ?? null : null;
+    return {
+      ...t,
+      plan,
+      otherPlans: plans.filter((p) => p.id !== plan?.id),
+      rows: Array.isArray(published?.rows) ? published.rows : [],
+      addons: Array.isArray(published?.addons) ? published.addons : [],
+      yearlyDiscount: Number(published?.yearlyDiscount ?? 0),
+    };
+  }
+
   async function updateMyTenant(req, args = {}) {
     const { tenant } = await getImobTenant(req, args);
     const fields = cleanTenantInput(args);
@@ -863,6 +892,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:adminListAllProperties': adminListAllProperties,
       'imob:adminMarketSummary': adminMarketSummary,
       'imob:getMyTenant': getMyTenant,
+      'imob:getMyPlan': getMyPlan,
       'imob:listProperties': listProperties,
       'imob:getProperty': getProperty,
       'imob:listLeads': listLeads,

@@ -399,3 +399,48 @@ test('catálogo de planos: só admin lê/salva; sem publicação, o rascunho é 
   assert.equal(JSON.parse(save.params[0]).plans[0].id, 'essencial');
   assert.equal(await svc.publicPlans(), null);
 });
+
+test('getMyPlan: corretor vê o próprio plano e o catálogo publicado, sem anotações internas', async () => {
+  const published = {
+    ...cleanPlanCatalogInput(catalogBase()),
+    plans: [
+      ...cleanPlanCatalogInput(catalogBase()).plans,
+      { id: 'pro', name: 'Pro', monthlyPrice: 197, items: { site: true, dominio: true } },
+    ],
+  };
+  const withTenant = (extra) => {
+    const db = fakeDb();
+    const inner = db.query;
+    db.query = async (sql, params) => {
+      if (/SELECT \* FROM ig_tenants WHERE slug = \$1/.test(sql) && params[0] === 'assis') {
+        return { rows: [{ ...TENANTS.assis, billing_notes: 'segredo', ...extra }] };
+      }
+      if (/SELECT \* FROM ig_plan_catalog WHERE id = 1/.test(sql)) return { rows: [{ id: 1, published }] };
+      return inner(sql, params);
+    };
+    return createImobService({ db, getEmail: async (req) => req.email ?? null, toClient: (r) => r });
+  };
+
+  const svc = withTenant({ plan_id: 'essencial', plan_name: 'Essencial', monthly_fee: '97.00', billing_day: 10, payment_status: 'em_dia' });
+  const p = await svc.queries['imob:getMyPlan']({ email: 'assis@x.com' }, {});
+  assert.equal(p.planId, 'essencial');
+  assert.equal(p.plan.name, 'Essencial');
+  assert.equal(p.monthlyFee, 97);
+  assert.equal(p.billingDay, 10);
+  assert.deepEqual(p.otherPlans.map((x) => x.id), ['pro']);
+  assert.equal(p.rows.length, 2);
+  assert.equal(p.addons[0].id, 'dominio');
+  assert.equal(p.billingNotes, undefined);
+  assert.equal(p.billing_notes, undefined);
+
+  const custom = await withTenant({ plan_id: null, plan_name: 'Parceria Assis' }).queries['imob:getMyPlan']({ email: 'assis@x.com' }, {});
+  assert.equal(custom.plan, null);
+  assert.equal(custom.planName, 'Parceria Assis');
+  assert.equal(custom.otherPlans.length, 2);
+
+  const none = await withTenant({}).queries['imob:getMyPlan']({ email: 'assis@x.com' }, {});
+  assert.equal(none.plan, null);
+  assert.equal(none.planName, null);
+
+  await assert.rejects(svc.queries['imob:getMyPlan']({ email: 'fit@x.com' }, {}), (e) => e.statusCode === 403);
+});

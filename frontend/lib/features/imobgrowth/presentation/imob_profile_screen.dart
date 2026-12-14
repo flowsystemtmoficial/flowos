@@ -242,6 +242,29 @@ class _ProfileState extends ConsumerState<ImobProfileScreen> {
                   ),
                 ]),
                 Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Material(
+                    color: kImobSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: _color.withValues(alpha: 0.45)),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      onTap: () => context.push('/imobgrowth/plano'),
+                      leading: Icon(Icons.workspace_premium_rounded, color: _color),
+                      title: Text('Meu plano', style: imobText(14, weight: FontWeight.w800)),
+                      subtitle: Text(
+                        (t.planName ?? '').isNotEmpty
+                            ? '${t.planName} · veja o que está incluso'
+                            : 'Veja seu plano e o que está incluso',
+                        style: imobText(12, color: kImobTextSec),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded, color: kImobTextSec),
+                    ),
+                  ),
+                ),
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   child: Material(
                     color: kImobSurface,

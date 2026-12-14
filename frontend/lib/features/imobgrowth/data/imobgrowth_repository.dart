@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flow_os/core/network/convex_client.dart';
+import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 /// URLs públicas do ImobGrowth.
 class ImobUrls {
@@ -169,6 +170,58 @@ class ImobTenant {
         whatsappClicksMonth: _i(j['whatsappClicksMonth']),
         leadsTotal: _i(j['leadsTotal']),
         lastLeadAt: _s(j['lastLeadAt']),
+      );
+}
+
+/// Plano do corretor (`imob:getMyPlan`) com o catálogo publicado.
+/// [plan] é null para plano personalizado (só [planName]) ou sem plano.
+class ImobMyPlan {
+  final String? planId;
+  final String? planName;
+  final double monthlyFee;
+  final double setupFee;
+  final int? billingDay;
+  final String? startedAt;
+  final String paymentStatus;
+  final ImobSitePlan? plan;
+  final List<ImobSitePlan> otherPlans;
+  final List<ImobPlanRow> rows;
+  final List<ImobPlanAddon> addons;
+  final double yearlyDiscount;
+
+  const ImobMyPlan({
+    this.planId,
+    this.planName,
+    this.monthlyFee = 0,
+    this.setupFee = 0,
+    this.billingDay,
+    this.startedAt,
+    this.paymentStatus = 'em_dia',
+    this.plan,
+    this.otherPlans = const [],
+    this.rows = const [],
+    this.addons = const [],
+    this.yearlyDiscount = 0,
+  });
+
+  bool get hasPlan => plan != null || (planName ?? '').isNotEmpty;
+  String get displayName => plan?.name ?? planName ?? 'Sem plano';
+
+  static Map<String, dynamic> _m(Object? e) => Map<String, dynamic>.from(e as Map);
+
+  factory ImobMyPlan.fromJson(Map<String, dynamic> j) => ImobMyPlan(
+        planId: _s(j['planId']),
+        planName: _s(j['planName']),
+        monthlyFee: _d(j['monthlyFee']),
+        setupFee: _d(j['setupFee']),
+        billingDay: j['billingDay'] == null ? null : _i(j['billingDay']),
+        startedAt: _s(j['startedAt']),
+        paymentStatus: _s(j['paymentStatus']) ?? 'em_dia',
+        plan: j['plan'] is Map ? ImobSitePlan.fromJson(_m(j['plan'])) : null,
+        otherPlans: [for (final e in (j['otherPlans'] as List? ?? const [])) ImobSitePlan.fromJson(_m(e))],
+        rows: [for (final e in (j['rows'] as List? ?? const [])) ImobPlanRow.fromJson(_m(e))],
+        addons: [for (final e in (j['addons'] as List? ?? const [])) ImobPlanAddon.fromJson(_m(e))],
+        yearlyDiscount: _d(j['yearlyDiscount']),
       );
 }
 
@@ -529,6 +582,11 @@ class ImobGrowthRepository {
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  Future<ImobMyPlan> getMyPlan({String? tenantSlug}) async {
+    final res = await _client.query('imob:getMyPlan', _t(tenantSlug));
+    return ImobMyPlan.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
   Future<ImobTenant> updateMyTenant(Map<String, dynamic> data, {String? tenantSlug}) async {
     final res = await _client.mutation('imob:updateMyTenant', _t(tenantSlug, data));
     return ImobTenant.fromJson(Map<String, dynamic>.from(res as Map));
@@ -661,6 +719,11 @@ final imobMyTenantProvider = FutureProvider.autoDispose<ImobTenant>((ref) async 
   final tenant = await ref.watch(imobGrowthRepositoryProvider).getMyTenant(tenantSlug: slug);
   if (slug == null) ImobAccentCache.save(tenant.primaryColor);
   return tenant;
+});
+
+final imobMyPlanProvider = FutureProvider.autoDispose<ImobMyPlan>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getMyPlan(tenantSlug: slug);
 });
 
 final imobPropertiesProvider = FutureProvider.autoDispose<List<ImobProperty>>((ref) {

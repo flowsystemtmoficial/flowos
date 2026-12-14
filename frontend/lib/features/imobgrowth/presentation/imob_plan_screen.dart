@@ -1,0 +1,426 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
+import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'imob_shell.dart';
+
+const _kPaymentColors = {
+  'em_dia': Color(0xFF10B981),
+  'atrasado': Color(0xFFEF4444),
+  'cortesia': Color(0xFFA78BFA),
+  'cancelado': Color(0xFF94A3B8),
+};
+
+String _brl(double v) {
+  final cents = (v * 100).round();
+  final intPart = (cents ~/ 100).abs().toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < intPart.length; i++) {
+    if (i > 0 && (intPart.length - i) % 3 == 0) buf.write('.');
+    buf.write(intPart[i]);
+  }
+  final dec = (cents.abs() % 100).toString().padLeft(2, '0');
+  return 'R\$ ${cents < 0 ? '-' : ''}$buf,$dec';
+}
+
+String? _dateBr(String? iso) {
+  final d = DateTime.tryParse(iso ?? '');
+  if (d == null) return null;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year}';
+}
+
+/// App do corretor › Perfil › Meu plano: plano contratado, o que está incluso,
+/// outros planos e adicionais (catálogo publicado em Triforce › Precificação).
+class ImobPlanScreen extends ConsumerWidget {
+  const ImobPlanScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accent = imobAccent(ref);
+    final async = ref.watch(imobMyPlanProvider);
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: async.when(
+        loading: () => const ImobListSkeleton(count: 2, itemHeight: 200),
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Não foi possível carregar seu plano: $e',
+                textAlign: TextAlign.center, style: imobText(13, color: Colors.redAccent)),
+          ),
+        ),
+        data: (p) => RefreshIndicator(
+          onRefresh: () async => ref.invalidate(imobMyPlanProvider),
+          child: ImobCentered(
+            maxWidth: 680,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 130),
+              children: [
+                ImobHeader(
+                  eyebrow: 'Sua assinatura',
+                  title: 'Meu plano',
+                  trailing: ImobHeaderButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Voltar',
+                    onPressed: () => context.canPop() ? context.pop() : context.go('/imobgrowth/perfil'),
+                  ),
+                ),
+                _CurrentPlanCard(plan: p, accent: accent),
+                if (p.plan != null && p.rows.isNotEmpty) _IncludedCard(plan: p.plan!, rows: p.rows, accent: accent),
+                if (p.otherPlans.isNotEmpty) _OtherPlans(myPlan: p, accent: accent),
+                if (p.addons.isNotEmpty) _Addons(addons: p.addons, accent: accent),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: kImobBorder),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    onPressed: () => context.push('/imobgrowth/suporte'),
+                    icon: Icon(Icons.support_agent_rounded, color: accent),
+                    label: Text(
+                      p.hasPlan ? 'Quero mudar de plano ou contratar adicional' : 'Falar com o suporte sobre meu plano',
+                      style: imobText(14, weight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  final String? title;
+  final Widget child;
+  final Gradient? gradient;
+  final Color? borderColor;
+  const _Card({this.title, required this.child, this.gradient, this.borderColor});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: gradient == null ? kImobSurface : null,
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: borderColor ?? kImobBorder),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (title != null) ...[
+            Text(title!, style: imobText(15, weight: FontWeight.w800)),
+            const SizedBox(height: 12),
+          ],
+          child,
+        ]),
+      );
+}
+
+class _Pill extends StatelessWidget {
+  final String text;
+  final Color color;
+  final IconData? icon;
+  const _Pill(this.text, this.color, {this.icon});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 4)],
+          Text(text, style: imobText(11, weight: FontWeight.w800, color: color)),
+        ]),
+      );
+}
+
+class _CurrentPlanCard extends StatelessWidget {
+  final ImobMyPlan plan;
+  final Color accent;
+  const _CurrentPlanCard({required this.plan, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = plan;
+    if (!p.hasPlan) {
+      return _Card(
+        child: Row(children: [
+          Icon(Icons.info_outline_rounded, color: accent, size: 28),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Seu plano ainda não foi definido', style: imobText(15, weight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text('Fale com o suporte para conferir sua assinatura.', style: imobText(12.5, color: kImobTextSec)),
+            ]),
+          ),
+        ]),
+      );
+    }
+    final statusColor = _kPaymentColors[p.paymentStatus] ?? kImobTextSec;
+    final price = p.monthlyFee > 0 ? p.monthlyFee : (p.plan?.monthlyPrice ?? 0);
+    final since = _dateBr(p.startedAt);
+    final audience = p.plan?.audience ?? '';
+    return _Card(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [accent.withValues(alpha: 0.30), kImobSurface],
+      ),
+      borderColor: accent.withValues(alpha: 0.45),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          _Pill('PLANO ATUAL', accent, icon: Icons.workspace_premium_rounded),
+          _Pill((kImobPaymentStatuses[p.paymentStatus] ?? p.paymentStatus).toUpperCase(), statusColor),
+          if (p.plan?.popular == true) const _Pill('MAIS POPULAR', Color(0xFFF59E0B), icon: Icons.star_rounded),
+        ]),
+        const SizedBox(height: 14),
+        Text(p.displayName, style: imobText(26, weight: FontWeight.w900).copyWith(letterSpacing: -0.6)),
+        if (audience.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(audience, style: imobText(13, color: kImobTextSec)),
+        ],
+        const SizedBox(height: 14),
+        if (p.paymentStatus == 'cortesia')
+          Text('Cortesia', style: imobText(22, weight: FontWeight.w900, color: accent))
+        else if (price > 0)
+          Text.rich(TextSpan(children: [
+            TextSpan(text: _brl(price), style: imobText(24, weight: FontWeight.w900, color: accent)),
+            TextSpan(text: ' /mês', style: imobText(13, color: kImobTextSec)),
+          ])),
+        const SizedBox(height: 12),
+        Wrap(spacing: 16, runSpacing: 8, children: [
+          if (p.billingDay != null) _Meta(Icons.event_rounded, 'Vence todo dia ${p.billingDay}'),
+          if (since != null) _Meta(Icons.handshake_rounded, 'Cliente desde $since'),
+          if (p.setupFee > 0) _Meta(Icons.build_circle_outlined, 'Setup: ${_brl(p.setupFee)}'),
+        ]),
+        if (p.paymentStatus == 'atrasado') ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Há uma mensalidade em aberto. Fale com o suporte para regularizar e evitar a suspensão do site.',
+                    style: imobText(12.5)),
+              ),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class _Meta extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _Meta(this.icon, this.text);
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 16, color: kImobTextSec),
+        const SizedBox(width: 6),
+        Text(text, style: imobText(12.5, color: kImobTextSec)),
+      ]);
+}
+
+/// Linha "incluso / não incluso / observação" de um plano.
+class _FeatureLine extends StatelessWidget {
+  final String label;
+  final ImobPlanValue value;
+  final Color accent;
+  const _FeatureLine({required this.label, required this.value, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color, note) = switch (value) {
+      ImobPlanIncluded() => (Icons.check_circle_rounded, const Color(0xFF10B981), null),
+      ImobPlanNote(:final note) => (Icons.info_rounded, accent, note),
+      ImobPlanExcluded() => (Icons.remove_circle_outline_rounded, kImobTextSec.withValues(alpha: 0.6), null),
+    };
+    final excluded = value is ImobPlanExcluded;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label,
+                style: imobText(13.5,
+                        weight: excluded ? FontWeight.w500 : FontWeight.w600,
+                        color: excluded ? kImobTextSec : Colors.white)
+                    .copyWith(decoration: excluded ? TextDecoration.lineThrough : null)),
+            if (note != null) Text(note, style: imobText(12, color: kImobTextSec)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _IncludedCard extends StatelessWidget {
+  final ImobSitePlan plan;
+  final List<ImobPlanRow> rows;
+  final Color accent;
+  const _IncludedCard({required this.plan, required this.rows, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    // Incluídos primeiro, depois observações, depois não incluídos.
+    int rank(ImobPlanValue v) => v is ImobPlanIncluded ? 0 : (v is ImobPlanNote ? 1 : 2);
+    final sorted = [...rows]..sort((a, b) => rank(plan.value(a.id)).compareTo(rank(plan.value(b.id))));
+    final included = rows.where((r) => plan.value(r.id) is! ImobPlanExcluded).length;
+    return _Card(
+      title: 'O que está incluso ($included de ${rows.length})',
+      child: Column(children: [
+        for (final r in sorted) _FeatureLine(label: r.label, value: plan.value(r.id), accent: accent),
+      ]),
+    );
+  }
+}
+
+class _OtherPlans extends StatelessWidget {
+  final ImobMyPlan myPlan;
+  final Color accent;
+  const _OtherPlans({required this.myPlan, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final current = myPlan.plan;
+    return _Card(
+      title: current == null ? 'Planos disponíveis' : 'Outros planos',
+      child: Column(children: [
+        for (final p in myPlan.otherPlans) _OtherPlanTile(plan: p, current: current, rows: myPlan.rows, accent: accent),
+      ]),
+    );
+  }
+}
+
+class _OtherPlanTile extends StatelessWidget {
+  final ImobSitePlan plan;
+  final ImobSitePlan? current;
+  final List<ImobPlanRow> rows;
+  final Color accent;
+  const _OtherPlanTile({required this.plan, required this.current, required this.rows, required this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    // Diferenças em relação ao plano atual: o que este plano tem e o atual não.
+    final gains = [
+      for (final r in rows)
+        if (plan.value(r.id) is! ImobPlanExcluded && (current == null || current!.value(r.id) is ImobPlanExcluded)) r.label,
+    ];
+    final upgrade = current != null && plan.monthlyPrice > current!.monthlyPrice;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kImobSurfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: plan.popular ? accent.withValues(alpha: 0.5) : kImobBorder),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(plan.name, style: imobText(15, weight: FontWeight.w800)),
+              if (plan.popular) const _Pill('POPULAR', Color(0xFFF59E0B)),
+              if (upgrade) _Pill('UPGRADE', accent, icon: Icons.arrow_upward_rounded),
+            ]),
+          ),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: _brl(plan.monthlyPrice), style: imobText(15, weight: FontWeight.w900, color: accent)),
+            TextSpan(text: '/mês', style: imobText(11, color: kImobTextSec)),
+          ])),
+        ]),
+        if (plan.audience.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(plan.audience, style: imobText(12, color: kImobTextSec)),
+        ],
+        if (gains.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(current == null ? 'Inclui:' : 'Você ganha:', style: imobText(12, weight: FontWeight.w700, color: kImobTextSec)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final g in gains.take(6))
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('+ $g', style: imobText(11.5, color: const Color(0xFF6EE7B7))),
+              ),
+            if (gains.length > 6) Text('e mais ${gains.length - 6}', style: imobText(11.5, color: kImobTextSec)),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+class _Addons extends StatelessWidget {
+  final List<ImobPlanAddon> addons;
+  final Color accent;
+  const _Addons({required this.addons, required this.accent});
+
+  static const _icons = {
+    'globe': Icons.language_rounded,
+    'palette': Icons.palette_rounded,
+    'rocket': Icons.rocket_launch_rounded,
+    'sparkles': Icons.auto_awesome_rounded,
+    'shield': Icons.shield_rounded,
+    'chart': Icons.insights_rounded,
+    'users': Icons.groups_rounded,
+    'phone': Icons.phone_iphone_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) => _Card(
+        title: 'Adicionais',
+        child: Column(children: [
+          for (final a in addons)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+                  child: Icon(_icons[a.icon] ?? Icons.auto_awesome_rounded, color: accent, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(a.label, style: imobText(13.5, weight: FontWeight.w700)),
+                    if (a.description.isNotEmpty) Text(a.description, style: imobText(12, color: kImobTextSec)),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  a.billing == 'consulta' || a.price <= 0
+                      ? 'Sob consulta'
+                      : '${_brl(a.price)} ${kImobAddonBillings[a.billing] ?? ''}',
+                  style: imobText(12, weight: FontWeight.w700, color: accent),
+                ),
+              ]),
+            ),
+        ]),
+      );
+}

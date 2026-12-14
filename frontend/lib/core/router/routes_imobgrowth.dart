@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_leads_screen.dart';
+import 'package:flow_os/features/imobgrowth/presentation/imob_plan_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_profile_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_properties_screen.dart';
 import 'package:flow_os/features/imobgrowth/presentation/imob_property_editor_screen.dart';
@@ -50,6 +51,11 @@ List<RouteBase> buildImobgrowthRoutes() => [
             path: '/imobgrowth/suporte',
             name: 'imobgrowth_suporte',
             builder: (context, state) => const ImobSupportScreen(),
+          ),
+          GoRoute(
+            path: '/imobgrowth/plano',
+            name: 'imobgrowth_plano',
+            builder: (context, state) => const ImobPlanScreen(),
           ),
           GoRoute(
             path: '/imobgrowth/perfil',
