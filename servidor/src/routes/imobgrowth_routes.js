@@ -53,6 +53,17 @@ router.get('/whitelabel/config', async (req, res) => {
   }
 });
 
+// Planos publicados no Triforce (Precificação) para o site /planos. null = nada publicado ainda.
+router.get('/public/plans', async (_req, res) => {
+  try {
+    publicCache(res);
+    res.json({ catalog: await imob.publicPlans() });
+  } catch (err) {
+    console.error('[ImobGrowth] public/plans:', err.message);
+    res.status(500).json({ error: 'Erro ao carregar os planos.' });
+  }
+});
+
 router.get('/public/domains', async (_req, res) => {
   try {
     publicCache(res);

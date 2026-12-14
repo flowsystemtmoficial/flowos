@@ -20,9 +20,33 @@ enum _AgendaTaskFilter {
   const _AgendaTaskFilter(this.label);
 }
 
-/// Tela de Tarefas do Agenda OS vinculada diretamente às Tarefas Vitais do Triforce.
+/// Tela de Tarefas de um produto (Agenda OS, ImobGrowth…) vinculada diretamente
+/// às Tarefas Vitais do Triforce. Uma tarefa é do produto quando pertence ao
+/// plano/projeto cujo título contém uma das [keywords] ou quando a nota rápida
+/// tem a [tag] (ex.: `#agendaos`).
 class TriforceAgendaTasksScreen extends ConsumerStatefulWidget {
-  const TriforceAgendaTasksScreen({super.key});
+  const TriforceAgendaTasksScreen({
+    super.key,
+    this.productName = 'Agenda OS',
+    this.keywords = const ['agenda', 'barber'],
+    this.tag = '#agendaos',
+    this.accentColor = const Color(0xFF8B5CF6),
+    this.navIndex = AlnBottomNav.plataformas,
+  });
+
+  /// Tarefas do ImobGrowth (Triforce › Infraestruturas de IA › ImobGrowth › Tarefas).
+  const TriforceAgendaTasksScreen.imobgrowth({super.key})
+      : productName = 'ImobGrowth',
+        keywords = const ['imobgrowth', 'imob growth', 'corretorlink'],
+        tag = '#imobgrowth',
+        accentColor = const Color(0xFF0EA5E9),
+        navIndex = AlnBottomNav.infraIa;
+
+  final String productName;
+  final List<String> keywords;
+  final String tag;
+  final Color accentColor;
+  final int navIndex;
 
   @override
   ConsumerState<TriforceAgendaTasksScreen> createState() =>
@@ -31,7 +55,7 @@ class TriforceAgendaTasksScreen extends ConsumerStatefulWidget {
 
 class _TriforceAgendaTasksScreenState
     extends ConsumerState<TriforceAgendaTasksScreen> {
-  static const Color _accentColor = Color(0xFF8B5CF6);
+  Color get _accentColor => widget.accentColor;
   static const Color _green = Color(0xFF10B981);
   static const Color _red = Color(0xFFF87171);
 
@@ -47,10 +71,13 @@ class _TriforceAgendaTasksScreenState
     super.dispose();
   }
 
+  bool _hasKeyword(String text) =>
+      widget.keywords.any((k) => text.contains(k));
+
   ProjetoRef? _findAgendaProject(List<ProjetoRef> projetos) {
     for (final p in projetos) {
       final t = p.titulo.toLowerCase();
-      if (t.contains('agenda') || t.contains('barber')) {
+      if (_hasKeyword(t)) {
         return p;
       }
     }
@@ -65,11 +92,12 @@ class _TriforceAgendaTasksScreenState
       return true;
     }
     final projTitle = (t.projetoTitulo ?? '').toLowerCase();
-    if (projTitle.contains('agenda') || projTitle.contains('barber')) {
+    if (_hasKeyword(projTitle)) {
       return true;
     }
     final nota = (t.notaRapida ?? '').toLowerCase();
-    return nota.contains('#agendaos') || nota.contains('agenda os');
+    return nota.contains(widget.tag) ||
+        nota.contains(widget.productName.toLowerCase());
   }
 
   bool _matchesStatusFilter(TarefaVital t, DateTime hoje) {
@@ -105,7 +133,7 @@ class _TriforceAgendaTasksScreenState
         if (targetProjectId != null && targetProjectId.isNotEmpty)
           'projectId': targetProjectId
         else
-          'notaRapida': '#agendaos',
+          'notaRapida': widget.tag,
       });
 
       _quickTitleCtrl.clear();
@@ -150,7 +178,7 @@ class _TriforceAgendaTasksScreenState
         else
           'notaRapida': [
             if ((t.notaRapida ?? '').trim().isNotEmpty) t.notaRapida!.trim(),
-            '#agendaos',
+            widget.tag,
           ].join(' '),
       };
 
@@ -160,7 +188,7 @@ class _TriforceAgendaTasksScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Tarefa "${t.titulo}" vinculada ao Agenda OS!'),
+            content: Text('Tarefa "${t.titulo}" vinculada ao ${widget.productName}!'),
             backgroundColor: _accentColor,
             behavior: SnackBarBehavior.floating,
           ),
@@ -201,11 +229,11 @@ class _TriforceAgendaTasksScreenState
             children: [
               Row(
                 children: [
-                  const Icon(Icons.link_rounded, color: _accentColor),
+                  Icon(Icons.link_rounded, color: _accentColor),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Vincular Tarefa do Triforce ao Agenda OS',
+                      'Vincular Tarefa do Triforce ao ${widget.productName}',
                       style: alnText(15, weight: FontWeight.bold),
                     ),
                   ),
@@ -282,7 +310,7 @@ class _TriforceAgendaTasksScreenState
     final hoje = DateTime(agora.year, agora.month, agora.day);
 
     return AlnScaffold(
-      navIndex: AlnBottomNav.plataformas,
+      navIndex: widget.navIndex,
       appBar: AppBar(
         backgroundColor: isDark ? const Color(0xFF14161D) : Colors.white,
         elevation: 0,
@@ -294,7 +322,7 @@ class _TriforceAgendaTasksScreenState
                 color: _accentColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.task_alt_rounded,
                 color: _accentColor,
                 size: 20,
@@ -306,7 +334,7 @@ class _TriforceAgendaTasksScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Agenda OS • Tarefas',
+                    '${widget.productName} • Tarefas',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -333,7 +361,7 @@ class _TriforceAgendaTasksScreenState
             style: TextButton.styleFrom(foregroundColor: _accentColor),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh, color: _accentColor),
+            icon: Icon(Icons.refresh, color: _accentColor),
             tooltip: 'Atualizar tarefas',
             onPressed: () => ref.invalidate(tarefasVitaisProvider),
           ),
@@ -354,7 +382,7 @@ class _TriforceAgendaTasksScreenState
         ),
       ),
       body: dados.when(
-        loading: () => const Center(
+        loading: () => Center(
           child: CircularProgressIndicator(color: _accentColor),
         ),
         error: (e, _) => Center(
@@ -582,9 +610,9 @@ class _TriforceAgendaTasksScreenState
                     color: isDark ? Colors.white : Colors.black87,
                   ),
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: '__auto__',
-                      child: Text('Vínculo: Agenda OS (Auto)'),
+                      child: Text('Vínculo: ${widget.productName} (Auto)'),
                     ),
                     ...projetos.map(
                       (p) => DropdownMenuItem(
@@ -608,7 +636,7 @@ class _TriforceAgendaTasksScreenState
             label: const Text('Vincular existente'),
             style: OutlinedButton.styleFrom(
               foregroundColor: _accentColor,
-              side: const BorderSide(color: _accentColor),
+              side: BorderSide(color: _accentColor),
             ),
           ),
         ],
@@ -628,14 +656,14 @@ class _TriforceAgendaTasksScreenState
       ),
       child: Row(
         children: [
-          const Icon(Icons.add_rounded, color: _accentColor),
+          Icon(Icons.add_rounded, color: _accentColor),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _quickTitleCtrl,
               onSubmitted: (_) => _createQuickTask(agendaProject),
               decoration: InputDecoration(
-                hintText: 'Nova tarefa rápida do Agenda OS (vai direto para o Triforce)...',
+                hintText: 'Nova tarefa rápida do ${widget.productName} (vai direto para o Triforce)...',
                 hintStyle: TextStyle(
                   fontSize: 13,
                   color: isDark ? Colors.white38 : Colors.black38,
@@ -650,7 +678,7 @@ class _TriforceAgendaTasksScreenState
             ),
           ),
           if (_isCreating)
-            const SizedBox(
+            SizedBox(
               width: 18,
               height: 18,
               child: CircularProgressIndicator(
@@ -806,7 +834,7 @@ class _TriforceAgendaTasksScreenState
           ),
           const SizedBox(height: 12),
           Text(
-            'Nenhuma tarefa vinculada ao Agenda OS neste filtro',
+            'Nenhuma tarefa vinculada ao ${widget.productName} neste filtro',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -830,7 +858,7 @@ class _TriforceAgendaTasksScreenState
             label: const Text('Vincular tarefa do Triforce'),
             style: OutlinedButton.styleFrom(
               foregroundColor: _accentColor,
-              side: const BorderSide(color: _accentColor),
+              side: BorderSide(color: _accentColor),
             ),
           ),
         ],

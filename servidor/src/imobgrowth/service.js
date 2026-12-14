@@ -12,8 +12,10 @@ import {
   cleanTicketInput,
   cleanLeadInput,
   cleanPropertyInput,
+  cleanPlanCatalogInput,
   cleanTenantBillingInput,
   cleanTenantInput,
+  DEFAULT_PLAN_CATALOG,
   cleanTenantSlug,
   imobError,
   slugify,
@@ -128,6 +130,17 @@ CREATE TABLE IF NOT EXISTS ig_support_tickets (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_ig_support_tickets_tenant ON ig_support_tickets(tenant_id, created_at DESC);
+
+-- Catálogo de planos do site (singleton): rascunho editado no Triforce e versão publicada em /planos. Aditivo.
+CREATE TABLE IF NOT EXISTS ig_plan_catalog (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  draft JSONB,
+  published JSONB,
+  published_at TIMESTAMPTZ,
+  published_by VARCHAR(160),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -351,9 +364,18 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     };
   }
 
+  /** Com `plan_id`, o nome do plano vem do catálogo publicado (mantém `plan_name` coerente). */
+  async function withPlanName(fields) {
+    if (!fields.plan_id) return fields;
+    const res = await db.query('SELECT published FROM ig_plan_catalog WHERE id = 1');
+    const plan = (res.rows[0]?.published?.plans || []).find((p) => p.id === fields.plan_id);
+    if (!plan) throw imobError('Plano não encontrado no catálogo publicado.');
+    return { ...fields, plan_name: plan.name };
+  }
+
   async function adminCreateTenant(req, args = {}) {
     const admin = await requireAdmin(req);
-    const fields = { ...cleanTenantInput(args), ...withCancelDate(cleanTenantBillingInput(args)) };
+    const fields = await withPlanName({ ...cleanTenantInput(args), ...withCancelDate(cleanTenantBillingInput(args)) });
     if (!fields.name) throw imobError('Nome do cliente é obrigatório.');
     const slug = cleanTenantSlug(args.slug || fields.name);
     const { cols, values } = setClause(fields, 1);
@@ -376,7 +398,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
   async function adminUpdateTenant(req, args = {}) {
     await requireAdmin(req);
     if (!args.id) throw imobError('id é obrigatório.');
-    const fields = { ...cleanTenantInput(args), ...withCancelDate(cleanTenantBillingInput(args)) };
+    const fields = await withPlanName({ ...cleanTenantInput(args), ...withCancelDate(cleanTenantBillingInput(args)) });
     if (args.status !== undefined) {
       if (!TENANT_STATUSES.has(args.status)) throw imobError('Status inválido.');
       fields.status = args.status;
@@ -727,6 +749,68 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     return { tenant: toPublic(tenant), property };
   }
 
+  // ── Catálogo de planos do site ────────────────────────────────────────────
+
+  function catalogState(row) {
+    const published = row?.published ?? null;
+    return {
+      draft: row?.draft ?? published ?? DEFAULT_PLAN_CATALOG,
+      published,
+      publishedAt: row?.published_at ? new Date(row.published_at).toISOString() : null,
+      publishedBy: row?.published_by ?? null,
+      updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : null,
+    };
+  }
+
+  async function readCatalogRow() {
+    const res = await db.query('SELECT * FROM ig_plan_catalog WHERE id = 1');
+    return res.rows[0] ?? null;
+  }
+
+  async function adminGetPlanCatalog(req) {
+    await requireAdmin(req);
+    return catalogState(await readCatalogRow());
+  }
+
+  async function adminSavePlanCatalog(req, args = {}) {
+    await requireAdmin(req);
+    const draft = cleanPlanCatalogInput(args.catalog);
+    await db.query(
+      `INSERT INTO ig_plan_catalog (id, draft, updated_at) VALUES (1, $1::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE SET draft = EXCLUDED.draft, updated_at = NOW()`,
+      [JSON.stringify(draft)],
+    );
+    return catalogState(await readCatalogRow());
+  }
+
+  /** Publica o rascunho no site. Com `catalog`, salva e publica numa só chamada. */
+  async function adminPublishPlanCatalog(req, args = {}) {
+    const admin = await requireAdmin(req);
+    let draft = args.catalog === undefined ? null : cleanPlanCatalogInput(args.catalog);
+    if (!draft) {
+      const row = await readCatalogRow();
+      draft = cleanPlanCatalogInput(row?.draft ?? row?.published ?? DEFAULT_PLAN_CATALOG);
+    }
+    if (!draft.plans.length) throw imobError('Cadastre ao menos um plano antes de publicar.');
+    const json = JSON.stringify(draft);
+    await db.query(
+      `INSERT INTO ig_plan_catalog (id, draft, published, published_at, published_by, updated_at)
+       VALUES (1, $1::jsonb, $1::jsonb, NOW(), $2, NOW())
+       ON CONFLICT (id) DO UPDATE SET draft = EXCLUDED.draft, published = EXCLUDED.published,
+         published_at = NOW(), published_by = EXCLUDED.published_by, updated_at = NOW()`,
+      [json, admin.email ?? null],
+    );
+    return catalogState(await readCatalogRow());
+  }
+
+  /** Versão publicada para o site /planos (null enquanto nada foi publicado). */
+  async function publicPlans() {
+    await ensureSchema();
+    const row = await readCatalogRow();
+    if (!row?.published) return null;
+    return { ...row.published, publishedAt: new Date(row.published_at).toISOString() };
+  }
+
   async function publicDomains() {
     await ensureSchema();
     const res = await db.query(
@@ -785,6 +869,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:getSupportInfo': getSupportInfo,
       'imob:listMyTickets': listMyTickets,
       'imob:adminListTickets': adminListTickets,
+      'imob:adminGetPlanCatalog': adminGetPlanCatalog,
     },
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
@@ -798,7 +883,10 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:createTicket': createTicket,
       'imob:adminSaveSupportSettings': adminSaveSupportSettings,
       'imob:adminReplyTicket': adminReplyTicket,
+      'imob:adminSavePlanCatalog': adminSavePlanCatalog,
+      'imob:adminPublishPlanCatalog': adminPublishPlanCatalog,
     },
+    publicPlans,
     publicSite,
     publicCreateLead,
     publicProperty,

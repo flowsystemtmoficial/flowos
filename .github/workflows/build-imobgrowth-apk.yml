@@ -66,6 +66,59 @@ jobs:
         working-directory: frontend
         run: flutter pub get
 
+      - name: Aplicar marca do cliente (nome e ícone do launcher)
+        if: ${{ github.event.inputs.orgSlug != '' }}
+        working-directory: frontend
+        env:
+          ORG_SLUG: ${{ github.event.inputs.orgSlug }}
+        run: |
+          set -euo pipefail
+          CFG=$(curl -fsSL "https://api.fgaos.com.br/api/imobgrowth/whitelabel/config?slug=${ORG_SLUG}")
+          APP_NAME=$(printf '%s' "$CFG" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).app_name||''))")
+          LOGO_URL=$(printf '%s' "$CFG" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).logo_url||''))")
+          echo "Cliente: $ORG_SLUG · App: ${APP_NAME:-<padrão>} · Logo: ${LOGO_URL:-<nenhuma>}"
+
+          # Nome do app no launcher (escapa caracteres XML).
+          if [ -n "$APP_NAME" ]; then
+            APP_NAME="$APP_NAME" node <<'JS'
+          const esc = (t) => t
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/"/g, '\\"');
+          const xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">' +
+            esc(process.env.APP_NAME) + '</string>\n</resources>\n';
+          require('fs').writeFileSync('android/app/src/imobgrowth/res/values/strings.xml', xml);
+          JS
+            cat android/app/src/imobgrowth/res/values/strings.xml
+          fi
+
+          # Ícone do launcher a partir da logo do cliente.
+          if [ -n "$LOGO_URL" ]; then
+            mkdir -p assets
+            curl -fsSL "$LOGO_URL" -o assets/whitelabel_icon_tmp.src
+            if command -v convert >/dev/null 2>&1; then
+              convert "assets/whitelabel_icon_tmp.src[0]" -background black -alpha remove -alpha off -resize 1024x1024 PNG24:assets/whitelabel_icon_tmp.png
+            else
+              cp assets/whitelabel_icon_tmp.src assets/whitelabel_icon_tmp.png
+            fi
+            rm -f flutter_launcher_icons-*.yaml
+            cat > flutter_launcher_icons-imobgrowth.yaml <<EOT
+          flutter_launcher_icons:
+            android: "ic_launcher"
+            ios: false
+            image_path: "assets/whitelabel_icon_tmp.png"
+            min_sdk_android: 24
+            flavor: imobgrowth
+          EOT
+            dart run flutter_launcher_icons -f flutter_launcher_icons-imobgrowth.yaml
+            test -f android/app/src/imobgrowth/res/mipmap-xxxhdpi/ic_launcher.png
+          else
+            echo "Cliente sem logo: mantém o ícone padrão do ImobGrowth."
+          fi
+
       - name: Build ImobGrowth APK
         working-directory: frontend
         env:

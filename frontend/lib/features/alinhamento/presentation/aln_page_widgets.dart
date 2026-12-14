@@ -2974,6 +2974,12 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                                   context.go('/alinhamento/operacao/infra-ia/imobgrowth/relatorios'),
                                             ),
                                             _AlnSubNavItem(
+                                              label: 'Tarefas',
+                                              icon: Icons.task_alt_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/tarefas'),
+                                            ),
+                                            _AlnSubNavItem(
                                               label: 'Versões & Distribuição',
                                               icon: Icons.system_update_rounded,
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/versoes',

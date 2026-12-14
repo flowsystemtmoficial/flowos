@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/router/router.dart' as core_router;
 import '../router/app_router.dart';
 import 'android_ota_service.dart';
 
@@ -13,6 +14,9 @@ class AndroidOtaUpdateDialog extends StatefulWidget {
   static BuildContext? _navigatorContext(BuildContext fallback) {
     final fromKey = rootNavigatorKey.currentContext;
     if (fromKey != null && fromKey.mounted) return fromKey;
+    // Apps que usam o roteador central (ex.: ImobGrowth).
+    final fromCore = core_router.rootNavigatorKey.currentContext;
+    if (fromCore != null && fromCore.mounted) return fromCore;
     if (Navigator.maybeOf(fallback, rootNavigator: true) != null) {
       return fallback;
     }

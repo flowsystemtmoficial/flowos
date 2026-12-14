@@ -66,6 +66,7 @@ class ImobTenant {
 
   // Plano e cobrança (Triforce)
   final String? planName;
+  final String? planId;
   final double monthlyFee;
   final double setupFee;
   final int? billingDay;
@@ -106,6 +107,7 @@ class ImobTenant {
     this.publishedCount = 0,
     this.loginEmail,
     this.planName,
+    this.planId,
     this.monthlyFee = 0,
     this.setupFee = 0,
     this.billingDay,
@@ -152,6 +154,7 @@ class ImobTenant {
         publishedCount: _i(j['publishedCount']),
         loginEmail: _s(j['loginEmail']),
         planName: _s(j['planName']),
+        planId: _s(j['planId']),
         monthlyFee: _d(j['monthlyFee']),
         setupFee: _d(j['setupFee']),
         billingDay: j['billingDay'] == null ? null : _i(j['billingDay']),

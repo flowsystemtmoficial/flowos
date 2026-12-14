@@ -891,6 +891,12 @@ class _AlnAppDrawerState extends ConsumerState<AlnAppDrawer> {
                                               rota: '/alinhamento/operacao/infra-ia/imobgrowth/relatorios',
                                             ),
                                             _subItem(
+                                              label: 'Tarefas',
+                                              icon: Icons.task_alt_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+                                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+                                            ),
+                                            _subItem(
                                               label: 'Versões & Distribuição',
                                               icon: Icons.system_update_rounded,
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/versoes',

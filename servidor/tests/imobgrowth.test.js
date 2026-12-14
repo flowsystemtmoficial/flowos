@@ -342,3 +342,60 @@ test('suporte: só admin salva contato; corretor cria/lista só os próprios cha
   const sel = db.calls.filter((c) => /FROM ig_support_tickets WHERE tenant_id/.test(c.sql)).at(-1);
   assert.equal(sel.params[0], 't-maria');
 });
+
+// ── Catálogo de planos do site ───────────────────────────────────────────────
+import { cleanPlanCatalogInput, DEFAULT_PLAN_CATALOG } from '../src/imobgrowth/core.js';
+
+const catalogBase = () => ({
+  yearlyDiscount: 0.2,
+  rows: [{ id: 'site', moduleId: 'mod-1', label: 'Site com catálogo' }, { id: 'dominio', label: 'Domínio próprio' }],
+  plans: [{ id: 'essencial', name: 'Essencial', monthlyPrice: 97, items: { site: true, dominio: 'Pago à parte' } }],
+  addons: [{ id: 'dominio', label: 'Domínio próprio', billing: 'mensal', price: 19.9, icon: 'globe', href: '/produtos/sites' }],
+});
+
+test('cleanPlanCatalogInput normaliza o catálogo e o padrão é válido', () => {
+  const c = cleanPlanCatalogInput(catalogBase());
+  assert.equal(c.version, 1);
+  assert.equal(c.rows[1].moduleId, null);
+  assert.deepEqual(c.plans[0].items, { site: true, dominio: 'Pago à parte' });
+  assert.equal(c.plans[0].setupPrice, 0);
+  assert.equal(c.addons[0].price, 19.9);
+  assert.deepEqual(cleanPlanCatalogInput(DEFAULT_PLAN_CATALOG), DEFAULT_PLAN_CATALOG);
+});
+
+test('cleanPlanCatalogInput rejeita preço, linha inexistente, ids repetidos e dois populares', () => {
+  const bad = (mut, re) => {
+    const c = catalogBase();
+    mut(c);
+    assert.throws(() => cleanPlanCatalogInput(c), re);
+  };
+  bad((c) => { c.plans[0].monthlyPrice = -1; }, /mensalidade/);
+  bad((c) => { c.plans[0].monthlyPrice = 9.999; }, /duas casas/);
+  bad((c) => { c.plans[0].items.fantasma = true; }, /não existe/);
+  bad((c) => { c.rows.push({ id: 'site', label: 'Outro' }); }, /repetido/);
+  bad((c) => { c.plans.push({ ...c.plans[0] }); }, /repetido/);
+  bad((c) => { c.plans.push({ id: 'pro', name: 'Pro', popular: true }); c.plans[0].popular = true; }, /mais popular/);
+  bad((c) => { c.addons[0].billing = 'semanal'; }, /Cobrança/);
+  bad((c) => { c.addons[0].href = 'javascript:alert(1)'; }, /Link/);
+  bad((c) => { c.yearlyDiscount = 1; }, /Desconto/);
+  assert.throws(() => cleanPlanCatalogInput(null), /inválido/);
+});
+
+test('cleanTenantBillingInput aceita planId e limpa com null', () => {
+  assert.deepEqual(cleanTenantBillingInput({ planId: 'profissional' }), { plan_id: 'profissional' });
+  assert.deepEqual(cleanTenantBillingInput({ planId: null }), { plan_id: null });
+  assert.throws(() => cleanTenantBillingInput({ planId: 'Plano X!' }), /Plano inválido/);
+});
+
+test('catálogo de planos: só admin lê/salva; sem publicação, o rascunho é o padrão', async () => {
+  const { svc, db } = service();
+  await assert.rejects(svc.queries['imob:adminGetPlanCatalog']({ email: 'maria@x.com' }, {}), (e) => e.statusCode === 403);
+  await assert.rejects(svc.mutations['imob:adminSavePlanCatalog']({ email: 'maria@x.com' }, { catalog: catalogBase() }), (e) => e.statusCode === 403);
+  const state = await svc.queries['imob:adminGetPlanCatalog']({ email: 'socio@x.com' }, {});
+  assert.deepEqual(state.draft, DEFAULT_PLAN_CATALOG);
+  assert.equal(state.published, null);
+  await svc.mutations['imob:adminSavePlanCatalog']({ email: 'socio@x.com' }, { catalog: catalogBase() });
+  const save = db.calls.find((c) => /INSERT INTO ig_plan_catalog/.test(c.sql));
+  assert.equal(JSON.parse(save.params[0]).plans[0].id, 'essencial');
+  assert.equal(await svc.publicPlans(), null);
+});

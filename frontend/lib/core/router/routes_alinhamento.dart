@@ -910,6 +910,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const BusinessReportsScreen(onlyImob: true),
   ),
   GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+    name: 'alinhamento_operacao_imobgrowth_tarefas',
+    builder: (context, state) => const TriforceAgendaTasksScreen.imobgrowth(),
+  ),
+  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/versoes',
     name: 'alinhamento_operacao_imobgrowth_versoes',
     builder: (context, state) => const TriforceCorretorLinkVersionsScreen(

@@ -141,12 +141,21 @@ function date(v, field) {
   return s;
 }
 
+function planId(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const s = String(v).trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(s)) throw imobError('Plano inválido.');
+  return s;
+}
+
 /** Plano e cobrança do cliente (só o Triforce/admin edita). */
 export function cleanTenantBillingInput(args = {}) {
   const day = args.billingDay === undefined ? undefined : args.billingDay === null || args.billingDay === '' ? null : int(args.billingDay, 'billingDay');
   if (day !== undefined && day !== null && (day < 1 || day > 31)) throw imobError('Dia de vencimento deve ser de 1 a 31.');
   return drop({
     plan_name: str(args.planName, 80),
+    plan_id: planId(args.planId),
     monthly_fee: num(args.monthlyFee, 'monthlyFee'),
     setup_fee: num(args.setupFee, 'setupFee'),
     billing_day: day,
@@ -278,3 +287,160 @@ export function toPublic(row) {
   }
   return out;
 }
+
+// ── Catálogo de planos do site (Triforce › ImobGrowth › Precificação) ───────
+
+export const ADDON_BILLINGS = new Set(['mensal', 'unico', 'consulta']);
+export const ADDON_ICONS = new Set(['globe', 'palette', 'rocket', 'sparkles', 'shield', 'chart', 'users', 'phone']);
+const MAX_CATALOG_PLANS = 6;
+const MAX_CATALOG_ROWS = 30;
+const MAX_CATALOG_ADDONS = 12;
+const KEY_RE = /^[a-z0-9][a-z0-9_-]{0,59}$/;
+
+function catalogText(v, field, max, { required = false } = {}) {
+  if (v !== undefined && v !== null && typeof v !== 'string') throw imobError(`Texto inválido em ${field}.`);
+  const s = String(v ?? '').trim();
+  if (required && !s) throw imobError(`Preencha ${field}.`);
+  if (s.length > max) throw imobError(`${field} deve ter até ${max} caracteres.`);
+  return s;
+}
+
+function catalogMoney(v, field) {
+  const n = v === undefined || v === null || v === '' ? 0 : Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 1e7) throw imobError(`Valor inválido em ${field}.`);
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) throw imobError(`${field} deve ter até duas casas decimais.`);
+  return n;
+}
+
+function catalogKey(v, field) {
+  const s = String(v ?? '').trim();
+  if (!KEY_RE.test(s)) throw imobError(`Identificador inválido em ${field}.`);
+  return s;
+}
+
+function catalogList(v, field, max) {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) throw imobError(`${field} deve ser uma lista.`);
+  if (v.length > max) throw imobError(`No máximo ${max} itens em ${field}.`);
+  return v.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw imobError(`Item inválido em ${field}.`);
+    return item;
+  });
+}
+
+function uniqueIds(items, field) {
+  const seen = new Set();
+  for (const { id } of items) {
+    if (seen.has(id)) throw imobError(`Identificador repetido em ${field}: "${id}".`);
+    seen.add(id);
+  }
+}
+
+/**
+ * Valida o catálogo de planos exibido em /planos.
+ * - rows: linhas da tabela de recursos; `moduleId` liga a linha a um módulo do Banco de Módulos.
+ * - plans[].items: por linha, true (incluído), false (não incluído) ou texto (incluído com observação).
+ * - addons: adicionais exibidos abaixo dos planos (também podem apontar para um módulo).
+ */
+export function cleanPlanCatalogInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw imobError('Catálogo de planos inválido.');
+  const discount = input.yearlyDiscount === undefined ? 0.2 : Number(input.yearlyDiscount);
+  if (!Number.isFinite(discount) || discount < 0 || discount > 0.9) throw imobError('Desconto anual deve ficar entre 0% e 90%.');
+
+  const rows = catalogList(input.rows, 'linhas', MAX_CATALOG_ROWS).map((r, i) => ({
+    id: catalogKey(r.id, `linha ${i + 1}`),
+    moduleId: catalogText(r.moduleId, 'módulo da linha', 80) || null,
+    label: catalogText(r.label, `nome da linha ${i + 1}`, 120, { required: true }),
+  }));
+  uniqueIds(rows, 'linhas');
+  const rowIds = new Set(rows.map((r) => r.id));
+
+  const plans = catalogList(input.plans, 'planos', MAX_CATALOG_PLANS).map((p, i) => {
+    const name = catalogText(p.name, `nome do plano ${i + 1}`, 60, { required: true });
+    const rawItems = p.items ?? {};
+    if (typeof rawItems !== 'object' || Array.isArray(rawItems)) throw imobError(`Recursos inválidos no plano ${name}.`);
+    const items = {};
+    for (const [rowId, value] of Object.entries(rawItems)) {
+      if (!rowIds.has(rowId)) throw imobError(`O plano ${name} marca uma linha que não existe: "${rowId}".`);
+      if (typeof value === 'boolean') items[rowId] = value;
+      else if (typeof value === 'string') {
+        const note = value.trim();
+        if (note.length > 60) throw imobError(`Observação muito longa no plano ${name}.`);
+        items[rowId] = note || true;
+      } else throw imobError(`Valor inválido no plano ${name}.`);
+    }
+    return {
+      id: catalogKey(p.id, `plano ${name}`),
+      name,
+      audience: catalogText(p.audience, `público do plano ${name}`, 160),
+      monthlyPrice: catalogMoney(p.monthlyPrice, `mensalidade do plano ${name}`),
+      setupPrice: catalogMoney(p.setupPrice, `implantação do plano ${name}`),
+      setupNote: catalogText(p.setupNote, `nota de implantação do plano ${name}`, 120),
+      popular: p.popular === true,
+      items,
+    };
+  });
+  uniqueIds(plans, 'planos');
+  if (plans.filter((p) => p.popular).length > 1) throw imobError('Marque no máximo um plano como "mais popular".');
+
+  const addons = catalogList(input.addons, 'adicionais', MAX_CATALOG_ADDONS).map((a, i) => {
+    const label = catalogText(a.label, `nome do adicional ${i + 1}`, 80, { required: true });
+    const billing = String(a.billing ?? 'consulta');
+    if (!ADDON_BILLINGS.has(billing)) throw imobError(`Cobrança inválida no adicional ${label}.`);
+    const icon = String(a.icon ?? 'sparkles');
+    if (!ADDON_ICONS.has(icon)) throw imobError(`Ícone inválido no adicional ${label}.`);
+    const href = catalogText(a.href, `link do adicional ${label}`, 200);
+    if (href && !/^(\/|https:\/\/)/.test(href)) throw imobError(`Link inválido no adicional ${label}.`);
+    return {
+      id: catalogKey(a.id, `adicional ${label}`),
+      moduleId: catalogText(a.moduleId, 'módulo do adicional', 80) || null,
+      label,
+      description: catalogText(a.description, `descrição do adicional ${label}`, 240),
+      price: catalogMoney(a.price, `preço do adicional ${label}`),
+      billing,
+      icon,
+      href: href || null,
+    };
+  });
+  uniqueIds(addons, 'adicionais');
+
+  return { version: 1, yearlyDiscount: discount, rows, plans, addons };
+}
+
+/** Catálogo inicial: os planos que estavam fixos no site (ainda sem módulos ligados). */
+export const DEFAULT_PLAN_CATALOG = Object.freeze({
+  version: 1,
+  yearlyDiscount: 0.2,
+  rows: [
+    { id: 'catalogo', moduleId: null, label: 'Site com catálogo, busca e filtros' },
+    { id: 'cadastro-leads', moduleId: null, label: 'Cadastro de imóveis e funil de leads' },
+    { id: 'app', moduleId: null, label: 'App no navegador e no Android' },
+    { id: 'qr-redes', moduleId: null, label: 'QR code e prévia para redes sociais' },
+    { id: 'suporte', moduleId: null, label: 'Suporte pelo app' },
+    { id: 'dominio', moduleId: null, label: 'Domínio próprio (suaimobiliaria.com.br)' },
+    { id: 'white-label', moduleId: null, label: 'App com a sua marca (white-label)' },
+    { id: 'implantacao', moduleId: null, label: 'Implantação assistida' },
+  ],
+  plans: [
+    {
+      id: 'essencial', name: 'Essencial', audience: 'Corretor autônomo começando no digital',
+      monthlyPrice: 97, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: false,
+      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: false, 'white-label': false, implantacao: false },
+    },
+    {
+      id: 'profissional', name: 'Profissional', audience: 'Corretor ou imobiliária em crescimento',
+      monthlyPrice: 197, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: true,
+      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: true, 'white-label': false, implantacao: 'Pago à parte' },
+    },
+    {
+      id: 'imobiliaria', name: 'Imobiliária', audience: 'Operação completa com marca própria',
+      monthlyPrice: 397, setupPrice: 0, setupNote: 'Consulte valor de implantação', popular: false,
+      items: { catalogo: true, 'cadastro-leads': true, app: true, 'qr-redes': true, suporte: true, dominio: true, 'white-label': true, implantacao: 'Incluída no plano' },
+    },
+  ],
+  addons: [
+    { id: 'dominio', moduleId: null, label: 'Domínio próprio', description: 'Seu catálogo no seu endereço, com HTTPS e links curtos para cada imóvel.', price: 0, billing: 'consulta', icon: 'globe', href: '/produtos/sites' },
+    { id: 'white-label', moduleId: null, label: 'App com sua marca', description: 'Nome, logo, cores, tema e vídeo de login com a identidade da imobiliária.', price: 0, billing: 'consulta', icon: 'palette', href: '/produtos/app' },
+    { id: 'implantacao', moduleId: null, label: 'Implantação assistida', description: 'Nossa equipe configura a conta e coloca o site no ar com você.', price: 0, billing: 'consulta', icon: 'rocket', href: null },
+  ],
+});

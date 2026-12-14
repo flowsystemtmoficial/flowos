@@ -231,6 +231,15 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Precificação da infraestrutura ImobGrowth (4 modelos)',
   ),
   TriforceScreenItem(
+    title: 'ImobGrowth · Tarefas',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/tarefas',
+    category: 'Operação',
+    icon: Icons.task_alt_rounded,
+    color: Color(0xFF0EA5E9),
+    keywords: ['imobgrowth', 'imob', 'tarefas', 'tarefa', 'todo', 'pendencias', 'vitais'],
+    description: 'Tarefas Vitais do Triforce vinculadas ao ImobGrowth',
+  ),
+  TriforceScreenItem(
     title: 'ImobGrowth · Mercado',
     route: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
     category: 'Operação',
