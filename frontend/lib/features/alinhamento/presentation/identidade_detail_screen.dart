@@ -144,6 +144,11 @@ class _Pagina extends ConsumerWidget {
             fallbackIcon: Icons.fingerprint_rounded,
             cor: kAlnPrimary,
             rotaVoltar: '/alinhamento/ids',
+            onTrocarCapa: () => alnEscolherCapa(
+              context,
+              ref,
+              (sid) => acao(() => repo.updateIdentidade(idt.id, {'capaStorageId': sid})),
+            ),
             onEdit: () async {
               await context.push('/alinhamento/ids/${idt.id}/editar');
               ref.invalidate(identidadeProvider(idt.id));

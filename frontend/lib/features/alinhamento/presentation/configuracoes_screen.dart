@@ -13,6 +13,169 @@ import 'alinhamento_theme.dart';
 
 const _kDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
+const _kVerde = Color(0xFF1DB954);
+const _kAzulTg = Color(0xFF229ED9);
+const _kVermelho = Color(0xFFEF4444);
+
+/// Cartão padrão das configurações: ícone tingido, título, subtítulo, status e conteúdo.
+class _Cartao extends StatelessWidget {
+  final IconData icone;
+  final Color cor;
+  final String titulo;
+  final String? subtitulo;
+  final Color? corSubtitulo;
+  final Widget? status;
+  final Widget? trailing;
+  final Widget? child;
+  final bool destaque;
+
+  const _Cartao({
+    required this.icone,
+    required this.cor,
+    required this.titulo,
+    this.subtitulo,
+    this.corSubtitulo,
+    this.status,
+    this.trailing,
+    this.child,
+    this.destaque = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: destaque ? cor.withValues(alpha: 0.55) : kAlnBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: cor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icone, color: cor, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(titulo, style: alnText(15, weight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+                        ),
+                        ?trailing,
+                      ],
+                    ),
+                    if (subtitulo != null) ...[
+                      const SizedBox(height: 3),
+                      Text(subtitulo!, style: alnText(12.5, color: corSubtitulo ?? kAlnTextSec)),
+                    ],
+                  ],
+                ),
+              ),
+              if (status != null) ...[const SizedBox(width: 8), status!],
+            ],
+          ),
+          if (child != null) ...[const SizedBox(height: 16), child!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Pílula de status com ponto colorido.
+class _StatusChip extends StatelessWidget {
+  final String texto;
+  final Color cor;
+  const _StatusChip(this.texto, this.cor);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: cor.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 7, height: 7, decoration: BoxDecoration(color: cor, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(texto, style: alnText(11.5, weight: FontWeight.w700, color: cor)),
+      ],
+    ),
+  );
+}
+
+/// Título de seção em caixa-alta, com ação opcional à direita.
+class _SecaoTitulo extends StatelessWidget {
+  final String texto;
+  final String? descricao;
+  final Widget? acao;
+  const _SecaoTitulo(this.texto, {this.descricao, this.acao});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 28, bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                texto.toUpperCase(),
+                style: alnText(12, weight: FontWeight.w800, color: kAlnTextSec).copyWith(letterSpacing: 1.3),
+              ),
+              if (descricao != null) ...[
+                const SizedBox(height: 4),
+                Text(descricao!, style: alnText(12.5, color: kAlnTextSec)),
+              ],
+            ],
+          ),
+        ),
+        ?acao,
+      ],
+    ),
+  );
+}
+
+/// Dois cartões lado a lado em telas largas; empilhados nas estreitas.
+Widget _duasColunas(List<Widget> filhos) => LayoutBuilder(
+  builder: (context, c) {
+    if (c.maxWidth < 760) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (var i = 0; i < filhos.length; i++) ...[if (i > 0) const SizedBox(height: 14), filhos[i]]],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (var i = 0; i < filhos.length; i++) ...[if (i > 0) const SizedBox(width: 14), Expanded(child: filhos[i])]],
+    );
+  },
+);
+
+Widget _spinner() => const SizedBox(
+  width: 14,
+  height: 14,
+  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+);
+
 /// ⚙️ Configurações do Triforce: limites, fórmulas e lembretes (in-app + e-mail).
 class ConfiguracoesScreen extends ConsumerStatefulWidget {
   const ConfiguracoesScreen({super.key});
@@ -108,48 +271,80 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
     final foto = d['fotoUrl'] as String?;
     final email = '${d['email'] ?? ''}';
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kAlnBorder),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [kAlnPrimary.withValues(alpha: 0.20), kAlnSurface],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kAlnPrimary.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          AlnAvatarUsuario(url: foto, email: email, size: 64),
-          const SizedBox(width: 14),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kAlnPrimary, width: 2),
+                ),
+                child: AlnAvatarUsuario(url: foto, email: email, size: 80),
+              ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Material(
+                  color: kAlnPrimary,
+                  shape: const CircleBorder(side: BorderSide(color: kAlnSurface, width: 3)),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: _enviandoFoto ? null : _trocarFoto,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: _enviandoFoto
+                          ? _spinner()
+                          : const Icon(Icons.photo_camera_rounded, size: 16, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 20),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('👤 Perfil', style: alnText(15, weight: FontWeight.w800)),
                 Text(
-                  email,
-                  style: alnText(12.5, color: kAlnTextSec),
+                  email.isEmpty ? 'Seu perfil' : email,
+                  style: alnText(16, weight: FontWeight.w800),
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 6),
-                Text('A foto aparece nas suas mensagens no chat do 🤖 Tri.', style: alnText(11.5, color: kAlnTextSec)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
+                Text(
+                  'Sua foto aparece nas mensagens do chat com o Tri e no suporte dos corretores.',
+                  style: alnText(12.5, color: kAlnTextSec),
+                ),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+                    OutlinedButton.icon(
                       onPressed: _enviandoFoto ? null : _trocarFoto,
-                      icon: _enviandoFoto
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.photo_camera_rounded, size: 18),
+                      icon: const Icon(Icons.image_rounded, size: 16),
                       label: Text(foto == null ? 'Adicionar foto' : 'Trocar foto'),
                     ),
                     if (foto != null)
-                      TextButton(onPressed: _enviandoFoto ? null : _removerFoto, child: const Text('Remover')),
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: kAlnTextSec),
+                        onPressed: _enviandoFoto ? null : _removerFoto,
+                        child: const Text('Remover'),
+                      ),
                   ],
                 ),
               ],
@@ -179,14 +374,7 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('⚙️ Configurações', style: alnText(19, weight: FontWeight.w800)),
-        actions: [
-          IconButton(
-            tooltip: 'Restaurar padrões',
-            icon: const Icon(Icons.restart_alt_rounded, color: kAlnTextSec),
-            onPressed: _restaurar,
-          ),
-        ],
+        title: Text('Configurações', style: alnText(19, weight: FontWeight.w800)),
       ),
       floatingActionButton: _editado.isEmpty
           ? null
@@ -218,16 +406,22 @@ class _ConfiguracoesScreenState extends ConsumerState<ConfiguracoesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Ajuste os limites e fórmulas do sistema. Toque em ℹ️ para ver o que cada um faz.',
-                      style: alnText(13, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     _perfil(d),
+                    const _SecaoTitulo('Suporte', descricao: 'Contato exibido aos corretores do ImobGrowth.'),
                     _SuporteImobSecao(fotoUrl: d['fotoUrl'] as String?),
-                    const _TelegramSecao(),
-                    const SizedBox(height: 12),
-                    const _SpotifySecao(),
+                    const _SecaoTitulo('Integrações', descricao: 'Conecte o Triforce a outros serviços.'),
+                    _duasColunas(const [_TelegramSecao(), _SpotifySecao()]),
+                    _SecaoTitulo(
+                      'Ajustes do sistema',
+                      descricao: 'Limites e fórmulas. Toque em ℹ️ para ver o que cada um faz.',
+                      acao: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: kAlnTextSec),
+                        onPressed: _restaurar,
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        label: const Text('Restaurar padrões'),
+                      ),
+                    ),
                     for (final g in grupos)
                       _Grupo(
                         grupo: g,
@@ -349,49 +543,28 @@ class _SuporteImobSecaoState extends ConsumerState<_SuporteImobSecao> {
       });
     }
     final foto = widget.fotoUrl;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kAlnBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('🛟 Suporte ImobGrowth', style: alnText(15, weight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text(
-            'Número que os corretores usam para falar com você na tela Suporte do app. '
-            'A foto exibida é a do seu perfil, acima.',
-            style: alnText(12, color: kAlnTextSec),
-          ),
-          const SizedBox(height: 12),
-          Row(children: [
-            AlnAvatarUsuario(url: foto, email: '', size: 44),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _whats,
-                keyboardType: TextInputType.phone,
-                style: alnText(14),
-                decoration: const InputDecoration(
-                  labelText: 'WhatsApp do suporte',
-                  hintText: '(85) 99999-9999',
-                  isDense: true,
-                ),
-              ),
+    final temNumero = info?.hasWhatsapp == true;
+    return _Cartao(
+      icone: Icons.support_agent_rounded,
+      cor: kAlnGold,
+      titulo: 'Suporte ImobGrowth',
+      subtitulo: 'Número que os corretores usam na tela Suporte do app. A foto exibida é a do seu perfil.',
+      status: info == null ? null : (temNumero ? const _StatusChip('Ativo', _kVerde) : const _StatusChip('Sem número', kAlnGold)),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final campo = TextField(
+            controller: _whats,
+            keyboardType: TextInputType.phone,
+            style: alnText(14),
+            decoration: alnInputDecoration(label: 'WhatsApp do suporte', hint: '(85) 99999-9999').copyWith(
+              prefixIcon: const Icon(Icons.phone_rounded, size: 18, color: kAlnTextSec),
             ),
-          ]),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 6, children: [
+          );
+          final botoes = Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
               onPressed: _salvando ? null : _salvar,
-              icon: _salvando
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.save_rounded, size: 18),
+              icon: _salvando ? _spinner() : const Icon(Icons.save_rounded, size: 18),
               label: const Text('Salvar número'),
             ),
             OutlinedButton.icon(
@@ -399,8 +572,23 @@ class _SuporteImobSecaoState extends ConsumerState<_SuporteImobSecao> {
               icon: const Icon(Icons.inbox_rounded, size: 18),
               label: const Text('Ver chamados'),
             ),
-          ]),
-        ],
+          ]);
+          final avatar = AlnAvatarUsuario(url: foto, email: '', size: 44);
+          if (c.maxWidth < 560) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [avatar, const SizedBox(width: 12), Expanded(child: campo)]),
+              const SizedBox(height: 12),
+              botoes,
+            ]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            avatar,
+            const SizedBox(width: 12),
+            Expanded(child: campo),
+            const SizedBox(width: 12),
+            botoes,
+          ]);
+        },
       ),
     );
   }
@@ -517,13 +705,24 @@ class _Campo extends StatelessWidget {
       'hora' => _Valor(texto: '$valor', onTap: () => _editarHora(context)),
       _ => _Valor(texto: tipo == 'pct' ? '$valor%' : '$valor', onTap: () => _editarNumero(context)),
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: kAlnBorder, width: 0.6)),
+      ),
       child: Row(
         children: [
           Expanded(
             child: Row(
               children: [
+                if (alterado)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: const BoxDecoration(color: kAlnPrimary, shape: BoxShape.circle),
+                  ),
                 Flexible(
                   child: Text(
                     campo['titulo'] as String? ?? '',
@@ -633,63 +832,59 @@ class _TelegramSecao extends ConsumerWidget {
     final s = ref.watch(telegramStatusProvider).asData?.value;
     final ativo = s?['ativo'] == true;
     final vinculado = s?['vinculado'] == true;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: vinculado ? const Color(0xFF229ED9) : kAlnBorder),
+    return _Cartao(
+      icone: Icons.send_rounded,
+      cor: _kAzulTg,
+      destaque: vinculado,
+      titulo: 'Telegram',
+      subtitulo: s == null
+          ? 'Carregando…'
+          : !ativo
+          ? 'O bot ainda não está configurado no servidor.'
+          : vinculado
+          ? 'Conectado${s['bot'] != null ? ' ao @${s['bot']}' : ''}. Mande "Tarefa: ...", "Visão: ..." ou "Mercado 85,90".'
+          : 'Crie tarefas, visões e lance gastos direto pelo Telegram.',
+      status: s == null
+          ? null
+          : !ativo
+          ? const _StatusChip('Indisponível', kAlnGold)
+          : vinculado
+          ? const _StatusChip('Conectado', _kVerde)
+          : const _StatusChip('Não conectado', kAlnTextSec),
+      trailing: const AlnInfo(
+        titulo: 'Bot do Telegram',
+        texto:
+            'Crie tarefas vitais, novas visões no Vision Board ou lance gastos/receitas direto pelo Telegram:\n\n'
+            '⚔️ Nova Tarefa Vital:\n'
+            '• Tarefa: Gravar vídeo de vendas #hoje #alta\n'
+            '• /tarefa Revisar proposta comercial amanhã #vital3\n\n'
+            '✨ Nova visão (Vision Board):\n'
+            '• Visão: Civic G10 Touring na garagem\n'
+            '• /visao Casa moderna com escritório #grandesonho\n'
+            '• Envie uma FOTO com legenda para já criar com imagem de capa!\n\n'
+            '💸 Finanças:\n'
+            '• Mercado 85,90\n'
+            '• + Salário 3.500 #mensal\n'
+            '• Aluguel 1.200 #mensal dia 10 #apagar\n\n'
+            'O bot responde com botões para ajustar tipo, prioridade, prazo ou categoria. /resumo mostra o mês.',
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text('📲 Telegram · Tarefas, Visões e Finanças', style: alnText(15, weight: FontWeight.w800)),
-              const AlnInfo(
-                titulo: 'Bot do Telegram',
-                texto:
-                    'Crie tarefas vitais, novas visões no Vision Board ou lance gastos/receitas direto pelo Telegram:\n\n'
-                    '⚔️ Nova Tarefa Vital:\n'
-                    '• Tarefa: Gravar vídeo de vendas #hoje #alta\n'
-                    '• /tarefa Revisar proposta comercial amanhã #vital3\n\n'
-                    '✨ Nova visão (Vision Board):\n'
-                    '• Visão: Civic G10 Touring na garagem\n'
-                    '• /visao Casa moderna com escritório #grandesonho\n'
-                    '• Envie uma FOTO com legenda para já criar com imagem de capa!\n\n'
-                    '💸 Finanças:\n'
-                    '• Mercado 85,90\n'
-                    '• + Salário 3.500 #mensal\n'
-                    '• Aluguel 1.200 #mensal dia 10 #apagar\n\n'
-                    'O bot responde com botões para ajustar tipo, prioridade, prazo ou categoria. /resumo mostra o mês.',
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            s == null
-                ? 'Carregando…'
-                : !ativo
-                ? '⚠️ O bot ainda não está configurado no servidor.'
-                : vinculado
-                ? '✅ Conectado${s['bot'] != null ? ' ao @${s['bot']}' : ''}. Mande "Tarefa: ...", "Visão: ..." ou "Mercado 85,90" no Telegram.'
-                : 'Crie tarefas, visões no Vision Board e lance gastos pelo Telegram.',
-            style: alnText(12.5, color: kAlnTextSec),
-          ),
-          if (ativo) ...[
-            const SizedBox(height: 10),
-            Wrap(
+      child: ativo
+          ? Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF229ED9)),
+                  style: FilledButton.styleFrom(backgroundColor: _kAzulTg),
                   onPressed: () => _conectar(context, ref),
-                  icon: const Icon(Icons.send_rounded, size: 18),
+                  icon: const Icon(Icons.link_rounded, size: 18),
                   label: Text(vinculado ? 'Conectar outro chat' : 'Conectar Telegram'),
                 ),
                 if (vinculado)
-                  TextButton(
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kVermelho,
+                      side: BorderSide(color: _kVermelho.withValues(alpha: 0.5)),
+                    ),
                     onPressed: () async {
                       await ref.read(alinhamentoRepositoryProvider).telegramDesconectar();
                       ref.invalidate(telegramStatusProvider);
@@ -697,10 +892,8 @@ class _TelegramSecao extends ConsumerWidget {
                     child: const Text('Desconectar'),
                   ),
               ],
-            ),
-          ],
-        ],
-      ),
+            )
+          : null,
     );
   }
 }
@@ -758,66 +951,51 @@ class _SpotifySecaoState extends ConsumerState<_SpotifySecao> {
     final async = ref.watch(spotifyStatusProvider);
     final st = async.asData?.value;
     final connected = st?.connected == true;
-    const spGreen = Color(0xFF1DB954);
+    const spGreen = _kVerde;
+    final mostrarCreds = _editarCreds || (st != null && !st.configured);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kAlnBorder),
+    return _Cartao(
+      icone: Icons.graphic_eq_rounded,
+      cor: spGreen,
+      destaque: connected,
+      titulo: 'Spotify',
+      subtitulo: connected
+          ? 'Conectado como ${st?.displayName ?? 'Usuário'}${st?.product != null ? ' · ${st!.product}' : ''}'
+          : 'Controle músicas, playlists de foco e podcasts direto no Triforce.',
+      corSubtitulo: connected ? spGreen : null,
+      status: st == null
+          ? null
+          : connected
+          ? const _StatusChip('Conectado', spGreen)
+          : !st.configured
+          ? const _StatusChip('Sem credenciais', kAlnGold)
+          : const _StatusChip('Não conectado', kAlnTextSec),
+      trailing: IconButton(
+        tooltip: 'Atualizar status',
+        visualDensity: VisualDensity.compact,
+        onPressed: () => ref.invalidate(spotifyStatusProvider),
+        icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec, size: 18),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: spGreen.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.graphic_eq_rounded, color: spGreen, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Spotify (OAuth + Player)', style: alnText(15, weight: FontWeight.w800)),
-                    Text(
-                      connected
-                          ? 'Conectado como ${st?.displayName ?? 'Usuário'}${st?.product != null ? ' · ${st!.product}' : ''}'
-                          : 'Controle músicas, playlists de foco e podcasts direto no Triforce.',
-                      style: alnText(12, color: connected ? spGreen : kAlnTextSec),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Atualizar status',
-                onPressed: () => ref.invalidate(spotifyStatusProvider),
-                icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec, size: 19),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           if (st != null)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.only(left: 12, right: 4),
               decoration: BoxDecoration(
                 color: kAlnSurfaceAlt,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: kAlnBorder),
               ),
               child: Row(
                 children: [
+                  Text('Redirect URI', style: alnText(11, weight: FontWeight.w700, color: kAlnTextSec)),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: SelectableText(
-                      'Redirect URI: ${st.redirectUri}',
-                      style: alnText(11.5, color: kAlnTextSec),
+                      st.redirectUri,
+                      maxLines: 1,
+                      style: alnText(11.5, color: Colors.white70).copyWith(fontFamily: 'monospace'),
                     ),
                   ),
                   IconButton(
@@ -832,31 +1010,47 @@ class _SpotifySecaoState extends ConsumerState<_SpotifySecao> {
                 ],
               ),
             ),
-          if (_editarCreds || (st != null && !st.configured)) ...[
+          if (mostrarCreds) ...[
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, c) {
+                final id = TextField(
+                  controller: _clientId,
+                  style: alnText(13),
+                  decoration: alnInputDecoration(label: 'Client ID'),
+                );
+                final secret = TextField(
+                  controller: _clientSecret,
+                  obscureText: true,
+                  style: alnText(13),
+                  decoration: alnInputDecoration(label: 'Client Secret'),
+                );
+                if (c.maxWidth < 420) {
+                  return Column(children: [id, const SizedBox(height: 10), secret]);
+                }
+                return Row(children: [
+                  Expanded(child: id),
+                  const SizedBox(width: 10),
+                  Expanded(child: secret),
+                ]);
+              },
+            ),
             const SizedBox(height: 10),
-            TextField(
-              controller: _clientId,
-              style: alnText(13),
-              decoration: const InputDecoration(labelText: 'Spotify Client ID', isDense: true),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _clientSecret,
-              obscureText: true,
-              style: alnText(13),
-              decoration: const InputDecoration(labelText: 'Spotify Client Secret', isDense: true),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _salvando ? null : _salvarCreds,
-              icon: const Icon(Icons.save_rounded, size: 16),
-              label: Text(_salvando ? 'Salvando...' : 'Salvar credenciais'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+                onPressed: _salvando ? null : _salvarCreds,
+                icon: _salvando ? _spinner() : const Icon(Icons.save_rounded, size: 16),
+                label: Text(_salvando ? 'Salvando...' : 'Salvar credenciais'),
+              ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: spGreen, foregroundColor: Colors.black),
@@ -865,12 +1059,17 @@ class _SpotifySecaoState extends ConsumerState<_SpotifySecao> {
                 label: Text(connected ? 'Reconectar Spotify' : 'Conectar Spotify'),
               ),
               TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: kAlnTextSec),
                 onPressed: () => setState(() => _editarCreds = !_editarCreds),
                 icon: const Icon(Icons.key_rounded, size: 16),
-                label: Text(_editarCreds ? 'Ocultar chaves' : 'Configurar Client ID/Secret'),
+                label: Text(mostrarCreds ? 'Ocultar chaves' : 'Client ID/Secret'),
               ),
               if (connected)
-                TextButton(
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _kVermelho,
+                    side: BorderSide(color: _kVermelho.withValues(alpha: 0.5)),
+                  ),
                   onPressed: () async {
                     await ref.read(spotifyRepositoryProvider).desconectar();
                     ref.invalidate(spotifyStatusProvider);

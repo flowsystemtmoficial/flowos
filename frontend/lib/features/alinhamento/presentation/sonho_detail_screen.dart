@@ -25,7 +25,8 @@ class SonhoDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
+    return AlnScaffold(
+      navIndex: AlnBottomNav.zona,
       backgroundColor: kAlnBackground,
       body: ref
           .watch(visaoProvider(sonhoId))
@@ -94,6 +95,8 @@ class _Pagina extends ConsumerWidget {
             fallbackIcon: Icons.rocket_launch_rounded,
             cor: _rosa,
             rotaVoltar: '/alinhamento/visoes',
+            onTrocarCapa: () =>
+                alnEscolherCapa(context, ref, (sid) => _atualizar(context, ref, {'capaStorageId': sid})),
             onEdit: () async {
               await context.push('/alinhamento/visoes/${v.id}/editar');
               _recarregar(ref);

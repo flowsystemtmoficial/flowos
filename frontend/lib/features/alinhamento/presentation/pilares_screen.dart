@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/auth/auth_service.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart' show duracaoMin;
 import '../data/pilar.dart';
 import 'aln_page_widgets.dart';
+import 'assistente_bot.dart' show abrirAssistente;
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
+import 'mapa_screen.dart' show ResumoPilaresMapa;
 
 /// Pilares da Vida Significativa: o equilíbrio entre as áreas que sustentam a vida.
 class PilaresScreen extends ConsumerWidget {
@@ -26,24 +27,14 @@ class PilaresScreen extends ConsumerWidget {
         title: Text('Pilares da Vida', style: alnText(20, weight: FontWeight.w800, spacing: -0.4)),
         actions: [
           IconButton(
-            tooltip: 'Dia, semana e vida ideal',
-            icon: const Icon(Icons.calendar_view_week_rounded, color: Color(0xFF10B981), size: 22),
-            onPressed: () => context.push('/alinhamento/semana-ideal'),
+            tooltip: 'Mapa dos pilares',
+            icon: const Icon(Icons.map_rounded, color: kAlnTextSec, size: 22),
+            onPressed: () => context.push('/alinhamento/mapa'),
           ),
           IconButton(
             tooltip: 'Pirâmide da Vida Produtiva',
             icon: const Icon(Icons.change_history_rounded, color: kAlnGold, size: 22),
             onPressed: () => context.push('/alinhamento/piramide'),
-          ),
-          IconButton(
-            tooltip: '8 Horizontes',
-            icon: const Icon(Icons.layers_rounded, color: kAlnTextSec, size: 22),
-            onPressed: () => context.push('/alinhamento/horizontes'),
-          ),
-          IconButton(
-            tooltip: 'Sair',
-            icon: const Icon(Icons.logout_rounded, color: kAlnTextSec, size: 20),
-            onPressed: () => ref.read(authStateProvider.notifier).logout(),
           ),
         ],
       ),
@@ -51,7 +42,7 @@ class PilaresScreen extends ConsumerWidget {
         backgroundColor: kAlnPrimary,
         foregroundColor: Colors.white,
         onPressed: () async {
-          await context.push('/alinhamento/pilares/novo');
+          await abrirAssistente(context, fluxo: 'pilar');
           ref.invalidate(pilaresProvider);
         },
         icon: const Icon(Icons.add_rounded),
@@ -96,6 +87,8 @@ class PilaresScreen extends ConsumerWidget {
                     style: alnText(13, color: kAlnTextSec),
                   ),
                   if (dados.vida != null) ...[const SizedBox(height: 16), _Equilibrio(dados: dados)],
+                  const SizedBox(height: 16),
+                  const ResumoPilaresMapa(),
                   for (final a in dados.alertas)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),

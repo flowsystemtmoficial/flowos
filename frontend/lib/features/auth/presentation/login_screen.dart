@@ -425,7 +425,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (config.flavor == Flavor.fitflow) {
       return 'Informe suas credenciais para continuar';
     }
+    if (_isTriforce(config)) {
+      return 'Entre para continuar construindo quem você quer ser';
+    }
     return 'Informe seu email para continuar';
+  }
+
+  /// Visual refinado do login: Triforce e BioFlow (flavor `alinhamento`).
+  bool _isAlinhamento(AppConfig config) => config.flavor == Flavor.alinhamento;
+
+  bool _isTriforce(AppConfig config) =>
+      config.flavor == Flavor.alinhamento && config.appName != 'BioFlow';
+
+  InputDecoration _alnFieldDecoration({
+    required AppConfig config,
+    required IconData icon,
+    String? hint,
+    Widget? suffix,
+  }) {
+    OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c, width: w),
+        );
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.white38),
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.04),
+      prefixIcon: Icon(icon, color: Colors.white60),
+      suffixIcon: suffix,
+      contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      border: border(Colors.white12),
+      enabledBorder: border(Colors.white12),
+      focusedBorder: border(config.primaryColor, 1.6),
+    );
   }
 
   Widget _buildLogo(AppConfig config, {double size = 80}) {
@@ -875,13 +908,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final inputIcon = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? Icons.email_outlined : Icons.person_outline;
     final keyboardType = (config.flavor == Flavor.flowos || config.flavor == Flavor.fitflow) ? TextInputType.emailAddress : TextInputType.text;
 
+    final aln = _isAlinhamento(config);
+    final labelColor = aln ? Colors.white70 : Colors.white54;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           labelText,
-          style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+          style: TextStyle(color: labelColor, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -892,30 +928,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            hintText: hintText,
-            hintStyle: const TextStyle(color: Colors.white30),
-            filled: true,
-            fillColor: Colors.transparent,
-            prefixIcon: Icon(inputIcon, color: Colors.white54),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.white24, width: 1.0),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.white24, width: 1.0),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: config.primaryColor, width: 1.5),
-            ),
-          ),
+          autofillHints: aln ? const [AutofillHints.username] : null,
+          decoration: aln
+              ? _alnFieldDecoration(config: config, icon: inputIcon)
+              : InputDecoration(
+                  hintText: hintText,
+                  hintStyle: const TextStyle(color: Colors.white30),
+                  filled: true,
+                  fillColor: Colors.transparent,
+                  prefixIcon: Icon(inputIcon, color: Colors.white54),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+                  ),
+                ),
         ),
         const SizedBox(height: 24),
-        const Text(
+        Text(
           'SENHA',
-          style: TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
+          style: TextStyle(color: labelColor, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.5),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -924,37 +963,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           obscureText: _obscurePassword,
           style: const TextStyle(color: Colors.white),
           textInputAction: TextInputAction.done,
+          autofillHints: aln ? const [AutofillHints.password] : null,
           onSubmitted: (_) => _isLoginMode ? _handleLogin() : _handleRegister(),
-          decoration: InputDecoration(
-            hintText: 'Senha',
-            hintStyle: const TextStyle(color: Colors.white30),
-            filled: true,
-            fillColor: Colors.transparent,
-            prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
-            suffixIcon: IconButton(
+          decoration: () {
+            final toggle = IconButton(
+              tooltip: _obscurePassword ? 'Mostrar senha' : 'Ocultar senha',
               icon: Icon(
                 _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                color: Colors.white54,
+                color: aln ? Colors.white60 : Colors.white54,
               ),
               onPressed: () {
                 setState(() {
                   _obscurePassword = !_obscurePassword;
                 });
               },
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12), 
-              borderSide: const BorderSide(color: Colors.white24, width: 1.0),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.white24, width: 1.0),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: config.primaryColor, width: 1.5),
-            ),
-          ),
+            );
+            if (aln) {
+              return _alnFieldDecoration(
+                config: config,
+                icon: Icons.lock_outline,
+                suffix: toggle,
+              );
+            }
+            return InputDecoration(
+              hintText: 'Senha',
+              hintStyle: const TextStyle(color: Colors.white30),
+              filled: true,
+              fillColor: Colors.transparent,
+              prefixIcon: const Icon(Icons.lock_outline, color: Colors.white54),
+              suffixIcon: toggle,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Colors.white24, width: 1.0),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: config.primaryColor, width: 1.5),
+              ),
+            );
+          }(),
         ),
         if (_isLoginMode) ...[
           const SizedBox(height: 16),
@@ -963,10 +1014,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             children: [
               Row(
                 children: [
-                  const Text('Lembrar usuário', style: TextStyle(color: Colors.grey, fontSize: 14)),
+                  Text('Lembrar usuário', style: TextStyle(color: aln ? Colors.white70 : Colors.grey, fontSize: 14)),
                   const SizedBox(width: 4),
                   Transform.scale(
-                    scale: 0.8,
+                    scale: aln ? 0.9 : 0.8,
                     child: Switch(
                       value: _rememberUsername,
                       onChanged: (v) => setState(() => _rememberUsername = v),
@@ -985,7 +1036,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 }),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 30),
+                  minimumSize: Size(0, aln ? 40 : 30),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 child: Text(
@@ -1019,7 +1070,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ],
         if (_errorMsg != null) ...[
           const SizedBox(height: 16),
-          Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 14), textAlign: TextAlign.center),
+          if (aln)
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.redAccent, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 13.5)),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Text(_errorMsg!, style: const TextStyle(color: Colors.redAccent, fontSize: 14), textAlign: TextAlign.center),
         ],
         const SizedBox(height: 32),
         Container(
@@ -1027,7 +1100,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: config.primaryColor.withValues(alpha: 0.35),
+                color: config.primaryColor.withValues(alpha: aln ? 0.2 : 0.35),
                 blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
@@ -1037,8 +1110,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             onPressed: _isLoading ? null : (_isLoginMode ? _handleLogin : _handleRegister),
             style: ElevatedButton.styleFrom(
               backgroundColor: config.primaryColor,
-              foregroundColor: config.flavor == Flavor.grillflow ? Colors.white : Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 18),
+              foregroundColor: (config.flavor == Flavor.grillflow || aln) ? Colors.white : Colors.black,
+              padding: EdgeInsets.symmetric(vertical: aln ? 16 : 18),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               elevation: 0,
               textStyle: const TextStyle(
@@ -1049,7 +1122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
             child: _isLoading
-                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: aln ? Colors.white : Colors.black, strokeWidth: 2))
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -1167,7 +1240,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Logo Dinâmica
-                      _buildLogo(config, size: config.flavor == Flavor.flowos ? 72 : 48),
+                      _isAlinhamento(config)
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: config.primaryColor.withValues(alpha: 0.35),
+                                    blurRadius: 36,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: _buildLogo(config, size: 56),
+                            )
+                          : _buildLogo(config, size: config.flavor == Flavor.flowos ? 72 : 48),
                       const SizedBox(height: 24),
                       
                       Text(
@@ -1185,8 +1272,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text(
                         _formSubtitle(config),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.grey,
+                        style: TextStyle(
+                          color: _isAlinhamento(config) ? Colors.white70 : Colors.grey,
                           fontSize: 14,
                         ),
                       ),
@@ -1217,6 +1304,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
+                      if (_isAlinhamento(config)) ...[
+                        const SizedBox(height: 32),
+                        Text(
+                          'DESENVOLVIDO POR FGA GROUP',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.4),
+                            fontSize: 10,
+                            letterSpacing: 2,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1285,6 +1384,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     String title;
     String subtitle;
     String desc;
+    final isTriforce = _isTriforce(config);
+    final isMobile = MediaQuery.of(context).size.width <= 800;
     if (config.flavor == Flavor.grillflow) {
       title = grillWhiteLabel ? grill_config.ClientConfig.appName.toUpperCase() : 'GRILL FLOW';
       subtitle = grillWhiteLabel ? 'O SALÃO NA\nPALMA DA MÃO' : 'PDV DA SUA\nCHURRASCARIA';
@@ -1355,7 +1456,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     config,
                     size: config.flavor == Flavor.flowos
                         ? 80
-                        : (config.flavor == Flavor.alinhamento ? 32 : 28),
+                        : (config.flavor == Flavor.alinhamento ? 40 : 28),
                   ),
                   if (config.flavor != Flavor.flowos) ...[
                     const SizedBox(width: 12),
@@ -1393,15 +1494,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 color: config.primaryColor,
               ),
               const SizedBox(height: 32),
-              Text(
-                desc,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 16,
-                  height: 1.4,
+              if (isTriforce)
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final p in const ['Identidade', 'Pilares', 'Grandes sonhos'])
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: config.primaryColor.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          p,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                  ],
+                )
+              else
+                Text(
+                  desc,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 16,
+                    height: 1.4,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 48),
+              SizedBox(height: isTriforce ? 32 : 48),
+              if (isTriforce && isMobile) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => setState(() => _showForm = true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: config.primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, inherit: false),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('Entrar'),
+                        SizedBox(width: 8),
+                        Icon(Icons.arrow_forward_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
               if (config.flavor == Flavor.grillflow)
                 Text(
                   'TOQUE PARA ENTRAR',

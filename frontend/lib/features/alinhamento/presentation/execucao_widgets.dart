@@ -166,7 +166,7 @@ class CargaDiaCard extends StatelessWidget {
               ),
               Text(
                 cap == null ? fmtDuracao(c.totalMin) : '${fmtDuracao(c.totalMin)} / ${fmtDuracao(cap)}',
-                style: alnText(13, weight: FontWeight.w800, color: cor),
+                style: alnText(20, weight: FontWeight.w900, color: cor, spacing: -0.4),
               ),
             ],
           ),
@@ -176,7 +176,7 @@ class CargaDiaCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(99),
               child: LinearProgressIndicator(
                 value: pct,
-                minHeight: 8,
+                minHeight: 6,
                 backgroundColor: kAlnBorder,
                 valueColor: AlwaysStoppedAnimation(cor),
               ),
@@ -192,10 +192,17 @@ class CargaDiaCard extends StatelessWidget {
             style: alnText(12, color: kAlnTextSec),
           ),
           if (c.mensagem != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              c.mensagem!,
-              style: alnText(12.5, weight: FontWeight.w600, color: c.acima ? _vermelho : kAlnTextSec),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: (c.acima ? _vermelho : kAlnTextSec).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                c.mensagem!,
+                style: alnText(12, weight: FontWeight.w600, color: c.acima ? _vermelho : kAlnTextSec),
+              ),
             ),
           ],
         ],

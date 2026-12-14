@@ -1552,7 +1552,10 @@ class BizConnectionDialog extends ConsumerStatefulWidget {
   final List<BizModule> modules;
   final BizConnection? connection;
   final String? presetModuleId;
-  const BizConnectionDialog({super.key, required this.infra, required this.modules, this.connection, this.presetModuleId});
+
+  /// Camada da infra onde o encaixe aparece. Vazio/nulo = camada do próprio módulo.
+  final String? layer;
+  const BizConnectionDialog({super.key, required this.infra, required this.modules, this.connection, this.presetModuleId, this.layer});
 
   @override
   ConsumerState<BizConnectionDialog> createState() => _BizConnectionDialogState();
@@ -1611,6 +1614,7 @@ class _BizConnectionDialogState extends ConsumerState<BizConnectionDialog> {
         'notes': _notes.text.trim(),
         'status': _status,
         'monthly_cost': parseValor(_cost.text) ?? 0,
+        'layer': widget.layer ?? widget.connection?.layer ?? '',
       }, id: widget.connection?.id);
       ref.invalidate(businessProvider);
       if (mounted) Navigator.pop(context, true);

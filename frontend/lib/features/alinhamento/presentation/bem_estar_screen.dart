@@ -7,13 +7,10 @@ import '../data/bem_estar.dart';
 import '../data/identidade.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
-import 'assistente_bot.dart' show abrirAssistente;
-import 'carga_rotina_widget.dart';
 import 'piramide_screen.dart' show corScore;
 
 const _verde = Color(0xFF10B981);
 const _rosa = Color(0xFFF472B6);
-const _azul = Color(0xFF60A5FA);
 const _laranja = Color(0xFFE8913A);
 const _roxo = Color(0xFFA78BFA);
 
@@ -81,7 +78,6 @@ class _BemEstarScreenState extends ConsumerState<BemEstarScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(bemEstarProvider);
     final habitos = ref.watch(habitosProvider).valueOrNull;
-    final horizontes = ref.watch(horizontesProvider).valueOrNull;
     return AlnScaffold(
       backgroundColor: kAlnBackground,
       bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.bemEstar),
@@ -123,22 +119,6 @@ class _BemEstarScreenState extends ConsumerState<BemEstarScreen> {
                     _Triade(b: b),
                     const SizedBox(height: 16),
                     // Seções recolhidas: o resumo mostra o essencial; a frase de cada uma fica no ℹ️.
-                    AlnRecolhivel(
-                      emoji: '🗓',
-                      titulo: 'Rotina Vital',
-                      info:
-                          'Ative os hábitos essenciais, defina a frequência semanal e dias fixos, priorize os blocos de tempo e proteja-os.',
-                      resumo: habitos == null
-                          ? null
-                          : '${habitos.resumo.ativos} ativos · qualidade ${habitos.resumo.qualidadePct ?? '—'}%',
-                      children: [
-                        _pad(
-                          habitos == null
-                              ? const Center(child: CircularProgressIndicator(color: kAlnPrimary))
-                              : _RotinaVital(d: habitos),
-                        ),
-                      ],
-                    ),
                     if (habitos != null)
                       AlnRecolhivel(
                         emoji: '🥰',
@@ -147,55 +127,12 @@ class _BemEstarScreenState extends ConsumerState<BemEstarScreen> {
                         children: [_pad(_HabitosEssenciais(d: habitos))],
                       ),
                     AlnRecolhivel(
-                      emoji: '💤',
-                      titulo: 'Qualidade do Sono',
-                      info: 'Verifique os principais KPIs do sono e promova melhorias no teu descanso geral.',
-                      resumo: 'Média ${_n(b.sono.media7)}h · ${b.sono.regularidade}',
-                      children: [_pad(_Sono(s: b.sono))],
-                    ),
-                    AlnRecolhivel(
                       emoji: '✨',
                       titulo: 'Diário de Gratidão',
                       info: 'Por tudo que já aconteceu diga: "Obrigado".',
                       resumo: '${b.gratidaoGeral.total} dia(s) · ${b.gratidaoGeral.status}',
                       children: [_pad(_Gratidao(b: b))],
                     ),
-                    AlnRecolhivel(
-                      emoji: '🌙',
-                      titulo: 'Diário de Sonhos',
-                      info: 'O que a sua mente processa enquanto você descansa.',
-                      resumo: '${b.sonhos.length} sonho(s) registrados',
-                      children: [_pad(_Sonhos(b: b))],
-                    ),
-                    AlnRecolhivel(
-                      emoji: '🏃',
-                      titulo: 'Fitness Plan',
-                      info: 'Movimento, hidratação e alimentação: energia física para sustentar a jornada.',
-                      resumo: '${b.fitness.km} km · ${b.fitness.diasTreino} dia(s) de treino na semana',
-                      children: [_pad(_Fitness(b: b))],
-                    ),
-                    if (horizontes != null)
-                      AlnRecolhivel(
-                        emoji: '🧭',
-                        titulo: 'Alinhamento dos 8 horizontes',
-                        children: [
-                          _pad(
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final x in horizontes.lista)
-                                  ActionChip(
-                                    visualDensity: VisualDensity.compact,
-                                    avatar: Text(x.status),
-                                    label: Text('H${x.n} ${x.emoji} ${x.titulo}'),
-                                    onPressed: () => context.push(x.rota),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
                   ],
                 ),
               ),
@@ -516,112 +453,6 @@ class _TrianguloPainter extends CustomPainter {
       old.corCM != corCM || old.corME != corME || old.corCE != corCE || old.fraca != fraca || old.topo != topo;
 }
 
-/// Rotina Vital: hábitos por bloco de tempo, ativação, frequência/dias fixos e carga da rotina.
-class _RotinaVital extends ConsumerWidget {
-  final HabitosDados d;
-  const _RotinaVital({required this.d});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final porBloco = <BlocoTempo?, List<Tarefa>>{};
-    for (final h in d.habitos) {
-      porBloco.putIfAbsent(h.bloco, () => []).add(h);
-    }
-    final ordem = [BlocoTempo.manha, BlocoTempo.tarde, BlocoTempo.noite, BlocoTempo.qualquer, null];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (d.habitos.isEmpty) Text('Nenhum hábito ainda.', style: alnText(13, color: kAlnTextSec)),
-        for (final bloco in ordem)
-          if (porBloco[bloco]?.isNotEmpty == true) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 6),
-              child: Text(
-                bloco == null ? '🕐 Sem bloco definido' : '${bloco.emoji} ${bloco.label}',
-                style: alnText(13.5, weight: FontWeight.w800, color: _verde),
-              ),
-            ),
-            for (final h in porBloco[bloco]!)
-              Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                decoration: BoxDecoration(
-                  color: kAlnSurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: h.ativo ? kAlnBorder : kAlnBorder.withValues(alpha: 0.4)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: () async {
-                          await context.push('/alinhamento/habitos/${h.id}');
-                          ref.invalidate(habitosProvider);
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${h.vital ? '⚔️ ' : ''}${h.titulo}',
-                              style: alnText(
-                                13.5,
-                                weight: FontWeight.w700,
-                                color: h.ativo ? Colors.white : kAlnTextSec,
-                              ),
-                            ),
-                            Text(
-                              '${h.agendaLabel}${h.horario != null ? ' · ${h.horario}' : ''}'
-                              '${h.minutos > 0 ? ' · ${duracaoMin(h.minutos)}' : ''}'
-                              '${(h.versaoMini ?? 0) > 0 ? ' · mini ${duracaoMin(h.versaoMini!)}' : ''}',
-                              style: alnText(11.5, color: kAlnTextSec),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Switch(
-                      value: h.ativo,
-                      activeThumbColor: _verde,
-                      onChanged: (v) async {
-                        try {
-                          await ref.read(alinhamentoRepositoryProvider).updateRegistro('tarefa', h.id, {'ativo': v});
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-                          }
-                        }
-                        ref.invalidate(habitosProvider);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Novo hábito'),
-              onPressed: () => abrirAssistente(context, fluxo: 'habito'),
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.calendar_view_week_rounded, size: 18),
-              label: const Text('Semana ideal'),
-              onPressed: () => context.push('/alinhamento/semana-ideal'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text('🛡️ Proteja os blocos: carga da rotina', style: alnText(13.5, weight: FontWeight.w800)),
-        const SizedBox(height: 8),
-        CargaRotinaPainel(carga: d.carga),
-      ],
-    );
-  }
-}
-
 /// Hábitos Essenciais: review semanal de execução.
 class _HabitosEssenciais extends StatelessWidget {
   final HabitosDados d;
@@ -672,76 +503,6 @@ class _HabitosEssenciais extends StatelessWidget {
                   _barra((h.habito!.qualidadePct ?? 0) / 100, corScore(h.habito!.qualidadePct)),
                   const SizedBox(height: 2),
                   Text(h.habito!.statusTempo, style: alnText(11, color: kAlnTextSec)),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Sono extends StatelessWidget {
-  final KpisSono s;
-  const _Sono({required this.s});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _kpi('média 7 dias (meta ${_n(s.metaHoras)}h)', '${_n(s.media7)}h', cor: _azul),
-            _kpi('média 30 dias', '${_n(s.media30)}h'),
-            _kpi('ciclos de 90 min', _n(s.ciclosMedio)),
-            _kpi('noites na meta', s.pctNaMeta == null ? '—' : '${s.pctNaMeta}%', cor: corScore(s.pctNaMeta)),
-            _kpi('dorme em média', s.horaDormirMedia ?? '—'),
-            _kpi('acorda em média', s.horaAcordarMedia ?? '—'),
-            _kpi('regularidade', s.regularidadeMin == null ? '—' : '±${s.regularidadeMin} min'),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Regularidade: ${s.regularidade} · ${s.noitesRegistradas} noite(s) registradas em 30 dias',
-          style: alnText(12.5),
-        ),
-        for (final a in s.alertas)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(a, style: alnText(12.5, color: _laranja)),
-          ),
-        const SizedBox(height: 12),
-        Text('Últimas noites', style: alnText(13.5, weight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        for (final n in s.noites)
-          InkWell(
-            onTap: n.dia == null ? null : () => context.push('/alinhamento/dias/${_api(n.dia!)}'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 84,
-                    child: Text(
-                      '${n.diaSemana.isEmpty ? '' : n.diaSemana.substring(0, 3)} ${_ddmm(n.dia)}',
-                      style: alnText(12.5),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 50,
-                    child: Text('${_n(n.horas)}h', style: alnText(12.5, weight: FontWeight.w800)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${n.status}${n.dormi != null ? ' · ${n.dormi}→${n.acordei ?? '?'}' : ''}'
-                      '${n.observacoes != null ? '\n📝 ${n.observacoes}' : ''}',
-                      style: alnText(12, color: kAlnTextSec),
-                    ),
-                  ),
                 ],
               ),
             ),

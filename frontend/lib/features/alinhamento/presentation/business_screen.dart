@@ -402,34 +402,7 @@ class _Abas extends StatelessWidget {
     spacing: 8,
     runSpacing: 8,
     children: [
-      ChoiceChip(selected: aba == 16, showCheckmark: false, avatar: const Icon(Icons.post_add_rounded, size: 16), label: const Text('Conteúdos'), onSelected: (_) => onChanged(16)),
       ChoiceChip(selected: aba == 15, showCheckmark: false, avatar: const Icon(Icons.share_outlined, size: 16), label: const Text('Redes sociais'), onSelected: (_) => onChanged(15)),
-      ChoiceChip(selected: aba == 9, showCheckmark: false, avatar: const Icon(Icons.dashboard_rounded, size: 16), label: const Text('Dashboard'), onSelected: (_) => onChanged(9)),
-      ChoiceChip(selected: aba == 8, showCheckmark: false, avatar: const Icon(Icons.public, size: 16), label: const Text('Mercados'), onSelected: (_) => onChanged(8)),
-      ChoiceChip(
-        selected: aba == 0,
-        showCheckmark: false,
-        avatar: const Icon(Icons.hub_rounded, size: 16),
-        label: Text('Infraestruturas · $stacks'),
-        onSelected: (_) => onChanged(0),
-      ),
-      ChoiceChip(
-        selected: aba == 5,
-        showCheckmark: false,
-        avatar: const Icon(Icons.diamond_rounded, size: 16),
-        label: Text('Ofertas · $ofertas'),
-        onSelected: (_) => onChanged(5),
-      ),
-      ChoiceChip(
-        selected: aba == 14,
-        showCheckmark: false,
-        avatar: const Icon(Icons.menu_book_rounded, size: 16),
-        label: const Text('Playbooks AI-First'),
-        onSelected: (_) => onChanged(14),
-      ),
-      ChoiceChip(selected: aba == 12, showCheckmark: false, avatar: const Icon(Icons.person_pin_circle_rounded, size: 16), label: const Text('Leads & Diagnósticos'), onSelected: (_) => onChanged(12)),
-      ChoiceChip(selected: aba == 10, showCheckmark: false, avatar: const Icon(Icons.person_search_rounded, size: 16), label: Text('Personas · $personas'), onSelected: (_) => onChanged(10)),
-      ChoiceChip(selected: aba == 11, showCheckmark: false, avatar: const Icon(Icons.palette_outlined, size: 16), label: Text('Marca · $marcas'), onSelected: (_) => onChanged(11)),
       ChoiceChip(
         selected: aba == 7,
         showCheckmark: false,
@@ -443,13 +416,6 @@ class _Abas extends StatelessWidget {
         avatar: const Icon(Icons.account_tree_rounded, size: 16),
         label: Text('Sistemas · $sistemas'),
         onSelected: (_) => onChanged(6),
-      ),
-      ChoiceChip(
-        selected: aba == 1,
-        showCheckmark: false,
-        avatar: const Icon(Icons.extension_rounded, size: 16),
-        label: Text('Banco de módulos · $modulos'),
-        onSelected: (_) => onChanged(1),
       ),
       ChoiceChip(
         selected: aba == 13,
@@ -471,13 +437,6 @@ class _Abas extends StatelessWidget {
         avatar: const Icon(Icons.psychology_rounded, size: 16),
         label: Text('Agentes de IA · $agentes'),
         onSelected: (_) => onChanged(3),
-      ),
-      ChoiceChip(
-        selected: aba == 4,
-        showCheckmark: false,
-        avatar: const Icon(Icons.map_rounded, size: 16),
-        label: Text('Mapas Estratégicos · $estrategias'),
-        onSelected: (_) => onChanged(4),
       ),
     ],
   );

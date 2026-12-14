@@ -32,15 +32,16 @@ BoxDecoration _card({Color? borda}) => BoxDecoration(
   border: Border.all(color: borda ?? kAlnBorder),
 );
 
-class PlanejamentoSemanalScreen extends ConsumerStatefulWidget {
+/// Conteúdo do planejamento semanal (sem Scaffold/scroll próprio): alvo, indicadores, camadas e grade.
+class PlanejamentoSemanalConteudo extends ConsumerStatefulWidget {
   final String semana;
-  const PlanejamentoSemanalScreen({super.key, this.semana = ''});
+  const PlanejamentoSemanalConteudo({super.key, this.semana = ''});
 
   @override
-  ConsumerState<PlanejamentoSemanalScreen> createState() => _PlanejamentoSemanalScreenState();
+  ConsumerState<PlanejamentoSemanalConteudo> createState() => _PlanejamentoSemanalConteudoState();
 }
 
-class _PlanejamentoSemanalScreenState extends ConsumerState<PlanejamentoSemanalScreen> {
+class _PlanejamentoSemanalConteudoState extends ConsumerState<PlanejamentoSemanalConteudo> {
   late String _semana = widget.semana;
 
   Future<void> _acao(String nome, Map<String, dynamic> dados, {String? ok}) async {
@@ -371,397 +372,354 @@ class _PlanejamentoSemanalScreenState extends ConsumerState<PlanejamentoSemanalS
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(planejamentoSemanalProvider(_semana));
-    return Scaffold(
-      backgroundColor: kAlnBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('🎯 Planejamento Semanal', style: alnText(18, weight: FontWeight.w800)),
-        actions: [
-          IconButton(
-            tooltip: 'Ciclos de revisão',
-            icon: const Icon(Icons.track_changes_rounded, color: Colors.white),
-            onPressed: () => context.push('/alinhamento/revisao'),
-          ),
-          IconButton(
-            tooltip: 'Semanas',
-            icon: const Icon(Icons.view_week_rounded, color: Colors.white),
-            onPressed: () => context.push('/alinhamento/semanas'),
-          ),
-        ],
+    return async.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(child: CircularProgressIndicator(color: kAlnPrimary)),
       ),
-      body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
-        error: (e, _) => Center(
+      error: (e, _) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Center(
           child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
         ),
-        data: (p) => RefreshIndicator(
-          color: kAlnPrimary,
-          onRefresh: () async => ref.invalidate(planejamentoSemanalProvider),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 48),
+      ),
+      data: (p) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              AlnCentro(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Semana ${_ddmm(p.inicio)} – ${_ddmm(p.fim)}${p.planejado ? ' · ✅ planejada' : ''}',
-                            style: alnText(14, weight: FontWeight.w700),
-                          ),
-                        ),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: '', label: Text('Esta')),
-                            ButtonSegment(value: 'proxima', label: Text('Próxima')),
-                          ],
-                          selected: {_semana},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (v) => setState(() => _semana = v.first),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Ajuste o foco usando prioridade singular por camadas: agende de dentro para fora.',
-                      style: alnText(12.5, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 14),
-                    _Alvo(p: p),
-                    const SizedBox(height: 16),
-                    _Indicadores(p: p),
-                    const SizedBox(height: 20),
-                    if (p.refinamentos.isNotEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: _card(borda: const Color(0xFFA855F7).withValues(alpha: 0.55)),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('📈 Refinamentos a aplicar nesta semana', style: alnText(14, weight: FontWeight.w800)),
-                            Text(
-                              'Vindos do Ciclo de Resultados (etapa 4 → 1).',
-                              style: alnText(11.5, color: kAlnTextSec),
-                            ),
-                            for (final r in p.refinamentos)
-                              CheckboxListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                value: false,
-                                onChanged: (_) => _acao('decidirRefinamento', {
-                                  'id': r.id,
-                                  'status': 'aplicado',
-                                }, ok: '📈 Refinamento aplicado'),
-                                title: Text(r.texto, style: alnText(13)),
-                              ),
-                          ],
-                        ),
-                      ),
-                    // ── 0 · Urgentes ──
-                    _Camada(
-                      p: p,
-                      chave: 'urgente',
-                      acao: null,
-                      children: [
-                        if (p.urgentes.isEmpty)
-                          Text(
-                            '✨ Nada urgente. Mente tranquila para a tarefa central.',
-                            style: alnText(13, color: kAlnTextSec),
-                          ),
-                        for (final u in p.urgentes)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(u.titulo, style: alnText(13.5, weight: FontWeight.w600)),
-                                      Text(
-                                        [
-                                          if (u.prazo != null)
-                                            (u.prazo!.compareTo(p.hoje) < 0
-                                                ? 'atrasada desde ${_ddmm(u.prazo!)}'
-                                                : 'vence ${_ddmm(u.prazo!)}'),
-                                          ?u.contexto,
-                                        ].join(' · '),
-                                        style: alnText(11.5, color: kAlnTextSec),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuButton<String>(
-                                  color: kAlnSurface,
-                                  icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
-                                  onSelected: (a) => a == 'feito'
-                                      ? _concluirTarefa(u.id)
-                                      : _acao('resolverUrgente', {'id': u.id, 'acao': a}),
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(
-                                      value: 'feito',
-                                      child: Text('✅ Resolvi agora', style: alnText(13.5)),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'hoje',
-                                      child: Text('📅 Resolver hoje', style: alnText(13.5)),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'renegociar',
-                                      child: Text('↪️ Renegociar (+7 dias)', style: alnText(13.5)),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'eliminar',
-                                      child: Text('🗑 Eliminar', style: alnText(13.5)),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    // ── 1 · Não negociáveis ──
-                    _Camada(
-                      p: p,
-                      chave: 'nao_negociavel',
-                      acao: p.habitos.isEmpty
-                          ? null
-                          : PopupMenuButton<String>(
-                              color: kAlnSurface,
-                              tooltip: 'Marcar hábito',
-                              icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
-                              onSelected: (id) => _naoNegociavel(
-                                p,
-                                habitoId: id,
-                                tituloHabito: p.habitos.firstWhere((h) => h.id == id).titulo,
-                              ),
-                              itemBuilder: (_) => [
-                                for (final h in p.habitos)
-                                  PopupMenuItem(
-                                    value: h.id,
-                                    child: Text(h.titulo, style: alnText(13.5)),
-                                  ),
-                              ],
-                            ),
-                      children: [
-                        if (p.naoNegociaveis.isEmpty)
-                          Text(
-                            'Marque seus hábitos valiosos como não negociáveis (botão +).',
-                            style: alnText(13, color: kAlnTextSec),
-                          ),
-                        for (final h in p.naoNegociaveis)
-                          InkWell(
-                            onTap: () => _naoNegociavel(p, h: h),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(h.titulo, style: alnText(13.5, weight: FontWeight.w600)),
-                                        Text(
-                                          '${h.horario ?? '⚠️ sem horário'} · ${(h.diasFixos ?? '0,1,2,3,4').split(',').where((x) => x.isNotEmpty).map((d) => _semanaCurta[int.parse(d)]).join(' ')}',
-                                          style: alnText(11.5, color: h.horario == null ? kAlnGold : kAlnTextSec),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    '${h.feitosAteHoje}/${h.ateHoje}',
-                                    style: alnText(13, weight: FontWeight.w800, color: _cor('nao_negociavel')),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    // ── 2 · Tarefa Central ──
-                    _Camada(
-                      p: p,
-                      chave: 'central',
-                      acao: IconButton(
-                        tooltip: 'Definir',
-                        icon: const Icon(Icons.edit_rounded, color: Colors.white),
-                        onPressed: () => _definirCentral(p),
-                      ),
-                      children: [
-                        InkWell(
-                          onTap: () => context.push('/alinhamento/trimestre'),
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Text(
-                              p.projetosFocoTrimestre.isEmpty
-                                  ? '📅 Nenhum projeto com foco nesta semana no Planejamento Trimestral (toque para planejar).'
-                                  : '📅 Foco do trimestre${p.semanaTrimestre != null ? ' (S${p.semanaTrimestre}/12)' : ''}: '
-                                        '${p.projetosFocoTrimestre.map((x) => '${x.icone ?? '✅'} ${x.titulo}').join(' · ')}',
-                              style: alnText(12, color: kAlnTextSec),
-                            ),
-                          ),
-                        ),
-                        if (p.central == null)
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: _cor('central')),
-                            onPressed: () => _definirCentral(p),
-                            icon: const Icon(Icons.emoji_events_rounded),
-                            label: const Text('Escolher a Tarefa Central'),
-                          )
-                        else ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${p.central!.feita ? '✅ ' : ''}${p.central!.titulo}',
-                                  style: alnText(15, weight: FontWeight.w800),
-                                ),
-                              ),
-                              if (!p.central!.feita)
-                                TextButton(
-                                  onPressed: () => _concluirTarefa(p.central!.id),
-                                  child: const Text('Entregue'),
-                                ),
-                            ],
-                          ),
-                          if (p.resultadoCentral != null)
-                            Text('Resultado: ${p.resultadoCentral}', style: alnText(12.5, color: kAlnTextSec)),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final b in p.blocosCentral)
-                                InputChip(
-                                  selected: b.feito,
-                                  showCheckmark: true,
-                                  label: Text(
-                                    '${_semanaCurta[p.dias.indexOf(b.dia).clamp(0, 6)]} ${b.horario ?? ''} · ${b.minutos}min',
-                                  ),
-                                  onSelected: (s) => _acao('marcarBlocoSemana', {'id': b.id, 'feito': s}),
-                                  onDeleted: () => _acao('removerBloco', {'id': b.id}),
-                                ),
-                              ActionChip(
-                                avatar: const Icon(Icons.add_rounded, size: 16),
-                                label: const Text('Bloco'),
-                                onPressed: () => _novoBloco(p, 'central'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                    // ── 3 · Vitais ──
-                    _Camada(
-                      p: p,
-                      chave: 'vital',
-                      acao: IconButton(
-                        tooltip: 'Escolher',
-                        icon: const Icon(Icons.checklist_rounded, color: Colors.white),
-                        onPressed: () => _definirVitais(p),
-                      ),
-                      children: [
-                        if (p.vitais.isEmpty)
-                          Text('Escolha até 5 vitais e dê um dia a cada uma.', style: alnText(13, color: kAlnTextSec)),
-                        for (final v in p.vitais)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  v.feita ? Icons.check_circle_rounded : Icons.circle_outlined,
-                                  size: 18,
-                                  color: v.feita ? _verde : kAlnTextSec,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text(v.titulo, style: alnText(13.5))),
-                                Text(
-                                  v.dataPrevista != null && p.dias.contains(v.dataPrevista)
-                                      ? _semanaCurta[p.dias.indexOf(v.dataPrevista!)]
-                                      : '⚠️ sem dia',
-                                  style: alnText(12, color: kAlnTextSec),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                    // ── 4 · Secundárias / blocos livres ──
-                    _Camada(
-                      p: p,
-                      chave: 'secundaria',
-                      acao: IconButton(
-                        tooltip: 'Nova secundária',
-                        icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
-                        onPressed: _novaSecundaria,
-                      ),
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final b in p.blocosLivres)
-                              InputChip(
-                                label: Text(
-                                  '${_semanaCurta[p.dias.indexOf(b.dia).clamp(0, 6)]} ${b.horario ?? ''} · ${b.minutos}min',
-                                ),
-                                onDeleted: () => _acao('removerBloco', {'id': b.id}),
-                              ),
-                            ActionChip(
-                              avatar: const Icon(Icons.add_rounded, size: 16),
-                              label: const Text('Bloco livre'),
-                              onPressed: () => _novoBloco(p, 'livre'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        for (final s in p.secundarias)
-                          Row(
-                            children: [
-                              Icon(
-                                s.feita ? Icons.check_circle_rounded : Icons.hourglass_empty_rounded,
-                                size: 16,
-                                color: kAlnTextSec,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(s.titulo, style: alnText(13))),
-                              if (!s.feita)
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.check_rounded, size: 18, color: kAlnTextSec),
-                                  onPressed: () => _concluirTarefa(s.id),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text('🗓 Grade da semana', style: alnText(16, weight: FontWeight.w800)),
-                    const SizedBox(height: 10),
-                    _Grade(p: p, onMarcarBloco: (id, feito) => _acao('marcarBlocoSemana', {'id': id, 'feito': feito})),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kAlnPrimary,
-                        minimumSize: const Size.fromHeight(50),
-                      ),
-                      onPressed: () =>
-                          _acao('concluirPlanejamento', {}, ok: '🎯 Semana planejada. Foco na Tarefa Central!'),
-                      icon: const Icon(Icons.flag_rounded),
-                      label: Text(p.planejado ? 'Atualizar planejamento' : 'Concluir planejamento da semana'),
-                    ),
-                  ],
+              Expanded(
+                child: Text(
+                  'Semana ${_ddmm(p.inicio)} – ${_ddmm(p.fim)}${p.planejado ? ' · ✅ planejada' : ''}',
+                  style: alnText(14, weight: FontWeight.w700),
                 ),
+              ),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: '', label: Text('Esta')),
+                  ButtonSegment(value: 'proxima', label: Text('Próxima')),
+                ],
+                selected: {_semana},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => setState(() => _semana = v.first),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            'Ajuste o foco usando prioridade singular por camadas: agende de dentro para fora.',
+            style: alnText(12.5, color: kAlnTextSec),
+          ),
+          const SizedBox(height: 14),
+          _Alvo(p: p),
+          const SizedBox(height: 16),
+          _Indicadores(p: p),
+          const SizedBox(height: 20),
+          if (p.refinamentos.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: _card(borda: const Color(0xFFA855F7).withValues(alpha: 0.55)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('📈 Refinamentos a aplicar nesta semana', style: alnText(14, weight: FontWeight.w800)),
+                  Text('Vindos do Ciclo de Resultados (etapa 4 → 1).', style: alnText(11.5, color: kAlnTextSec)),
+                  for (final r in p.refinamentos)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: false,
+                      onChanged: (_) => _acao('decidirRefinamento', {
+                        'id': r.id,
+                        'status': 'aplicado',
+                      }, ok: '📈 Refinamento aplicado'),
+                      title: Text(r.texto, style: alnText(13)),
+                    ),
+                ],
+              ),
+            ),
+          // ── 0 · Urgentes ──
+          _Camada(
+            p: p,
+            chave: 'urgente',
+            acao: null,
+            children: [
+              if (p.urgentes.isEmpty)
+                Text('✨ Nada urgente. Mente tranquila para a tarefa central.', style: alnText(13, color: kAlnTextSec)),
+              for (final u in p.urgentes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(u.titulo, style: alnText(13.5, weight: FontWeight.w600)),
+                            Text(
+                              [
+                                if (u.prazo != null)
+                                  (u.prazo!.compareTo(p.hoje) < 0
+                                      ? 'atrasada desde ${_ddmm(u.prazo!)}'
+                                      : 'vence ${_ddmm(u.prazo!)}'),
+                                ?u.contexto,
+                              ].join(' · '),
+                              style: alnText(11.5, color: kAlnTextSec),
+                            ),
+                          ],
+                        ),
+                      ),
+                      PopupMenuButton<String>(
+                        color: kAlnSurface,
+                        icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
+                        onSelected: (a) =>
+                            a == 'feito' ? _concluirTarefa(u.id) : _acao('resolverUrgente', {'id': u.id, 'acao': a}),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'feito',
+                            child: Text('✅ Resolvi agora', style: alnText(13.5)),
+                          ),
+                          PopupMenuItem(
+                            value: 'hoje',
+                            child: Text('📅 Resolver hoje', style: alnText(13.5)),
+                          ),
+                          PopupMenuItem(
+                            value: 'renegociar',
+                            child: Text('↪️ Renegociar (+7 dias)', style: alnText(13.5)),
+                          ),
+                          PopupMenuItem(
+                            value: 'eliminar',
+                            child: Text('🗑 Eliminar', style: alnText(13.5)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          // ── 1 · Não negociáveis ──
+          _Camada(
+            p: p,
+            chave: 'nao_negociavel',
+            acao: p.habitos.isEmpty
+                ? null
+                : PopupMenuButton<String>(
+                    color: kAlnSurface,
+                    tooltip: 'Marcar hábito',
+                    icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
+                    onSelected: (id) =>
+                        _naoNegociavel(p, habitoId: id, tituloHabito: p.habitos.firstWhere((h) => h.id == id).titulo),
+                    itemBuilder: (_) => [
+                      for (final h in p.habitos)
+                        PopupMenuItem(
+                          value: h.id,
+                          child: Text(h.titulo, style: alnText(13.5)),
+                        ),
+                    ],
+                  ),
+            children: [
+              if (p.naoNegociaveis.isEmpty)
+                Text(
+                  'Marque seus hábitos valiosos como não negociáveis (botão +).',
+                  style: alnText(13, color: kAlnTextSec),
+                ),
+              for (final h in p.naoNegociaveis)
+                InkWell(
+                  onTap: () => _naoNegociavel(p, h: h),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(h.titulo, style: alnText(13.5, weight: FontWeight.w600)),
+                              Text(
+                                '${h.horario ?? '⚠️ sem horário'} · ${(h.diasFixos ?? '0,1,2,3,4').split(',').where((x) => x.isNotEmpty).map((d) => _semanaCurta[int.parse(d)]).join(' ')}',
+                                style: alnText(11.5, color: h.horario == null ? kAlnGold : kAlnTextSec),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${h.feitosAteHoje}/${h.ateHoje}',
+                          style: alnText(13, weight: FontWeight.w800, color: _cor('nao_negociavel')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          // ── 2 · Tarefa Central ──
+          _Camada(
+            p: p,
+            chave: 'central',
+            acao: IconButton(
+              tooltip: 'Definir',
+              icon: const Icon(Icons.edit_rounded, color: Colors.white),
+              onPressed: () => _definirCentral(p),
+            ),
+            children: [
+              InkWell(
+                onTap: () => context.push('/alinhamento/trimestre'),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    p.projetosFocoTrimestre.isEmpty
+                        ? '📅 Nenhum projeto com foco nesta semana no Planejamento Trimestral (toque para planejar).'
+                        : '📅 Foco do trimestre${p.semanaTrimestre != null ? ' (S${p.semanaTrimestre}/12)' : ''}: '
+                              '${p.projetosFocoTrimestre.map((x) => '${x.icone ?? '✅'} ${x.titulo}').join(' · ')}',
+                    style: alnText(12, color: kAlnTextSec),
+                  ),
+                ),
+              ),
+              if (p.central == null)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: _cor('central')),
+                  onPressed: () => _definirCentral(p),
+                  icon: const Icon(Icons.emoji_events_rounded),
+                  label: const Text('Escolher a Tarefa Central'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${p.central!.feita ? '✅ ' : ''}${p.central!.titulo}',
+                        style: alnText(15, weight: FontWeight.w800),
+                      ),
+                    ),
+                    if (!p.central!.feita)
+                      TextButton(onPressed: () => _concluirTarefa(p.central!.id), child: const Text('Entregue')),
+                  ],
+                ),
+                if (p.resultadoCentral != null)
+                  Text('Resultado: ${p.resultadoCentral}', style: alnText(12.5, color: kAlnTextSec)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final b in p.blocosCentral)
+                      InputChip(
+                        selected: b.feito,
+                        showCheckmark: true,
+                        label: Text(
+                          '${_semanaCurta[p.dias.indexOf(b.dia).clamp(0, 6)]} ${b.horario ?? ''} · ${b.minutos}min',
+                        ),
+                        onSelected: (s) => _acao('marcarBlocoSemana', {'id': b.id, 'feito': s}),
+                        onDeleted: () => _acao('removerBloco', {'id': b.id}),
+                      ),
+                    ActionChip(
+                      avatar: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Bloco'),
+                      onPressed: () => _novoBloco(p, 'central'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          // ── 3 · Vitais ──
+          _Camada(
+            p: p,
+            chave: 'vital',
+            acao: IconButton(
+              tooltip: 'Escolher',
+              icon: const Icon(Icons.checklist_rounded, color: Colors.white),
+              onPressed: () => _definirVitais(p),
+            ),
+            children: [
+              if (p.vitais.isEmpty)
+                Text('Escolha até 5 vitais e dê um dia a cada uma.', style: alnText(13, color: kAlnTextSec)),
+              for (final v in p.vitais)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Icon(
+                        v.feita ? Icons.check_circle_rounded : Icons.circle_outlined,
+                        size: 18,
+                        color: v.feita ? _verde : kAlnTextSec,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(v.titulo, style: alnText(13.5))),
+                      Text(
+                        v.dataPrevista != null && p.dias.contains(v.dataPrevista)
+                            ? _semanaCurta[p.dias.indexOf(v.dataPrevista!)]
+                            : '⚠️ sem dia',
+                        style: alnText(12, color: kAlnTextSec),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          // ── 4 · Secundárias / blocos livres ──
+          _Camada(
+            p: p,
+            chave: 'secundaria',
+            acao: IconButton(
+              tooltip: 'Nova secundária',
+              icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
+              onPressed: _novaSecundaria,
+            ),
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final b in p.blocosLivres)
+                    InputChip(
+                      label: Text(
+                        '${_semanaCurta[p.dias.indexOf(b.dia).clamp(0, 6)]} ${b.horario ?? ''} · ${b.minutos}min',
+                      ),
+                      onDeleted: () => _acao('removerBloco', {'id': b.id}),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Bloco livre'),
+                    onPressed: () => _novoBloco(p, 'livre'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              for (final s in p.secundarias)
+                Row(
+                  children: [
+                    Icon(
+                      s.feita ? Icons.check_circle_rounded : Icons.hourglass_empty_rounded,
+                      size: 16,
+                      color: kAlnTextSec,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(s.titulo, style: alnText(13))),
+                    if (!s.feita)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.check_rounded, size: 18, color: kAlnTextSec),
+                        onPressed: () => _concluirTarefa(s.id),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('🗓 Grade da semana', style: alnText(16, weight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          _Grade(p: p, onMarcarBloco: (id, feito) => _acao('marcarBlocoSemana', {'id': id, 'feito': feito})),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: kAlnPrimary, minimumSize: const Size.fromHeight(50)),
+            onPressed: () => _acao('concluirPlanejamento', {}, ok: '🎯 Semana planejada. Foco na Tarefa Central!'),
+            icon: const Icon(Icons.flag_rounded),
+            label: Text(p.planejado ? 'Atualizar planejamento' : 'Concluir planejamento da semana'),
+          ),
+        ],
       ),
     );
   }

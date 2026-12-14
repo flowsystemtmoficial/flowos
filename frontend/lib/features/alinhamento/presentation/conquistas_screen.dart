@@ -27,8 +27,9 @@ class _ConquistasScreenState extends ConsumerState<ConquistasScreen> {
   @override
   Widget build(BuildContext context) {
     final dados = ref.watch(conquistasProvider);
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

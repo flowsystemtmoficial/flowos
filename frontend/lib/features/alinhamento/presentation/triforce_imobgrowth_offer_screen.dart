@@ -80,12 +80,11 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
     try {
       if (import.mechanism.isNotEmpty) {
         final mech = import.mergeMechanism(infra.uniqueMechanismData, replace: replace);
-        final chosen = '${mech['chosen_name'] ?? ''}'.trim();
-        final suffix = '${mech['chosen_suffix'] ?? 'OS'}'.trim();
-        final formatted = chosen.isEmpty ? '' : (chosen.toUpperCase().endsWith(suffix) ? '$chosen™' : '$chosen $suffix™');
-        if ('${mech['one_liner_mechanism'] ?? ''}'.trim().isEmpty && formatted.isNotEmpty) {
-          mech['one_liner_mechanism'] = formatted;
-        }
+        // O mecanismo é o próprio ImobGrowth: o nome não vem da IA.
+        final formatted = infra.name;
+        mech['chosen_name'] = infra.name;
+        mech['chosen_suffix'] = '';
+        mech['one_liner_mechanism'] = infra.name;
         await repo.salvar(
           'infrastructure',
           bizInfraPayload(
@@ -210,7 +209,7 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
                     onEditOffer: editOffer,
                   ),
                   _MechanismChapter(infra: infra, m: m, onEdit: editMech),
-                  _PromiseChapter(offer: offer, onEdit: editOffer),
+                  _PromiseChapter(infra: infra, offer: offer, onEdit: editOffer),
                   _ValueChapter(offer: offer, onEdit: editOffer),
                   _MoneyChapter(offer: offer, onEdit: editOffer),
                   _PlansChapter(offer: offer, onEdit: editOffer),
@@ -248,11 +247,8 @@ String _brl(Object? v) {
   return 'R\$ $intPart${parts.length > 1 ? ',${parts[1]}' : ''}';
 }
 
-String _mechName(BizInfra infra, BizUniqueMechanism m) {
-  if (m.oneLinerMechanism.isNotEmpty) return m.oneLinerMechanism;
-  if (m.chosenName.trim().isEmpty) return infra.name;
-  return [m.chosenName, m.chosenSuffix].where((s) => s.trim().isNotEmpty).join(' ').trim();
-}
+/// O mecanismo é o próprio ImobGrowth: o nome exibido é sempre o da infraestrutura.
+String _mechName(BizInfra infra, BizUniqueMechanism m) => infra.name;
 
 // ───────────────────────────── Hero ─────────────────────────────
 
@@ -490,9 +486,10 @@ class _MechanismChapter extends StatelessWidget {
 // ───────────────────────────── 2 · Promessa ─────────────────────────────
 
 class _PromiseChapter extends StatelessWidget {
+  final BizInfra infra;
   final BizOffer? offer;
   final VoidCallback onEdit;
-  const _PromiseChapter({required this.offer, required this.onEdit});
+  const _PromiseChapter({required this.infra, required this.offer, required this.onEdit});
 
   @override
   Widget build(BuildContext context) {
@@ -503,7 +500,7 @@ class _PromiseChapter extends StatelessWidget {
         : [
             ('Para quem', o.offerTarget, _kInput, Icons.person_rounded),
             ('Problema', o.offerProblem, _kOld, Icons.warning_amber_rounded),
-            ('Mecanismo', o.offerMechanism, _kMechColor, Icons.auto_awesome_rounded),
+            ('Mecanismo', infra.name, _kMechColor, Icons.auto_awesome_rounded),
             ('Resultado', o.offerResult, _kOfferColor, Icons.flag_rounded),
             ('Sem depender de', o.offerOldMethod, _kGold, Icons.history_rounded),
           ].where((s) => s.$2.trim().isNotEmpty).toList();

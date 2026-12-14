@@ -64,11 +64,11 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
   late String _modo = widget.visaoInicial ?? 'lista';
   late String? _projeto = widget.projetoId;
 
-  bool _filtra(TarefaVital t, DateTime hoje) {
+  bool _filtra(TarefaVital t, DateTime hoje, [_Visao? visao]) {
     if (_tipo != null && t.tipo != _tipo) return false;
     if (_projeto != null && t.projectId != _projeto) return false;
     final prazo = t.prazo ?? t.dataInicio;
-    switch (_visao) {
+    switch (visao ?? _visao) {
       case _Visao.hoje:
         return t.aberta && (t.top3 || (prazo != null && !prazo.isAfter(hoje)));
       case _Visao.atrasadas:
@@ -109,13 +109,21 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: kAlnPrimary,
-        foregroundColor: Colors.white,
-        onPressed: () => abrirAssistente(context, fluxo: 'tarefa'),
-        icon: const Icon(Icons.add_task_rounded),
-        label: Text('Nova tarefa vital', style: alnText(14, weight: FontWeight.w700)),
-      ),
+      floatingActionButton: MediaQuery.sizeOf(context).width >= 720
+          ? FloatingActionButton.extended(
+              backgroundColor: kAlnPrimary,
+              foregroundColor: Colors.white,
+              onPressed: () => abrirAssistente(context, fluxo: 'tarefa'),
+              icon: const Icon(Icons.add_task_rounded),
+              label: Text('Nova tarefa vital', style: alnText(14, weight: FontWeight.w700)),
+            )
+          : FloatingActionButton(
+              backgroundColor: kAlnPrimary,
+              foregroundColor: Colors.white,
+              tooltip: 'Nova tarefa vital',
+              onPressed: () => abrirAssistente(context, fluxo: 'tarefa'),
+              child: const Icon(Icons.add_task_rounded),
+            ),
       body: dados.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
         error: (e, _) => Center(
@@ -155,48 +163,56 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          _kpi('Abertas', '${r.abertas}', kAlnPrimary),
-                          _kpi('Atrasadas', '${r.atrasadas}', r.atrasadas > 0 ? _vermelho : kAlnTextSec),
-                          _kpi('Para hoje', '${r.paraHoje}', kCorVital3),
-                          _kpi('Feitas (7 dias)', '${r.feitasSemana}', _verde),
-                          _kpi('Tempo (7 dias)', fmtHoraMin(r.minutosSemana), kAlnTextSec),
-                          _kpi('XP tarefas vitais', '${r.xpTarefasVitais}', kAlnGold),
+                      _BarraResumo(
+                        itens: [
+                          ('Abertas','${r.abertas}', kAlnPrimary),
+                          ('Atrasadas', '${r.atrasadas}', r.atrasadas > 0 ? _vermelho : kAlnTextSec),
+                          ('Para hoje', '${r.paraHoje}', kCorVital3),
+                          ('Feitas · 7d', '${r.feitasSemana}', kAlnTextSec),
+                          ('Tempo · 7d', fmtHoraMin(r.minutosSemana), kAlnTextSec),
+                          ('XP vitais', '${r.xpTarefasVitais}', kAlnGold),
                         ],
                       ),
-                      const SizedBox(height: 20),
-                      _Vital3(tarefas: vital3),
-                      if (ref.watch(painelExecucaoProvider).value case final painel?) ...[
-                        const SizedBox(height: 12),
-                        CargaDiaCard(carga: painel.carga),
-                      ],
+                      const SizedBox(height: 16),
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final carga = ref.watch(painelExecucaoProvider).value;
+                          final vital = _Vital3(tarefas: vital3);
+                          if (carga == null) return vital;
+                          final cargaW = CargaDiaCard(carga: carga.carga);
+                          if (c.maxWidth < 720) {
+                            return Column(children: [vital, const SizedBox(height: 12), cargaW]);
+                          }
+                          return IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: vital),
+                                const SizedBox(width: 12),
+                                Expanded(child: cargaW),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(height: 20),
                       Row(
                         children: [
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(
-                                value: 'lista',
-                                label: Text('Lista'),
-                                icon: Icon(Icons.view_list_rounded, size: 16),
-                              ),
-                              ButtonSegment(
-                                value: 'kanban',
-                                label: Text('Quadro'),
-                                icon: Icon(Icons.view_kanban_rounded, size: 16),
-                              ),
-                              ButtonSegment(
-                                value: 'matriz',
-                                label: Text('Matriz'),
-                                icon: Icon(Icons.grid_view_rounded, size: 16),
-                              ),
-                            ],
-                            selected: {_modo},
-                            showSelectedIcon: false,
-                            onSelectionChanged: (v) => setState(() => _modo = v.first),
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: kAlnSurface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: kAlnBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _modoBtn('lista', 'Lista', Icons.view_list_rounded),
+                                _modoBtn('kanban', 'Quadro', Icons.view_kanban_rounded),
+                                _modoBtn('matriz', 'Matriz', Icons.grid_view_rounded),
+                              ],
+                            ),
                           ),
                           const SizedBox(width: 8),
                           if (_projeto != null)
@@ -222,7 +238,13 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
                               for (final v in _Visao.values)
                                 Padding(
                                   padding: const EdgeInsets.only(right: 6),
-                                  child: _chip(v.label, _visao == v, () => setState(() => _visao = v)),
+                                  child: _pill(
+                                    v.label,
+                                    _visao == v,
+                                    () => setState(() => _visao = v),
+                                    contagem: v == _Visao.todas ? null : d.tarefas.where((t) => _filtra(t, hoje, v)).length,
+                                    alerta: v == _Visao.atrasadas,
+                                  ),
                                 ),
                             ],
                           ),
@@ -288,24 +310,61 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
                       else ...[
                         if (lista.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
+                            padding: const EdgeInsets.symmetric(vertical: 40),
                             child: Center(
-                              child: Text(
-                                d.tarefas.isEmpty
-                                    ? 'Tarefas vitais são as batalhas que movem seus projetos, metas e sonhos.'
-                                    : 'Nada por aqui com esse filtro.',
-                                textAlign: TextAlign.center,
-                                style: alnText(14, color: kAlnTextSec),
+                              child: Column(
+                                children: [
+                                  Text(d.tarefas.isEmpty ? '⚔️' : '🔎', style: const TextStyle(fontSize: 40)),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    d.tarefas.isEmpty
+                                        ? 'Tarefas vitais são as batalhas que movem seus projetos, metas e sonhos.'
+                                        : 'Nada por aqui com esse filtro.',
+                                    textAlign: TextAlign.center,
+                                    style: alnText(14, color: kAlnTextSec),
+                                  ),
+                                  if (d.tarefas.isEmpty) ...[
+                                    const SizedBox(height: 14),
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+                                      onPressed: () => abrirAssistente(context, fluxo: 'tarefa'),
+                                      icon: const Icon(Icons.add_task_rounded, size: 18),
+                                      label: const Text('Criar primeira tarefa'),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ),
                         for (final s in StatusTarefa.values)
                           if (grupos[s] != null) ...[
                             Padding(
-                              padding: const EdgeInsets.only(top: 14, bottom: 8),
-                              child: Text(
-                                '${s.emoji} ${s.label.toUpperCase()} · ${grupos[s]!.length}',
-                                style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.1),
+                              padding: const EdgeInsets.only(top: 18, bottom: 10),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(color: _corStatus(s), shape: BoxShape.circle),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    s.label.toUpperCase(),
+                                    style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.1),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: kAlnSurfaceAlt,
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      '${grupos[s]!.length}',
+                                      style: alnText(11, weight: FontWeight.w700, color: kAlnTextSec),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             for (final t in grupos[s]!)
@@ -338,25 +397,105 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
     showCheckmark: false,
   );
 
-  Widget _kpi(String label, String valor, Color cor) => Container(
-    width: 132,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: kAlnSurface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: kAlnBorder),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          valor,
-          style: alnText(19, weight: FontWeight.w900, color: cor),
+  Widget _modoBtn(String valor, String label, IconData icone) {
+    final sel = _modo == valor;
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: () => setState(() => _modo = valor),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: sel ? kAlnPrimary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
         ),
-        Text(label, style: alnText(11, color: kAlnTextSec)),
-      ],
-    ),
-  );
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icone, size: 15, color: sel ? Colors.white : kAlnTextSec),
+            const SizedBox(width: 6),
+            Text(label, style: alnText(12.5, weight: FontWeight.w700, color: sel ? Colors.white : kAlnTextSec)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String label, bool sel, VoidCallback onTap, {int? contagem, bool alerta = false}) {
+    final cor = sel ? Colors.white : kAlnTextSec;
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: sel ? kAlnPrimary.withValues(alpha: 0.22) : Colors.transparent,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: sel ? kAlnPrimary : Colors.transparent),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: alnText(12.5, weight: FontWeight.w700, color: cor)),
+            if (contagem != null && contagem > 0) ...[
+              const SizedBox(width: 6),
+              Text(
+                '$contagem',
+                style: alnText(
+                  11.5,
+                  weight: FontWeight.w800,
+                  color: alerta && !sel ? _vermelho : (sel ? kAlnPrimary : kAlnTextSec.withValues(alpha: 0.7)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Color _corStatus(StatusTarefa s) => switch (s) {
+  StatusTarefa.aFazer => kAlnTextSec,
+  StatusTarefa.emAndamento => const Color(0xFF60A5FA),
+  StatusTarefa.aguardando => kCorVital3,
+  StatusTarefa.feito => _verde,
+  StatusTarefa.cancelado => _vermelho,
+};
+
+/// Faixa única de indicadores (substitui os 6 cartões).
+class _BarraResumo extends StatelessWidget {
+  final List<(String, String, Color)> itens;
+  const _BarraResumo({required this.itens});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kAlnBorder),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceEvenly,
+        runSpacing: 12,
+        children: [
+          for (final (label, valor, cor) in itens)
+            SizedBox(
+              width: 112,
+              child: Column(
+                children: [
+                  Text(valor, style: alnText(22, weight: FontWeight.w900, color: cor, spacing: -0.5)),
+                  const SizedBox(height: 2),
+                  Text(label, style: alnText(11, color: kAlnTextSec)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// As 3 tarefas que decidem o momento.
@@ -370,7 +509,11 @@ class _Vital3 extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: kCorVital3.withValues(alpha: 0.07),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [kCorVital3.withValues(alpha: 0.12), kCorVital3.withValues(alpha: 0.03)],
+        ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: kCorVital3.withValues(alpha: 0.35)),
       ),
@@ -381,14 +524,19 @@ class _Vital3 extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '⭐ VITAL 3',
+                  'VITAL 3',
                   style: alnText(12, weight: FontWeight.w900, color: kCorVital3, spacing: 1.2),
                 ),
               ),
-              Text(
-                '${tarefas.length}/3',
-                style: alnText(12, weight: FontWeight.w800, color: kCorVital3),
-              ),
+              for (var i = 0; i < 3; i++)
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Icon(
+                    i < tarefas.length ? Icons.star_rounded : Icons.star_outline_rounded,
+                    size: 20,
+                    color: i < tarefas.length ? kCorVital3 : kCorVital3.withValues(alpha: 0.4),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 4),
@@ -417,100 +565,108 @@ class TarefaVitalCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final corPrazo = t.atrasada
-        ? _vermelho
-        : (t.diasRestantes != null && t.diasRestantes! <= 1 && t.aberta ? kCorVital3 : kAlnTextSec);
-    final detalhes = [
-      if (t.evento) '📅 Evento',
-      if (t.tipo != null) '${t.tipo!.emoji} ${t.tipo!.label}',
-      if (t.projetoTitulo != null) '${t.projetoIcone ?? '📁'} ${t.projetoTitulo}',
-      if (t.batalhaTitulo != null) '⚔️ ${t.batalhaTitulo}',
-      if (t.canalNome != null) '📺 ${t.canalNome}',
-      if (t.clienteNome != null) '👥 ${t.clienteNome}',
-      if (t.statusConteudo != null) '${t.statusConteudo!.emoji} ${t.statusConteudo!.label}',
-      if (t.minutos > 0 || (t.tempoEsperado ?? 0) > 0)
-        '⏱️ ${fmtDuracao(t.minutos)}${(t.tempoEsperado ?? 0) > 0 ? ' / ${fmtDuracao(t.tempoEsperado!)}' : ''}',
-      if (t.recorrencia != Recorrencia.nenhuma) '🔁 ${t.recorrencia.label}',
-      if (t.responsavel != null) '👤 ${t.responsavel}',
-    ].join(' · ');
+    final venceHoje = t.diasRestantes != null && t.diasRestantes! <= 1 && t.aberta;
+    final corPrazo = t.atrasada ? _vermelho : (venceHoje ? kCorVital3 : kAlnTextSec);
+    final corBarra = t.feita ? _verde : (t.atrasada ? _vermelho : (venceHoje ? kCorVital3 : kAlnPrimary));
+    final temTempo = t.minutos > 0 || (t.tempoEsperado ?? 0) > 0;
+    final chips = <Widget>[
+      _MiniChip(t.statusDeadline, cor: corPrazo, forte: t.atrasada || venceHoje),
+      if (t.prazo != null && t.aberta) _MiniChip(dataLonga(t.prazo!)),
+      if (t.prioridade != null) _MiniChip('${t.prioridade!.emoji} ${t.prioridade!.label}'),
+      if (t.xpTarefa > 0 && t.aberta) _MiniChip('+${t.xpTarefa} XP', cor: kAlnGold),
+      if (temTempo)
+        _MiniChip(
+          '⏱️ ${fmtDuracao(t.minutos)}${(t.tempoEsperado ?? 0) > 0 ? ' / ${fmtDuracao(t.tempoEsperado!)}' : ''}',
+        ),
+      if (t.evento) const _MiniChip('📅 Evento'),
+      if (t.tipo != null) _MiniChip('${t.tipo!.emoji} ${t.tipo!.label}'),
+      if (t.projetoTitulo != null) _MiniChip('${t.projetoIcone ?? '📁'} ${t.projetoTitulo}'),
+      if (t.batalhaTitulo != null) _MiniChip('⚔️ ${t.batalhaTitulo}'),
+      if (t.canalNome != null) _MiniChip('📺 ${t.canalNome}'),
+      if (t.clienteNome != null) _MiniChip('👥 ${t.clienteNome}'),
+      if (t.statusConteudo != null) _MiniChip('${t.statusConteudo!.emoji} ${t.statusConteudo!.label}'),
+      if (t.recorrencia != Recorrencia.nenhuma) _MiniChip('🔁 ${t.recorrencia.label}'),
+      if (t.responsavel != null) _MiniChip('👤 ${t.responsavel}'),
+    ];
     return Material(
       color: kAlnSurface,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: t.atrasada ? const Color(0x66F87171) : kAlnBorder),
+        side: const BorderSide(color: kAlnBorder),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        hoverColor: kAlnSurfaceAlt,
         onTap: () async {
           await context.push('/alinhamento/tarefas/${t.id}');
           ref.invalidate(tarefasVitaisProvider);
         },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 8, 12, 10),
+        child: IntrinsicHeight(
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Checkbox(
-                value: t.feita,
-                activeColor: _verde,
-                side: const BorderSide(color: kAlnTextSec, width: 1.5),
-                onChanged: t.status == StatusTarefa.cancelado
-                    ? null
-                    : (v) => concluirTarefa(
-                        context,
-                        ref,
-                        id: t.id,
-                        feito: v == true,
-                        vital: t.vital,
-                        titulo: t.titulo,
-                        projectId: t.projectId,
-                        visionId: t.visionId,
-                        identityId: t.identityId,
-                      ),
+              Container(width: 3, color: corBarra),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 0, 0),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Checkbox(
+                    value: t.feita,
+                    activeColor: _verde,
+                    side: const BorderSide(color: kAlnTextSec, width: 1.5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+                    onChanged: t.status == StatusTarefa.cancelado
+                        ? null
+                        : (v) => concluirTarefa(
+                            context,
+                            ref,
+                            id: t.id,
+                            feito: v == true,
+                            vital: t.vital,
+                            titulo: t.titulo,
+                            projectId: t.projectId,
+                            visionId: t.visionId,
+                            identityId: t.identityId,
+                          ),
+                  ),
+                ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.fromLTRB(2, 12, 14, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${t.top3 ? '⭐ ' : ''}${t.vital ? '⚔️ ' : ''}${t.titulo}',
+                        '${t.top3 ? '⭐ ' : ''}${t.titulo}',
                         style: alnText(
-                          14.5,
+                          15,
                           weight: FontWeight.w700,
                           color: t.feita ? kAlnTextSec : Colors.white,
                         ).copyWith(decoration: t.feita ? TextDecoration.lineThrough : null),
                       ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        children: [
-                          if (t.prioridade != null)
-                            Text(
-                              '${t.prioridade!.emoji} ${t.prioridade!.label}',
-                              style: alnText(11.5, color: kAlnTextSec),
-                            ),
-                          Text(
-                            t.statusDeadline,
-                            style: alnText(11.5, weight: FontWeight.w700, color: corPrazo),
-                          ),
-                          if (t.prazo != null && t.aberta)
-                            Text(dataLonga(t.prazo!), style: alnText(11.5, color: kAlnTextSec)),
-                          if (t.xpTarefa > 0 && t.aberta)
-                            Text('+${t.xpTarefa} XP', style: alnText(11.5, color: kAlnGold)),
-                        ],
-                      ),
-                      if (detalhes.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(detalhes, style: alnText(11.5, color: kAlnTextSec)),
-                      ],
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: chips),
                       if (!t.vitalValida && t.aberta) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          '⚔️ Vital sem conexão: ligue a um projeto, batalha, meta ou visão (senão vale XP de tarefa comum).',
-                          style: alnText(11.5, color: kCorVital3),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: kCorVital3.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.link_off_rounded, size: 14, color: kCorVital3),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Sem conexão: ligue a um projeto, batalha, meta ou visão para valer XP de vital.',
+                                  style: alnText(11.5, color: kCorVital3),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -521,6 +677,26 @@ class TarefaVitalCard extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MiniChip extends StatelessWidget {
+  final String texto;
+  final Color? cor;
+  final bool forte;
+  const _MiniChip(this.texto, {this.cor, this.forte = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = cor ?? kAlnTextSec;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: forte ? c.withValues(alpha: 0.15) : kAlnSurfaceAlt,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(texto, style: alnText(11.5, weight: forte ? FontWeight.w700 : FontWeight.w500, color: c)),
     );
   }
 }
@@ -578,8 +754,8 @@ class KanbanTarefas extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
                         child: Text(
-                          '${s.emoji} ${s.label} · ${itens.length}',
-                          style: alnText(12.5, weight: FontWeight.w800),
+                          '${s.label.toUpperCase()} · ${itens.length}',
+                          style: alnText(11.5, weight: FontWeight.w800, color: _corStatus(s), spacing: 1.0),
                         ),
                       ),
                       Expanded(
@@ -629,13 +805,22 @@ class _CartaoKanban extends ConsumerWidget {
             await context.push('/alinhamento/tarefas/${t.id}');
             ref.invalidate(tarefasVitaisProvider);
           },
-          child: Padding(
+          child: Container(
             padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border(
+                left: BorderSide(
+                  width: 3,
+                  color: t.feita ? _verde : (t.atrasada ? _vermelho : kAlnPrimary),
+                ),
+              ),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${t.top3 ? '⭐ ' : ''}${t.vital ? '⚔️ ' : ''}${t.titulo}',
+                  '${t.top3 ? '⭐ ' : ''}${t.titulo}',
                   style: alnText(13, weight: FontWeight.w700),
                 ),
                 const SizedBox(height: 3),

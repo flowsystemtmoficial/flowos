@@ -39,6 +39,7 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
   bool _isLoading = true;
   String? _errorMsg;
   String _selectedFolder = 'Todas';
+  String _query = '';
 
   @override
   void initState() {
@@ -388,7 +389,15 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
     }
   }
 
-  Widget _buildCover(Map<String, dynamic> map, {double width = 56, double height = 56}) {
+  static const _coverGradient = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFF1B1633), Color(0xFF0F1220)],
+    ),
+  );
+
+  Widget _buildCover(Map<String, dynamic> map, {double? width, double? height, double radius = 12}) {
     final data = map['data'];
     final nodes = (data is Map ? data['nodes'] as List? : null) ?? const [];
     final edges = (data is Map ? data['edges'] as List? : null) ?? const [];
@@ -397,9 +406,9 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
     Widget cover;
     if (nodes.isEmpty) {
       cover = Container(
-        color: _accent.withValues(alpha: 0.15),
+        decoration: _coverGradient,
         alignment: Alignment.center,
-        child: const Icon(Icons.hub_outlined, color: _accent, size: 24),
+        child: Icon(Icons.hub_outlined, color: _accent.withValues(alpha: 0.6), size: 34),
       );
     } else {
       final painter = CustomPaint(
@@ -430,14 +439,14 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
         );
       } else {
         cover = Container(
-          color: _accent.withValues(alpha: 0.15),
+          decoration: _coverGradient,
           child: painter,
         );
       }
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(radius),
       child: SizedBox(width: width, height: height, child: cover),
     );
   }
@@ -557,184 +566,220 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
     final nodes = (data is Map ? data['nodes'] as List? : null) ?? const [];
     final nodeCount = nodes.length;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          final mapId = map['_id']?.toString();
-          if (mapId != null) {
-            context.push(widget.api.editor(mapId), extra: map);
-          }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF141824).withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: const Color(0xFF232A3B),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
+    return _HoverLift(
+      builder: (hovered) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          hoverColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          onTap: () {
+            final mapId = map['_id']?.toString();
+            if (mapId != null) {
+              context.push(widget.api.editor(mapId), extra: map);
+            }
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: const Color(0xFF121622),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: hovered
+                    ? _accent.withValues(alpha: 0.75)
+                    : const Color(0xFF232A3B),
+                width: 1.2,
               ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Cabeçalho do Card com Pasta e Menu de 3 Pontinhos
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8B5CF6).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.4)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.folder_outlined, size: 12, color: Color(0xFFC084FC)),
-                          const SizedBox(width: 5),
-                          Text(
-                            folder,
-                            style: const TextStyle(
-                              color: Color(0xFFC084FC),
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert, size: 18, color: Colors.white54),
-                      color: const Color(0xFF1F2833),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      onSelected: (val) {
-                        if (val == 'rename') _renameMap(map);
-                        if (val == 'move') _moverParaPasta(map);
-                        if (val == 'delete') _deleteMap(map);
-                      },
-                      itemBuilder: (ctx) => const [
-                        PopupMenuItem(
-                          value: 'rename',
-                          child: Row(
-                            children: [
-                              Icon(Icons.edit_outlined, size: 16, color: Colors.white70),
-                              SizedBox(width: 8),
-                              Text('Renomear', style: TextStyle(color: Colors.white)),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'move',
-                          child: Row(
-                            children: [
-                              Icon(Icons.drive_file_move_outlined, size: 16, color: Color(0xFFC084FC)),
-                              SizedBox(width: 8),
-                              Text('Mover para Pasta', style: TextStyle(color: Color(0xFFC084FC))),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
-                              SizedBox(width: 8),
-                              Text('Excluir', style: TextStyle(color: Colors.redAccent)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+              boxShadow: [
+                BoxShadow(
+                  color: hovered
+                      ? _accent.withValues(alpha: 0.28)
+                      : Colors.black.withValues(alpha: 0.35),
+                  blurRadius: hovered ? 24 : 10,
+                  offset: const Offset(0, 6),
                 ),
-              ),
-              // Corpo do Card: Mini Cover + Título + Descrição
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Preview grande do mapa, com pasta e menu sobrepostos
+                SizedBox(
+                  height: 124,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      _buildCover(map),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                height: 1.25,
-                              ),
-                            ),
-                            if (description.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Flexible(
-                                child: Text(
-                                  description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 11.5,
-                                    height: 1.3,
-                                  ),
+                      _buildCover(map, radius: 0),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x66000000), Color(0x00000000), Color(0xCC121622)],
+                            stops: [0, 0.45, 1],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 10,
+                        top: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0B0E17).withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: _accent.withValues(alpha: 0.5)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.folder_rounded, size: 12, color: Color(0xFFC084FC)),
+                              const SizedBox(width: 5),
+                              Text(
+                                folder,
+                                style: const TextStyle(
+                                  color: Color(0xFFE9D5FF),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 4,
+                        top: 4,
+                        child: PopupMenuButton<String>(
+                          tooltip: 'Opções',
+                          icon: const Icon(Icons.more_vert, size: 18, color: Colors.white70),
+                          color: const Color(0xFF1F2833),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          onSelected: (val) {
+                            if (val == 'rename') _renameMap(map);
+                            if (val == 'move') _moverParaPasta(map);
+                            if (val == 'delete') _deleteMap(map);
+                          },
+                          itemBuilder: (ctx) => const [
+                            PopupMenuItem(
+                              value: 'rename',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_outlined, size: 16, color: Colors.white70),
+                                  SizedBox(width: 8),
+                                  Text('Renomear', style: TextStyle(color: Colors.white)),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'move',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.drive_file_move_outlined, size: 16, color: Color(0xFFC084FC)),
+                                  SizedBox(width: 8),
+                                  Text('Mover para Pasta', style: TextStyle(color: Color(0xFFC084FC))),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
+                                  SizedBox(width: 8),
+                                  Text('Excluir', style: TextStyle(color: Colors.redAccent)),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              // Rodapé do Card
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F121B).withValues(alpha: 0.8),
-                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(15)),
-                  border: const Border(top: BorderSide(color: Color(0xFF1E2433))),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.hub_outlined, size: 14, color: _accent.withValues(alpha: 0.8)),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$nodeCount nós',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                // Título + descrição
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (description.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                          ),
+                        ],
+                      ],
                     ),
-                    const Spacer(),
-                    if (updatedAt.isNotEmpty)
-                      Text(
-                        updatedAt,
-                        style: const TextStyle(color: Colors.white38, fontSize: 10.5),
-                      ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_ios, size: 10, color: Colors.white38),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                // Rodapé: nós + data
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 14, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.hub_outlined, size: 12, color: Color(0xFFC084FC)),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$nodeCount nós',
+                              style: const TextStyle(
+                                color: Color(0xFFE9D5FF),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      if (updatedAt.isNotEmpty) ...[
+                        const Icon(Icons.schedule_rounded, size: 12, color: Colors.white38),
+                        const SizedBox(width: 4),
+                        Text(
+                          updatedAt,
+                          style: const TextStyle(color: Colors.white38, fontSize: 11),
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      AnimatedSlide(
+                        duration: const Duration(milliseconds: 180),
+                        offset: hovered ? const Offset(0.25, 0) : Offset.zero,
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 15,
+                          color: hovered ? const Color(0xFFC084FC) : Colors.white38,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -821,15 +866,61 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
     }
 
     final isTriforce = widget.api == MindMapApi.triforce;
-    final filteredMaps = _selectedFolder == 'Todas'
-        ? _maps
-        : _maps.where((m) => _getMapFolder(m) == _selectedFolder).toList();
+    final q = _query.trim().toLowerCase();
+    final filteredMaps = _maps.where((m) {
+      if (_selectedFolder != 'Todas' && _getMapFolder(m) != _selectedFolder) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return '${m['title'] ?? ''} ${m['description'] ?? ''}'
+          .toLowerCase()
+          .contains(q);
+    }).toList();
 
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _query = v),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'Buscar mapa mental...',
+                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 14),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Colors.white38),
+                        filled: true,
+                        fillColor: const Color(0xFF121622),
+                        contentPadding: EdgeInsets.zero,
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: Color(0xFF232A3B)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: _accent),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Text(
+                  '${filteredMaps.length} ${filteredMaps.length == 1 ? 'mapa' : 'mapas'}',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: _buildFoldersBar(),
           ),
         ),
@@ -859,19 +950,12 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             sliver: SliverLayoutBuilder(
               builder: (context, constraints) {
-                final width = constraints.crossAxisExtent;
-                int crossAxisCount = 1;
-                if (width >= 1100) {
-                  crossAxisCount = 3;
-                } else if (width >= 650) {
-                  crossAxisCount = 2;
-                }
                 return SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    mainAxisExtent: 195,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 400,
+                    mainAxisExtent: 258,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => _buildMapCard(filteredMaps[index]),
@@ -882,6 +966,33 @@ class _FlowOSMindMapsScreenState extends ConsumerState<FlowOSMindMapsScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Eleva levemente o filho ao passar o mouse (desktop/web).
+class _HoverLift extends StatefulWidget {
+  final Widget Function(bool hovered) builder;
+  const _HoverLift({required this.builder});
+
+  @override
+  State<_HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<_HoverLift> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedSlide(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        offset: _hovered ? const Offset(0, -0.012) : Offset.zero,
+        child: widget.builder(_hovered),
+      ),
     );
   }
 }
@@ -909,7 +1020,7 @@ class _MindMapCoverPainter extends CustomPainter {
     final spanX = math.max(maxX - minX, 1.0);
     final spanY = math.max(maxY - minY, 1.0);
 
-    const padding = 6.0;
+    const padding = 18.0;
     final availW = size.width - padding * 2;
     final availH = size.height - padding * 2;
     final scale = math.min(availW / spanX, availH / spanY);
@@ -925,15 +1036,20 @@ class _MindMapCoverPainter extends CustomPainter {
     };
 
     final linePaint = Paint()
-      ..color = Colors.white24
-      ..strokeWidth = 1;
+      ..color = Colors.white30
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
     for (final e in edges) {
       final from = byId[e['from']?.toString()];
       final to = byId[e['to']?.toString()];
       if (from == null || to == null) continue;
-      canvas.drawLine(
-        project((from['x'] as num).toDouble(), (from['y'] as num).toDouble()),
-        project((to['x'] as num).toDouble(), (to['y'] as num).toDouble()),
+      final a = project((from['x'] as num).toDouble(), (from['y'] as num).toDouble());
+      final b = project((to['x'] as num).toDouble(), (to['y'] as num).toDouble());
+      final midX = (a.dx + b.dx) / 2;
+      canvas.drawPath(
+        Path()
+          ..moveTo(a.dx, a.dy)
+          ..cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy),
         linePaint,
       );
     }
@@ -943,12 +1059,14 @@ class _MindMapCoverPainter extends CustomPainter {
       final y = (n['y'] as num?)?.toDouble() ?? 0;
       final color =
           _parseHexColor(n['color']?.toString()) ?? const Color(0xFF8B5CF6);
-      final dotPaint = Paint()..color = color;
+      final isRoot = n['isRoot'] == true;
+      final c = project(x, y);
       canvas.drawCircle(
-        project(x, y),
-        n['isRoot'] == true ? 4.0 : 2.6,
-        dotPaint,
+        c,
+        isRoot ? 9 : 5,
+        Paint()..color = color.withValues(alpha: 0.22),
       );
+      canvas.drawCircle(c, isRoot ? 4.5 : 3, Paint()..color = color);
     }
   }
 

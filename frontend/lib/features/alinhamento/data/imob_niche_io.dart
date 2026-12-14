@@ -637,13 +637,13 @@ String buildImobMechanismOfferPrompt({
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'mecanismo': {
-      'name_options': ['5 opções de nome comercial, curtas e memoráveis'],
-      'chosen_name': 'nome escolhido, sem o sufixo',
-      'chosen_suffix': 'SYSTEM, ENGINE, PROTOCOL, OS, METHOD ou FRAMEWORK',
+      'name_options': [],
+      'chosen_name': infraName,
+      'chosen_suffix': '',
       'why_different_new_approach': 'o que existe de novo nessa abordagem',
       'why_different_hard_to_compare': 'por que é difícil de comparar com outras soluções',
       'why_different_not_just_automation': 'por que não é só automação',
-      'one_liner_mechanism': 'nome final com sufixo, ex.: "Nome OS™"',
+      'one_liner_mechanism': infraName,
       'one_liner_what': 'o que o mecanismo usa (a tecnologia/método)',
       'one_liner_input': 'o que entra (a matéria-prima: leads, imóveis, conversas)',
       'one_liner_output': 'o que sai (o resultado concreto)',
@@ -664,7 +664,7 @@ String buildImobMechanismOfferPrompt({
       'one_sentence_offer': {
         'target': 'para quem',
         'problem': 'qual problema',
-        'mechanism': 'por meio de qual mecanismo',
+        'mechanism': 'o próprio $infraName',
         'result': 'com qual resultado',
         'old_method': 'sem depender de quê',
         'value_equation': {
@@ -706,7 +706,8 @@ Defina o MECANISMO ÚNICO e a OFERTA da infraestrutura abaixo. O mecanismo é o 
 
 ${_ctx(infraName: infraName, basicOnly: true)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}${line('Dores principais', painSummary)}${line('Mecanismo já definido', currentMechanism)}
 DIRETRIZES
-- A frase do mecanismo segue: "O [mecanismo] utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
+- O mecanismo É o próprio "$infraName". Não invente nome comercial nem sufixo (OS, SYSTEM, ENGINE…): use "$infraName" como nome e deixe name_options vazio.
+- A frase do mecanismo segue: "O $infraName utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
 - Preços em R\$ realistas para corretor autônomo e imobiliária pequena; compare com o que o mercado cobra e explique a margem.
 - Planos: modelo DIY (faz sozinho), DWY (feito junto) ou DFY (feito para o cliente). De 2 a 3 planos. Valores dos planos só em número, sem "R\$".
 - Não invente dados; quando for estimativa, diga que é estimativa.

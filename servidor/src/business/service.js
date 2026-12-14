@@ -20,7 +20,7 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
         ON c.module_id = m.id AND c.owner_email = m.owner_email
         WHERE m.owner_email = $1 GROUP BY m.id ORDER BY m.name`, [owner]),
       query(`SELECT c.*, c.monthly_cost::float8 AS monthly_cost, m.name AS module_name, m.kind, m.version,
-        m.provides, m.needs,m.layer
+        m.provides, m.needs,COALESCE(NULLIF(c.layer,''),m.layer) AS layer
         FROM aln_business_connections c JOIN aln_business_modules m ON m.id = c.module_id AND m.owner_email = c.owner_email
         WHERE c.owner_email = $1 ORDER BY c.created_at`, [owner]),
       query(`SELECT t.*, t.cost_monthly::float8 AS cost_monthly, t.cost_unit::float8 AS cost_unit,
@@ -378,8 +378,8 @@ export const createBusinessService = (pool,{dataSourcesForOwner=async()=>[]}={})
           (SELECT coalesce(jsonb_object_agg(key,value || '{"status":"pendente","owner":"","evidence":""}'::jsonb),'{}'::jsonb) FROM jsonb_each(src.layers)),architecture,commercial FROM src
         WHERE market <> '' AND niche <> '' AND pains <> '' AND mechanism <> '' AND offer_definition <> '' RETURNING id
       ), copied AS (
-        INSERT INTO aln_business_connections (owner_email,infrastructure_id,module_id,alias,provider,endpoint,instance,model,credential_ref,notes,status,monthly_cost)
-        SELECT c.owner_email,(SELECT id FROM created),c.module_id,c.alias,c.provider,c.endpoint,'',c.model,'',c.notes,'configurando',c.monthly_cost
+        INSERT INTO aln_business_connections (owner_email,infrastructure_id,module_id,alias,provider,endpoint,instance,model,credential_ref,notes,status,monthly_cost,layer)
+        SELECT c.owner_email,(SELECT id FROM created),c.module_id,c.alias,c.provider,c.endpoint,'',c.model,'',c.notes,'configurando',c.monthly_cost,c.layer
         FROM aln_business_connections c WHERE c.infrastructure_id = $1 AND c.owner_email = $2 AND EXISTS (SELECT 1 FROM created)
         RETURNING id
       ) SELECT id, false AS foundation_missing FROM created

@@ -224,7 +224,16 @@ class SemanaIdealScreen extends ConsumerWidget {
                           invalidarSignificado(ref);
                         },
                       ),
-                      const SizedBox(height: 22),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => context.push('/alinhamento/visoes'),
+                          icon: const Text('🖼️'),
+                          label: const Text('Ver no Vision Board'),
+                          style: TextButton.styleFrom(foregroundColor: kCorBemEstar),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       const AlnSecaoTitulo(titulo: 'Semana ideal', emoji: '🗓️', cor: kCorBemEstar, fontSize: 18),
                       const SizedBox(height: 6),
                       Text(

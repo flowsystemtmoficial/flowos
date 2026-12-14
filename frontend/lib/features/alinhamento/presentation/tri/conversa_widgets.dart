@@ -92,8 +92,8 @@ class _ConviteTri extends StatelessWidget {
               ]
             : ['Tarefa comprar livro', 'Gastei 50 almoço', 'Ideia estudar inglês'];
     return Container(
-      padding: const EdgeInsets.all(12),
-      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      margin: const EdgeInsets.only(top: 10),
       decoration: BoxDecoration(
         color: _corTri.withValues(alpha: 0.08),
         border: Border.all(color: _corTri.withValues(alpha: 0.2)),
@@ -103,15 +103,10 @@ class _ConviteTri extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Uma frase vira um próximo passo.',
-            style: alnText(13, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Experimente um pedido. Eu organizo os detalhes com você.',
+            'Ou escreva uma frase, ex.:',
             style: alnText(11.5, color: kAlnTextSec),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,

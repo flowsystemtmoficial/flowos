@@ -164,8 +164,9 @@ class _TrimestreScreenState extends ConsumerState<TrimestreScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(planejamentoTrimestralProvider(_ciclo));
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

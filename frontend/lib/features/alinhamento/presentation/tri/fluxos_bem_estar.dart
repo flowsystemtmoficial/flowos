@@ -17,6 +17,12 @@ String _nomeRegistroTri(dynamic itens, dynamic id, String campo) =>
         ?.toString() ??
     '';
 
+/// "família, saúde; trabalho" → ['família', 'saúde', 'trabalho'].
+List<String> _itensGratidaoTri(String texto) => [
+  for (final t in texto.split(RegExp(r'[,;\n]')))
+    if (t.trim().isNotEmpty) t.trim(),
+];
+
 Map<String, _Fluxo> _fluxosBemEstar(Map<String, dynamic> d) {
   final habitos = _maps(
     d['habitos'],
@@ -205,14 +211,23 @@ Map<String, _Fluxo> _fluxosBemEstar(Map<String, dynamic> d) {
         ),
         _Passo(
           'titulo',
-          (_) => 'Pelo que você é grato?',
+          (_) => 'Pelo que você é grato? Pode listar várias, separadas por vírgula.',
           _Tipo.texto,
+          sugestoes: (_) => const [
+            'Minha família',
+            'Minha saúde',
+            'Meu trabalho',
+            'Por mais um dia de vida',
+          ],
           mostrar: (r) => r['gratidaoId'] == null || r['gratidaoId'] == 'nova',
-          validar: (v, _) => v.length > 200 ? 'Use até 200 caracteres.' : null,
+          validar: (v, _) => v.length > 400 ? 'Use até 400 caracteres.' : null,
         ),
       ],
       resumo: (r) => [
-        '🙏 ${r['titulo'] as String? ?? _nomeRegistroTri(r['gratidoesDisponiveis'], r['gratidaoId'], 'titulo')}',
+        if (r['titulo'] is String)
+          for (final t in _itensGratidaoTri(r['titulo'] as String)) '🙏 $t'
+        else
+          '🙏 ${_nomeRegistroTri(r['gratidoesDisponiveis'], r['gratidaoId'], 'titulo')}',
         'Dia: ${_br(r['dia'] as String?)}',
       ],
       criar: (ref, r) async {
@@ -220,11 +235,9 @@ Map<String, _Fluxo> _fluxosBemEstar(Map<String, dynamic> d) {
         final dia = r['dia'] as String;
         final id = r['gratidaoId'] as String?;
         if (id == null || id == 'nova') {
-          await repo.salvarGratidao({
-            'titulo': r['titulo'],
-            'icone': '🙏',
-            'dia': dia,
-          });
+          for (final t in _itensGratidaoTri(r['titulo'] as String)) {
+            await repo.salvarGratidao({'titulo': t, 'icone': '🙏', 'dia': dia});
+          }
         } else {
           await repo.marcarGratidaoDia(id, dia: dia, marcado: true);
         }

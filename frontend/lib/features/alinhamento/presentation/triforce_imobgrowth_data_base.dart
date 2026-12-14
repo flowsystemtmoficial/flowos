@@ -95,7 +95,9 @@ class _MemoryState extends ConsumerState<ImobMemorySummary> {
   }
 
   void _autoSave(ImobMarketSummary s) {
-    final body = imobMarketSummaryText(s);
+    var body = imobMarketSummaryText(s);
+    // O servidor aceita até 8000 caracteres em 'conteudo'.
+    if (body.length > 8000) body = '${body.substring(0, 7990)}\n…';
     // O hash ignora a primeira linha (data), para só gravar quando os números mudam.
     final hash = body.split('\n').skip(1).join('\n');
     if (hash == _lastHash) return;

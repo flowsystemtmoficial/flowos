@@ -58,7 +58,7 @@ function kpisSono(dias, meta) {
     regularidadeMin: dp == null ? null : Math.round(dp),
     regularidade: dp == null ? '⚪ Sem dados' : dp <= 30 ? '🟢 Regular' : dp <= 60 ? '🟡 Irregular' : '🔴 Muito irregular',
     noitesRegistradas: comSono.length,
-    noites: dias.slice(0, 7).map((d) => ({
+    noites: dias.slice(0, 30).map((d) => ({
       dia: d.dia,
       diaSemana: d.diaSemana,
       horas: d.horasSono,

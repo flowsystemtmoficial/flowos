@@ -42,11 +42,13 @@ class ImobModuleBank extends ConsumerStatefulWidget {
 class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
   String _query = '';
   String? _layer;
+  bool _soAtivos = false;
 
   void _novo() => showDialog<void>(context: context, builder: (_) => const BizModuleDialog());
 
   bool _match(BizModule m) {
     if (_layer != null && m.layer != _layer) return false;
+    if (_soAtivos && !m.isActive) return false;
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return true;
     final haystack = [m.name, m.provider, m.description, ...m.deliverables, ...m.provides, ...m.needs].join(' ').toLowerCase();
@@ -78,26 +80,59 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
           onChanged: (v) => setState(() => _layer = v),
         ),
         const SizedBox(height: 14),
-        TextField(
-          onChanged: (v) => setState(() => _query = v),
-          style: alnText(13.5),
-          decoration: InputDecoration(
-            hintText: 'Buscar por módulo, entregável, ferramenta ou capacidade…',
-            hintStyle: alnText(13, color: kAlnTextSec),
-            prefixIcon: const Icon(Icons.search_rounded, size: 20, color: kAlnTextSec),
-            filled: true,
-            fillColor: kAlnSurface,
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnBorder)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnBorder)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnPrimary)),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                onChanged: (v) => setState(() => _query = v),
+                style: alnText(13.5),
+                decoration: InputDecoration(
+                  hintText: 'Buscar por módulo, entregável, ferramenta ou capacidade…',
+                  hintStyle: alnText(13, color: kAlnTextSec),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20, color: kAlnTextSec),
+                  filled: true,
+                  fillColor: kAlnSurface,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnBorder)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnBorder)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kAlnPrimary)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Tooltip(
+              message: _soAtivos ? 'Mostrar também os desativados' : 'Ocultar os desativados',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => _soAtivos = !_soAtivos),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: _soAtivos ? kAlnPrimary.withValues(alpha: 0.18) : kAlnSurface,
+                    border: Border.all(color: _soAtivos ? kAlnPrimary : kAlnBorder, width: _soAtivos ? 1.4 : 1),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(_soAtivos ? Icons.visibility_off_rounded : Icons.power_settings_new_rounded,
+                          size: 16, color: _soAtivos ? kAlnPrimary : kAlnTextSec),
+                      const SizedBox(width: 8),
+                      Text('Somente ativos',
+                          style: alnText(12.5, weight: FontWeight.w700, color: _soAtivos ? Colors.white : kAlnTextSec)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 18),
         if (mods.isEmpty)
           _Empty(titulo: 'O banco ainda está vazio', texto: 'Crie o primeiro módulo do ImobGrowth e dê a ele uma capa e entregáveis.', onNovo: _novo)
         else if (filtered.isEmpty)
-          _Empty(titulo: 'Nenhum módulo encontrado', texto: 'Ajuste a busca ou limpe o filtro de camada.', onNovo: null)
+          _Empty(titulo: 'Nenhum módulo encontrado', texto: 'Ajuste a busca ou limpe os filtros de camada e de ativos.', onNovo: null)
         else
           LayoutBuilder(
             builder: (context, c) {

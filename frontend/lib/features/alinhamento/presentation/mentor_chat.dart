@@ -281,23 +281,22 @@ class _MentorChatState extends ConsumerState<MentorChat> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                    SizedBox(
+                      height: 32,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(
                           children: [
                             Text(
-                              '${state.status['daily'] ?? 0}/${state.status['dailyLimit'] ?? 20} hoje',
+                              '${state.status['daily'] ?? 0}/${state.status['dailyLimit'] ?? 20}',
                               style: alnText(10, color: kAlnTextSec.withValues(alpha: 0.8)),
                             ),
+                            const SizedBox(width: 8),
                             _MentorChipBtn(
                               icon: Icons.bolt_rounded,
                               label: 'Briefing do Dia',
@@ -307,6 +306,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                   ? () => state.dailyBriefing()
                                   : null,
                             ),
+                            const SizedBox(width: 6),
                             _MentorChipBtn(
                               icon: Icons.psychology_rounded,
                               label: 'Modo Profundo',
@@ -319,6 +319,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                       state.emit();
                                     },
                             ),
+                            const SizedBox(width: 6),
                             _MentorChipBtn(
                               icon: Icons.attach_file_rounded,
                               label: 'Anexar',
@@ -328,6 +329,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                   ? _pickAttachment
                                   : null,
                             ),
+                            const SizedBox(width: 6),
                             _MentorChipBtn(
                               icon: Icons.content_paste_rounded,
                               label: 'Colar',
@@ -421,7 +423,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    'Web',
+                                    'Web ${state.status['research_daily'] ?? 0}/${state.status['researchDailyLimit'] ?? 5}',
                                     style: alnText(
                                       11,
                                       color: state.researchEnabled
@@ -446,7 +448,9 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                             maxLength: 3000,
                             style: alnText(13),
                             decoration: InputDecoration(
-                              hintText: 'Converse com o Jarvis (Enter envia, Shift+Enter quebra linha)...',
+                              hintText: MediaQuery.sizeOf(context).width < 600
+                                  ? 'Converse com o Jarvis...'
+                                  : 'Converse com o Jarvis (Enter envia, Shift+Enter quebra linha)...',
                               hintStyle: alnText(12, color: Colors.white30),
                               filled: true,
                               fillColor: kAlnSurface,

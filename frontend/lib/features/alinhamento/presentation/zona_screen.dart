@@ -217,7 +217,7 @@ class ZonaEtapaScreen extends ConsumerWidget {
     EtapaZona.crie => const [
       _Atalho('👤', 'Valores & ID', 'Ideias governantes e hierarquia de valores.', '/alinhamento/governantes'),
       _Atalho('🧭', 'Bússola de Decisão', 'Decida pelos seus valores.', '/alinhamento/bussola'),
-      _Atalho('👁️', '3 Visões Infinitas', 'Legado, experiências e transformação.', '/alinhamento/visoes-infinitas'),
+      _Atalho('👁️', '3 Visões Infinitas', 'Legado, experiências e transformação.', '/alinhamento/visoes'),
       _Atalho('☯️', 'Yin Yang', 'Princípios × progresso em equilíbrio.', '/alinhamento/yinyang'),
       _Atalho('🥰', 'Dia, semana e vida ideal', 'Bem-estar: autonomia sobre o seu tempo.', '/alinhamento/semana-ideal'),
       _Atalho('🎬', 'Rituais de pré-performance', 'Prepare a mente para executar.', '/alinhamento/rituais'),

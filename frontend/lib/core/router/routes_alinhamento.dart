@@ -47,6 +47,7 @@ import '../../features/alinhamento/presentation/triforce_domains_screen.dart';
 import '../../features/alinhamento/presentation/triforce_chips_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_screen.dart';
 import '../../features/alinhamento/presentation/triforce_corretorlink_versions_screen.dart';
+import '../../features/alinhamento/presentation/triforce_clientes_leads_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_clients_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_support_screen.dart';
 import '../../features/alinhamento/presentation/triforce_imobgrowth_market_screen.dart';
@@ -98,7 +99,6 @@ import '../../features/alinhamento/presentation/piramide_screen.dart';
 import '../../features/alinhamento/presentation/horizontes_screen.dart';
 import '../../features/alinhamento/presentation/ciclos_screen.dart';
 import '../../features/alinhamento/presentation/pessoas_screen.dart';
-import '../../features/alinhamento/presentation/segundo_cerebro_screen.dart';
 import '../../features/alinhamento/presentation/zona_screen.dart';
 import '../../features/alinhamento/presentation/reforco_screen.dart';
 import '../../features/alinhamento/presentation/governantes_screen.dart';
@@ -112,9 +112,9 @@ import '../../features/alinhamento/presentation/zona_alinhamento_screen.dart';
 import '../../features/alinhamento/presentation/planner_screen.dart';
 import '../../features/alinhamento/presentation/plano_agil_screen.dart';
 import '../../features/alinhamento/presentation/zona_acao_screen.dart';
-import '../../features/alinhamento/presentation/planejamento_semanal_screen.dart';
 import '../../features/alinhamento/presentation/resultados_screen.dart';
 import '../../features/alinhamento/presentation/trimestre_screen.dart';
+import '../../features/alinhamento/presentation/trimestres_screen.dart';
 import '../../features/alinhamento/presentation/semanas_screen.dart';
 import '../../features/alinhamento/presentation/meses_screen.dart';
 import '../../features/alinhamento/presentation/anos_screen.dart';
@@ -127,9 +127,12 @@ import '../../features/alinhamento/presentation/aln_page_widgets.dart'
     show AlnScaffold, AlnBottomNav;
 import '../../features/alinhamento/presentation/assistente_bot.dart';
 import '../../features/alinhamento/presentation/dias_screen.dart';
+import '../../features/alinhamento/presentation/checkin_matinal_screen.dart';
 import '../../features/alinhamento/presentation/gratidao_screen.dart';
 import '../../features/alinhamento/presentation/cardapio_screen.dart';
 import '../../features/alinhamento/presentation/corridas_screen.dart';
+import '../../features/alinhamento/presentation/sono_screen.dart';
+import '../../features/alinhamento/presentation/rotina_vital_screen.dart';
 import '../../features/alinhamento/presentation/bem_estar_screen.dart';
 import '../../features/alinhamento/data/zona.dart' show EtapaZona;
 import '../../features/alinhamento/presentation/projeto_form_screen.dart';
@@ -225,6 +228,16 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     builder: (context, state) => const BemEstarScreen(),
   ),
   GoRoute(
+    path: '/alinhamento/rotina-vital',
+    name: 'alinhamento_rotina_vital',
+    builder: (context, state) => const RotinaVitalScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/sono',
+    name: 'alinhamento_sono',
+    builder: (context, state) => const SonoScreen(),
+  ),
+  GoRoute(
     path: '/alinhamento/corridas',
     name: 'alinhamento_corridas',
     builder: (context, state) => const CorridasScreen(),
@@ -278,6 +291,12 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_gratidao_detalhe',
     builder: (context, state) =>
         GratidaoDetalheScreen(id: state.pathParameters['id']!),
+  ),
+  GoRoute(
+    path: '/alinhamento/checkin',
+    name: 'alinhamento_checkin',
+    builder: (context, state) =>
+        CheckinMatinalScreen(gate: state.uri.queryParameters['gate'] == '1'),
   ),
   GoRoute(
     path: '/alinhamento/dia',
@@ -344,7 +363,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/revisao',
     name: 'alinhamento_revisao',
-    builder: (context, state) => const ZonaRevisaoScreen(),
+    builder: (context, state) => ZonaRevisaoScreen(abrir: state.uri.queryParameters['abrir']),
   ),
   GoRoute(
     path: '/alinhamento/mapa',
@@ -374,6 +393,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/meses',
     name: 'alinhamento_meses',
     builder: (context, state) => const MesesScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/trimestres',
+    name: 'alinhamento_trimestres',
+    builder: (context, state) => const TrimestresScreen(),
   ),
   GoRoute(
     path: '/alinhamento/trimestre/revisao',
@@ -419,9 +443,8 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/semana',
     name: 'alinhamento_semana',
-    builder: (context, state) => PlanejamentoSemanalScreen(
-      semana: state.uri.queryParameters['semana'] ?? '',
-    ),
+    // Unificada: o Planejamento Semanal agora vive no item Semana da Revisão de Ciclos.
+    redirect: (context, state) => '/alinhamento/revisao?abrir=semana',
   ),
   GoRoute(
     path: '/alinhamento/acao',
@@ -551,7 +574,8 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/visoes-infinitas',
     name: 'alinhamento_visoes_infinitas',
-    builder: (context, state) => const VisoesInfinitasScreen(),
+    // Unificada: as 3 Visões Infinitas agora vivem dentro do Vision Board.
+    redirect: (context, state) => '/alinhamento/visoes',
   ),
   GoRoute(
     path: '/alinhamento/visoes-infinitas/:id',
@@ -662,7 +686,8 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/cerebro',
     name: 'alinhamento_cerebro',
-    builder: (context, state) => const SegundoCerebroScreen(),
+    // "Visão geral e notas" foi removida: a entrada do Segundo Cérebro agora é a Zona de Maestria.
+    redirect: (context, state) => '/cerebro/zona',
   ),
   GoRoute(
     path: '/alinhamento/triforce',
@@ -811,10 +836,25 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/leads',
     name: 'alinhamento_operacao_leads',
-    builder: (context, state) => const TriforceOperacaoScreen(initialTab: 2),
+    redirect: (context, state) => '/alinhamento/operacao/clientes?aba=leads',
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/clientes',
+    name: 'alinhamento_operacao_clientes',
+    builder: (context, state) => TriforceClientesLeadsScreen(
+      aba: state.uri.queryParameters['aba'] == 'leads' ? 'leads' : 'clientes',
+    ),
   ),
   GoRoute(
     path: '/alinhamento/operacao/extracao-maps',
+    name: 'alinhamento_operacao_extracao_maps_legado',
+    redirect: (context, state) {
+      final q = state.uri.query;
+      return '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps${q.isEmpty ? '' : '?$q'}';
+    },
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
     name: 'alinhamento_operacao_extracao_maps',
     builder: (context, state) {
       final niche = state.uri.queryParameters['niche'];
@@ -837,7 +877,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia',
     name: 'alinhamento_operacao_infra_ia',
-    redirect: (context, state) => '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
+    redirect: (context, state) => '/alinhamento/operacao/clientes',
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
@@ -940,7 +980,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
     name: 'alinhamento_operacao_imobgrowth_clientes',
-    builder: (context, state) => const TriforceImobGrowthClientsScreen(),
+    redirect: (context, state) => '/alinhamento/operacao/clientes',
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/suporte',
@@ -1618,7 +1658,8 @@ List<RouteBase> buildAlinhamentoRoutes() => [
   GoRoute(
     path: '/alinhamento/pilares/novo',
     name: 'alinhamento_pilar_novo',
-    builder: (context, state) => const PilarFormScreen(),
+    // Pilares só nascem pelo 🤖 Tri.
+    builder: (context, state) => const AssistenteRedirectScreen(fluxo: 'pilar'),
   ),
   GoRoute(
     path: '/alinhamento/pilares/:id',

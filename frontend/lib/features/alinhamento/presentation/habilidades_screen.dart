@@ -25,8 +25,9 @@ class _HabilidadesScreenState extends ConsumerState<HabilidadesScreen> {
   @override
   Widget build(BuildContext context) {
     final dados = ref.watch(habilidadesProvider);
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

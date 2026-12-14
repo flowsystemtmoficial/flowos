@@ -14,6 +14,7 @@ import {createLeadService} from '../business/lead-service.js';
 import {createContentService} from '../business/content-service.js';
 import {communicationsPool} from '../communications/database.js';
 import {gemini} from '../ai/gemini.js';
+import {sanitizarFluxos} from '../ai/tri_router.js';
 
 const socialAccounts=createSocialAccountsService(alinhamentoPool);
 const socialHandler=operation=>async(req,args={})=>socialAccounts[operation](await requireOwner(req),args);
@@ -60,6 +61,8 @@ const ready = () => {
     .then(()=>readFile(new URL('../../scripts/migrations/business_contents.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>readFile(new URL('../../scripts/migrations/business_module_bank.sql',import.meta.url),'utf8'))
+    .then(sql=>alinhamentoPool.query(sql))
+    .then(()=>readFile(new URL('../../scripts/migrations/business_connection_layer.sql',import.meta.url),'utf8'))
     .then(sql=>alinhamentoPool.query(sql))
     .then(()=>alinhamentoPool.query(`
       CREATE TABLE IF NOT EXISTS aln_business_products (
@@ -178,13 +181,26 @@ const systemWorkspaceHandler=operation=>async(req)=>{const owner=await requireOw
 const leadHandler=operation=>async(req,args={})=>{const owner=await requireOwner(req);await ready();return leads[operation](owner,args);};
 const contentHandler=operation=>async(req,args={})=>{const owner=await requireOwner(req);await ready();return contents[operation](owner,args);};
 const agentInsightsHandler=async(req)=>{const owner=await requireOwner(req);await ready();return agentInsights.list(owner);};
+const triRouterUso=new Map();
+// Limite diário por usuário (proteção de custo). Padrão 60 pedidos/dia.
+const triRouterLimiteOk=(owner)=>{
+  const limite=Number(process.env.TRI_ROUTER_DAILY_LIMIT)||60;
+  const dia=new Date().toISOString().slice(0,10);
+  const atual=triRouterUso.get(owner);
+  const uso=atual&&atual.dia===dia?atual:{dia,n:0};
+  if(uso.n>=limite){triRouterUso.set(owner,uso);return false;}
+  uso.n+=1;triRouterUso.set(owner,uso);
+  if(triRouterUso.size>5000)for(const [k,v] of triRouterUso)if(v.dia!==dia)triRouterUso.delete(k);
+  return true;
+};
 const triRouter=async(req,args={})=>{
-  await requireOwner(req);
+  const owner=await requireOwner(req);
   if(process.env.TRI_ROUTER_ENABLED!=='true')return {enabled:false,message:'O roteador de IA do TRI está desativado.'};
   const message=String(args.message||'').trim().slice(0,1200);
-  const flows=Array.isArray(args.flows)?args.flows.slice(0,80).map(flow=>({id:String(flow?.id||'').slice(0,80),title:String(flow?.title||'').slice(0,120),description:String(flow?.description||'').slice(0,240)})).filter(flow=>flow.id&&flow.title):[];
-  if(!message||!flows.length)return {enabled:true,flow:'',message:'Não encontrei um fluxo disponível para esse pedido.'};
-  const routed=await gemini.routeTri(message,flows);
+  const flows=sanitizarFluxos(args.flows);
+  if(!message||!flows.length)return {enabled:true,flow:'',preset:{},message:'Não encontrei um fluxo disponível para esse pedido.'};
+  if(!triRouterLimiteOk(owner))return {enabled:true,flow:'',preset:{},limited:true,message:'Você atingiu o limite diário de pedidos em texto livre. Use as opções do menu.'};
+  const routed=await gemini.routeTri(message,flows,args.context);
   return {enabled:true,...routed};
 };
 export const alinhamentoBusinessQueries = {

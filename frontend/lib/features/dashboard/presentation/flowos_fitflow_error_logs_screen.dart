@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/convex_client.dart';
+import '../../alinhamento/data/error_logs_unread.dart';
 import '../../../core/theme/flow_background.dart';
 
 const Color _bgCard = Color(0xFF101218);
@@ -129,6 +130,8 @@ class _FlowOSFitflowErrorLogsScreenState
         convex.query('organizations:list', {}),
       ]);
       if (!mounted) return;
+      // Tela aberta = logs vistos: apaga o bullet do menu.
+      ref.read(errorLogsUnreadProvider.notifier).marcarComoLidos();
       final logs = (results[0] as List? ?? [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))

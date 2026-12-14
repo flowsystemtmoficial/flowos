@@ -73,7 +73,7 @@ class MarketingNotifier extends StateNotifier<MarketingState> {
       final token = await _getToken();
       
       final response = await http.get(
-        Uri.parse('$baseUrl/marketing/images'),
+        Uri.parse('$baseUrl/api/marketing/images'),
         headers: {
           if (token != null) 'Authorization': 'Bearer $token',
         },
@@ -83,7 +83,17 @@ class MarketingNotifier extends StateNotifier<MarketingState> {
         final data = jsonDecode(response.body);
         if (data['status'] == 'ok') {
           final List<dynamic> imgData = data['images'];
-          final images = imgData.map((e) => MarketingImage.fromJson(e)).toList();
+          // A URL vem montada com o host visto pela VPS (http, porta 4000), que o navegador bloqueia
+          // como conteúdo misto; /uploads passa pelo proxy da Vercel, então usamos o caminho a partir do baseUrl.
+          final images = imgData.map((e) {
+            final img = MarketingImage.fromJson(e);
+            return MarketingImage(
+              filename: img.filename,
+              url: '$baseUrl/uploads/marketing/${Uri.encodeComponent(img.filename)}',
+              createdAt: img.createdAt,
+              size: img.size,
+            );
+          }).toList();
           state = state.copyWith(images: images, isLoading: false);
         } else {
           state = state.copyWith(error: 'Erro ao carregar imagens', isLoading: false);
@@ -103,7 +113,7 @@ class MarketingNotifier extends StateNotifier<MarketingState> {
       final baseUrl = await configService.getApiUrl();
       final token = await _getToken();
       
-      var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/marketing/upload'));
+      var request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api/marketing/upload'));
       if (token != null) {
         request.headers['Authorization'] = 'Bearer $token';
       }
@@ -143,7 +153,7 @@ class MarketingNotifier extends StateNotifier<MarketingState> {
       final token = await _getToken();
       
       final response = await http.delete(
-        Uri.parse('$baseUrl/marketing/images/$filename'),
+        Uri.parse('$baseUrl/api/marketing/images/$filename'),
         headers: {
           if (token != null) 'Authorization': 'Bearer $token',
         },

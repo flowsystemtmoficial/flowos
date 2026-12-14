@@ -104,7 +104,7 @@ const triforceScreens = <TriforceScreenItem>[
   ),
   TriforceScreenItem(
     title: 'Extração Maps',
-    route: '/alinhamento/operacao/extracao-maps',
+    route: '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
     category: 'Operação',
     icon: Icons.travel_explore_rounded,
     color: Color(0xFF38BDF8),
@@ -277,7 +277,7 @@ const triforceScreens = <TriforceScreenItem>[
   ),
   TriforceScreenItem(
     title: 'ImobGrowth · Clientes',
-    route: '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
+    route: '/alinhamento/operacao/clientes',
     category: 'Operação',
     icon: Icons.real_estate_agent_rounded,
     color: Color(0xFF0EA5E9),
@@ -890,7 +890,7 @@ const triforceScreens = <TriforceScreenItem>[
   // ── ESTRATÉGIA & IDENTIDADE ──
   TriforceScreenItem(
     title: 'Visões Infinitas',
-    route: '/alinhamento/visoes-infinitas',
+    route: '/alinhamento/visoes',
     category: 'Estratégia',
     icon: Icons.all_inclusive_rounded,
     color: Color(0xFF8B5CF6),
@@ -1098,8 +1098,8 @@ const triforceScreens = <TriforceScreenItem>[
     description: 'Mapeamento de nichos e oportunidades de mercado',
   ),
   TriforceScreenItem(
-    title: 'Leads & Diagnósticos',
-    route: '/alinhamento/operacao/leads',
+    title: 'Clientes & Leads · Leads & Diagnósticos',
+    route: '/alinhamento/operacao/clientes?aba=leads',
     category: 'Operação',
     icon: Icons.person_pin_circle_rounded,
     color: Color(0xFF00E5FF),

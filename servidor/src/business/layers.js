@@ -10,6 +10,9 @@ export const layerForKind=kind=>({dados:'dados',ia:'inteligencia',automacao:'orq
 export const LAYER_STATUSES=['pendente','definida','implantada','validada'];
 export const LAYER_ITEM_STATUSES=['planejado','ativo','pausado','descontinuado'];
 export const LAYER_ITEM_LIMIT=200;
+// 'conteudo' guarda textos gerados (ex.: resumo automático do mercado do ImobGrowth), maiores que os demais atributos.
+const LONG_TEXT_ATTRS=new Set(['conteudo']);
+const LONG_ATTR_LIMIT=8000;
 const fail=message=>{throw Object.assign(new Error(message),{statusCode:400});};
 const isPlainObject=value=>!!value && typeof value==='object' && !Array.isArray(value);
 const cleanItemAttrs=(input,layerName)=>{
@@ -22,7 +25,8 @@ const cleanItemAttrs=(input,layerName)=>{
     if(!key || key.length>40)fail(`Atributo de item da camada ${layerName} deve ter nome com até 40 caracteres.`);
     if(rawValue!==null && typeof rawValue==='object')fail(`Atributo ${key} da camada ${layerName} deve ser texto.`);
     const value=rawValue===undefined || rawValue===null?'':String(rawValue).trim();
-    if(value.length>1000)fail(`Atributo ${key} da camada ${layerName} excede 1000 caracteres.`);
+    const limit=LONG_TEXT_ATTRS.has(key)?LONG_ATTR_LIMIT:1000;
+    if(value.length>limit)fail(`Atributo ${key} da camada ${layerName} excede ${limit} caracteres.`);
     return [key,value];
   }));
 };

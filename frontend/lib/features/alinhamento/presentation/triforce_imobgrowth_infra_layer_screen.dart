@@ -153,14 +153,43 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
   }
 
   Future<void> _connectModule(BizInfra infra, BusinessData data, {BizConnection? connection}) async {
-    final modules = data.modules.where((m) => m.layer == widget.layerId).toList();
-    if (modules.isEmpty) {
-      await showDialog<void>(context: context, builder: (_) => BizModuleDialog(presetLayer: widget.layerId));
+    // Qualquer módulo do banco pode ser encaixado nesta camada; o encaixe guarda a camada escolhida.
+    final modules = data.modules;
+
+    Future<void> createModule() =>
+        showDialog<void>(context: context, builder: (_) => BizModuleDialog(presetLayer: widget.layerId));
+
+    Future<void> connect(String moduleId) => showDialog<void>(
+          context: context,
+          builder: (_) => BizConnectionDialog(
+            infra: infra,
+            modules: modules,
+            connection: connection,
+            presetModuleId: moduleId.isEmpty ? null : moduleId,
+            layer: widget.layerId,
+          ),
+        );
+
+    if (connection != null) {
+      await connect(connection.moduleId);
     } else {
-      await showDialog<void>(
+      final connectedIds = data.connections.where((c) => c.infrastructureId == infra.id).map((c) => c.moduleId).toSet();
+      final picked = await showDialog<String>(
         context: context,
-        builder: (_) => BizConnectionDialog(infra: infra, modules: modules, connection: connection),
+        builder: (_) => _BankPickerDialog(
+          layerId: widget.layerId,
+          layerName: _spec.name,
+          color: _color,
+          modules: modules,
+          connectedIds: connectedIds,
+        ),
       );
+      if (picked == null || !mounted) return;
+      if (picked == _kCreateModule) {
+        await createModule();
+      } else {
+        await connect(picked);
+      }
     }
     ref.invalidate(businessProvider);
   }
@@ -243,6 +272,13 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                     label: const Text('Sugestões do ImobGrowth'),
                   ),
                 const SizedBox(width: 6),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: _color, side: BorderSide(color: _color)),
+                  onPressed: _saving ? null : () => _connectModule(infra, data),
+                  icon: const Icon(Icons.extension_rounded, size: 18),
+                  label: const Text('Conectar módulo'),
+                ),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(backgroundColor: _color, foregroundColor: Colors.black),
                   onPressed: _saving ? null : () => _editItem(infra, items),
@@ -327,6 +363,83 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+const _kCreateModule = '__create__';
+
+/// Escolhe, entre os módulos do Banco de Módulos desta camada, qual encaixar na infra.
+class _BankPickerDialog extends StatelessWidget {
+  final String layerId;
+  final String layerName;
+  final Color color;
+  final List<BizModule> modules;
+  final Set<String> connectedIds;
+  const _BankPickerDialog({
+    required this.layerId,
+    required this.layerName,
+    required this.color,
+    required this.modules,
+    required this.connectedIds,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Módulos desta camada primeiro; os demais seguem a ordem das camadas.
+    int rank(BizModule m) => m.layer == layerId ? -1 : bizLayers.indexWhere((l) => l.id == m.layer);
+    final available = modules.where((m) => m.isActive).toList()..sort((a, b) => rank(a).compareTo(rank(b)));
+    return AlertDialog(
+      backgroundColor: kAlnSurface,
+      title: Text('Conectar módulo · $layerName', style: alnText(16, weight: FontWeight.w800)),
+      content: SizedBox(
+        width: 520,
+        child: available.isEmpty
+            ? Text(
+                'O Banco de Módulos ainda não tem módulos ativos. '
+                'Crie um agora; ele fica salvo no banco e já pode ser encaixado.',
+                style: alnText(13, color: kAlnTextSec),
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final m in available)
+                    Card(
+                      color: kAlnSurfaceAlt,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: connectedIds.contains(m.id) ? color : kAlnBorder),
+                      ),
+                      child: ListTile(
+                        onTap: () => Navigator.pop(context, m.id),
+                        leading: Icon(Icons.extension_rounded, color: color),
+                        title: Text(m.name, style: alnText(13.5, weight: FontWeight.w700)),
+                        subtitle: Text(
+                          [
+                            if (m.layer != layerId) 'Camada ${layerSpec(m.layer).name}',
+                            if (m.provider.isNotEmpty && m.provider != 'A definir') m.provider,
+                            if (m.deliverables.isNotEmpty) '${m.deliverables.length} entregável(is)',
+                            if (m.totalToolCost > 0) '${brl(m.totalToolCost)}/mês',
+                          ].join(' · '),
+                          style: alnText(11.5, color: kAlnTextSec),
+                        ),
+                        trailing: connectedIds.contains(m.id)
+                            ? Text('Já conectado', style: alnText(11, weight: FontWeight.w700, color: color))
+                            : Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        TextButton.icon(
+          onPressed: () => Navigator.pop(context, _kCreateModule),
+          icon: const Icon(Icons.add_rounded, size: 16),
+          label: const Text('Novo módulo'),
+        ),
+      ],
     );
   }
 }

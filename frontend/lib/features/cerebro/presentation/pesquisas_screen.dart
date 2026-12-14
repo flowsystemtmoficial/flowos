@@ -19,6 +19,7 @@ void invalidarConhecimento(WidgetRef ref) {
   ref.invalidate(topicosProvider);
   ref.invalidate(topicoProvider);
   ref.invalidate(fontesProvider);
+  ref.invalidate(todasAnotacoesFontesProvider);
 }
 
 /// Pesquisas do Segundo Cérebro.

@@ -14,26 +14,11 @@ const triforceCerebroLinks = <({String titulo, String rota, IconData icone})>[
   ),
   (titulo: 'PCLR', rota: '/cerebro/pclr', icone: Icons.route_outlined),
   (titulo: 'Metas anuais', rota: '/cerebro/metas', icone: Icons.flag_outlined),
-  (
-    titulo: 'Importar',
-    rota: '/cerebro/importar',
-    icone: Icons.file_upload_outlined,
-  ),
-  (
-    titulo: 'Acadêmico',
-    rota: '/cerebro/academico',
-    icone: Icons.school_outlined,
-  ),
   (titulo: 'Camadas', rota: '/cerebro/camadas', icone: Icons.layers_outlined),
   (
     titulo: 'Mais ferramentas',
     rota: '/cerebro/mais',
     icone: Icons.grid_view_outlined,
-  ),
-  (
-    titulo: 'Visão geral e notas',
-    rota: '/alinhamento/cerebro',
-    icone: Icons.psychology_outlined,
   ),
   (titulo: 'Cadernos', rota: '/cerebro/cadernos', icone: Icons.draw_outlined),
   (

@@ -417,7 +417,7 @@ class _BusinessMarketsState extends ConsumerState<BusinessMarkets> {
   Widget _buildExtrairMapsButton() {
     return InkWell(
       borderRadius: BorderRadius.circular(999),
-      onTap: () => context.go('/alinhamento/operacao/extracao-maps'),
+      onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps'),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5.5),

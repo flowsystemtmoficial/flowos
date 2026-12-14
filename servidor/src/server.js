@@ -236,6 +236,8 @@ app.use('/api/grillflow/desktop', desktopReleasesRouter);
 
 // ── Marketing ────────────────────────────────────────────────────────────────
 app.use('/marketing', marketingRouter);
+// Alias sob /api: o app web na Vercel só repassa /api, /auth e /uploads para a VPS.
+app.use('/api/marketing', marketingRouter);
 
 // ── Spotify OAuth Callback ───────────────────────────────────────────────────
 app.use('/api/spotify', spotifyRouter);

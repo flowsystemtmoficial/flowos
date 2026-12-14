@@ -28,6 +28,9 @@ class _TriforceSitesManagementScreenState
   bool _isLoading = true;
   String? _error;
   List<Map<String, dynamic>> _sites = [];
+  List<Map<String, dynamic>> _bioSites = [];
+  List<Map<String, dynamic>> _infraSites = [];
+  String _group = 'pagina'; // 'pagina' | 'bio' | 'infra'
   String _filter = 'all'; // 'all' | 'enabled' | 'disabled' | 'fitness' | 'food' | 'services'
   final _searchCtrl = TextEditingController();
   Timer? _autoRefreshTimer;
@@ -72,9 +75,12 @@ class _TriforceSitesManagementScreenState
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      final extras = await Future.wait([_fetchBioSites(), _fetchInfraSites()]);
       if (!mounted) return;
       setState(() {
         _sites = list;
+        _bioSites = extras[0];
+        _infraSites = extras[1];
         _lastUpdated = DateTime.now();
         _isLoading = false;
       });
@@ -89,7 +95,113 @@ class _TriforceSitesManagementScreenState
     }
   }
 
+  Future<String> _token() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('auth_jwt_token') ?? '';
+  }
+
+  /// BioSites (BioFlow): admin enxerga todos; falha aqui não derruba a tela.
+  Future<List<Map<String, dynamic>>> _fetchBioSites() async {
+    try {
+      final res = await http.get(
+        Uri.parse('$_apiBase/api/bioflow/sites'),
+        headers: {'Authorization': 'Bearer ${await _token()}'},
+      );
+      if (res.statusCode != 200) return _bioSites;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      return (data['sites'] as List? ?? []).whereType<Map>().map((e) {
+        final slug = '${e['slug'] ?? ''}';
+        return <String, dynamic>{
+          'id': e['id'],
+          'path': '/bio/$slug',
+          'title': e['title'] ?? slug,
+          'category': e['template'] ?? 'biosite',
+          'enabled': e['active'] != false,
+          'url': 'https://sites.fgaos.com.br/bio/$slug',
+          'subtitle': '${e['views_count'] ?? 0} views · ${e['clicks_count'] ?? 0} cliques',
+        };
+      }).toList();
+    } catch (_) {
+      return _bioSites;
+    }
+  }
+
+  /// Infras (ImobGrowth): clientes ativos + domínio próprio, somente leitura.
+  Future<List<Map<String, dynamic>>> _fetchInfraSites() async {
+    try {
+      final results = await Future.wait([
+        http.get(Uri.parse('$_apiBase/api/imobgrowth/organizations')),
+        http.get(Uri.parse('$_apiBase/api/imobgrowth/public/domains')),
+      ]);
+      if (results[0].statusCode != 200) return _infraSites;
+      final orgs = (jsonDecode(results[0].body)['organizations'] as List? ?? []);
+      final hostBySlug = <String, String>{};
+      if (results[1].statusCode == 200) {
+        for (final d in (jsonDecode(results[1].body)['domains'] as List? ?? [])) {
+          if (d is Map) hostBySlug['${d['slug']}'] = '${d['host']}';
+        }
+      }
+      return orgs.whereType<Map>().map((e) {
+        final slug = '${e['slug'] ?? ''}';
+        final host = hostBySlug[slug];
+        return <String, dynamic>{
+          'path': host ?? '/$slug',
+          'title': e['name'] ?? slug,
+          'category': 'imobgrowth',
+          'enabled': true,
+          'readOnly': true,
+          if (host != null) 'url': 'https://$host',
+        };
+      }).toList();
+    } catch (_) {
+      return _infraSites;
+    }
+  }
+
+  Future<void> _toggleBioSite(Map<String, dynamic> site, bool newEnabled) async {
+    final id = site['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    final prev = site['enabled'] != false;
+    setState(() => site['enabled'] = newEnabled);
+    try {
+      final res = await http.put(
+        Uri.parse('$_apiBase/api/bioflow/sites/$id'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ${await _token()}',
+        },
+        body: jsonEncode({'active': newEnabled}),
+      );
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newEnabled ? 'BioSite "${site['title']}" ativado!' : 'BioSite "${site['title']}" desativado!',
+            style: alnText(12),
+          ),
+          backgroundColor: newEnabled ? _siteEmerald : Colors.redAccent,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => site['enabled'] = prev);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao atualizar BioSite: $e'), backgroundColor: Colors.redAccent),
+      );
+    }
+  }
+
+  List<Map<String, dynamic>> get _groupSites => switch (_group) {
+        'bio' => _bioSites,
+        'infra' => _infraSites,
+        _ => _sites,
+      };
+
   Future<void> _toggleSite(Map<String, dynamic> site, bool newEnabled) async {
+    if (_group == 'bio') return _toggleBioSite(site, newEnabled);
+    if (_group == 'infra') return;
     final path = site['path']?.toString() ?? '';
     if (path.isEmpty) return;
 
@@ -142,7 +254,7 @@ class _TriforceSitesManagementScreenState
 
   List<Map<String, dynamic>> get _filteredSites {
     final q = _searchCtrl.text.trim().toLowerCase();
-    return _sites.where((s) {
+    return _groupSites.where((s) {
       final enabled = s['enabled'] != false;
       final cat = '${s['category'] ?? ''}'.toLowerCase();
       if (_filter == 'enabled' && !enabled) return false;
@@ -162,8 +274,8 @@ class _TriforceSitesManagementScreenState
 
   @override
   Widget build(BuildContext context) {
-    final total = _sites.length;
-    final enabledCount = _sites.where((s) => s['enabled'] != false).length;
+    final total = _groupSites.length;
+    final enabledCount = _groupSites.where((s) => s['enabled'] != false).length;
     final disabledCount = total - enabledCount;
     final filtered = _filteredSites;
 
@@ -176,6 +288,8 @@ class _TriforceSitesManagementScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeroHeader(),
+              const SizedBox(height: 16),
+              _buildGroupTabs(),
               const SizedBox(height: 16),
               _buildKpiStrip(total, enabledCount, disabledCount),
               const SizedBox(height: 16),
@@ -293,12 +407,61 @@ class _TriforceSitesManagementScreenState
     );
   }
 
+  Widget _buildGroupTabs() {
+    Widget tab(String key, String label, IconData icon, int count, Color color) {
+      final sel = _group == key;
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() {
+          _group = key;
+          _filter = 'all';
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: sel ? color.withValues(alpha: 0.18) : _siteBgCard,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: sel ? color : Colors.white12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: sel ? color : Colors.white54),
+              const SizedBox(width: 8),
+              Text(
+                '$label ($count)',
+                style: alnText(12.5, weight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? Colors.white : Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        tab('pagina', 'Páginas', Icons.web_rounded, _sites.length, _sitePurple),
+        tab('bio', 'BioSites', Icons.link_rounded, _bioSites.length, _siteCyan),
+        tab('infra', 'Infras', Icons.hub_rounded, _infraSites.length, _siteEmerald),
+      ],
+    );
+  }
+
   Widget _buildKpiStrip(int total, int enabled, int disabled) {
+    final (totalLabel, totalSub) = switch (_group) {
+      'bio' => ('TOTAL DE BIOSITES', 'Cartões BioFlow'),
+      'infra' => ('TOTAL DE INFRAS', 'Clientes ImobGrowth'),
+      _ => ('TOTAL DE SITES', 'Rotas no pagina'),
+    };
     final cards = [
-      _kpi('TOTAL DE SITES', '$total', 'Rotas no pagina', Icons.web_rounded, _sitePurple),
+      _kpi(totalLabel, '$total', totalSub, Icons.web_rounded, _sitePurple),
       _kpi('ATIVOS (ONLINE)', '$enabled', 'Acessíveis ao público', Icons.check_circle_outline_rounded, _siteEmerald),
       _kpi('DESATIVADOS', '$disabled', 'Bloqueados no proxy', Icons.pause_circle_outline_rounded, Colors.redAccent),
-      _kpi('CATEGORIAS', '3', 'Fitness · Food · Services', Icons.category_rounded, _siteCyan),
+      _kpi('CATEGORIAS', _group == 'pagina' ? '3' : '${_groupSites.map((s) => s['category']).toSet().length}',
+          _group == 'pagina' ? 'Fitness · Food · Services' : (_group == 'bio' ? 'Templates' : 'ImobGrowth'),
+          Icons.category_rounded, _siteCyan),
     ];
 
     return LayoutBuilder(
@@ -397,9 +560,11 @@ class _TriforceSitesManagementScreenState
               _chip('Todos ($total)', 'all', _sitePurple),
               _chip('Ativos ($enabled)', 'enabled', _siteEmerald),
               _chip('Desativados ($disabled)', 'disabled', Colors.redAccent),
-              _chip('Fitness', 'fitness', _siteAmber),
-              _chip('Food', 'food', const Color(0xFFF97316)),
-              _chip('Services', 'services', _siteCyan),
+              if (_group == 'pagina') ...[
+                _chip('Fitness', 'fitness', _siteAmber),
+                _chip('Food', 'food', const Color(0xFFF97316)),
+                _chip('Services', 'services', _siteCyan),
+              ],
             ],
           ),
         ],
@@ -470,6 +635,7 @@ class _TriforceSitesManagementScreenState
     final path = site['path']?.toString() ?? '/';
     final category = site['category']?.toString() ?? 'services';
     final enabled = site['enabled'] != false;
+    final readOnly = site['readOnly'] == true;
     final statusColor = enabled ? _siteEmerald : Colors.redAccent;
 
     return AnimatedOpacity(
@@ -560,20 +726,22 @@ class _TriforceSitesManagementScreenState
                   Row(
                     children: [
                       Text(
-                        enabled ? 'Site ativo' : 'Site desativado',
+                        readOnly ? 'Ativo (gerido no ImobGrowth)' : (enabled ? 'Site ativo' : 'Site desativado'),
                         style: alnText(12, color: kAlnTextSec),
                       ),
                       const SizedBox(width: 8),
                       Switch(
                         value: enabled,
                         activeThumbColor: _siteEmerald,
-                        onChanged: (val) => _toggleSite(site, val),
+                        onChanged: readOnly ? null : (val) => _toggleSite(site, val),
                       ),
                       const Spacer(),
                       IconButton(
                         tooltip: 'Abrir rota no navegador',
                         onPressed: () async {
-                          final uri = Uri.parse('https://sites-three-beta.vercel.app$path');
+                          final direct = site['url']?.toString();
+                          if (direct == null && _group == 'infra') return;
+                          final uri = Uri.parse(direct ?? 'https://sites-three-beta.vercel.app$path');
                           if (await canLaunchUrl(uri)) {
                             await launchUrl(uri, mode: LaunchMode.externalApplication);
                           }

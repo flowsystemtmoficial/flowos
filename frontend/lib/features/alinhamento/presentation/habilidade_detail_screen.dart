@@ -29,8 +29,9 @@ class HabilidadeDetailScreen extends ConsumerWidget {
       ref.invalidate(habilidadesProvider);
     }
 
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

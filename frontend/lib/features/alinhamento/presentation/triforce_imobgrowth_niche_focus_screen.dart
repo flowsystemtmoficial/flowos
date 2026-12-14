@@ -1,15 +1,21 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/business_market.dart';
 import '../data/company_map.dart';
+import '../data/imob_market_map.dart';
 import '../data/imob_niche_io.dart';
+import '../data/imob_niche_map.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'triforce_imobgrowth_niche_common.dart';
+
+part 'triforce_imobgrowth_niche_map_view.dart';
 
 const _kFocus = Color(0xFFF59E0B);
 const _kGood = Color(0xFF34D399);
@@ -23,15 +29,96 @@ const _kBase = '/alinhamento/operacao/infra-ia/imobgrowth';
 ///
 /// Leitura do nicho em capítulos, no mesmo espírito da tela de Mercado: hero com a nota,
 /// números que contam, "por quê", radar do Niche Score, quanto pagam e como chegar neles.
-/// A edição (Market Data, Score, prompt/importação de IA) fica em `.../nichos/:id/editar`.
-class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
+/// A edição manual (Market Data, Score) fica em `.../nichos/:id/editar`.
+///
+/// No modo [home] (a própria tela "Nichos") mostra só o nicho em foco, sem ranking nem os outros
+/// nichos, e a barra de cima traz as [actions] de trocar/criar nicho.
+/// O mapeamento completo é gerado numa IA externa (prompt pronto) e importado de volta.
+class TriforceImobGrowthNicheFocusScreen extends ConsumerStatefulWidget {
   final String nicheId;
-  const TriforceImobGrowthNicheFocusScreen({super.key, required this.nicheId});
+  final bool home;
+  final List<Widget> actions;
+  const TriforceImobGrowthNicheFocusScreen({
+    super.key,
+    required this.nicheId,
+    this.home = false,
+    this.actions = const [],
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TriforceImobGrowthNicheFocusScreen> createState() => _NicheFocusState();
+}
+
+class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen> {
+  bool _saving = false;
+
+  String get nicheId => widget.nicheId;
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF065F46),
+    ));
+  }
+
+  static String _today() {
+    final d = DateTime.now();
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
+  void _showPrompt(MarketNiche niche, String infraName) => showImobPrompt(
+        context,
+        title: 'Prompt do mapeamento do nicho',
+        prompt: buildImobNicheMapPrompt(niche, infraName: infraName),
+      );
+
+  Future<void> _import(CompanyRow market, MarketNiche niche, ImobNicheMap current) async {
+    final result = await showImobImport<ImobNicheMapImport>(
+      context,
+      title: 'Importar mapeamento do nicho',
+      parse: ImobNicheMap.fromAiText,
+      counts: (v) => v.counts,
+    );
+    if (result == null) return;
+    final (incoming, replace) = result;
+
+    setState(() => _saving = true);
+    try {
+      final details = companyRow(market['details']);
+      final structured = MarketStructuredData.fromDetails(details);
+      var next = incoming.nicheSections.isEmpty
+          ? niche
+          : applyNicheJson(niche, incoming.json, incoming.nicheSections, replace: replace);
+      next = next.copyWith(lastMappedAt: DateTime.now().toIso8601String());
+      final merged = current.merge(incoming.map, replace: replace, atualizadoEm: _today());
+      await ref.read(marketRepositoryProvider).save({
+        'id': market['id'],
+        'revision': market['revision'] ?? 0,
+        'name': market['name'],
+        'status': market['status'] ?? 'ativo',
+        'details': {
+          ...details,
+          ...structured
+              .copyWith(niches: [for (final n in structured.niches) n.id == niche.id ? next : n])
+              .toDetailsFields(),
+          ...merged.toDetailsFields(details, niche.id),
+        },
+      });
+      ref.invalidate(businessMarketsProvider);
+      _snack(replace ? 'Mapeamento substituído pela importação.' : 'Mapeamento mesclado com a importação.');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final async = ref.watch(businessMarketsProvider);
     final market = watchImobGrowthMarket(ref);
+    final infraName = watchImobInfraContext(ref).name;
     final all = market == null ? <MarketNiche>[] : MarketStructuredData.fromDetails(companyRow(market['details'])).niches;
     final niche = all.where((n) => n.id == nicheId).firstOrNull;
     final ranking = [...all.where((n) => !n.isArquivado)]..sort((a, b) => b.score.totalScore.compareTo(a.score.totalScore));
@@ -43,18 +130,25 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: 'Voltar para Nichos',
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go('$_kBase/nichos'),
-        ),
+        automaticallyImplyLeading: false,
+        leading: widget.home
+            ? null
+            : IconButton(
+                tooltip: 'Voltar para Nichos',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => context.go('$_kBase/nichos'),
+              ),
         title: Row(children: [
           const Icon(Icons.hub_rounded, color: kImobAccent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Nicho', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text(widget.home ? 'ImobGrowth · Nichos' : 'ImobGrowth · Nicho', style: alnText(18, weight: FontWeight.w800))),
+          if (_saving) ...[
+            const SizedBox(width: 12),
+            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
         ]),
         actions: [
-          if (niche != null)
+          if (niche != null && !widget.home)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: OutlinedButton.icon(
@@ -63,6 +157,7 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
                 label: const Text('Editar'),
               ),
             ),
+          ...widget.actions,
         ],
       ),
       body: async.when(
@@ -86,8 +181,13 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
           final hasWhy = niche.whyMarket.trim().isNotEmpty || niche.whyNow.trim().isNotEmpty;
           final tickets = d.tickets.where((t) => t.min.isNotEmpty || t.max.isNotEmpty || t.label.isNotEmpty).toList();
           final hasWay = [d.facilidadeEncontrar, d.facilidadeReunioes, d.potencialEconomico].any((s) => s.trim().isNotEmpty);
-          final empty = !hasMarket && !hasScore && !hasWhy;
+          final map = ImobNicheMap.fromDetails(companyRow(market['details']), niche.id);
+          final empty = !hasMarket && !hasScore && !hasWhy && map.isEmpty;
           final rank = ranking.indexWhere((n) => n.id == niche.id) + 1;
+          final sections = {...map.sections, 'Market Data': hasMarket, 'Niche Score': niche.score.evaluatedCount == 10};
+          final completeness = sections.values.where((v) => v).length / sections.length;
+          void doPrompt() => _showPrompt(niche, infraName);
+          void doImport() => _import(market, niche, map);
 
           var n = 0;
           return SingleChildScrollView(
@@ -96,9 +196,22 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1120),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _Hero(niche: niche, rank: rank, total: ranking.length),
+                  _Hero(
+                    niche: niche,
+                    map: map,
+                    rank: widget.home ? 0 : rank,
+                    total: ranking.length,
+                    completeness: completeness,
+                    busy: _saving,
+                    onPrompt: doPrompt,
+                    onImport: doImport,
+                  ),
                   if (empty)
-                    _Empty(onEdit: () => context.push('$_kBase/nichos/${niche.id}/editar'))
+                    _Empty(
+                      onPrompt: doPrompt,
+                      onImport: _saving ? null : doImport,
+                      onEdit: () => context.push('$_kBase/nichos/${niche.id}/editar'),
+                    )
                   else ...[
                     if (hasMarket)
                       _Chapter(
@@ -107,6 +220,22 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
                         subtitle: d.cidadeFoco.isEmpty ? 'Os números que dizem se vale a pena' : 'Os números de ${d.cidadeFoco}',
                         color: kImobAccent,
                         child: _Numbers(d: d),
+                      ),
+                    if (!map.perfil.isEmpty)
+                      _Chapter(
+                        number: ++n,
+                        title: 'Quem é o cliente',
+                        subtitle: 'Quem decide, como opera e como fala do próprio problema',
+                        color: kImobAccent,
+                        child: _MapProfile(p: map.perfil),
+                      ),
+                    if (map.dores.isNotEmpty)
+                      _Chapter(
+                        number: ++n,
+                        title: 'Onde dói',
+                        subtitle: 'As dores do nicho, quanto custam e com que frequência aparecem',
+                        color: _kBad,
+                        child: _MapPains(items: map.dores),
                       ),
                     if (hasWhy)
                       _Chapter(
@@ -122,7 +251,23 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
                         title: 'O Niche Score',
                         subtitle: 'Dez critérios, de 0 a 5: onde o nicho brilha e onde trava',
                         color: imobScoreColor(niche.score.totalScore),
-                        child: _ScoreStory(niche: niche, ranking: ranking),
+                        child: _ScoreStory(niche: niche, ranking: widget.home ? const [] : ranking),
+                      ),
+                    if (map.jornada.any((s) => !s.isEmpty))
+                      _Chapter(
+                        number: ++n,
+                        title: 'A jornada e onde a IA entra',
+                        subtitle: 'Toque numa etapa para ver o que acontece hoje neste nicho e onde a IA atua',
+                        color: _kAi,
+                        child: _MapJourney(stages: map.jornada),
+                      ),
+                    if (map.players.isNotEmpty)
+                      _Chapter(
+                        number: ++n,
+                        title: 'Quem já atende este nicho',
+                        subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
+                        color: _kFocus,
+                        child: _MapPlayers(items: map.players),
                       ),
                     if (tickets.isNotEmpty)
                       _Chapter(
@@ -140,7 +285,32 @@ class TriforceImobGrowthNicheFocusScreen extends ConsumerWidget {
                         color: _kPink,
                         child: _Path(d: d),
                       ),
-                    _Next(niche: niche),
+                    if (!map.abordagem.isEmpty)
+                      _Chapter(
+                        number: ++n,
+                        title: 'A abordagem',
+                        subtitle: 'O gancho, a primeira mensagem e o que responder quando travarem',
+                        color: _kPink,
+                        child: _MapApproach(a: map.abordagem),
+                      ),
+                    if (map.tendencias.isNotEmpty)
+                      _Chapter(
+                        number: ++n,
+                        title: 'O que está mudando',
+                        subtitle: 'Tendências que mexem com este nicho',
+                        color: kImobAccent,
+                        child: _MapTrends(items: map.tendencias),
+                      ),
+                    if (map.teses.values.any((v) => v.isNotEmpty))
+                      _Chapter(
+                        number: ++n,
+                        title: 'A lógica da oportunidade',
+                        subtitle: 'Cinco passos que explicam por que este nicho vale a aposta',
+                        color: _kIndigo,
+                        child: _MapTheses(teses: map.teses),
+                      ),
+                    if (map.fontes.isNotEmpty) _MapSources(items: map.fontes),
+                    _Next(niche: niche, home: widget.home),
                   ],
                 ]),
               ),
@@ -302,8 +472,21 @@ double? _num(String s) {
 
 class _Hero extends StatelessWidget {
   final MarketNiche niche;
+  final ImobNicheMap map;
   final int rank, total;
-  const _Hero({required this.niche, required this.rank, required this.total});
+  final double completeness;
+  final bool busy;
+  final VoidCallback onPrompt, onImport;
+  const _Hero({
+    required this.niche,
+    required this.map,
+    required this.rank,
+    required this.total,
+    required this.completeness,
+    required this.busy,
+    required this.onPrompt,
+    required this.onImport,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +521,7 @@ class _Hero extends StatelessWidget {
         if (rank > 0 && !niche.isArquivado)
           Text('#$rank de $total no ranking', style: alnText(11, color: kAlnTextSec)),
         Text('mapeado: ${niche.lastMappedLabel}', style: alnText(11, color: kAlnTextSec)),
+        Text('mapeamento ${(completeness * 100).round()}%', style: alnText(11, weight: FontWeight.w700, color: _kGood)),
       ]),
       const SizedBox(height: 18),
       _GradientText(
@@ -345,24 +529,34 @@ class _Hero extends StatelessWidget {
         colors: [Colors.white, const Color(0xFFFDE68A), badge],
         style: alnText(wide ? 44 : 31, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.1),
       ),
-      if (niche.description.isNotEmpty) ...[
-        const SizedBox(height: 16),
+      if (map.teseUmaLinha.isNotEmpty) ...[
+        const SizedBox(height: 12),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
-          child: Text(niche.description, style: alnText(15.5, color: Colors.white70).copyWith(height: 1.55)),
+          child: Text(map.teseUmaLinha, style: alnText(18, weight: FontWeight.w700, color: const Color(0xFFFDE68A)).copyWith(height: 1.4)),
+        ),
+      ],
+      if (niche.description.isNotEmpty || map.resumo.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Text(
+            [niche.description, map.resumo].where((e) => e.isNotEmpty).join('\n\n'),
+            style: alnText(15, color: Colors.white70).copyWith(height: 1.55),
+          ),
         ),
       ],
       const SizedBox(height: 24),
       Wrap(spacing: 10, runSpacing: 10, children: [
         FilledButton.icon(
           style: FilledButton.styleFrom(
-            backgroundColor: _kFocus,
+            backgroundColor: _kAi,
             foregroundColor: Colors.black,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           ),
-          onPressed: () => context.go('$_kBase/dores'),
-          icon: const Icon(Icons.healing_rounded, size: 18),
-          label: const Text('Ver as dores'),
+          onPressed: onPrompt,
+          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+          label: const Text('Gerar prompt de IA'),
         ),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
@@ -370,9 +564,9 @@ class _Hero extends StatelessWidget {
             side: BorderSide(color: kImobAccent.withValues(alpha: 0.6)),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           ),
-          onPressed: () => context.go('$_kBase/precificacao'),
-          icon: const Icon(Icons.price_change_outlined, size: 18),
-          label: const Text('Precificação'),
+          onPressed: busy ? null : onImport,
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: const Text('Importar mapeamento'),
         ),
       ]),
     ]);
@@ -499,8 +693,9 @@ class _Chapter extends StatelessWidget {
 }
 
 class _Empty extends StatelessWidget {
-  final VoidCallback onEdit;
-  const _Empty({required this.onEdit});
+  final VoidCallback onPrompt, onEdit;
+  final VoidCallback? onImport;
+  const _Empty({required this.onPrompt, required this.onImport, required this.onEdit});
 
   @override
   Widget build(BuildContext context) => _Reveal(
@@ -513,18 +708,30 @@ class _Empty extends StatelessWidget {
             Text('Este nicho ainda não foi mapeado', style: alnText(20, weight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text(
-              'Gere o prompt de IA, cole o JSON em "Editar" e a história do nicho aparece aqui:\n'
-              'números, nota, tickets e o caminho até os clientes.',
+              'Gere o prompt, cole numa IA com busca na web e importe o JSON.\n'
+              'Aparecem aqui o perfil do cliente, as dores, a jornada com IA, os concorrentes, a nota e a abordagem.',
               textAlign: TextAlign.center,
               style: alnText(13.5, color: kAlnTextSec).copyWith(height: 1.5),
             ),
             const SizedBox(height: 18),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: _kAi, foregroundColor: Colors.black),
-              onPressed: onEdit,
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text('Mapear este nicho'),
-            ),
+            Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: _kAi, foregroundColor: Colors.black),
+                onPressed: onPrompt,
+                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                label: const Text('Gerar prompt de IA'),
+              ),
+              OutlinedButton.icon(
+                onPressed: onImport,
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text('Importar mapeamento'),
+              ),
+              TextButton.icon(
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Preencher à mão'),
+              ),
+            ]),
           ]),
         ),
       );
@@ -1005,7 +1212,8 @@ class _Path extends StatelessWidget {
 
 class _Next extends StatelessWidget {
   final MarketNiche niche;
-  const _Next({required this.niche});
+  final bool home;
+  const _Next({required this.niche, this.home = false});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1019,15 +1227,21 @@ class _Next extends StatelessWidget {
               label: const Text('Próximo passo: as dores deste nicho'),
             ),
           OutlinedButton.icon(
-            onPressed: () => context.push('$_kBase/nichos/${niche.id}/editar'),
-            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-            label: const Text('Atualizar com IA ou editar'),
+            onPressed: () => context.go('$_kBase/precificacao'),
+            icon: const Icon(Icons.price_change_outlined, size: 18),
+            label: const Text('Precificação'),
           ),
           OutlinedButton.icon(
-            onPressed: () => context.go('$_kBase/nichos'),
-            icon: const Icon(Icons.hub_outlined, size: 18),
-            label: const Text('Todos os nichos'),
+            onPressed: () => context.push('$_kBase/nichos/${niche.id}/editar'),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Editar Market Data e Score'),
           ),
+          if (!home)
+            OutlinedButton.icon(
+              onPressed: () => context.go('$_kBase/nichos'),
+              icon: const Icon(Icons.hub_outlined, size: 18),
+              label: const Text('Voltar para Nichos'),
+            ),
         ]),
       );
 }

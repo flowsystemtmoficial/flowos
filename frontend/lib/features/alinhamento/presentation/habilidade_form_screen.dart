@@ -188,8 +188,9 @@ class _FormState extends ConsumerState<_Form> {
   @override
   Widget build(BuildContext context) {
     final d = widget.dados;
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

@@ -4,10 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/alinhamento_repository.dart';
+import '../data/significado.dart';
 import '../data/visao.dart';
 import '../data/visoes_infinitas.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'piramide_screen.dart' show corScore;
+import 'semana_ideal_screen.dart' show kCorBemEstar;
+import 'visoes_infinitas_screen.dart' show invalidarVi;
 
 const _promptVisionBoardIA = '''
 Você é o Mentor de Alinhamento e Visão do Sistema Triforce. Sua missão é me entrevistar e me ajudar a cristalizar minhas visões de futuro para cadastrá-las no meu Vision Board.
@@ -195,6 +199,7 @@ class _VisionBoardScreenState extends ConsumerState<VisionBoardScreen> {
             onRefresh: () async {
               ref.invalidate(visionBoardProvider);
               ref.invalidate(visoesInfinitasProvider);
+              ref.invalidate(semanaIdealProvider);
             },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
@@ -204,6 +209,8 @@ class _VisionBoardScreenState extends ConsumerState<VisionBoardScreen> {
                   onToggle: () =>
                       setState(() => _mostrarInfinitas = !_mostrarInfinitas),
                 ),
+                const SizedBox(height: 14),
+                const _VidaIdealSection(),
                 const SizedBox(height: 18),
                 _buildFiltroChips(data),
                 const SizedBox(height: 16),
@@ -967,7 +974,7 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                       style: alnText(14.5, weight: FontWeight.w800),
                     ),
                     Text(
-                      'Por que você constrói tudo no Vision Board abaixo',
+                      'O porquê infinito por trás de todo o seu Vision Board',
                       style: alnText(11.5, color: kAlnTextSec),
                     ),
                   ],
@@ -986,15 +993,6 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(width: 8),
-              TextButton.icon(
-                onPressed: () async {
-                  await context.push('/alinhamento/visoes-infinitas');
-                  ref.invalidate(visoesInfinitasProvider);
-                },
-                icon: const Icon(Icons.tune_rounded, size: 15),
-                label: const Text('Editar & Pilares'),
-                style: TextButton.styleFrom(foregroundColor: emerald),
-              ),
               IconButton(
                 tooltip: expandido ? 'Recolher' : 'Expandir',
                 onPressed: onToggle,
@@ -1018,7 +1016,15 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                 'Não foi possível carregar as 3 Visões Infinitas.',
                 style: alnText(12, color: kAlnTextSec),
               ),
-              data: (d) => LayoutBuilder(
+              data: (d) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${d.definidas}/3 definidas${d.sonhosSemVisao > 0 ? ' · ${d.sonhosSemVisao} sonho(s) sem visão infinita' : ''}',
+                    style: alnText(12.5, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  LayoutBuilder(
                 builder: (context, constraints) {
                   final w = constraints.maxWidth;
                   final cols = w >= 780 ? 3 : 1;
@@ -1033,8 +1039,8 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                           child: _InfinitaMiniCard(
                             visao: v,
                             onTap: () async {
-                              await context.push('/alinhamento/visoes-infinitas');
-                              ref.invalidate(visoesInfinitasProvider);
+                              await context.push('/alinhamento/visoes-infinitas/${v.id}');
+                              invalidarVi(ref);
                             },
                           ),
                         ),
@@ -1042,10 +1048,238 @@ class _VisoesInfinitasHeroSection extends ConsumerWidget {
                   );
                 },
               ),
+                  const SizedBox(height: 14),
+                  Text('🏛️ Os 5 Pilares da Visão Infinita', style: alnText(13.5, weight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  for (final p in d.pilaresInfo)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('${p.emoji} ${p.titulo}: ${p.dica}', style: alnText(12, color: kAlnTextSec)),
+                    ),
+                  const SizedBox(height: 8),
+                  const AlnCitacao(
+                    'Uma visão infinita é infinita por uma razão: se você não puder continuar sua jornada, alguém vai continuar por você.',
+                  ),
+                ],
+              ),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Vida ideal, dia ideal e semana ideal dentro do Vision Board: a visão (frase-guia)
+/// ligada ao que você realmente faz na semana (ideal × real).
+class _VidaIdealSection extends ConsumerWidget {
+  const _VidaIdealSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(semanaIdealProvider);
+    const cor = kCorBemEstar;
+
+    Future<void> abrir() async {
+      await context.push('/alinhamento/semana-ideal');
+      ref.invalidate(semanaIdealProvider);
+    }
+
+    return Material(
+      color: kAlnSurface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: abrir,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: cor.withValues(alpha: 0.35)),
+          ),
+          child: async.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(child: CircularProgressIndicator(color: cor)),
+            ),
+            error: (_, _) => Text(
+              'Não foi possível carregar sua vida, dia e semana ideal.',
+              style: alnText(12, color: kAlnTextSec),
+            ),
+            data: (s) {
+              final vida = (s.vidaIdeal ?? '').trim();
+              final dia = (s.diaIdeal ?? '').trim();
+              final blocos = s.slots.where((x) => x.pillarId != null || (x.atividade ?? '').isNotEmpty).length;
+              final comparacao = s.comparacao.where((c) => c.idealMin > 0).toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text('🥰', style: TextStyle(fontSize: 20)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Vida, Dia e Semana Ideal',
+                          style: alnText(14.5, weight: FontWeight.w800),
+                        ),
+                      ),
+                      Text(
+                        '$blocos/21 blocos',
+                        style: alnText(11.5, weight: FontWeight.w800, color: cor),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textos = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _IdealTexto(
+                            rotulo: '🌄 VIDA IDEAL',
+                            texto: vida,
+                            vazio: 'Toque para escrever a frase-guia da vida que você está desenhando.',
+                          ),
+                          const SizedBox(height: 10),
+                          _IdealTexto(
+                            rotulo: '☀️ DIA IDEAL',
+                            texto: dia,
+                            vazio: 'Toque para descrever do acordar ao dormir.',
+                          ),
+                        ],
+                      );
+                      final grade = _SemanaMiniGrade(s: s);
+                      if (constraints.maxWidth >= 560) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: textos),
+                            const SizedBox(width: 18),
+                            grade,
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [textos, const SizedBox(height: 12), grade],
+                      );
+                    },
+                  ),
+                  if (comparacao.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final c in comparacao)
+                          AlnPill(
+                            label: '${c.icone ?? '🏛️'} ${c.titulo} · ${c.pct ?? 0}%',
+                            color: corScore(c.pct),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Ideal × real nos últimos 7 dias', style: alnText(10.5, color: kAlnTextSec)),
+                  ] else if (blocos == 0) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Desenhe sua semana ideal: é a base da autonomia, e liga a visão ao seu dia a dia.',
+                      style: alnText(12, color: const Color(0xFFE8913A)),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IdealTexto extends StatelessWidget {
+  final String rotulo;
+  final String texto;
+  final String vazio;
+  const _IdealTexto({required this.rotulo, required this.texto, required this.vazio});
+
+  @override
+  Widget build(BuildContext context) {
+    final vazioFlag = texto.isEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(rotulo, style: alnText(10.5, weight: FontWeight.w900, color: kCorBemEstar, spacing: 1.1)),
+        const SizedBox(height: 3),
+        Text(
+          vazioFlag ? vazio : texto,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: alnText(12.5, color: vazioFlag ? kAlnTextSec : Colors.white70).copyWith(height: 1.4),
+        ),
+      ],
+    );
+  }
+}
+
+/// Mini mapa 7 dias × 3 blocos: preenchido = bloco desenhado na semana ideal.
+class _SemanaMiniGrade extends StatelessWidget {
+  final SemanaIdeal s;
+  const _SemanaMiniGrade({required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(width: 22),
+            for (final d in kDiasSemanaIdeal)
+              SizedBox(
+                width: 34,
+                child: Center(child: Text(d, style: alnText(9.5, weight: FontWeight.w800, color: kAlnTextSec))),
+              ),
+          ],
+        ),
+        for (final b in kBlocosIdeal)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 22, child: Text(b.$3, style: const TextStyle(fontSize: 12))),
+              for (var d = 0; d < 7; d++)
+                Builder(
+                  builder: (_) {
+                    final slot = s.slot(d, b.$1);
+                    final p = s.pilar(slot?.pillarId);
+                    final cheio = slot != null;
+                    return Tooltip(
+                      message: cheio
+                          ? '${kDiasSemanaIdeal[d]} · ${b.$2}: ${slot.atividade ?? p?.titulo ?? ''}'
+                          : '${kDiasSemanaIdeal[d]} · ${b.$2}: livre',
+                      child: Container(
+                        width: 30,
+                        height: 22,
+                        margin: const EdgeInsets.all(2),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: cheio ? kCorBemEstar.withValues(alpha: 0.18) : kAlnBackground,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: cheio ? kCorBemEstar.withValues(alpha: 0.55) : kAlnBorder),
+                        ),
+                        child: cheio && p?.icone != null
+                            ? Text(p!.icone!, style: const TextStyle(fontSize: 11))
+                            : null,
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

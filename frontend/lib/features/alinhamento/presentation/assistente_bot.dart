@@ -13,6 +13,8 @@ import '../../cerebro/data/conhecimento.dart' show kTiposPesquisa, kStatusPesqui
 import '../data/alinhamento_repository.dart';
 import '../data/business.dart';
 import '../data/capsulas.dart';
+import '../data/significado.dart' show ForcaPilar;
+import '../data/vida.dart' show kNiveisPiramide;
 import '../data/business_layers.dart';
 import '../data/business_market.dart';
 import '../data/company_map.dart';
@@ -29,6 +31,7 @@ part 'tri/fluxos_financeiros.dart';
 part 'tri/fluxos_diarios.dart';
 part 'tri/fluxo_tarefa.dart';
 part 'tri/fluxo_habilidade.dart';
+part 'tri/fluxo_pilar.dart';
 part 'tri/fluxos_estudos.dart';
 part 'tri/conversa_widgets.dart';
 part 'tri/fluxos_registros.dart';
@@ -318,6 +321,7 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
   ..._fluxosDiarios(),
   'tarefa': _fluxoTarefa(d),
   'habilidade': _fluxoHabilidade(d),
+  'pilar': _fluxoPilar(),
   ..._fluxosEstudos(),
   ..._fluxosRegistros(),
   ..._fluxosBemEstar(d),
@@ -329,6 +333,33 @@ Map<String, _Fluxo> _montarFluxos(Map<String, dynamic> d) => {
 // ── Abertura: janela de chat flutuante (canto inferior direito no PC; tela cheia no celular) ──
 
 const _kBotAsset = 'assets/icons/bot.png';
+
+/// Campos de um fluxo que a IA pode pré-preencher (texto, número e escolhas estáticas).
+List<Map<String, dynamic>> _camposPreenchiveis(_Fluxo fluxo) {
+  final out = <Map<String, dynamic>>[];
+  for (final p in fluxo.passos) {
+    switch (p.tipo) {
+      case _Tipo.texto:
+        out.add({'key': p.chave, 'type': 'text'});
+      case _Tipo.numero:
+        out.add({'key': p.chave, 'type': 'number'});
+      case _Tipo.escolha:
+        try {
+          final ops = p.opcoes?.call(<String, dynamic>{}) ?? const <_Opcao>[];
+          if (ops.isNotEmpty) {
+            out.add({
+              'key': p.chave,
+              'type': 'choice',
+              'options': [for (final o in ops) o.valor],
+            });
+          }
+        } catch (_) {}
+      case _Tipo.multipla:
+        break;
+    }
+  }
+  return out.take(12).toList();
+}
 
 /// Avatar do Tri (ícone do robô).
 class _AvatarTri extends StatelessWidget {
@@ -780,12 +811,30 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
               'id': fluxo.chave,
               'title': fluxo.titulo,
               'description': '${fluxo.sub}. ${fluxo.intro}',
+              'fields': _camposPreenchiveis(fluxo),
             })
         .toList();
+    // Contexto para desambiguar: tela atual + últimas mensagens (sem o pedido atual).
+    final anteriores = _msgs.length > 1
+        ? _msgs.sublist(0, _msgs.length - 1)
+        : const <_Msg>[];
+    final historico = anteriores.length > 4
+        ? anteriores.sublist(anteriores.length - 4)
+        : anteriores;
     try {
       final response = await ref.read(convexClientProvider).action(
         'alinhamento:routeTri',
-        {'message': pedido, 'flows': fluxos},
+        {
+          'message': pedido,
+          'flows': fluxos,
+          'context': {
+            'route': widget.rotaAtual,
+            'history': [
+              for (final m in historico)
+                {'from': m.bot ? 'bot' : 'user', 'text': m.texto},
+            ],
+          },
+        },
       );
       return Map<String, dynamic>.from(response as Map);
     } catch (_) {
@@ -1466,7 +1515,7 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           !rotaLower.contains('metas-planner');
       final sugeridos = _chavesRecomendadasParaRota(
         widget.rotaAtual,
-      ).where((k) => k != 'checkin_dia' && k != 'fechamento_dia').take(2);
+      ).where((k) => k != 'checkin_dia' && k != 'fechamento_dia' && k != 'visao' && !(isTelaPlanner && k == 'plano')).take(2);
       return caixa(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1855,8 +1904,11 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
         final fluxoIa = rotaIa?['flow']?.toString() ?? '';
         final mensagemIa = rotaIa?['message']?.toString().trim() ?? '';
         if (rotaIa?['enabled'] == true && fluxoIa.isNotEmpty && _fluxos!.containsKey(fluxoIa)) {
+          final presetIa = rotaIa?['preset'] is Map
+              ? Map<String, dynamic>.from(rotaIa!['preset'] as Map)
+              : <String, dynamic>{};
           _bot(mensagemIa.isEmpty ? 'Encontrei o fluxo ideal para isso.' : mensagemIa);
-          _iniciar(fluxoIa);
+          _iniciar(fluxoIa, preset: {...widget.preset, ...presetIa});
           return;
         }
         if (rotaIa?['enabled'] == true) {
@@ -1864,8 +1916,9 @@ class _ChatTriState extends ConsumerState<_ChatTri> {
           return;
         }
         _bot(
-          'Escolha uma opção abaixo ou use um comando como “tarefa comprar livro” ou “gastei 50 almoço”.',
+          'Não consegui identificar esse pedido. Escolha o que quer registrar abaixo 👇 ou tente algo como “tarefa comprar livro” ou “gastei 50 almoço”.',
         );
+        setState(() => _registrar = true);
       } else {
         _iniciar(f.chave);
       }

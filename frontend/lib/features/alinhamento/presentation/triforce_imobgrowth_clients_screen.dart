@@ -17,6 +17,7 @@ import 'aln_page_widgets.dart';
 
 const _kImobAccent = Color(0xFF0EA5E9);
 const _kClientsRoute = '/alinhamento/operacao/infra-ia/imobgrowth/clientes';
+const _kClientsListRoute = '/alinhamento/operacao/clientes';
 
 String _slugify(String text) {
   const from = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
@@ -107,7 +108,10 @@ const _kHealth = {
 
 /// Triforce › Operação › Infraestruturas de IA › ImobGrowth › Clientes
 class TriforceImobGrowthClientsScreen extends ConsumerStatefulWidget {
-  const TriforceImobGrowthClientsScreen({super.key});
+  /// Quando true, vira só o corpo (sem AlnScaffold), para ficar dentro da aba
+  /// "Clientes" da tela unificada Clientes & Leads.
+  final bool embedded;
+  const TriforceImobGrowthClientsScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<TriforceImobGrowthClientsScreen> createState() => _ClientsState();
@@ -161,6 +165,18 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(imobAdminTenantsProvider);
+    if (widget.embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: _kImobAccent,
+          onPressed: _create,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('Novo cliente'),
+        ),
+        body: _buildBody(async),
+      );
+    }
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
       backgroundColor: kAlnBackground,
@@ -190,7 +206,12 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
           ),
         ],
       ),
-      body: async.when(
+      body: _buildBody(async),
+    );
+  }
+
+  Widget _buildBody(AsyncValue<List<ImobTenant>> async) {
+    return async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: Padding(
@@ -296,7 +317,6 @@ class _ClientsState extends ConsumerState<TriforceImobGrowthClientsScreen> {
             ),
           );
         },
-      ),
     );
   }
 }
@@ -1304,7 +1324,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(_kClientsRoute),
+          onPressed: () => context.go(_kClientsListRoute),
         ),
         title: Text(t?.name ?? 'Cliente', style: alnText(17, weight: FontWeight.w800)),
       ),

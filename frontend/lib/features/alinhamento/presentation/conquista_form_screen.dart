@@ -175,8 +175,9 @@ class _FormState extends ConsumerState<_Form> {
   Widget build(BuildContext context) {
     final d = widget.dados;
     final dias = _inicio == null ? null : _data.difference(_inicio!).inDays;
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,

@@ -7,7 +7,6 @@ import '../data/zona_hub.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
-import 'mapa_screen.dart' show ResumoPilaresMapa;
 import 'piramide_screen.dart' show brl, corScore;
 import 'widgets/planner_graficos_card.dart';
 import 'widgets/planner_mes_seletor_barra.dart';
@@ -76,13 +75,10 @@ class ZonaAlinhamentoScreen extends ConsumerWidget {
                         AlnLinksRapidos(
                           links: [
                             ('🔱', 'Triforce', '/alinhamento/triforce'),
-                            ('🏗️', 'Business · Infra de IA', '/alinhamento/business'),
                             ('🗓️', 'Calendário Vital', '/alinhamento/calendario'),
-                            ('🗺', 'Mapa dos pilares', '/alinhamento/mapa'),
                           ],
                         ),
                         const SizedBox(height: 16),
-                        const _Secao('🏛', 'Pilares da vida', child: ResumoPilaresMapa()),
                         _Secao(
                           '🧵',
                           'Fio de Ouro',
@@ -333,7 +329,7 @@ class _Ferramentas extends StatelessWidget {
   const _Ferramentas();
 
   static const _itens = [
-    ('👁️', '3 Visões Infinitas', '/alinhamento/visoes-infinitas'),
+    ('👁️', '3 Visões Infinitas', '/alinhamento/visoes'),
     ('☯️', 'Yin Yang', '/alinhamento/yinyang'),
     ('🔺', 'Pirâmide da Vida Produtiva', '/alinhamento/piramide'),
     ('🔱', 'Triforce', '/alinhamento/triforce'),
@@ -343,9 +339,6 @@ class _Ferramentas extends StatelessWidget {
     ('📓', 'Diário de Performance', '/alinhamento/diario'),
     ('📈', 'O que eu controlo', '/alinhamento/fatores'),
     ('🗓️', 'Ciclo de 12 semanas', '/alinhamento/ciclos'),
-    ('📅', 'Dias do ciclo', '/alinhamento/dias'),
-    ('🍽️', 'Itens & Cardápio', '/alinhamento/cardapio'),
-    ('🏃', 'Corridas', '/alinhamento/corridas'),
     ('👥', 'Tribo & Pessoas', '/alinhamento/tribo'),
     ('🏆', 'Conquistas', '/alinhamento/conquistas'),
     ('🚫', 'Lista do Não', '/alinhamento/lista-nao'),

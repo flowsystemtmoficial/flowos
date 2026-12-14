@@ -176,7 +176,7 @@ class ImobShell extends ConsumerWidget {
                 TextButton(
                   onPressed: () {
                     ref.read(imobActingTenantSlugProvider.notifier).state = null;
-                    context.go('/alinhamento/operacao/infra-ia/imobgrowth/clientes');
+                    context.go('/alinhamento/operacao/clientes');
                   },
                   child: Text('Voltar ao Triforce', style: imobText(12, weight: FontWeight.w700)),
                 ),

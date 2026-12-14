@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../data/mentor_controller.dart';
 import 'alinhamento_theme.dart';
 
+/// Campo opcional de tema da pesquisa web. O liga/desliga fica no botão "Web"
+/// do compositor (evita duas chaves redundantes ocupando espaço no mobile).
 class MentorResearchControls extends StatefulWidget {
   final MentorController controller;
   const MentorResearchControls({super.key, required this.controller});
@@ -30,54 +32,41 @@ class _MentorResearchControlsState extends State<MentorResearchControls> {
   @override
   Widget build(BuildContext context) {
     final state = widget.controller;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SwitchListTile.adaptive(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.travel_explore, size: 18, color: Color(0xFF00E5FF)),
-          title: Text(
-            'Pesquisar na internet',
-            style: alnText(12, weight: FontWeight.w700),
+    if (!state.researchEnabled) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        controller: input,
+        enabled: !state.busy,
+        maxLength: 400,
+        minLines: 1,
+        maxLines: 2,
+        style: alnText(12),
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.travel_explore_rounded, size: 16, color: Color(0xFF00E5FF)),
+          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          hintText: 'Tema para pesquisar na web (opcional)',
+          hintStyle: alnText(11.5, color: Colors.white30),
+          filled: true,
+          fillColor: const Color(0xFF00E5FF).withValues(alpha: 0.06),
+          isDense: true,
+          counterText: '',
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: const Color(0xFF00E5FF).withValues(alpha: 0.4)),
           ),
-          subtitle: Text(
-            '${state.status['research_daily'] ?? 0}/${state.status['researchDailyLimit'] ?? 5} pesquisas hoje · busca na web em tempo real',
-            style: alnText(10.5, color: kAlnTextSec),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: const Color(0xFF00E5FF).withValues(alpha: 0.4)),
           ),
-          value: state.researchEnabled,
-          onChanged: state.busy || state.status['researchEnabled'] == false
-              ? null
-              : (value) {
-                  state.researchEnabled = value;
-                  state.emit();
-                },
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFF00E5FF)),
+          ),
         ),
-        if (state.researchEnabled)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: TextField(
-              controller: input,
-              enabled: !state.busy,
-              maxLength: 400,
-              minLines: 1,
-              maxLines: 2,
-              style: alnText(12),
-              decoration: InputDecoration(
-                labelText: '🌐 Tema público para pesquisar na web',
-                labelStyle: alnText(11.5, color: const Color(0xFF00E5FF)),
-                hintText: 'Ex.: mercado de automação de IA para clínicas no Brasil',
-                hintStyle: alnText(11.5, color: Colors.white30),
-                isDense: true,
-                counterText: '',
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onChanged: (value) => state.researchTopic = value,
-            ),
-          ),
-      ],
+        onChanged: (value) => state.researchTopic = value,
+      ),
     );
   }
 }

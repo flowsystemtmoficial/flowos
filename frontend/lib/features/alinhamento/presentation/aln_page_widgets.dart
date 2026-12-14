@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,8 +11,15 @@ import '../../../core/config/app_config.dart';
 import '../../../core/config/dynamic_config_service.dart'
     show appEcosystemLogoUrlProvider, appLogoUrlProvider, ecosystemLogosProvider;
 import '../../../core/utils/url_helper.dart' show normalizeUrl;
+import '../data/atendimento_unread.dart';
+import '../data/error_logs_unread.dart';
 import '../data/alinhamento_repository.dart'
-    show checkinMatinalFeitoProvider, comeceConcluidoProvider, lembretesProvider, zonaAlinhamentoProvider;
+    show
+        alinhamentoRepositoryProvider,
+        checkinMatinalFeitoProvider,
+        comeceConcluidoProvider,
+        lembretesProvider,
+        zonaAlinhamentoProvider;
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show AssistenteFab;
 import 'piramide_screen.dart' show corScore;
@@ -21,6 +29,7 @@ import 'triforce_search_dialog.dart';
 import 'aln_app_drawer.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
+import 'checkin_matinal_screen.dart' show CheckinGate;
 
 /// Lê `appConfigProvider` de forma segura (retorna `null` em testes sem override).
 AppConfig? _maybeAppConfig(WidgetRef ref) {
@@ -330,25 +339,126 @@ class AlnBottomNav extends ConsumerWidget {
     final brandColor = _maybeAppConfig(ref)?.primaryColor ?? kAlnPrimary;
     final ds = destinos(comeceAqui: !concluido, desktop: false);
 
-    // No celular: só ícones (rótulo aparece no toque longo / tooltip).
-    return NavigationBar(
-      selectedIndex: selecionado(ds, index),
-      backgroundColor: kAlnSurface,
-      indicatorColor: brandColor.withValues(alpha: 0.3),
-      height: 56,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-      onDestinationSelected: (i) => ds[i].navIndex == cerebro
+    // No celular: só ícones, em faixa rolável na horizontal para caberem todos
+    // os itens (NavigationBar espremia/cortava quando há mais de ~6 destinos).
+    return _AlnMobileNavStrip(
+      destinos: ds,
+      selecionado: selecionado(ds, index),
+      brandColor: brandColor,
+      onTap: (i) => ds[i].navIndex == cerebro
           ? abrirMenuCerebro(context)
           : ir(context, ds[i].rota),
-      destinations: [
-        for (final d in ds)
-          NavigationDestination(
-            icon: alnIconeDestino(d, ativo: false, cor: d.navIndex == comece ? kAlnGold : kAlnTextSec),
-            selectedIcon: alnIconeDestino(d, ativo: true, cor: Colors.white),
-            label: d.label,
-            tooltip: d.label,
+    );
+  }
+}
+
+/// Barra inferior do celular: ícones de largura fixa, rolagem horizontal e
+/// rolagem automática até o item selecionado.
+class _AlnMobileNavStrip extends StatefulWidget {
+  final List<AlnDestino> destinos;
+  final int selecionado;
+  final Color brandColor;
+  final void Function(int) onTap;
+
+  const _AlnMobileNavStrip({
+    required this.destinos,
+    required this.selecionado,
+    required this.brandColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_AlnMobileNavStrip> createState() => _AlnMobileNavStripState();
+}
+
+class _AlnMobileNavStripState extends State<_AlnMobileNavStrip> {
+  static const double _itemW = 60;
+  final ScrollController _ctrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _centralizar(animar: false));
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlnMobileNavStrip old) {
+    super.didUpdateWidget(old);
+    if (old.selecionado != widget.selecionado) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _centralizar());
+    }
+  }
+
+  void _centralizar({bool animar = true}) {
+    if (!mounted || !_ctrl.hasClients) return;
+    final viewport = _ctrl.position.viewportDimension;
+    final alvo = (widget.selecionado * _itemW + _itemW / 2 - viewport / 2)
+        .clamp(0.0, _ctrl.position.maxScrollExtent);
+    if (animar) {
+      _ctrl.animateTo(alvo,
+          duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    } else {
+      _ctrl.jumpTo(alvo);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = widget.destinos;
+    // Poucos itens: distribui na largura toda; muitos: largura fixa + rolagem.
+    final largura = MediaQuery.sizeOf(context).width;
+    final itemW = ds.length * _itemW < largura ? largura / ds.length : _itemW;
+    return Material(
+      color: kAlnSurface,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 56,
+          child: ListView.builder(
+            controller: _ctrl,
+            scrollDirection: Axis.horizontal,
+            itemCount: ds.length,
+            itemExtent: itemW,
+            itemBuilder: (_, i) {
+              final d = ds[i];
+              final ativo = i == widget.selecionado;
+              return Tooltip(
+                message: d.label,
+                child: InkResponse(
+                  onTap: () => widget.onTap(i),
+                  radius: 28,
+                  child: Center(
+                    child: Container(
+                      width: 48,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: ativo
+                            ? widget.brandColor.withValues(alpha: 0.3)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      alignment: Alignment.center,
+                      child: alnIconeDestino(
+                        d,
+                        ativo: ativo,
+                        cor: ativo
+                            ? Colors.white
+                            : (d.navIndex == AlnBottomNav.comece ? kAlnGold : kAlnTextSec),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -620,9 +730,11 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     });
   bool _alinhamentoExpanded = false;
   bool _alinhamentoBancoDadosExpanded = false;
+  bool _alinhamentoFerramentasExpanded = false;
   bool _acaoExpanded = false;
   bool _financeiroExpanded = false;
   bool _revisaoExpanded = false;
+  bool _bemEstarExpanded = false;
   bool _businessExpanded = false;
   bool _bizFinanceiroExpanded = false;
   bool _marketingExpanded = false;
@@ -654,6 +766,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     if (manter != 'acao') _acaoExpanded = false;
     if (manter != 'financeiro') _financeiroExpanded = false;
     if (manter != 'revisao') _revisaoExpanded = false;
+    if (manter != 'bemEstar') _bemEstarExpanded = false;
     if (manter != 'business') _businessExpanded = false;
     if (manter != 'bizFinanceiro') _bizFinanceiroExpanded = false;
     if (manter != 'marketing') _marketingExpanded = false;
@@ -676,6 +789,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     _acaoExpanded = widget.index == AlnBottomNav.acao;
     _financeiroExpanded = widget.index == AlnBottomNav.financeiro;
     _revisaoExpanded = widget.index == AlnBottomNav.revisao;
+    _bemEstarExpanded = widget.index == AlnBottomNav.bemEstar;
     _bizFinanceiroExpanded = widget.index == AlnBottomNav.bizFinanceiro;
     _marketingExpanded = widget.index == AlnBottomNav.marketing;
     _operacaoExpanded = widget.index == AlnBottomNav.operacao;
@@ -735,6 +849,9 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     if (widget.index == AlnBottomNav.revisao && !_revisaoExpanded) {
       _revisaoExpanded = true;
     }
+    if (widget.index == AlnBottomNav.bemEstar && !_bemEstarExpanded) {
+      _bemEstarExpanded = true;
+    }
     if (widget.index == AlnBottomNav.bizFinanceiro && !_bizFinanceiroExpanded) {
       _bizFinanceiroExpanded = true;
     }
@@ -776,6 +893,14 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                 path.startsWith('/alinhamento/pessoas')) &&
             !_alinhamentoBancoDadosExpanded) {
           setState(() => _alinhamentoBancoDadosExpanded = true);
+        }
+      }
+      if (path.startsWith('/alinhamento/bussola')) {
+        if (!_alinhamentoExpanded) {
+          setState(() => _alinhamentoExpanded = true);
+        }
+        if (!_alinhamentoFerramentasExpanded) {
+          setState(() => _alinhamentoFerramentasExpanded = true);
         }
       }
       if (path == '/alinhamento/acao' ||
@@ -1137,7 +1262,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => _setNavMode(id),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
                               decoration: BoxDecoration(
                                 color: _navMode == id ? brandColor.withValues(alpha: 0.28) : Colors.transparent,
                                 borderRadius: BorderRadius.circular(6),
@@ -1146,7 +1271,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                 lbl,
                                 textAlign: TextAlign.center,
                                 style: alnText(
-                                  9.5,
+                                  11,
                                   weight: _navMode == id ? FontWeight.w800 : FontWeight.w500,
                                   color: _navMode == id ? Colors.white : kAlnTextSec,
                                 ),
@@ -1209,19 +1334,18 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           final isPilaresActive = currentPath.startsWith('/alinhamento/pilares');
                           final isMetasPlannerActive = currentPath.startsWith('/alinhamento/metas-planner');
                           final isOdisseiaActive = currentPath.startsWith('/alinhamento/odisseia');
-                          final isGratidaoActive = currentPath.startsWith('/alinhamento/gratidao');
                           final isIdPessoalActive = currentPath.startsWith('/alinhamento/ids');
                           final isVisionBoardActive = currentPath.startsWith('/alinhamento/visoes');
                           final isTrueFansActive = currentPath.startsWith('/alinhamento/pessoas');
                           final isCapsulasActive = currentPath.startsWith('/alinhamento/capsulas');
                           final isBancoDadosActive = isIdPessoalActive || isVisionBoardActive || isTrueFansActive || isCapsulasActive;
+                          final isFerramentasActive = isBussolaActive;
                           final isAlinhamentoActive = isZonaActive ||
                               isValoresActive ||
-                              isBussolaActive ||
+                              isFerramentasActive ||
                               isPilaresActive ||
                               isMetasPlannerActive ||
                               isOdisseiaActive ||
-                              isGratidaoActive ||
                               isBancoDadosActive;
 
                           return _RailGroup(
@@ -1293,12 +1417,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           onTap: () => context.go('/alinhamento/governantes'),
                                         ),
                                         _AlnSubNavItem(
-                                          label: 'Bússola de Decisão',
-                                          icon: Icons.compass_calibration_rounded,
-                                          isSelected: isBussolaActive,
-                                          onTap: () => context.go('/alinhamento/bussola'),
-                                        ),
-                                        _AlnSubNavItem(
                                           label: 'Pilares',
                                           icon: Icons.account_balance_rounded,
                                           isSelected: isPilaresActive,
@@ -1319,11 +1437,33 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           onTap: () => context.go('/alinhamento/odisseia'),
                                         ),
                                         _AlnSubNavItem(
-                                          label: 'Diário de Gratidão',
-                                          icon: Icons.volunteer_activism_rounded,
-                                          isSelected: isGratidaoActive,
-                                          onTap: () => context.go('/alinhamento/gratidao'),
+                                          label: 'Ferramentas',
+                                          icon: _alinhamentoFerramentasExpanded
+                                              ? Icons.keyboard_arrow_down_rounded
+                                              : Icons.keyboard_arrow_right_rounded,
+                                          isSelected: isFerramentasActive,
+                                          onTap: () {
+                                            setState(() {
+                                              _alinhamentoFerramentasExpanded = !_alinhamentoFerramentasExpanded;
+                                            });
+                                          },
                                         ),
+                                        if (_alinhamentoFerramentasExpanded) ...[
+                                          Padding(
+                                            padding: const EdgeInsets.only(left: 12.0),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                _AlnSubNavItem(
+                                                  label: 'Bússola de Decisão',
+                                                  icon: Icons.compass_calibration_rounded,
+                                                  isSelected: isBussolaActive,
+                                                  onTap: () => context.go('/alinhamento/bussola'),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                         _AlnSubNavItem(
                                           label: 'Banco de Dados',
                                           icon: _alinhamentoBancoDadosExpanded
@@ -1745,6 +1885,89 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           );
                         },
                       )
+                    else if (d.navIndex == AlnBottomNav.bemEstar)
+                      Builder(
+                        builder: (context) {
+                          final currentPath = alnCurrentUri(context).path;
+                          final isVisaoGeralBe = currentPath == '/alinhamento/bem-estar';
+                          final isGratidaoActive = currentPath.startsWith('/alinhamento/gratidao');
+                          final isBemEstarActive = isVisaoGeralBe || isGratidaoActive;
+
+                          return _RailGroup(
+                            recolhida: recolhida,
+                            children: [
+                              _AlnSideNavItem(
+                                destino: d,
+                                isSelected: isBemEstarActive,
+                                recolhida: recolhida,
+                                saude: saudePara('/alinhamento/bem-estar'),
+                                trailing: recolhida
+                                    ? null
+                                    : GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          setState(() {
+                                            if (!_bemEstarExpanded) _fecharOutrosGrupos('bemEstar');
+                                            _bemEstarExpanded = !_bemEstarExpanded;
+                                          });
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                                          child: Icon(
+                                            _bemEstarExpanded
+                                                ? Icons.keyboard_arrow_down_rounded
+                                                : Icons.keyboard_arrow_right_rounded,
+                                            size: 16,
+                                            color: isBemEstarActive ? Colors.tealAccent : kAlnTextSec,
+                                          ),
+                                        ),
+                                      ),
+                                onTap: () {
+                                  setState(() {
+                                    if (!_bemEstarExpanded) _fecharOutrosGrupos('bemEstar');
+                                    _bemEstarExpanded = !_bemEstarExpanded;
+                                  });
+                                  if (!isVisaoGeralBe) {
+                                    AlnBottomNav.ir(context, d.rota);
+                                  }
+                                },
+                              ),
+                              if (_bemEstarExpanded || recolhida) ...[
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 18.0, top: 2.0, bottom: 4.0),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        left: BorderSide(
+                                          color: Colors.tealAccent.withValues(alpha: 0.35),
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        _AlnSubNavItem(
+                                          label: 'Visão Geral',
+                                          icon: Icons.self_improvement_rounded,
+                                          isSelected: isVisaoGeralBe,
+                                          onTap: () => context.go('/alinhamento/bem-estar'),
+                                        ),
+                                        _AlnSubNavItem(
+                                          label: 'Diário de Gratidão',
+                                          icon: Icons.volunteer_activism_rounded,
+                                          isSelected: isGratidaoActive,
+                                          onTap: () => context.go('/alinhamento/gratidao'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
+                      )
                     else
                       _AlnSideNavItem(
                         destino: d,
@@ -1771,8 +1994,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                       final isOperacaoActive = currentPath == '/alinhamento/operacao' ||
                           currentPath.startsWith('/alinhamento/operacao/atendimento') ||
                           currentPath.startsWith('/alinhamento/operacao/leads') ||
+                          currentPath.startsWith('/alinhamento/operacao/clientes') ||
                           currentPath.startsWith('/alinhamento/operacao/conexao') ||
-                          currentPath.startsWith('/alinhamento/operacao/extracao-maps') ||
                           currentPath.startsWith('/alinhamento/operacao/dominios') ||
                           currentPath.startsWith('/alinhamento/operacao/chips') ||
                           currentPath.startsWith('/alinhamento/operacao/vps') ||
@@ -1845,6 +2068,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                         return _AlnSubNavItem(
                                           label: 'Central de Atendimento',
                                           icon: Icons.forum_rounded,
+                                          trailing: ref.watch(atendimentoUnreadProvider) > 0 ? const UnreadDot() : null,
                                           isSelected: isAtendimento,
                                           onTap: () => context.go('/alinhamento/operacao/atendimento'),
                                         );
@@ -1853,13 +2077,15 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     Builder(
                                       builder: (context) {
                                         final currentPath = alnCurrentUri(context).path;
-                                        final isLeads = currentPath == '/alinhamento/operacao/leads' ||
+                                        final isClientes = currentPath.startsWith('/alinhamento/operacao/clientes') ||
+                                            currentPath.startsWith('/alinhamento/operacao/leads') ||
+                                            currentPath.startsWith('/alinhamento/operacao/infra-ia/imobgrowth/clientes') ||
                                             (currentPath == '/alinhamento/business' && alnCurrentUri(context).queryParameters['aba'] == '12');
                                         return _AlnSubNavItem(
-                                          label: 'Leads & Diagnósticos',
-                                          icon: Icons.person_pin_circle_rounded,
-                                          isSelected: isLeads,
-                                          onTap: () => context.go('/alinhamento/operacao/leads'),
+                                          label: 'Clientes & Leads',
+                                          icon: Icons.people_alt_rounded,
+                                          isSelected: isClientes,
+                                          onTap: () => context.go('/alinhamento/operacao/clientes'),
                                         );
                                       },
                                     ),
@@ -1872,18 +2098,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           icon: Icons.link_rounded,
                                           isSelected: isConexao,
                                           onTap: () => context.go('/alinhamento/operacao/conexao'),
-                                        );
-                                      },
-                                    ),
-                                    Builder(
-                                      builder: (context) {
-                                        final currentPath = alnCurrentUri(context).path;
-                                        final isMaps = currentPath == '/alinhamento/operacao/extracao-maps';
-                                        return _AlnSubNavItem(
-                                          label: 'Extração Maps',
-                                          icon: Icons.travel_explore_rounded,
-                                          isSelected: isMaps,
-                                          onTap: () => context.go('/alinhamento/operacao/extracao-maps'),
                                         );
                                       },
                                     ),
@@ -2007,26 +2221,35 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                             badge: recolhida ? null : 'SAAS',
                             trailing: recolhida
                                 ? null
-                                : GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () {
-                                      setState(() {
-                                        if (!_plataformasExpanded) _fecharOutrosGrupos('plataformas');
-                                        _plataformasExpanded = !_plataformasExpanded;
-                                      });
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                      child: Icon(
-                                        _plataformasExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 16,
-                                        color: isPlataformasActive
-                                            ? const Color(0xFF00E5FF)
-                                            : kAlnTextSec,
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (!_plataformasExpanded && ref.watch(errorLogsUnreadProvider) > 0) ...[
+                                        const UnreadDot(),
+                                        const SizedBox(width: 2),
+                                      ],
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          setState(() {
+                                            if (!_plataformasExpanded) _fecharOutrosGrupos('plataformas');
+                                            _plataformasExpanded = !_plataformasExpanded;
+                                          });
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                                          child: Icon(
+                                            _plataformasExpanded
+                                                ? Icons.keyboard_arrow_down_rounded
+                                                : Icons.keyboard_arrow_right_rounded,
+                                            size: 16,
+                                            color: isPlataformasActive
+                                                ? const Color(0xFF00E5FF)
+                                                : kAlnTextSec,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
                             onTap: () {
                               setState(() {
@@ -2050,13 +2273,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    _AlnSubNavItem(
-                                      label: 'Conexões (Infras)',
-                                      icon: Icons.cable_rounded,
-                                      isSelected: currentPath == '/alinhamento/operacao/plataformas/conexoes',
-                                      onTap: () => context.go('/alinhamento/operacao/plataformas/conexoes'),
-                                    ),
-                                    const SizedBox(height: 2),
                                     _AlnSubNavItem(
                                       label: 'FitFlow',
                                       icon: Icons.fitness_center_rounded,
@@ -2576,6 +2792,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                               label: 'Logs de Erros',
                                               icon: Icons.bug_report_outlined,
                                               isSelected: currentPath == '/alinhamento/operacao/plataformas/triforce/logs-erros',
+                                              trailing: ref.watch(errorLogsUnreadProvider) > 0 ? const UnreadDot() : null,
                                               onTap: () => context.go('/alinhamento/operacao/plataformas/triforce/logs-erros'),
                                             ),
                                             _AlnSubNavItem(
@@ -2613,45 +2830,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       ),
                                     ],
                                     const SizedBox(height: 4),
-                                    _AlnSubNavItem(
-                                      label: 'CorretorLink',
-                                      icon: Icons.real_estate_agent_rounded,
-                                      leading: platformIcon(
-                                        'corretor_link',
-                                        Icons.real_estate_agent_rounded,
-                                        fallbackColor: const Color(0xFF10B981),
-                                      ),
-                                      trailing: Icon(
-                                        _corretorExpanded
-                                            ? Icons.keyboard_arrow_down_rounded
-                                            : Icons.keyboard_arrow_right_rounded,
-                                        size: 14,
-                                        color: kAlnTextSec,
-                                      ),
-                                      isSelected: currentPath.contains('/corretorlink'),
-                                      onTap: () {
-                                        setState(() {
-                                          _corretorExpanded = !_corretorExpanded;
-                                        });
-                                      },
-                                    ),
-                                    if (_corretorExpanded) ...[
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 12.0),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            _AlnSubNavItem(
-                                              label: 'Planos',
-                                              icon: Icons.workspace_premium_rounded,
-                                              isSelected: currentPath == '/alinhamento/operacao/plataformas/corretorlink/planos',
-                                              onTap: () => context.go('/alinhamento/operacao/plataformas/corretorlink/planos'),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                      const SizedBox(height: 4),
                                     _AlnSubNavItem(
                                       label: 'BioFlow',
                                       icon: Icons.nfc_rounded,
@@ -2743,19 +2921,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                       label: 'Logs de Erros',
                                       icon: Icons.bug_report_outlined,
                                       isSelected: currentPath == '/alinhamento/operacao/plataformas/logs-erros',
+                                      trailing: ref.watch(errorLogsUnreadProvider) > 0 ? const UnreadDot() : null,
                                       onTap: () => context.go('/alinhamento/operacao/plataformas/logs-erros'),
-                                    ),
-                                    _AlnSubNavItem(
-                                      label: 'Instalações do App',
-                                      icon: Icons.install_mobile_outlined,
-                                      isSelected: currentPath == '/alinhamento/operacao/plataformas/instalacoes',
-                                      onTap: () => context.go('/alinhamento/operacao/plataformas/instalacoes'),
-                                    ),
-                                    _AlnSubNavItem(
-                                      label: 'Ambiente de Teste',
-                                      icon: Icons.science_rounded,
-                                      isSelected: currentPath == '/alinhamento/operacao/plataformas/ambiente-teste',
-                                      onTap: () => context.go('/alinhamento/operacao/plataformas/ambiente-teste'),
                                     ),
                                     _AlnSubNavItem(
                                       label: 'Gerenciamento de Sites',
@@ -2792,7 +2959,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                               icon: Icons.auto_awesome_outlined,
                               selectedIcon: Icons.auto_awesome_rounded,
                               label: 'Infraestruturas de IA',
-                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/clientes',
+                              rota: '/alinhamento/operacao/infra-ia/imobgrowth/mercado',
                               navIndex: AlnBottomNav.infraIa,
                               asset: null,
                             ),
@@ -2817,7 +2984,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                     ),
                                   ),
                             onTap: recolhida
-                                ? () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/clientes')
+                                ? () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/mercado')
                                 : toggle,
                           ),
                           if (_infraIaExpanded || recolhida)
@@ -2897,6 +3064,12 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                               icon: Icons.diamond_rounded,
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/oferta',
                                               onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/oferta'),
+                                            ),
+                                            _AlnSubNavItem(
+                                              label: 'Extração Maps',
+                                              icon: Icons.travel_explore_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps'),
                                             ),
                                             _AlnSubNavItem(
                                               label: 'Infraestrutura',
@@ -2990,14 +3163,6 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                               icon: Icons.account_balance_wallet_outlined,
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
                                               onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/financeiro'),
-                                            ),
-                                            _AlnSubNavItem(
-                                              label: 'Clientes',
-                                              icon: Icons.people_outline_rounded,
-                                              isSelected: currentPath.startsWith(
-                                                  '/alinhamento/operacao/infra-ia/imobgrowth/clientes'),
-                                              onTap: () =>
-                                                  context.go('/alinhamento/operacao/infra-ia/imobgrowth/clientes'),
                                             ),
                                           ],
                                         ),
@@ -3413,6 +3578,11 @@ class AlnScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Bloqueio diário: sem check-in matinal feito, leva para a página do check-in.
+    return CheckinGate(child: _construir(context, ref));
+  }
+
+  Widget _construir(BuildContext context, WidgetRef ref) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 800;
     final navFechada = ref.watch(alnNavFechadaProvider);
 
@@ -3514,6 +3684,25 @@ class AlnCentro extends StatelessWidget {
   );
 }
 
+/// Escolhe uma imagem, envia e entrega o storageId a [salvar] (que grava no registro e recarrega a tela).
+Future<void> alnEscolherCapa(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function(String storageId) salvar,
+) async {
+  final picked = await FilePicker.pickFile(type: FileType.image);
+  if (picked == null) return;
+  try {
+    final bytes = await picked.readAsBytes();
+    final storageId = await ref.read(alinhamentoRepositoryProvider).uploadImagem(bytes, picked.name);
+    await salvar(storageId);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Falha ao enviar a capa: $e')));
+    }
+  }
+}
+
 /// Topo de página: capa (ou gradiente), botões voltar/editar e ícone sobreposto.
 class AlnCapaHeader extends StatelessWidget {
   final String? capaUrl;
@@ -3523,6 +3712,9 @@ class AlnCapaHeader extends StatelessWidget {
   final String rotaVoltar;
   final VoidCallback onEdit;
 
+  /// Quando informado, mostra o botão "Adicionar capa" / "Trocar capa" sobre a imagem.
+  final VoidCallback? onTrocarCapa;
+
   const AlnCapaHeader({
     super.key,
     required this.capaUrl,
@@ -3531,6 +3723,7 @@ class AlnCapaHeader extends StatelessWidget {
     required this.cor,
     required this.rotaVoltar,
     required this.onEdit,
+    this.onTrocarCapa,
   });
 
   @override
@@ -3573,6 +3766,21 @@ class AlnCapaHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (onTrocarCapa != null)
+            Positioned(
+              right: 12,
+              bottom: 52,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.black45,
+                  foregroundColor: Colors.white,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.image_outlined, size: 16),
+                label: Text(capaUrl == null ? 'Adicionar capa' : 'Trocar capa', style: alnText(12)),
+                onPressed: onTrocarCapa,
+              ),
+            ),
           Positioned(
             left: 0,
             right: 0,

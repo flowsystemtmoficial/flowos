@@ -8,6 +8,7 @@ import '../data/dias.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'widgets/dias_revisao_cards.dart';
+import 'planejamento_semanal_screen.dart' show PlanejamentoSemanalConteudo;
 import 'widgets/semanas_revisao_cards.dart';
 
 // Zona de Revisão de Ciclos 🔁 — micro e macrociclos (Diário · Semanal · Mensal · Trimestral · Anual) com ciclos de
@@ -48,7 +49,9 @@ String _min(num? m) {
 }
 
 class ZonaRevisaoScreen extends ConsumerWidget {
-  const ZonaRevisaoScreen({super.key});
+  /// Nível do ciclo a abrir expandido (ex.: `semana`), vindo da query `?abrir=`.
+  final String? abrir;
+  const ZonaRevisaoScreen({super.key, this.abrir});
 
   Future<void> _registrarTempo(BuildContext context, WidgetRef ref, Map<String, dynamic> c) async {
     final ctrl = TextEditingController(text: '${c['minutos']}');
@@ -167,6 +170,7 @@ class ZonaRevisaoScreen extends ConsumerWidget {
                             c: c,
                             hoje: DateTime.tryParse('${d['hoje']}') ?? DateTime.now(),
                             onTempo: () => _registrarTempo(context, ref, c),
+                            abrir: abrir == c['nivel'],
                           ),
                         const SizedBox(height: 6),
                         Row(
@@ -181,6 +185,7 @@ class ZonaRevisaoScreen extends ConsumerWidget {
                             c: c,
                             hoje: DateTime.tryParse('${d['hoje']}') ?? DateTime.now(),
                             onTempo: () => _registrarTempo(context, ref, c),
+                            abrir: abrir == c['nivel'],
                           ),
                         const SizedBox(height: 6),
                         AlnRecolhivel(
@@ -297,7 +302,8 @@ class _Ciclo extends StatelessWidget {
   final Map<String, dynamic> c;
   final VoidCallback onTempo;
   final DateTime hoje;
-  const _Ciclo({required this.c, required this.hoje, required this.onTempo});
+  final bool abrir;
+  const _Ciclo({required this.c, required this.hoje, required this.onTempo, this.abrir = false});
 
   @override
   Widget build(BuildContext context) {
@@ -307,9 +313,7 @@ class _Ciclo extends StatelessWidget {
     final acoes = _maps(c['acoes']);
     final acoesValidas = acoes.where((a) {
       final tit = a['titulo'].toString().toLowerCase();
-      return !tit.contains('revisar o dia') &&
-             !tit.contains('revisar dia') &&
-             !tit.contains('fechamento do dia');
+      return !tit.contains('revisar o dia') && !tit.contains('revisar dia') && !tit.contains('fechamento do dia');
     }).toList();
     final resumo = ((c['resumo'] as List?) ?? const []).map((e) => '$e').toList();
     return Container(
@@ -320,7 +324,7 @@ class _Ciclo extends StatelessWidget {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-            initiallyExpanded: c['pendente'] == true,
+            initiallyExpanded: c['pendente'] == true || abrir,
             collapsedIconColor: kAlnTextSec,
             iconColor: Colors.white,
             tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -502,12 +506,13 @@ class _SemanasRevisao extends StatelessWidget {
           Expanded(
             child: Text('🗓 Semanas', style: alnText(15, weight: FontWeight.w800)),
           ),
-          TextButton(
-            onPressed: () => context.push('/alinhamento/semanas'),
-            child: const Text('Ver todas'),
-          ),
+          TextButton(onPressed: () => context.push('/alinhamento/semanas'), child: const Text('Ver todas')),
         ],
       ),
+      const SizedBox(height: 8),
+      const PlanejamentoSemanalConteudo(),
+      const SizedBox(height: 20),
+      Text('🗄 Histórico de semanas', style: alnText(14, weight: FontWeight.w800)),
       const SizedBox(height: 8),
       SemanasRevisaoCards(hoje: hoje),
     ],

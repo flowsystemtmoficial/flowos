@@ -6,6 +6,7 @@ import '../data/alinhamento_repository.dart';
 import '../data/gratidao.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'assistente_bot.dart' show abrirAssistente;
 
 const kCorGratidao = Color(0xFFF472B6);
 
@@ -20,16 +21,27 @@ void invalidarGratidao(WidgetRef ref) {
   ref.invalidate(diaProvider);
 }
 
-/// Nova gratidão (ou edição). Com [dia], já conecta ao dia.
-Future<void> editarGratidao(BuildContext context, WidgetRef ref, {Gratidao? g, String? dia}) async {
-  final titulo = TextEditingController(text: g?.titulo);
-  final icone = TextEditingController(text: g?.icone ?? '🙏');
-  final categoria = TextEditingController(text: g?.categoria);
+/// Novas gratidões são criadas só pelo Tri.
+Future<void> novaGratidaoComTri(BuildContext context, WidgetRef ref, {String? dia}) async {
+  await abrirAssistente(
+    context,
+    fluxo: 'gratidao',
+    preset: {'dia': ?dia},
+    rota: dia == null ? '/alinhamento/gratidao' : null,
+  );
+  invalidarGratidao(ref);
+}
+
+/// Edição de uma gratidão existente (título, ícone, categoria).
+Future<void> editarGratidao(BuildContext context, WidgetRef ref, {required Gratidao g}) async {
+  final titulo = TextEditingController(text: g.titulo);
+  final icone = TextEditingController(text: g.icone ?? '🙏');
+  final categoria = TextEditingController(text: g.categoria);
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: kAlnSurfaceAlt,
-      title: Text(g == null ? 'Nova gratidão' : 'Editar gratidão', style: alnText(17, weight: FontWeight.w800)),
+      title: Text('Editar gratidão', style: alnText(17, weight: FontWeight.w800)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -51,7 +63,7 @@ Future<void> editarGratidao(BuildContext context, WidgetRef ref, {Gratidao? g, S
                   autofocus: true,
                   textCapitalization: TextCapitalization.sentences,
                   style: alnText(14),
-                  decoration: alnInputDecoration(label: 'Sou grato por…', hint: 'Minha família'),
+                  decoration: alnInputDecoration(label: 'Sou grato por…'),
                 ),
               ),
             ],
@@ -74,11 +86,10 @@ Future<void> editarGratidao(BuildContext context, WidgetRef ref, {Gratidao? g, S
   if (ok == true && titulo.text.trim().isNotEmpty) {
     try {
       await ref.read(alinhamentoRepositoryProvider).salvarGratidao({
-        'id': ?g?.id,
+        'id': g.id,
         'titulo': titulo.text.trim(),
         'icone': icone.text.trim(),
         'categoria': categoria.text.trim(),
-        'dia': ?dia,
       });
     } catch (e) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -116,50 +127,280 @@ class GratidaoDiaChips extends ConsumerWidget {
             },
           ),
         ActionChip(
-          avatar: const Icon(Icons.add_rounded, size: 14),
-          label: const Text('Nova gratidão'),
-          onPressed: () => editarGratidao(context, ref, dia: dia),
+          avatar: const Icon(Icons.auto_awesome_rounded, size: 14),
+          label: const Text('Nova gratidão (Tri)'),
+          onPressed: () => novaGratidaoComTri(context, ref, dia: dia),
         ),
       ],
     );
   }
 }
 
-Widget _stat(String label, String valor) => Container(
-  width: 104,
-  padding: const EdgeInsets.all(10),
-  decoration: BoxDecoration(color: kAlnSurfaceAlt, borderRadius: BorderRadius.circular(12)),
+Color _corStatus(String s) {
+  if (s.contains('🔥')) return const Color(0xFFFB923C);
+  if (s.contains('🟢')) return const Color(0xFF34D399);
+  if (s.contains('🟡')) return const Color(0xFFFBBF24);
+  if (s.contains('🔴')) return const Color(0xFFF87171);
+  return kAlnTextSec;
+}
+
+Widget _stat(String label, String valor, {IconData? icone, Color? cor, bool grande = false}) => Container(
+  padding: EdgeInsets.all(grande ? 14 : 10),
+  decoration: BoxDecoration(
+    color: kAlnSurface,
+    borderRadius: BorderRadius.circular(14),
+    border: Border.all(color: kAlnBorder),
+  ),
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
     children: [
-      Text(valor, style: alnText(16, weight: FontWeight.w900)),
-      Text(label, style: alnText(10.5, color: kAlnTextSec)),
+      if (icone != null) ...[
+        Icon(icone, size: 16, color: cor ?? kCorGratidao),
+        const SizedBox(height: 6),
+      ],
+      Text(
+        valor,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: alnText(grande ? 18 : 15, weight: FontWeight.w900, color: cor ?? Colors.white),
+      ),
+      const SizedBox(height: 2),
+      Text(label, style: alnText(11, color: kAlnTextSec)),
     ],
   ),
 );
 
-/// Os 11 indicadores de uma gratidão (ou do diário inteiro).
+Widget _grade(List<Widget> filhos, {required int minimo}) => LayoutBuilder(
+  builder: (context, c) {
+    final cols = (c.maxWidth / 150).floor().clamp(2, minimo);
+    const gap = 8.0;
+    final w = (c.maxWidth - gap * (cols - 1)) / cols;
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      children: [for (final f in filhos) SizedBox(width: w, child: f)],
+    );
+  },
+);
+
+/// Indicadores de uma gratidão (ou do diário inteiro): 4 destaques + todos os demais.
 class StatsGratidaoGrade extends StatelessWidget {
   final StatsGratidao s;
   const StatsGratidaoGrade({super.key, required this.s});
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      _stat('Total (dias)', '${s.total}'),
-      _stat('Semanas', '${s.semanas}'),
-      _stat('Meses', '${s.meses}'),
-      _stat('Anos', '${s.anos}'),
-      _stat('Freq. diária', s.frequenciaDiaria == null ? '—' : '${s.frequenciaDiaria}% dos dias'),
-      _stat('Freq. semanal', '${_n(s.frequenciaSemanal)}×/sem'),
-      _stat('Freq. mensal', '${_n(s.frequenciaMensal)}×/mês'),
-      _stat('Freq. anual', '${_n(s.frequenciaAnual)}×/ano'),
-      _stat('Última vez', s.diasDesde == null ? '—' : (s.diasDesde == 0 ? 'Hoje' : 'há ${s.diasDesde}d')),
-      _stat('Status', s.status),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final ultima = s.diasDesde == null ? '—' : (s.diasDesde == 0 ? 'Hoje' : 'há ${s.diasDesde}d');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _grade([
+          _stat('Dias de gratidão', '${s.total}', icone: Icons.favorite_rounded, grande: true),
+          _stat(
+            'Frequência diária',
+            s.frequenciaDiaria == null ? '—' : '${s.frequenciaDiaria}%',
+            icone: Icons.calendar_today_rounded,
+            cor: kAlnPrimary,
+            grande: true,
+          ),
+          _stat('Última vez', ultima, icone: Icons.history_rounded, grande: true),
+          _stat('Status', s.status, icone: Icons.bolt_rounded, cor: _corStatus(s.status), grande: true),
+        ], minimo: 4),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 4),
+            iconColor: kAlnTextSec,
+            collapsedIconColor: kAlnTextSec,
+            title: Text('Todos os indicadores', style: alnText(12.5, color: kAlnTextSec, weight: FontWeight.w700)),
+            children: [
+              _grade([
+                _stat('Semanas', '${s.semanas}'),
+                _stat('Meses', '${s.meses}'),
+                _stat('Anos', '${s.anos}'),
+                _stat('Freq. semanal', '${_n(s.frequenciaSemanal)}×/sem'),
+                _stat('Freq. mensal', '${_n(s.frequenciaMensal)}×/mês'),
+                _stat('Freq. anual', '${_n(s.frequenciaAnual)}×/ano'),
+              ], minimo: 6),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Hero extends StatelessWidget {
+  final int marcadas;
+  final int total;
+  final VoidCallback onTri;
+  const _Hero({required this.marcadas, required this.total, required this.onTri});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = total == 0 ? 0.0 : (marcadas / total).clamp(0.0, 1.0);
+    final completo = total > 0 && marcadas >= total;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [kCorGratidao.withValues(alpha: 0.28), kAlnPrimary.withValues(alpha: 0.20)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kCorGratidao.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox.expand(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: p),
+                    duration: const Duration(milliseconds: 500),
+                    builder: (_, v, _) => CircularProgressIndicator(
+                      value: v,
+                      strokeWidth: 5,
+                      backgroundColor: Colors.white12,
+                      color: kCorGratidao,
+                    ),
+                  ),
+                ),
+                Text(completo ? '🎉' : '🙏', style: const TextStyle(fontSize: 26)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Hoje sou grato por', style: alnText(17, weight: FontWeight.w900)),
+                const SizedBox(height: 2),
+                Text(
+                  total == 0
+                      ? 'Conte ao Tri pelo que você é grato.'
+                      : completo
+                      ? 'Todas marcadas hoje. Que dia bonito!'
+                      : '$marcadas de $total marcadas hoje',
+                  style: alnText(12.5, color: kAlnTextSec),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kCorGratidao,
+                    foregroundColor: Colors.black,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: onTri,
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                  label: const Text('Contar ao Tri'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CartaoGratidao extends StatelessWidget {
+  final Gratidao g;
+  final bool marcada;
+  final ValueChanged<bool> onMarcar;
+  final VoidCallback onAbrir;
+  const _CartaoGratidao({required this.g, required this.marcada, required this.onMarcar, required this.onAbrir});
+
+  @override
+  Widget build(BuildContext context) {
+    final cor = _corStatus(g.stats.status);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      decoration: BoxDecoration(
+        color: marcada ? kCorGratidao.withValues(alpha: 0.10) : kAlnSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: marcada ? kCorGratidao : kAlnBorder),
+        boxShadow: marcada ? [BoxShadow(color: kCorGratidao.withValues(alpha: 0.18), blurRadius: 14)] : null,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onAbrir,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 12, 12, 12),
+          child: Row(
+            children: [
+              InkResponse(
+                onTap: () => onMarcar(!marcada),
+                radius: 26,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: marcada ? kCorGratidao : Colors.transparent,
+                      border: Border.all(color: marcada ? kCorGratidao : kAlnTextSec, width: 2),
+                    ),
+                    child: marcada ? const Icon(Icons.check_rounded, size: 18, color: Colors.black) : null,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: kAlnSurfaceAlt, borderRadius: BorderRadius.circular(12)),
+                child: Text(g.icone ?? '🙏', style: const TextStyle(fontSize: 20)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(g.titulo, style: alnText(14.5, weight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: cor.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(g.stats.status, style: alnText(11, color: cor, weight: FontWeight.w700)),
+                        ),
+                        Text(
+                          '${g.stats.total}× · ${_n(g.stats.frequenciaSemanal)}×/sem',
+                          style: alnText(11.5, color: kAlnTextSec),
+                        ),
+                        if (g.categoria != null && g.categoria!.isNotEmpty)
+                          Text('#${g.categoria}', style: alnText(11.5, color: kAlnPrimary)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Diário de Gratidão.
@@ -171,7 +412,7 @@ class GratidaoScreen extends ConsumerWidget {
     final hojeApi = _api(DateTime.now());
     return AlnScaffold(
       backgroundColor: kAlnBackground,
-      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.bemEstar),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -180,9 +421,10 @@ class GratidaoScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: kCorGratidao,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Nova gratidão'),
-        onPressed: () => editarGratidao(context, ref, dia: hojeApi),
+        foregroundColor: Colors.black,
+        icon: const Icon(Icons.auto_awesome_rounded),
+        label: const Text('Nova gratidão com o Tri'),
+        onPressed: () => novaGratidaoComTri(context, ref, dia: hojeApi),
       ),
       body: ref
           .watch(gratidaoProvider)
@@ -191,65 +433,73 @@ class GratidaoScreen extends ConsumerWidget {
             error: (e, _) => Center(
               child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
             ),
-            data: (d) => RefreshIndicator(
-              color: kAlnPrimary,
-              onRefresh: () async => invalidarGratidao(ref),
-              child: AlnCentro(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  children: [
-                    Text(
-                      'Pelo que você é grato? Marque hoje — cada gratidão se conecta aos Dias e mostra com que '
-                      'frequência ela está presente na sua vida.',
-                      style: alnText(12.5, color: kAlnTextSec),
-                    ),
-                    const SizedBox(height: 12),
-                    Text('📖 O diário', style: alnText(15, weight: FontWeight.w800)),
-                    const SizedBox(height: 8),
-                    StatsGratidaoGrade(s: d.geral),
-                    const SizedBox(height: 20),
-                    Text('✅ Hoje sou grato por', style: alnText(15, weight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('${d.hoje.length} marcada(s) hoje', style: alnText(12, color: kAlnTextSec)),
-                    const SizedBox(height: 10),
-                    if (d.itens.isEmpty)
-                      Text('Nenhuma gratidão ainda. Comece com 3.', style: alnText(13.5, color: kCorGratidao)),
-                    for (final g in d.itens)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: kAlnSurface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: d.hoje.contains(g.id) ? kCorGratidao : kAlnBorder),
+            data: (d) {
+              final itens = [...d.itens]
+                ..sort((a, b) {
+                  final ma = d.hoje.contains(a.id) ? 1 : 0;
+                  final mb = d.hoje.contains(b.id) ? 1 : 0;
+                  return ma - mb;
+                });
+              return RefreshIndicator(
+                color: kAlnPrimary,
+                onRefresh: () async => invalidarGratidao(ref),
+                child: AlnCentro(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                    children: [
+                      _Hero(
+                        marcadas: d.hoje.length,
+                        total: d.itens.length,
+                        onTri: () => novaGratidaoComTri(context, ref, dia: hojeApi),
+                      ),
+                      const SizedBox(height: 20),
+                      Text('📖 O diário', style: alnText(15, weight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Cada gratidão se conecta aos Dias e mostra com que frequência está presente na sua vida.',
+                        style: alnText(12, color: kAlnTextSec),
+                      ),
+                      const SizedBox(height: 10),
+                      StatsGratidaoGrade(s: d.geral),
+                      const SizedBox(height: 12),
+                      Text('✅ Minhas gratidões', style: alnText(15, weight: FontWeight.w800)),
+                      const SizedBox(height: 10),
+                      if (itens.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: kAlnSurface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: kAlnBorder),
+                          ),
+                          child: Text(
+                            'Nenhuma gratidão ainda. Toque em "Contar ao Tri" e comece com 3.',
+                            style: alnText(13.5, color: kCorGratidao),
+                          ),
                         ),
-                        child: ListTile(
-                          leading: Checkbox(
-                            value: d.hoje.contains(g.id),
-                            activeColor: kCorGratidao,
-                            onChanged: (v) async {
+                      for (final g in itens)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _CartaoGratidao(
+                            g: g,
+                            marcada: d.hoje.contains(g.id),
+                            onMarcar: (v) async {
                               await ref
                                   .read(alinhamentoRepositoryProvider)
-                                  .marcarGratidaoDia(g.id, dia: hojeApi, marcado: v == true);
+                                  .marcarGratidaoDia(g.id, dia: hojeApi, marcado: v);
+                              invalidarGratidao(ref);
+                            },
+                            onAbrir: () async {
+                              await context.push('/alinhamento/gratidao/${g.id}');
                               invalidarGratidao(ref);
                             },
                           ),
-                          title: Text('${g.icone ?? '🙏'} ${g.titulo}', style: alnText(14, weight: FontWeight.w700)),
-                          subtitle: Text(
-                            '${g.stats.status} · ${g.stats.total}× · ${_n(g.stats.frequenciaSemanal)}×/sem'
-                            '${g.categoria != null ? ' · ${g.categoria}' : ''}',
-                            style: alnText(12, color: kAlnTextSec),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
-                          onTap: () async {
-                            await context.push('/alinhamento/gratidao/${g.id}');
-                            invalidarGratidao(ref);
-                          },
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
     );
   }
@@ -266,7 +516,7 @@ class GratidaoDetalheScreen extends ConsumerWidget {
     final g = async.valueOrNull?.item;
     return AlnScaffold(
       backgroundColor: kAlnBackground,
-      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.zona),
+      bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.bemEstar),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -303,10 +553,13 @@ class GratidaoDetalheScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
             children: [
-              if (d.item.categoria != null) Text(d.item.categoria!, style: alnText(12.5, color: kAlnTextSec)),
-              const SizedBox(height: 8),
+              if (d.item.categoria != null && d.item.categoria!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('#${d.item.categoria}', style: alnText(12.5, color: kAlnPrimary)),
+                ),
               StatsGratidaoGrade(s: d.item.stats),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 'Primeira vez: ${_data(d.item.stats.primeiraVez)} · última vez: ${_data(d.item.stats.ultimaVez)}',
                 style: alnText(12, color: kAlnTextSec),
@@ -316,13 +569,21 @@ class GratidaoDetalheScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               if (d.dias.isEmpty) Text('Ainda não conectada a nenhum dia.', style: alnText(13, color: kAlnTextSec)),
               for (final x in d.dias)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Text('🙏'),
-                  title: Text(_data(x.dia), style: alnText(13.5)),
-                  subtitle: x.nota == null ? null : Text(x.nota!, style: alnText(12, color: kAlnTextSec)),
-                  onTap: x.dia == null ? null : () => context.push('/alinhamento/dias/${_api(x.dia!)}'),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: kAlnSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: kAlnBorder),
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    leading: const Text('🙏', style: TextStyle(fontSize: 18)),
+                    title: Text(_data(x.dia), style: alnText(13.5, weight: FontWeight.w700)),
+                    subtitle: x.nota == null ? null : Text(x.nota!, style: alnText(12, color: kAlnTextSec)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: kAlnTextSec),
+                    onTap: x.dia == null ? null : () => context.push('/alinhamento/dias/${_api(x.dia!)}'),
+                  ),
                 ),
             ],
           ),

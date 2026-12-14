@@ -6,7 +6,7 @@ export const BUSINESS_FIELDS = {
   system: ['name','description','status','stages'],
   infrastructure: ['name','description','client','environment','status','revenue','market','niche','pains','mechanism','offer_definition','layers','architecture','commercial','primary_kpi'],
   module: ['name','kind','description','provider','version','provides','needs','layer','deliverables','cover_url','product','status'],
-  connection: ['infrastructure_id','module_id','alias','provider','endpoint','instance','model','credential_ref','notes','status','monthly_cost'],
+  connection: ['infrastructure_id','module_id','alias','provider','endpoint','instance','model','credential_ref','notes','status','monthly_cost','layer'],
   tool: ['category','name','provider','pricing_model','cost_monthly','cost_unit','unit_name','notes','plans'],
   strategy: ['name','niche','icp_description','buying_triggers','objections','limiting_beliefs','communication_channels','conversion_points','notes','status'],
   offer: ['strategy_id','market_id','infrastructure_id','name','description','category','positioning','personality','headline','expanded_promise','price','pricing_model','plans','deliverables','guarantee','bonuses','status','notes','one_sentence_offer'],
@@ -212,7 +212,7 @@ export const validateBusiness = (entity, input) => {
       continue;
     }
     let value = String(input[field] ?? '').trim();
-    if(field==='layer' && !value)value=layerForKind(input.kind);
+    if(field==='layer' && !value)value=entity==='connection'?'':layerForKind(input.kind);
     if(field==='status' && entity==='module' && !value)value='ativo';
     if (field === 'category' && !value) value = entity === 'offer' ? 'Oferta' : 'ferramenta';
     if (field === 'pricing_model' && !value) value = entity === 'offer' ? 'recorrente_mensal' : 'mensal';
@@ -267,7 +267,7 @@ export const validateBusiness = (entity, input) => {
     const allowed = field === 'status'
       ? statuses[entity]
       : (entity === 'offer' && field === 'category' ? null : enums[field]);
-    if (allowed && !allowed.includes(value)) throw businessError(`Campo ${field} inválido.`);
+    if (allowed && !(entity === 'connection' && field === 'layer' && !value) && !allowed.includes(value)) throw businessError(`Campo ${field} inválido.`);
     if (entity === 'infrastructure' && ['market','niche','pains','mechanism','offer_definition'].includes(field) && !value) throw businessError('Complete Mercado → Nicho → Dores → Mecanismo → Oferta antes de salvar a infraestrutura.');
     values[field] = value;
   }

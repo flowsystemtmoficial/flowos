@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
+import '../data/atendimento_unread.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_leads_screen.dart';
@@ -167,6 +168,9 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) {
         _loadBackendConversations(silent: true);
+        // Status dos canais (WhatsApp/Instagram) atualiza sozinho, sem spinner.
+        _loadWhatsappConfig(silent: true);
+        _loadInstagramConfig(silent: true);
         if (_selectedChat != null) {
           _loadMessagesForChat(_selectedChat!, silent: true);
         }
@@ -206,8 +210,8 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
   }
 
   // --- CARREGAR CONFIGURAÇÃO DO WHATSAPP ---
-  Future<void> _loadWhatsappConfig() async {
-    setState(() => _loadingConfig = true);
+  Future<void> _loadWhatsappConfig({bool silent = false}) async {
+    if (!silent) setState(() => _loadingConfig = true);
     try {
       final config = await _call('query', 'communications:getConfig', {});
       if (config is Map && mounted) {
@@ -220,13 +224,13 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
     } catch (e) {
       debugPrint('Erro ao carregar config WhatsApp: $e');
     } finally {
-      if (mounted) setState(() => _loadingConfig = false);
+      if (mounted && !silent) setState(() => _loadingConfig = false);
     }
   }
 
   // --- CARREGAR CONFIGURAÇÃO DO INSTAGRAM ---
-  Future<void> _loadInstagramConfig() async {
-    setState(() => _loadingIgConfig = true);
+  Future<void> _loadInstagramConfig({bool silent = false}) async {
+    if (!silent) setState(() => _loadingIgConfig = true);
     try {
       final res = await _call('query', 'communications:getInstagramConfig', {});
       if (res is Map && mounted) {
@@ -242,7 +246,7 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
     } catch (e) {
       debugPrint('Erro ao carregar config Instagram: $e');
     } finally {
-      if (mounted) setState(() => _loadingIgConfig = false);
+      if (mounted && !silent) setState(() => _loadingIgConfig = false);
     }
   }
 
@@ -487,6 +491,7 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
             _selectedChat = _conversations.where((x) => x.id == _selectedChat!.id).firstOrNull;
           }
         });
+        ref.read(atendimentoUnreadProvider.notifier).atualizar();
       }
     } catch (e) {
       debugPrint('Erro ao listar conversas da Operação: $e');
@@ -496,7 +501,11 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
   }
 
   void _markChatAsRead(String conversationId) {
-    _call('mutation', 'communications:markAsRead', {'conversationId': conversationId}).catchError((_) => null);
+    _call('mutation', 'communications:markAsRead', {'conversationId': conversationId})
+        .catchError((_) => null)
+        .whenComplete(() {
+      if (mounted) ref.read(atendimentoUnreadProvider.notifier).atualizar();
+    });
   }
 
   // --- CARREGAR MENSAGENS DE UMA CONVERSA ---
@@ -761,52 +770,7 @@ class _TriforceOperacaoScreenState extends ConsumerState<TriforceOperacaoScreen>
             ),
           ),
 
-          // Seletor de Abas de Operação
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _buildOperacaoTabBtn(0, 'Atendimento', CupertinoIcons.chat_bubble_2_fill, const Color(0xFF22C55E)),
-              _buildOperacaoTabBtn(1, 'Canais & Conexões', CupertinoIcons.link, const Color(0xFF818CF8)),
-              _buildOperacaoTabBtn(2, 'Leads & CRM', Icons.person_pin_circle_rounded, const Color(0xFF00E5FF)),
-              _buildOperacaoTabBtn(3, 'Extração Maps', Icons.travel_explore_rounded, const Color(0xFFF59E0B)),
-            ],
-          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildOperacaoTabBtn(int tabIndex, String label, IconData icon, Color color) {
-    final active = _activeTab == tabIndex;
-    return TouchScaleEffect(
-      onTap: () => setState(() => _activeTab = tabIndex),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-        decoration: BoxDecoration(
-          color: active ? color.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: active ? color.withValues(alpha: 0.5) : kAlnBorder,
-            width: active ? 1.2 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: active ? color : kAlnTextSec),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                color: active ? Colors.white : kAlnTextSec,
-                fontSize: 12,
-                fontWeight: active ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

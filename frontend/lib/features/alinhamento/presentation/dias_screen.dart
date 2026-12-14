@@ -9,6 +9,7 @@ import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'gratidao_screen.dart' show GratidaoDiaChips;
 import 'piramide_screen.dart' show corScore;
+import 'widgets/dias_epico.dart';
 import 'widgets/dias_graficos_painel.dart';
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
 
@@ -33,7 +34,7 @@ void invalidarDias(WidgetRef ref) {
   ref.invalidate(diasProvider);
 }
 
-/// Linha compacta de um dia (lista do ciclo).
+/// Card de um dia (lista do ciclo) — mesmo padrão visual da lista de Meses.
 class _DiaLinha extends StatelessWidget {
   final DiaCiclo d;
   final VoidCallback onTap;
@@ -41,53 +42,50 @@ class _DiaLinha extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cor = d.registrado ? corScore(d.scoreDia) : kAlnBorder;
+    final hoje = _api(d.dia) == _api(DateTime.now());
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: kAlnSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cor.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: hoje ? _azul : kAlnBorder),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 74,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Row(
+              children: [
+                Expanded(
+                  child: Text('${_ddmm(d.dia)} · ${d.diaSemana}', style: alnText(15, weight: FontWeight.w800)),
+                ),
+                if (d.scoreDia != null)
+                  Text(
+                    '${d.scoreDia}',
+                    style: alnText(16, weight: FontWeight.w900, color: corScore(d.scoreDia)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (d.registrado)
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
                 children: [
-                  Text(_ddmm(d.dia), style: alnText(13.5, weight: FontWeight.w800)),
-                  Text(d.diaSemana, style: alnText(11, color: kAlnTextSec)),
+                  if (d.intDe('comoMeSinto') != null)
+                    Text(kComoMeSinto[d.intDe('comoMeSinto')! - 1].$2, style: alnText(12)),
+                  Text('🌙 ${d.horasSono != null ? '${_num(d.horasSono!)}h' : '—'}', style: alnText(12)),
+                  Text('💧 ${d.litros != null ? '${_num(d.litros!)}L' : '—'}', style: alnText(12)),
+                  Text('⚡ ${d.scoreAcao}%', style: alnText(12)),
+                  Text('⏱ ${_hm(d.tempoProdutivo)}', style: alnText(12)),
+                  if (d.habitosProgramados > 0) Text('🔁 ${d.habitosFeitos}/${d.habitosProgramados}', style: alnText(12)),
                 ],
-              ),
-            ),
-            Expanded(
-              child: d.registrado
-                  ? Wrap(
-                      spacing: 10,
-                      runSpacing: 2,
-                      children: [
-                        if (d.intDe('comoMeSinto') != null)
-                          Text(kComoMeSinto[d.intDe('comoMeSinto')! - 1].$2, style: alnText(13)),
-                        if (d.horasSono != null) Text('🌙 ${_num(d.horasSono!)}h', style: alnText(12)),
-                        if (d.litros != null) Text('💧 ${_num(d.litros!)}L', style: alnText(12)),
-                        Text('⚡ ${d.scoreAcao}%', style: alnText(12)),
-                        Text('⏱ ${_hm(d.tempoProdutivo)}', style: alnText(12)),
-                        if (d.habitosProgramados > 0)
-                          Text('🔁 ${d.habitosFeitos}/${d.habitosProgramados}', style: alnText(12)),
-                      ],
-                    )
-                  : Text('Sem registro — toque para registrar', style: alnText(12, color: kAlnTextSec)),
-            ),
-            if (d.scoreDia != null)
-              Text(
-                '${d.scoreDia}',
-                style: alnText(18, weight: FontWeight.w900, color: corScore(d.scoreDia)),
-              ),
+              )
+            else
+              Text('Sem registro — toque para registrar', style: alnText(12, color: kAlnTextSec)),
           ],
         ),
       ),
@@ -260,7 +258,7 @@ class DiasScreen extends ConsumerWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('📅 Histórico de Dias', style: alnText(18, weight: FontWeight.w800)),
+        title: Text('📅 Dias', style: alnText(19, weight: FontWeight.w800)),
         actions: [
           TextButton.icon(
             onPressed: () => context.go('/alinhamento/dia'),
@@ -281,70 +279,66 @@ class DiasScreen extends ConsumerWidget {
           child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
         ),
         data: (d) {
+          final desc = [...d.dias]..sort((a, b) => b.dia.compareTo(a.dia));
           final porSemana = <int?, List<DiaCiclo>>{};
-          for (final x in d.dias) {
+          for (final x in desc) {
             porSemana.putIfAbsent(x.semana, () => []).add(x);
+          }
+          final agora = DateTime.now();
+          final hoje = desc.where((x) => DateUtils.isSameDay(x.dia, agora)).firstOrNull;
+          Future<void> abrir(DiaCiclo x) async {
+            await context.push('/alinhamento/dias/${_api(x.dia)}');
+            invalidarDias(ref);
           }
           return RefreshIndicator(
             color: kAlnPrimary,
             onRefresh: () async => invalidarDias(ref),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+              padding: const EdgeInsets.only(bottom: 48),
               children: [
-                Text(
-                  d.ciclo != null ? '🗓️ ${d.ciclo!.titulo}' : 'Últimos 28 dias (sem ciclo ativo)',
-                  style: alnText(14, weight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                DiasGraficosPainel(
-                  dias: d.dias,
-                  metas: d.metas,
-                  onSelectDia: (x) async {
-                    await context.push('/alinhamento/dias/${_api(x.dia)}');
-                    invalidarDias(ref);
-                  },
-                ),
-                for (final e in porSemana.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 8),
-                    child: Builder(
-                      builder: (context) {
-                        final s = d.semanas.where((x) => x.semana == e.key).firstOrNull;
-                        return Text(
-                          '${e.key != null ? 'Semana ${e.key}' : 'Fora do ciclo'}'
-                          '${s?.scoreDia != null ? ' · score médio ${s!.scoreDia!.round()}' : ''}'
-                          '${s?.foco != null ? ' · 🎯 ${s!.foco}' : ''}',
-                          style: alnText(13, weight: FontWeight.w700, color: _azul),
-                        );
-                      },
-                    ),
+                AlnCentro(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        d.ciclo != null ? '🗓️ ${d.ciclo!.titulo}' : 'Últimos dias (sem ciclo ativo)',
+                        style: alnText(13, color: kAlnTextSec),
+                      ),
+                      const SizedBox(height: 10),
+                      DiasHeroHoje(
+                        hoje: hoje,
+                        metas: d.metas,
+                        sequencia: sequenciaDeDias(desc, agora),
+                        registradosCiclo: desc.where((x) => x.registrado).length,
+                        totalCiclo: desc.length,
+                        onAbrir: () async {
+                          await context.push('/alinhamento/dias/${_api(agora)}');
+                          invalidarDias(ref);
+                        },
+                        onCheckin: () => abrirCheckinMatinalGlobal(context, ref),
+                      ),
+                      DiasFaixaSemana(diasDesc: desc, onTap: abrir),
+                      DiasGraficosPainel(dias: d.dias, metas: d.metas, onSelectDia: abrir),
+                      const SizedBox(height: 8),
+                      Text('Últimos dias', style: alnText(13, color: kAlnTextSec)),
+                      const SizedBox(height: 10),
+                      for (final e in porSemana.entries) ...[
+                        Builder(
+                          builder: (context) {
+                            final s = d.semanas.where((x) => x.semana == e.key).firstOrNull;
+                            return DiasCabecalhoSemana(
+                              texto:
+                                  '${e.key != null ? 'SEMANA ${e.key}' : 'FORA DO CICLO'}'
+                                  '${s?.scoreDia != null ? ' · SCORE MÉDIO ${s!.scoreDia!.round()}' : ''}'
+                                  '${s?.foco != null ? ' · 🎯 ${s!.foco}' : ''}',
+                            );
+                          },
+                        ),
+                        for (final x in e.value) DiaCardEpico(d: x, onTap: () => abrir(x)),
+                      ],
+                    ],
                   ),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final w = constraints.maxWidth;
-                      final cols = w >= 1050 ? 3 : (w >= 680 ? 2 : 1);
-                      const gap = 10.0;
-                      final cardW = cols == 1 ? w : (w - gap * (cols - 1)) / cols;
-                      return Wrap(
-                        spacing: gap,
-                        runSpacing: 4,
-                        children: [
-                          for (final x in e.value)
-                            SizedBox(
-                              width: cardW,
-                              child: _DiaLinha(
-                                d: x,
-                                onTap: () async {
-                                  await context.push('/alinhamento/dias/${_api(x.dia)}');
-                                  invalidarDias(ref);
-                                },
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                ),
               ],
             ),
           );

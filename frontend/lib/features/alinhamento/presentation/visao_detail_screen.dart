@@ -23,7 +23,8 @@ class VisaoDetailScreen extends ConsumerWidget {
     if (ref.watch(visaoProvider(visaoId)).valueOrNull?.visao.tipo == TipoVisao.grandeSonho) {
       return SonhoDetailScreen(sonhoId: visaoId);
     }
-    return Scaffold(
+    return AlnScaffold(
+      navIndex: AlnBottomNav.zona,
       backgroundColor: kAlnBackground,
       body: ref
           .watch(visaoProvider(visaoId))
@@ -79,6 +80,10 @@ class _Pagina extends ConsumerWidget {
             fallbackIcon: tipoIcon(v.tipo),
             cor: tipoColor(v.tipo),
             rotaVoltar: '/alinhamento/visoes',
+            onTrocarCapa: () => alnEscolherCapa(context, ref, (sid) async {
+              await ref.read(alinhamentoRepositoryProvider).updateVisao(v.id, {'capaStorageId': sid});
+              ref.invalidate(visaoProvider(v.id));
+            }),
             onEdit: () async {
               await context.push('/alinhamento/visoes/${v.id}/editar');
               ref.invalidate(visaoProvider(v.id));

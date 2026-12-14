@@ -32,8 +32,8 @@ class MemoryEntries extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            '${data['total']} memórias encontradas · ${entries.length} nesta página',
-            style: alnText(11, color: kAlnTextSec),
+            '${data['total']} memórias · ${entries.length} nesta página',
+            style: alnText(12, color: kAlnTextSec),
           ),
         ),
         const SizedBox(height: 10),
@@ -42,10 +42,21 @@ class MemoryEntries extends StatelessWidget {
               ? _MemoryExport(entries: entries)
               : entries.isEmpty
               ? Center(
-                  child: Text(
-                    'Nenhuma memória encontrada. Adicione sua primeira memória ou ajuste os filtros.',
-                    textAlign: TextAlign.center,
-                    style: alnText(13, color: kAlnTextSec),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.bookmarks_outlined,
+                        size: 48,
+                        color: kAlnBorder,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Nenhuma memória encontrada.\nAdicione sua primeira memória ou ajuste os filtros.',
+                        textAlign: TextAlign.center,
+                        style: alnText(13, color: kAlnTextSec),
+                      ),
+                    ],
                   ),
                 )
               : ListView.builder(
@@ -65,15 +76,16 @@ class MemoryEntries extends StatelessWidget {
         ),
         if (offset > 0 || data['next'] != null)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 12,
             children: [
-              TextButton(
+              OutlinedButton(
                 onPressed: offset == 0
                     ? null
                     : () => onPage((offset - 50).clamp(0, 100000)),
                 child: const Text('Anterior'),
               ),
-              TextButton(
+              OutlinedButton(
                 onPressed: data['next'] == null
                     ? null
                     : () => onPage(data['next'] as int),

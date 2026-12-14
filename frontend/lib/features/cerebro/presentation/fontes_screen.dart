@@ -1111,6 +1111,7 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
   String _filtroVideos = 'nao_vistos';
   YoutubeVideo? _currentVideo;
   final _videoNotasCtrl = TextEditingController();
+  ProviderContainer? _container;
   List<YoutubePrint> _prints = [];
   Timer? _autoSaveTimer;
   Timer? _autoSyncTimer;
@@ -1171,16 +1172,27 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
+  @override
   void dispose() {
     _autoSyncTimer?.cancel();
     _autoSaveTimer?.cancel();
     if (_dirtyNotas && _currentVideo != null) {
+      final container = _container!;
       unawaited(
-        ref.read(cerebroRepositoryProvider).salvarNotasVideo(
-          _currentVideo!.id,
-          _videoNotasCtrl.text.trim(),
-          prints: _prints.map((p) => p.storageId).toList(),
-        ),
+        container
+            .read(cerebroRepositoryProvider)
+            .salvarNotasVideo(
+              _currentVideo!.id,
+              _videoNotasCtrl.text.trim(),
+              prints: _prints.map((p) => p.storageId).toList(),
+            )
+            .then((_) => container.invalidate(todasAnotacoesFontesProvider))
+            .catchError((_) {}),
       );
     }
     _videoNotasCtrl.dispose();
@@ -1210,6 +1222,7 @@ class _YoutubeFonteSectionState extends ConsumerState<_YoutubeFonteSection> {
         _videoNotasCtrl.text.trim(),
         prints: _prints.map((p) => p.storageId).toList(),
       );
+      if (mounted) ref.invalidate(todasAnotacoesFontesProvider);
       if (mounted) {
         setState(() {
           _dirtyNotas = false;

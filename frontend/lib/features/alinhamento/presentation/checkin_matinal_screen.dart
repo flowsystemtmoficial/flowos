@@ -1,0 +1,731 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../data/acao.dart';
+import '../data/alinhamento_repository.dart';
+import 'alinhamento_theme.dart';
+import 'aln_page_widgets.dart';
+import 'gratidao_screen.dart' show GratidaoDiaChips;
+
+// Check-in Matinal ☀️ — página dedicada (antes era um diálogo).
+// Fluxo: respirar → intenção → estado → sono → gratidão. Salvar leva ao dia.
+// Quando aberta com ?gate=1 (bloqueio diário), só dá para sair salvando ou
+// dispensando com justificativa (ver [checkinGateDispensadoProvider]).
+
+const _verde = Color(0xFF10B981);
+const _vermelho = Color(0xFFF87171);
+const _laranja = Color(0xFFF97316);
+
+/// Verdadeiro depois que o usuário dispensou o bloqueio nesta sessão do app.
+/// O bloqueio volta na próxima abertura do app: pular não vira hábito.
+final checkinGateDispensadoProvider = StateProvider<bool>((ref) => false);
+
+String _hojeApi() {
+  final n = DateTime.now();
+  return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+}
+
+const _meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const _dias = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+
+/// Bloqueio diário: envolva o conteúdo do Triforce com este widget. Na primeira vez em
+/// que o app abre no dia e o check-in ainda não foi feito, leva para a página do check-in.
+class CheckinGate extends ConsumerStatefulWidget {
+  final Widget child;
+  const CheckinGate({super.key, required this.child});
+
+  @override
+  ConsumerState<CheckinGate> createState() => _CheckinGateState();
+}
+
+class _CheckinGateState extends ConsumerState<CheckinGate> {
+  bool _disparado = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final dispensado = ref.watch(checkinGateDispensadoProvider);
+    final zona = ref.watch(zonaAcaoProvider);
+    final pendente = zona.maybeWhen(data: (z) => !z.checkinMatinalFeito, orElse: () => false);
+    if (pendente && !dispensado && !_disparado) {
+      _disparado = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final loc = GoRouterState.of(context).uri.path;
+        if (loc != '/alinhamento/checkin') context.go('/alinhamento/checkin?gate=1');
+      });
+    }
+    return widget.child;
+  }
+}
+
+class CheckinMatinalScreen extends ConsumerStatefulWidget {
+  final bool gate;
+  const CheckinMatinalScreen({super.key, this.gate = false});
+
+  @override
+  ConsumerState<CheckinMatinalScreen> createState() => _CheckinMatinalScreenState();
+}
+
+class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> with SingleTickerProviderStateMixin {
+  final _intencao = TextEditingController();
+  final _sentir = TextEditingController();
+  final _mindset = TextEditingController();
+  final _obsSono = TextEditingController();
+  final _gratidaoTexto = TextEditingController();
+  late final AnimationController _resp = AnimationController(vsync: this, duration: const Duration(seconds: 14));
+
+  int _estresse = 3, _ansiedade = 3, _energia = 3, _motivacao = 3;
+  bool _tocouEscala = false;
+  int? _comoMeSinto;
+  String? _dormi, _acordei;
+  bool _respirando = false;
+  int _ciclos = 0;
+  bool _salvando = false;
+  bool _iniciado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resp.addStatusListener((s) {
+      if (s == AnimationStatus.completed && _respirando) {
+        setState(() => _ciclos++);
+        if (_ciclos >= 5) {
+          setState(() => _respirando = false);
+        } else {
+          _resp.forward(from: 0);
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_intencao, _sentir, _mindset, _obsSono, _gratidaoTexto]) {
+      c.dispose();
+    }
+    _resp.dispose();
+    super.dispose();
+  }
+
+  void _preencher(ZonaAcao z) {
+    if (_iniciado) return;
+    _iniciado = true;
+    _intencao.text = (z.dia['intencao'] as String?) ?? '';
+    _sentir.text = (z.dia['sentir'] as String?) ?? '';
+    _gratidaoTexto.text = (z.dia['gratidao'] as String?) ?? '';
+    _estresse = (z.dia['estresseManha'] as num?)?.toInt() ?? 3;
+    _ansiedade = (z.dia['ansiedadeManha'] as num?)?.toInt() ?? 3;
+    _energia = (z.dia['energia'] as num?)?.toInt() ?? 3;
+    _motivacao = (z.dia['motivacao'] as num?)?.toInt() ?? 3;
+    _tocouEscala = z.checkinMatinalFeito;
+  }
+
+  /// Passos mínimos para considerar o check-in válido: intenção + estado mexido.
+  bool get _minimoOk => _intencao.text.trim().length >= 3 && _tocouEscala;
+
+  double get _progresso {
+    var p = 0;
+    if (_ciclos > 0 || _respirando) p++;
+    if (_intencao.text.trim().isNotEmpty) p++;
+    if (_tocouEscala) p++;
+    if (_dormi != null || _acordei != null) p++;
+    if (_gratidaoTexto.text.trim().isNotEmpty) p++;
+    return p / 5;
+  }
+
+  Future<void> _salvar() async {
+    if (!_minimoOk) return;
+    setState(() => _salvando = true);
+    final repo = ref.read(alinhamentoRepositoryProvider);
+    final hoje = _hojeApi();
+    try {
+      await repo.acaoDia('salvarExecucaoDia', {
+        'intencao': _intencao.text.trim(),
+        'sentir': _sentir.text.trim(),
+        'estresseManha': _estresse,
+        'ansiedadeManha': _ansiedade,
+        'energia': _energia,
+        'motivacao': _motivacao,
+        if (_gratidaoTexto.text.trim().isNotEmpty) 'gratidao': _gratidaoTexto.text.trim(),
+      });
+      final temDia = _dormi != null ||
+          _acordei != null ||
+          _comoMeSinto != null ||
+          _mindset.text.trim().isNotEmpty ||
+          _obsSono.text.trim().isNotEmpty;
+      if (temDia) {
+        try {
+          await repo.salvarDia({
+            'dia': hoje,
+            'horaDormi': ?_dormi,
+            'horaAcordei': ?_acordei,
+            'comoMeSinto': ?_comoMeSinto,
+            if (_mindset.text.trim().isNotEmpty) 'mindset': _mindset.text.trim(),
+            if (_obsSono.text.trim().isNotEmpty) 'observacoesSono': _obsSono.text.trim(),
+          });
+        } catch (_) {}
+      }
+      ref.invalidate(zonaAcaoProvider);
+      ref.invalidate(diaProvider(hoje));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('☀️ Check-in feito. Bom dia de execução!')));
+      context.go('/alinhamento/acao');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _salvando = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _dispensar() async {
+    final motivo = await showDialog<String>(context: context, builder: (_) => const _DispensaDialog());
+    if (motivo == null || !mounted) return;
+    ref.read(checkinGateDispensadoProvider.notifier).state = true;
+    context.go('/alinhamento/acao');
+  }
+
+  Future<void> _hora(bool dormi) async {
+    final t = await showTimePicker(
+      context: context,
+      initialTime: dormi ? const TimeOfDay(hour: 23, minute: 0) : const TimeOfDay(hour: 7, minute: 0),
+    );
+    if (t == null) return;
+    final s = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    setState(() => dormi ? _dormi = s : _acordei = s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zona = ref.watch(zonaAcaoProvider);
+    final hoje = _hojeApi();
+    final diaAsync = ref.watch(diaProvider(hoje));
+    final now = DateTime.now();
+
+    return AlnScaffold(
+      mostrarAssistente: false,
+      body: zona.when(
+        loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+        error: (e, _) => Center(child: Text('$e', style: alnText(13, color: kAlnTextSec))),
+        data: (z) {
+          _preencher(z);
+          return Column(
+            children: [
+              LinearProgressIndicator(
+                value: _progresso,
+                minHeight: 3,
+                color: _laranja,
+                backgroundColor: kAlnSurfaceAlt,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _hero(now, z),
+                          const SizedBox(height: 16),
+                          _respiracao(),
+                          const SizedBox(height: 12),
+                          _secao(
+                            n: 2,
+                            titulo: 'Intenção do dia',
+                            sub: 'Uma frase. O que torna hoje um bom dia?',
+                            ok: _intencao.text.trim().isNotEmpty,
+                            obrigatorio: true,
+                            child: Column(
+                              children: [
+                                _campo(_intencao, 'Hoje eu vou…', linhas: 2),
+                                const SizedBox(height: 10),
+                                _campo(_sentir, 'Quero me sentir… (calmo, focado, leve)'),
+                              ],
+                            ),
+                          ),
+                          _secao(
+                            n: 3,
+                            titulo: 'Como estou agora',
+                            sub: 'Seja honesto. Isso alimenta seus gráficos de bem-estar.',
+                            ok: _tocouEscala,
+                            obrigatorio: true,
+                            child: Column(
+                              children: [
+                                _Escala(
+                                  emoji: '🌡',
+                                  titulo: 'Estresse',
+                                  valor: _estresse,
+                                  inverter: true,
+                                  on: (v) => setState(() {
+                                    _estresse = v;
+                                    _tocouEscala = true;
+                                  }),
+                                ),
+                                _Escala(
+                                  emoji: '🫁',
+                                  titulo: 'Ansiedade',
+                                  valor: _ansiedade,
+                                  inverter: true,
+                                  on: (v) => setState(() {
+                                    _ansiedade = v;
+                                    _tocouEscala = true;
+                                  }),
+                                ),
+                                _Escala(
+                                  emoji: '🔋',
+                                  titulo: 'Energia',
+                                  valor: _energia,
+                                  on: (v) => setState(() {
+                                    _energia = v;
+                                    _tocouEscala = true;
+                                  }),
+                                ),
+                                _Escala(
+                                  emoji: '🔥',
+                                  titulo: 'Motivação',
+                                  valor: _motivacao,
+                                  on: (v) => setState(() {
+                                    _motivacao = v;
+                                    _tocouEscala = true;
+                                  }),
+                                ),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text('Em geral, me sinto', style: alnText(12.5, color: kAlnTextSec)),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final (nota, emoji, label) in const [
+                                      (1, '😞', 'Péssimo'),
+                                      (2, '😕', 'Mal'),
+                                      (3, '😐', 'Ok'),
+                                      (4, '🙂', 'Bem'),
+                                      (5, '🤩', 'Excelente'),
+                                    ])
+                                      ChoiceChip(
+                                        selected: _comoMeSinto == nota,
+                                        showCheckmark: false,
+                                        selectedColor: _laranja.withValues(alpha: 0.25),
+                                        backgroundColor: kAlnSurfaceAlt,
+                                        side: BorderSide(color: _comoMeSinto == nota ? _laranja : kAlnBorder),
+                                        label: Text('$emoji $label', style: alnText(12.5)),
+                                        onSelected: (_) => setState(() => _comoMeSinto = nota),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                _campo(_mindset, 'Mindset de performance (opcional)'),
+                              ],
+                            ),
+                          ),
+                          _secao(
+                            n: 4,
+                            titulo: 'Sono da noite',
+                            sub: 'Opcional, mas é o que explica metade dos seus dias.',
+                            ok: _dormi != null || _acordei != null,
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(child: _horaBtn(Icons.bedtime_outlined, 'Dormi às…', _dormi, () => _hora(true))),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _horaBtn(Icons.wb_sunny_outlined, 'Acordei às…', _acordei, () => _hora(false)),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                _campo(_obsSono, 'Observações do sono (opcional)'),
+                              ],
+                            ),
+                          ),
+                          _secao(
+                            n: 5,
+                            titulo: 'Gratidão',
+                            sub: 'Marque ou crie. Gratidão antes do celular muda o tom do dia.',
+                            ok: _gratidaoTexto.text.trim().isNotEmpty,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                diaAsync.when(
+                                  loading: () => const LinearProgressIndicator(color: kAlnPrimary),
+                                  error: (_, _) => GratidaoDiaChips(dia: hoje, gratidoes: const []),
+                                  data: (d) => GratidaoDiaChips(dia: hoje, gratidoes: d.gratidoes),
+                                ),
+                                const SizedBox(height: 12),
+                                _campo(_gratidaoTexto, 'Por quê? (opcional)', linhas: 2),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              _barraInferior(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _hero(DateTime now, ZonaAcao z) {
+    final data = '${_dias[now.weekday - 1]}, ${now.day} de ${_meses[now.month - 1]}';
+    final feito = z.checkinMatinalFeito;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_laranja.withValues(alpha: 0.28), kAlnPrimary.withValues(alpha: 0.22), kAlnSurface],
+        ),
+        border: Border.all(color: _laranja.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Text('☀️', style: TextStyle(fontSize: 44)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Check-in matinal', style: alnText(22, weight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(data, style: alnText(13, color: kAlnTextSec)),
+                const SizedBox(height: 8),
+                Text(
+                  feito
+                      ? 'Hoje já está registrado. Você pode ajustar e salvar de novo.'
+                      : 'Leva 2 minutos. Mínimo: intenção + como você está.',
+                  style: alnText(12.5, color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+          if (feito)
+            const Icon(Icons.check_circle_rounded, color: _verde, size: 28),
+        ],
+      ),
+    );
+  }
+
+  Widget _respiracao() {
+    return _CardSecao(
+      n: 1,
+      titulo: 'Respire',
+      sub: 'Inspire 4s · segure 4s · solte 6s · 5 ciclos',
+      ok: _ciclos >= 5,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            height: 110,
+            child: AnimatedBuilder(
+              animation: _resp,
+              builder: (_, _) {
+                final t = _resp.value * 14;
+                final (fase, escala) = t < 4
+                    ? ('Inspire', 0.55 + 0.45 * (t / 4))
+                    : t < 8
+                        ? ('Segure', 1.0)
+                        : ('Solte', 1.0 - 0.45 * ((t - 8) / 6));
+                return Center(
+                  child: Transform.scale(
+                    scale: _respirando ? escala : 0.7,
+                    child: Container(
+                      width: 100,
+                      height: 100,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [_laranja.withValues(alpha: 0.9), kAlnPrimary.withValues(alpha: 0.5)]),
+                        boxShadow: [BoxShadow(color: _laranja.withValues(alpha: 0.35), blurRadius: 24)],
+                      ),
+                      child: Text(
+                        _respirando ? fase : '🫁',
+                        style: alnText(_respirando ? 13 : 24, weight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_ciclos >= 5 ? 'Concluído ✔' : 'Ciclo ${_respirando ? _ciclos + 1 : _ciclos}/5', style: alnText(14, weight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kAlnBorder)),
+                  icon: Icon(_respirando ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 18),
+                  label: Text(_respirando ? 'Parar' : (_ciclos >= 5 ? 'Repetir' : 'Começar')),
+                  onPressed: () {
+                    if (_respirando) {
+                      _resp.stop();
+                      setState(() => _respirando = false);
+                    } else {
+                      setState(() {
+                        _ciclos = 0;
+                        _respirando = true;
+                      });
+                      _resp.forward(from: 0);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _secao({
+    required int n,
+    required String titulo,
+    required String sub,
+    required bool ok,
+    required Widget child,
+    bool obrigatorio = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: _CardSecao(n: n, titulo: titulo, sub: sub, ok: ok, obrigatorio: obrigatorio, child: child),
+  );
+
+  Widget _campo(TextEditingController c, String label, {int linhas = 1}) => TextField(
+    controller: c,
+    maxLines: linhas,
+    minLines: linhas,
+    style: alnText(14),
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(
+      hintText: label,
+      hintStyle: alnText(13.5, color: kAlnTextSec),
+      filled: true,
+      fillColor: kAlnSurfaceAlt,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kAlnBorder)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kAlnBorder)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _laranja)),
+    ),
+  );
+
+  Widget _horaBtn(IconData icon, String vazio, String? valor, VoidCallback on) => OutlinedButton.icon(
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(48),
+      side: BorderSide(color: valor != null ? _laranja : kAlnBorder),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    icon: Icon(icon, size: 18),
+    label: Text(valor ?? vazio),
+    onPressed: on,
+  );
+
+  Widget _barraInferior() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: const BoxDecoration(color: kAlnSurface, border: Border(top: BorderSide(color: kAlnBorder))),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Row(
+              children: [
+                if (widget.gate)
+                  TextButton(onPressed: _dispensar, child: Text('Hoje não consigo', style: alnText(12.5, color: kAlnTextSec)))
+                else
+                  TextButton(onPressed: () => context.pop(), child: const Text('Cancelar')),
+                const Spacer(),
+                if (!_minimoOk)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Text('Falta: ${_intencao.text.trim().length < 3 ? 'intenção' : 'estado'}',
+                        style: alnText(12, color: kAlnTextSec)),
+                  ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _laranja,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  ),
+                  icon: _salvando
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                      : const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Concluir check-in'),
+                  onPressed: _minimoOk && !_salvando ? _salvar : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardSecao extends StatelessWidget {
+  final int n;
+  final String titulo, sub;
+  final bool ok, obrigatorio;
+  final Widget child;
+  const _CardSecao({
+    required this.n,
+    required this.titulo,
+    required this.sub,
+    required this.ok,
+    required this.child,
+    this.obrigatorio = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: ok ? _verde.withValues(alpha: 0.5) : kAlnBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: ok ? _verde : kAlnSurfaceAlt),
+                child: ok
+                    ? const Icon(Icons.check_rounded, size: 16, color: Colors.black)
+                    : Text('$n', style: alnText(12.5, weight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(titulo, style: alnText(16, weight: FontWeight.w700))),
+              if (obrigatorio)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: _laranja.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
+                  child: Text('obrigatório', style: alnText(10.5, weight: FontWeight.w700, color: _laranja)),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 40, top: 2, bottom: 14),
+            child: Text(sub, style: alnText(12.5, color: kAlnTextSec)),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _Escala extends StatelessWidget {
+  final String emoji, titulo;
+  final int valor;
+  final bool inverter;
+  final ValueChanged<int> on;
+  const _Escala({required this.emoji, required this.titulo, required this.valor, required this.on, this.inverter = false});
+
+  Color _cor(int i) {
+    final bom = inverter ? 6 - i : i;
+    return bom >= 4 ? _verde : (bom <= 2 ? _vermelho : kAlnGold);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      children: [
+        Expanded(child: Text('$emoji  $titulo', style: alnText(14))),
+        for (var i = 1; i <= 5; i++)
+          GestureDetector(
+            onTap: () => on(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 40,
+              height: 36,
+              margin: const EdgeInsets.only(left: 6),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: i == valor ? _cor(i) : kAlnSurfaceAlt,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: i == valor ? _cor(i) : kAlnBorder),
+              ),
+              child: Text(
+                '$i',
+                style: alnText(13.5, weight: FontWeight.w800, color: i == valor ? Colors.black : Colors.white70),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _DispensaDialog extends StatefulWidget {
+  const _DispensaDialog();
+
+  @override
+  State<_DispensaDialog> createState() => _DispensaDialogState();
+}
+
+class _DispensaDialogState extends State<_DispensaDialog> {
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _c.text.trim().length >= 10;
+    return AlertDialog(
+      backgroundColor: kAlnSurface,
+      title: Text('Pular o check-in de hoje?', style: alnText(17, weight: FontWeight.w700)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Quem não mede, não melhora. Se for emergência, diga o motivo (mín. 10 caracteres). '
+            'O bloqueio volta na próxima vez que você abrir o app.',
+            style: alnText(12.5, color: kAlnTextSec),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _c,
+            maxLines: 2,
+            autofocus: true,
+            style: alnText(14),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(hintText: 'Motivo…'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar e fazer')),
+        TextButton(onPressed: ok ? () => Navigator.pop(context, _c.text.trim()) : null, child: const Text('Pular')),
+      ],
+    );
+  }
+}

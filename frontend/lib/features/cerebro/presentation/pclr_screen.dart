@@ -147,16 +147,6 @@ class PclrScreen extends ConsumerWidget {
                   style: TextStyle(color: kCerTextSec, fontSize: 12),
                 ),
               ),
-              if (d.disciplinas > 0) ...[
-                const SizedBox(height: 16),
-                CerCard(
-                  onTap: () => context.push('/cerebro/academico'),
-                  child: Text(
-                    '🧑‍🎓 ${d.disciplinas} disciplina(s) em curso · ${d.avaliacoesProximas} avaliação(ões) nos próximos 14 dias',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

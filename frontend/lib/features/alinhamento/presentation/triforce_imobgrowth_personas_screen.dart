@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,12 +11,13 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'business_personas.dart' show PersonaDialog;
 import 'imob_ai_io_dialogs.dart';
+import 'imob_narrative_widgets.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
-const _kAccent = Color(0xFF0EA5E9);
+const _kAccent = kImobAccent;
 const _kBefore = Color(0xFFF87171);
-const _kAfter = Color(0xFF34D399);
-const _kVoice = Color(0xFFA78BFA);
+const _kAfter = kImobGood;
+const _kVoice = kImobAi;
 const _kObjection = Color(0xFFF59E0B);
 
 Map<String, String> _personaValues(BizPersona p) => {
@@ -45,6 +48,25 @@ class TriforceImobGrowthPersonasScreen extends ConsumerStatefulWidget {
 
 class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
   bool _saving = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // A tela se atualiza sozinha: relê persona, mercado e workspace a cada 30 s.
+    _timer = Timer.periodic(kImobAutoRefresh, (_) {
+      if (!mounted || _saving) return;
+      ref.invalidate(businessProvider);
+      ref.invalidate(businessMarketsProvider);
+      ref.invalidate(imobGrowthWorkspaceProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -101,6 +123,8 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
         }
       }, '${others.length} persona(s) arquivada(s).');
 
+
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(businessProvider);
@@ -141,115 +165,100 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: () => ref.invalidate(businessProvider),
-            icon: const Icon(Icons.refresh_rounded, color: kAlnTextSec),
-          ),
-        ],
       ),
       body: async.when(
+        skipLoadingOnRefresh: true,
+        skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erro ao carregar: $e', style: alnText(13, color: Colors.redAccent))),
         data: (_) {
           if (infra == null) return const ImobWorkspaceGate();
-          if (persona == null) {
-            return _EmptyPersona(
-              busy: _saving,
-              onCreate: () => _edit(infra, null),
-              onPrompt: prompt,
-              onImport: () => _import(infra, null),
-            );
-          }
-          final niches = market == null
+          final niches = persona == null || market == null
               ? const <MarketNiche>[]
               : MarketStructuredData.fromDetails(companyRow(market['details']))
                   .niches
                   .where((n) => n.personaIds.contains(persona.id))
                   .toList();
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-            children: [
-              if (active.length > 1)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _kObjection.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _kObjection.withValues(alpha: 0.45)),
-                  ),
-                  child: Row(children: [
-                    const Icon(Icons.info_outline_rounded, color: _kObjection),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Há ${active.length} personas ativas nesta infra; o ImobGrowth usa uma só ("${persona.name}"). '
-                        'Arquive as outras para manter tudo alinhado.',
-                        style: alnText(12.5),
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (active.length > 1)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _kObjection.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _kObjection.withValues(alpha: 0.45)),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: _saving ? null : () => _archiveOthers(infra, active.skip(1).toList()),
-                      child: const Text('Arquivar as outras'),
-                    ),
-                  ]),
-                ),
-              _Header(
-                persona: persona,
-                infraName: infra.name,
-                busy: _saving,
-                onEdit: () => _edit(infra, persona),
-                onPrompt: prompt,
-                onImport: () => _import(infra, persona),
-              ),
-              const SizedBox(height: 16),
-              _BeforeAfter(persona: persona),
-              const SizedBox(height: 16),
-              LayoutBuilder(builder: (context, c) {
-                final voice = _Voice(persona: persona);
-                final objections = _Objections(persona: persona);
-                if (c.maxWidth < 900) {
-                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    voice,
-                    const SizedBox(height: 16),
-                    objections,
-                  ]);
-                }
-                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(child: voice),
-                  const SizedBox(width: 16),
-                  Expanded(child: objections),
-                ]);
-              }),
-              if (niches.isNotEmpty || persona.notes.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                ImobSection(
-                  title: 'Onde ela aparece',
-                  subtitle: 'Nichos que usam esta persona e observações',
-                  icon: Icons.hub_rounded,
-                  color: _kAccent,
-                  onEdit: null,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (niches.isNotEmpty)
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final n in niches)
-                          Chip(
-                            avatar: Icon(n.isEmFoco ? Icons.star_rounded : Icons.hub_rounded,
-                                size: 14, color: n.isEmFoco ? _kObjection : _kAccent),
-                            label: Text(n.name),
+                      child: Row(children: [
+                        const Icon(Icons.info_outline_rounded, color: _kObjection),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Há ${active.length} personas ativas nesta infra; o ImobGrowth usa uma só ("${persona!.name}"). '
+                            'Arquive as outras para manter tudo alinhado.',
+                            style: alnText(12.5),
                           ),
+                        ),
+                        TextButton(
+                          onPressed: _saving ? null : () => _archiveOthers(infra, active.skip(1).toList()),
+                          child: const Text('Arquivar as outras'),
+                        ),
                       ]),
-                    if (persona.notes.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(persona.notes, style: alnText(12.5, color: kAlnTextSec)),
-                    ],
-                  ]),
-                ),
-              ],
-            ],
+                    ),
+                  _Hero(
+                    persona: persona,
+                    infraName: infra.name,
+                    busy: _saving,
+                    onEdit: () => _edit(infra, persona),
+                    onPrompt: prompt,
+                    onImport: () => _import(infra, persona),
+                  ),
+                  if (persona == null)
+                    const _EmptyState()
+                  else ...[
+                    if (_hasAny([persona.mindsetPains, persona.centralProblem, persona.inactionCost,
+                        persona.desires, persona.aspirations, persona.transformation]))
+                      ImobChapter(
+                        number: 1,
+                        title: 'Do ponto A ao ponto B',
+                        subtitle: 'Onde ela está hoje e para onde quer chegar',
+                        color: _kBefore,
+                        child: _BeforeAfter(persona: persona),
+                      ),
+                    if (_lines(persona.languageQuotes).isNotEmpty)
+                      ImobChapter(
+                        number: 2,
+                        title: 'Como ela fala',
+                        subtitle: 'Frases reais que ela diria',
+                        color: _kVoice,
+                        child: _Voice(persona: persona),
+                      ),
+                    if (_lines(persona.objections).isNotEmpty)
+                      ImobChapter(
+                        number: 3,
+                        title: 'O que trava a compra',
+                        subtitle: 'As objeções que aparecem antes do sim',
+                        color: _kObjection,
+                        child: _Objections(persona: persona),
+                      ),
+                    if (niches.isNotEmpty || persona.notes.isNotEmpty)
+                      ImobChapter(
+                        number: 4,
+                        title: 'Onde ela aparece',
+                        subtitle: 'Nichos que usam esta persona e observações',
+                        color: _kAccent,
+                        child: _Where(niches: niches, notes: persona.notes),
+                      ),
+                  ],
+                ]),
+              ),
+            ),
           );
         },
       ),
@@ -257,60 +266,27 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
   }
 }
 
+bool _hasAny(List<String> v) => v.any((e) => e.trim().isNotEmpty);
+
 List<String> _lines(String s) => imobLines(s.replaceAll(RegExp(r'^\s*[-•*]\s*', multiLine: true), ''));
 
-class _EmptyPersona extends StatelessWidget {
-  final bool busy;
-  final VoidCallback onCreate, onPrompt, onImport;
-  const _EmptyPersona({required this.busy, required this.onCreate, required this.onPrompt, required this.onImport});
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: [_kAccent.withValues(alpha: 0.4), _kVoice.withValues(alpha: 0.4)]),
-                ),
-                child: const Icon(Icons.person_rounded, size: 44, color: Colors.white),
-              ),
-              const SizedBox(height: 14),
-              Text('Quem é o cliente ideal do ImobGrowth?', textAlign: TextAlign.center,
-                  style: alnText(17, weight: FontWeight.w900)),
-              const SizedBox(height: 6),
-              Text(
-                'A persona é uma só: ela guia a oferta, a marca, o comercial e os agentes de IA. '
-                'Crie à mão ou gere com a IA e importe.',
-                textAlign: TextAlign.center,
-                style: alnText(12.5, color: kAlnTextSec),
-              ),
-              const SizedBox(height: 18),
-              Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-                OutlinedButton.icon(
-                  onPressed: busy ? null : onCreate,
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Criar persona'),
-                ),
-                ImobAiButtons(onPrompt: onPrompt, onImport: busy ? null : onImport),
-              ]),
-            ]),
-          ),
-        ),
-      );
+/// Quanto da ficha já está preenchido (0 a 1).
+double _completeness(BizPersona p) {
+  final fields = [
+    p.name, p.profile, p.characteristics, p.mindsetPains, p.centralProblem, p.inactionCost,
+    p.desires, p.aspirations, p.transformation, p.languageQuotes, p.objections,
+  ];
+  return fields.where((e) => e.trim().isNotEmpty).length / fields.length;
 }
 
-class _Header extends StatelessWidget {
-  final BizPersona persona;
+// ───────────────────────────── Hero ─────────────────────────────
+
+class _Hero extends StatelessWidget {
+  final BizPersona? persona;
   final String infraName;
   final bool busy;
   final VoidCallback onEdit, onPrompt, onImport;
-  const _Header({
+  const _Hero({
     required this.persona,
     required this.infraName,
     required this.busy,
@@ -321,115 +297,207 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = persona.name
+    final p = persona;
+    final wide = MediaQuery.sizeOf(context).width >= 860;
+    final pct = p == null ? 0.0 : _completeness(p);
+    final initials = (p?.name ?? '')
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(2)
         .map((w) => w[0].toUpperCase())
         .join();
-    final traits = _lines(persona.characteristics);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_kAccent.withValues(alpha: 0.16), _kVoice.withValues(alpha: 0.10), kAlnSurface],
-        ),
-        border: Border.all(color: _kAccent.withValues(alpha: 0.4)),
+    final traits = p == null ? const <String>[] : _lines(p.characteristics);
+
+    final ring = SizedBox(
+      width: 132,
+      height: 132,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: pct),
+        duration: const Duration(milliseconds: 1400),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => Stack(alignment: Alignment.center, children: [
+          SizedBox.expand(child: CustomPaint(painter: ImobRingPainter(v))),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('${(v * 100).round()}%', style: alnText(26, weight: FontWeight.w900)),
+            Text('preenchida', style: alnText(10.5, color: kAlnTextSec)),
+          ]),
+        ]),
       ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    );
+
+    final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const ImobLiveDot(),
+        Text('PERSONA DA INFRA ${infraName.toUpperCase()}',
+            style: alnText(11, weight: FontWeight.w800, color: _kAccent, spacing: 1.6)),
+        Text('ao vivo', style: alnText(11, color: kAlnTextSec)),
+      ]),
+      const SizedBox(height: 18),
+      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Container(
-          width: 76,
-          height: 76,
+          width: 56,
+          height: 56,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: const LinearGradient(colors: [_kAccent, _kVoice]),
             boxShadow: [BoxShadow(color: _kAccent.withValues(alpha: 0.35), blurRadius: 18)],
           ),
-          child: Text(initials.isEmpty ? '?' : initials, style: alnText(26, weight: FontWeight.w900)),
+          child: Text(initials.isEmpty ? '?' : initials, style: alnText(20, weight: FontWeight.w900)),
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.lock_rounded, size: 11, color: _kAccent),
-              const SizedBox(width: 4),
-              Text('PERSONA DA INFRA ${infraName.toUpperCase()}',
-                  style: alnText(10.5, weight: FontWeight.w900, color: _kAccent, spacing: 1)),
-            ]),
-            const SizedBox(height: 4),
-            Text(persona.name, style: alnText(24, weight: FontWeight.w900)),
-            if (persona.profile.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(persona.profile, style: alnText(13, color: Colors.white70)),
-            ],
-            if (traits.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final t in traits)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: Colors.white.withValues(alpha: 0.05),
-                      border: Border.all(color: kAlnBorder),
-                    ),
-                    child: Text(t, style: alnText(11.5, weight: FontWeight.w600)),
-                  ),
-              ]),
-            ],
-            const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(
-                onPressed: busy ? null : onEdit,
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Editar persona'),
+          child: ImobGradientText(
+            p?.name.isNotEmpty == true ? p!.name : 'Quem é o cliente ideal do ImobGrowth?',
+            colors: const [Colors.white, Color(0xFFBAE6FD), _kVoice],
+            style: alnText(wide ? 40 : 29, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.12),
+          ),
+        ),
+      ]),
+      if (p != null && p.profile.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: Text(p.profile, style: alnText(15, color: Colors.white70).copyWith(height: 1.55)),
+        ),
+      ] else if (p == null) ...[
+        const SizedBox(height: 16),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Text(
+            'A persona é uma só: ela guia a oferta, a marca, o comercial e os agentes de IA. Crie à mão ou gere com a IA e importe.',
+            style: alnText(15, color: Colors.white70).copyWith(height: 1.55),
+          ),
+        ),
+      ],
+      if (traits.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final t in traits)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: Colors.white.withValues(alpha: 0.05),
+                border: Border.all(color: kAlnBorder),
               ),
-              ImobAiButtons(onPrompt: onPrompt, onImport: busy ? null : onImport),
-            ]),
-          ]),
+              child: Text(t, style: alnText(12, weight: FontWeight.w600)),
+            ),
+        ]),
+      ],
+      const SizedBox(height: 24),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _kVoice,
+            foregroundColor: Colors.black,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
+          onPressed: onPrompt,
+          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+          label: const Text('Gerar prompt de IA'),
+        ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _kAccent,
+            side: BorderSide(color: _kAccent.withValues(alpha: 0.6)),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
+          onPressed: busy ? null : onImport,
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: const Text('Importar persona'),
+        ),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white70,
+            side: const BorderSide(color: kAlnBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
+          onPressed: busy ? null : onEdit,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: Text(p == null ? 'Criar persona' : 'Editar persona'),
+        ),
+      ]),
+    ]);
+
+    return ImobReveal(
+      child: Stack(children: [
+        const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ImobGlowPainter()))),
+        Padding(
+          padding: EdgeInsets.fromLTRB(0, wide ? 56 : 36, 0, wide ? 56 : 36),
+          child: p == null
+              ? text
+              : wide
+                  ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                      Expanded(child: text),
+                      const SizedBox(width: 40),
+                      ring,
+                    ])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, const SizedBox(height: 28), ring]),
         ),
       ]),
     );
   }
 }
 
-class _Column extends StatelessWidget {
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) => ImobReveal(
+        delayMs: 200,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Column(children: [
+            Icon(Icons.person_search_rounded, size: 56, color: _kVoice.withValues(alpha: 0.8)),
+            const SizedBox(height: 16),
+            Text('A ficha da persona aparece aqui', style: alnText(20, weight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text(
+              'Gere o prompt, cole numa IA e importe o resultado.\nA página se atualiza sozinha assim que a persona for salva.',
+              textAlign: TextAlign.center,
+              style: alnText(13.5, color: kAlnTextSec).copyWith(height: 1.5),
+            ),
+          ]),
+        ),
+      );
+}
+
+// ───────────────────────────── 1 · Ponto A → Ponto B ─────────────────────────────
+
+class _Side extends StatelessWidget {
   final String title;
   final IconData icon;
   final Color color;
   final List<(String, String)> items;
-  const _Column({required this.title, required this.icon, required this.color, required this.items});
+  const _Side({required this.title, required this.icon, required this.color, required this.items});
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
+        padding: const EdgeInsets.fromLTRB(22, 6, 18, 6),
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: color.withValues(alpha: 0.45), width: 2))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(icon, color: color, size: 18),
+            Icon(icon, color: color, size: 20),
             const SizedBox(width: 8),
-            Text(title, style: alnText(14, weight: FontWeight.w900, color: color)),
+            Text(title, style: alnText(18, weight: FontWeight.w900, color: color)),
           ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
           for (final (label, value) in items)
-            if (value.isNotEmpty)
+            if (value.trim().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 18),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label.toUpperCase(), style: alnText(9.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 0.8)),
-                  const SizedBox(height: 2),
-                  Text(value, style: alnText(12.5, color: Colors.white70)),
+                  Text(label.toUpperCase(), style: alnText(10.5, weight: FontWeight.w800, color: color, spacing: 1.2)),
+                  const SizedBox(height: 6),
+                  for (final line in _lines(value))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(line, style: alnText(13.5, color: Colors.white70).copyWith(height: 1.5)),
+                    ),
                 ]),
               ),
-          if (items.every((e) => e.$2.isEmpty)) const ImobEmptyHint('Ainda não preenchido.'),
+          if (items.every((e) => e.$2.trim().isEmpty)) const ImobEmptyHint('Ainda não preenchido.'),
         ]),
       );
 }
@@ -440,46 +508,43 @@ class _BeforeAfter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final before = _Column(title: 'Hoje (Ponto A)', icon: Icons.sentiment_dissatisfied_rounded, color: _kBefore, items: [
+    final before = _Side(title: 'Hoje (Ponto A)', icon: Icons.sentiment_dissatisfied_rounded, color: _kBefore, items: [
       ('Mentalidade e dores', persona.mindsetPains),
       ('Problema central', persona.centralProblem),
       ('Custo da inação', persona.inactionCost),
     ]);
-    final after = _Column(title: 'Depois (Ponto B)', icon: Icons.sentiment_very_satisfied_rounded, color: _kAfter, items: [
+    final after = _Side(title: 'Depois (Ponto B)', icon: Icons.sentiment_very_satisfied_rounded, color: _kAfter, items: [
       ('Desejos', persona.desires),
       ('Aspirações', persona.aspirations),
       ('Transformação', persona.transformation),
     ]);
-    return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth < 760) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          before,
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 6),
-            child: Icon(Icons.arrow_downward_rounded, color: kAlnTextSec),
-          ),
-          after,
-        ]);
-      }
-      return IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return ImobReveal(
+      child: LayoutBuilder(builder: (context, c) {
+        if (c.maxWidth < 760) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            before,
+            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Icon(Icons.arrow_downward_rounded, color: kAlnTextSec)),
+            after,
+          ]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: before),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(shape: BoxShape.circle, color: _kAccent.withValues(alpha: 0.15)),
-                child: const Icon(Icons.arrow_forward_rounded, color: _kAccent),
-              ),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: _kAccent.withValues(alpha: 0.15)),
+              child: const Icon(Icons.arrow_forward_rounded, color: _kAccent),
             ),
           ),
           Expanded(child: after),
-        ]),
-      );
-    });
+        ]);
+      }),
+    );
   }
 }
+
+// ───────────────────────────── 2 · Como ela fala ─────────────────────────────
 
 class _Voice extends StatelessWidget {
   final BizPersona persona;
@@ -488,38 +553,39 @@ class _Voice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quotes = _lines(persona.languageQuotes).map((q) => q.replaceAll(RegExp(r'^["“]|["”]$'), '')).toList();
-    return ImobSection(
-      title: 'Como ela fala',
-      subtitle: 'Frases reais que ela diria',
-      icon: Icons.record_voice_over_rounded,
-      color: _kVoice,
-      onEdit: null,
-      child: quotes.isEmpty
-          ? const ImobEmptyHint('Sem frases ainda.')
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (var i = 0; i < quotes.length; i++)
-                Align(
-                  alignment: i.isEven ? Alignment.centerLeft : Alignment.centerRight,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: _kVoice.withValues(alpha: i.isEven ? 0.12 : 0.06),
-                      borderRadius: BorderRadius.only(
-                        topLeft: const Radius.circular(14),
-                        topRight: const Radius.circular(14),
-                        bottomLeft: Radius.circular(i.isEven ? 2 : 14),
-                        bottomRight: Radius.circular(i.isEven ? 14 : 2),
-                      ),
-                    ),
-                    child: Text('“${quotes[i]}”', style: alnText(12.5, color: Colors.white)),
+    return LayoutBuilder(builder: (context, c) {
+      final cols = c.maxWidth >= 760 ? 2 : 1;
+      final w = (c.maxWidth - (cols - 1) * 16) / cols;
+      return Wrap(spacing: 16, runSpacing: 16, children: [
+        for (var i = 0; i < quotes.length; i++)
+          ImobReveal(
+            delayMs: 80 * (i % 8),
+            child: Container(
+              width: w,
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+              decoration: BoxDecoration(
+                color: _kVoice.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _kVoice.withValues(alpha: 0.25)),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.format_quote_rounded, size: 26, color: _kVoice.withValues(alpha: 0.8)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(quotes[i], style: alnText(14.5, color: Colors.white).copyWith(height: 1.5, fontStyle: FontStyle.italic)),
                   ),
                 ),
-            ]),
-    );
+              ]),
+            ),
+          ),
+      ]);
+    });
   }
 }
+
+// ───────────────────────────── 3 · Objeções ─────────────────────────────
 
 class _Objections extends StatelessWidget {
   final BizPersona persona;
@@ -528,31 +594,60 @@ class _Objections extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = _lines(persona.objections);
-    return ImobSection(
-      title: 'Objeções',
-      subtitle: 'O que trava a compra',
-      icon: Icons.block_rounded,
-      color: _kObjection,
-      onEdit: null,
-      child: items.isEmpty
-          ? const ImobEmptyHint('Sem objeções registradas.')
-          : Column(children: [
-              for (final o in items)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0B0D13),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border(left: BorderSide(color: _kObjection.withValues(alpha: 0.7), width: 3)),
-                  ),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(Icons.pan_tool_alt_outlined, size: 15, color: _kObjection),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(o, style: alnText(12.5, color: Colors.white70))),
-                  ]),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < items.length; i++)
+        ImobReveal(
+          delayMs: 80 * (i % 8),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 6, 18, 6),
+            margin: const EdgeInsets.only(bottom: 18),
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: _kObjection.withValues(alpha: 0.6), width: 2))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ImobGradientText(
+                '${i + 1}'.padLeft(2, '0'),
+                colors: [_kObjection, _kObjection.withValues(alpha: 0.25)],
+                style: alnText(26, weight: FontWeight.w900, spacing: -1),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(items[i], style: alnText(14, color: Colors.white70).copyWith(height: 1.5)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+// ───────────────────────────── 4 · Onde ela aparece ─────────────────────────────
+
+class _Where extends StatelessWidget {
+  final List<MarketNiche> niches;
+  final String notes;
+  const _Where({required this.niches, required this.notes});
+
+  @override
+  Widget build(BuildContext context) => ImobReveal(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (niches.isNotEmpty)
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final n in niches)
+                Chip(
+                  avatar: Icon(n.isEmFoco ? Icons.star_rounded : Icons.hub_rounded,
+                      size: 16, color: n.isEmFoco ? _kObjection : _kAccent),
+                  label: Text(n.name),
                 ),
             ]),
-    );
-  }
+          if (notes.trim().isNotEmpty) ...[
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Text(notes, style: alnText(13.5, color: Colors.white60).copyWith(height: 1.55)),
+            ),
+          ],
+        ]),
+      );
 }

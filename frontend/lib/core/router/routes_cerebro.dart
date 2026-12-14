@@ -20,8 +20,6 @@ import '../../features/cerebro/presentation/aprendizado_screen.dart';
 import '../../features/cerebro/presentation/hierarquia_screen.dart';
 import '../../features/cerebro/presentation/camadas_screen.dart';
 import '../../features/cerebro/presentation/pclr_screen.dart';
-import '../../features/cerebro/presentation/importar_screen.dart';
-import '../../features/cerebro/presentation/academico_screen.dart';
 import '../../features/cerebro/presentation/emails_screen.dart';
 import '../../features/cerebro/presentation/links_screen.dart';
 import '../../features/cerebro/presentation/zona_maestria_screen.dart';
@@ -52,16 +50,6 @@ List<RouteBase> buildCerebroRoutes(AppConfig config) => [
         path: '/cerebro/metas',
         name: 'cerebro_metas',
         builder: (context, state) => const MetasAnuaisScreen(),
-      ),
-      GoRoute(
-        path: '/cerebro/importar',
-        name: 'cerebro_importar',
-        builder: (context, state) => const ImportarScreen(),
-      ),
-      GoRoute(
-        path: '/cerebro/academico',
-        name: 'cerebro_academico',
-        builder: (context, state) => const VidaAcademicaScreen(),
       ),
       GoRoute(
         path: '/cerebro/camadas',

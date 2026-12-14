@@ -21,8 +21,9 @@ class PilarDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
+    return AlnScaffold(
       backgroundColor: kAlnBackground,
+      navIndex: AlnBottomNav.zona,
       body: ref
           .watch(pilarProvider(pilarId))
           .when(
@@ -82,6 +83,10 @@ class _Pagina extends ConsumerWidget {
             fallbackIcon: Icons.account_balance_rounded,
             cor: coerenciaColor(d.stats.equilibrioIndice),
             rotaVoltar: '/alinhamento/pilares',
+            onTrocarCapa: () => alnEscolherCapa(context, ref, (sid) async {
+              await ref.read(alinhamentoRepositoryProvider).updatePilar(p.id, {'capaStorageId': sid});
+              ref.invalidate(pilarProvider(p.id));
+            }),
             onEdit: () async {
               await context.push('/alinhamento/pilares/${p.id}/editar');
               ref.invalidate(pilarProvider(p.id));

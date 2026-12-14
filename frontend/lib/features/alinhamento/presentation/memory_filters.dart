@@ -1,5 +1,30 @@
 import 'package:flutter/material.dart';
 import '../data/triforce_memory.dart';
+import 'alinhamento_theme.dart';
+
+InputDecoration _memoryField({String? hint, String? label, Widget? prefix}) =>
+    InputDecoration(
+      hintText: hint,
+      labelText: label,
+      hintStyle: alnText(13, color: kAlnTextSec),
+      prefixIcon: prefix,
+      filled: true,
+      fillColor: kAlnSurface,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kAlnBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kAlnBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kAlnPrimary),
+      ),
+    );
 
 class MemoryFilters extends StatelessWidget {
   final String category, scope;
@@ -18,14 +43,12 @@ class MemoryFilters extends StatelessWidget {
     Map<String, String> options,
     ValueChanged<String> apply,
   ) => SizedBox(
-    width: 220,
+    width: 180,
     child: DropdownButtonFormField<String>(
       initialValue: value,
       isExpanded: true,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
+      dropdownColor: kAlnSurfaceAlt,
+      decoration: _memoryField(label: label),
       items: [
         const DropdownMenuItem(value: '', child: Text('Todas')),
         for (final entry in options.entries)
@@ -35,25 +58,26 @@ class MemoryFilters extends StatelessWidget {
     ),
   );
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Wrap(
+    spacing: 10,
+    runSpacing: 10,
+    crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      TextField(
-        onChanged: onSearch,
-        decoration: const InputDecoration(
-          hintText: 'Buscar por título, conteúdo ou etiqueta',
-          prefixIcon: Icon(Icons.search),
-          border: OutlineInputBorder(),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 260, maxWidth: 420),
+        child: SizedBox(
+          width: 420,
+          child: TextField(
+            onChanged: onSearch,
+            decoration: _memoryField(
+              hint: 'Buscar por título, conteúdo ou etiqueta',
+              prefix: const Icon(Icons.search, size: 20),
+            ),
+          ),
         ),
       ),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          select('Categoria', category, memoryCategories, onCategory),
-          select('Área', scope, memoryScopes, onScope),
-        ],
-      ),
+      select('Categoria', category, memoryCategories, onCategory),
+      select('Área', scope, memoryScopes, onScope),
     ],
   );
 }

@@ -8,7 +8,6 @@ import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'deep_work_dialog.dart';
 import 'assistente_bot.dart' show abrirAssistente;
-import 'gratidao_screen.dart' show GratidaoDiaChips;
 import 'metas_planner_screen.dart' show MetaRitmoTile;
 import 'hoje_screen.dart' show HojePorIdentidade;
 
@@ -146,7 +145,6 @@ class ZonaAcaoScreen extends ConsumerWidget {
                       _IndicadoresTop(z: z),
                       const SizedBox(height: 16),
                       // Todo o resto fica recolhido até você precisar.
-                      _Secao('🏆', 'Tarefa central da semana', child: _CentralSemana(z: z)),
                       const _Secao('🎯', 'Metas de hoje', child: _MetasHoje()),
                       _Secao(
                         '🔁',
@@ -282,206 +280,9 @@ Future<void> abrirCheckinMatinalGlobal(BuildContext context, WidgetRef ref) asyn
   }
 }
 
-/// Check-in matinal opcional: intenção e estado (alimenta estresse, ansiedade e motivação).
+/// Abre a página dedicada do Check-in Matinal (`/alinhamento/checkin`).
 Future<void> abrirCheckin(BuildContext context, WidgetRef ref, ZonaAcao z) async {
-  final intencao = TextEditingController(text: z.dia['intencao'] as String?);
-  final sentir = TextEditingController(text: z.dia['sentir'] as String?);
-  final mindset = TextEditingController();
-  final observacoesSono = TextEditingController();
-  final gratidaoTexto = TextEditingController(text: z.dia['gratidao'] as String?);
-  final now = DateTime.now();
-  final hojeApi = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-  var estresse = (z.dia['estresseManha'] as num?)?.toInt() ?? 3;
-  var ansiedade = (z.dia['ansiedadeManha'] as num?)?.toInt() ?? 3;
-  var energia = (z.dia['energia'] as num?)?.toInt() ?? 3;
-  var motivacao = (z.dia['motivacao'] as num?)?.toInt() ?? 3;
-  int? comoMeSinto;
-  String? horaDormi;
-  String? horaAcordei;
-  String fmtHora(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setD) => AlertDialog(
-        backgroundColor: kAlnSurface,
-        title: Text('☀️ Check-in matinal', style: alnText(17, weight: FontWeight.w700)),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Respire 4s, segure 4s, solte 6s (5×). Depois:', style: alnText(12.5, color: kAlnTextSec)),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: intencao,
-                  maxLines: 2,
-                  style: alnText(14),
-                  decoration: alnInputDecoration(label: 'Intenção do dia', hint: 'Hoje eu vou…'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: sentir,
-                  style: alnText(14),
-                  decoration: alnInputDecoration(label: 'Como quero me sentir', hint: 'calmo, focado, leve…'),
-                ),
-                const SizedBox(height: 12),
-                _Escala(titulo: '🌡 Estresse', valor: estresse, inverter: true, on: (v) => setD(() => estresse = v)),
-                _Escala(titulo: '🫁 Ansiedade', valor: ansiedade, inverter: true, on: (v) => setD(() => ansiedade = v)),
-                _Escala(titulo: '🔋 Energia', valor: energia, on: (v) => setD(() => energia = v)),
-                _Escala(titulo: '🔥 Motivação', valor: motivacao, on: (v) => setD(() => motivacao = v)),
-                const SizedBox(height: 10),
-                Text('🙂 Como me sinto', style: alnText(12.5, weight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final (nota, label) in const [
-                      (1, '😞 Péssimo'),
-                      (2, '😕 Mal'),
-                      (3, '😐 Ok'),
-                      (4, '🙂 Bem'),
-                      (5, '🤩 Excelente'),
-                    ])
-                      ChoiceChip(
-                        selected: comoMeSinto == nota,
-                        label: Text(label, style: alnText(11.5)),
-                        onSelected: (_) => setD(() => comoMeSinto = nota),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: mindset,
-                  style: alnText(13.5),
-                  decoration: alnInputDecoration(
-                    label: 'Mindset de performance (opcional)',
-                    hint: 'Ex: Foco no que controlo, consistência…',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Divider(color: kAlnBorder, height: 1),
-                const SizedBox(height: 10),
-                Text('🌙 Sono da noite', style: alnText(13, weight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(color: horaDormi != null ? kAlnPrimary : kAlnBorder),
-                        ),
-                        icon: const Icon(Icons.bedtime_outlined, size: 16),
-                        label: Text(horaDormi == null ? 'Dormi às…' : 'Dormi: $horaDormi'),
-                        onPressed: () async {
-                          final t = await showTimePicker(
-                            context: ctx,
-                            initialTime: const TimeOfDay(hour: 23, minute: 0),
-                          );
-                          if (t != null) setD(() => horaDormi = fmtHora(t));
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(color: horaAcordei != null ? kAlnPrimary : kAlnBorder),
-                        ),
-                        icon: const Icon(Icons.wb_sunny_outlined, size: 16),
-                        label: Text(horaAcordei == null ? 'Acordei às…' : 'Acordei: $horaAcordei'),
-                        onPressed: () async {
-                          final t = await showTimePicker(
-                            context: ctx,
-                            initialTime: const TimeOfDay(hour: 7, minute: 0),
-                          );
-                          if (t != null) setD(() => horaAcordei = fmtHora(t));
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: observacoesSono,
-                  style: alnText(13.5),
-                  decoration: alnInputDecoration(
-                    label: 'Observações do sono (opcional)',
-                    hint: 'Acordei disposto, acordei no meio da noite…',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Divider(color: kAlnBorder, height: 1),
-                const SizedBox(height: 12),
-                Text('🙏 Diário de gratidão', style: alnText(13, weight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final diaAsync = ref.watch(diaProvider(hojeApi));
-                    return diaAsync.when(
-                      loading: () => const SizedBox(
-                        height: 28,
-                        child: Center(child: LinearProgressIndicator(color: kAlnPrimary)),
-                      ),
-                      error: (_, _) => GratidaoDiaChips(dia: hojeApi, gratidoes: const []),
-                      data: (d) => GratidaoDiaChips(dia: hojeApi, gratidoes: d.gratidoes),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: gratidaoTexto,
-                  maxLines: 2,
-                  style: alnText(13.5),
-                  decoration: alnInputDecoration(
-                    label: 'Por quê? (opcional)',
-                    hint: 'Escreva sobre as gratidões de hoje…',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
-        ],
-      ),
-    ),
-  );
-  if (ok == true && context.mounted) {
-    await _acao(context, ref, 'salvarExecucaoDia', {
-      'intencao': intencao.text.trim(),
-      'sentir': sentir.text.trim(),
-      'estresseManha': estresse,
-      'ansiedadeManha': ansiedade,
-      'energia': energia,
-      'motivacao': motivacao,
-      if (gratidaoTexto.text.trim().isNotEmpty) 'gratidao': gratidaoTexto.text.trim(),
-    });
-    final temDadosDia = horaDormi != null ||
-        horaAcordei != null ||
-        comoMeSinto != null ||
-        mindset.text.trim().isNotEmpty ||
-        observacoesSono.text.trim().isNotEmpty;
-    if (temDadosDia) {
-      try {
-        await ref.read(alinhamentoRepositoryProvider).salvarDia({
-          'dia': hojeApi,
-          'horaDormi': ?horaDormi,
-          'horaAcordei': ?horaAcordei,
-          'comoMeSinto': ?comoMeSinto,
-          if (mindset.text.trim().isNotEmpty) 'mindset': mindset.text.trim(),
-          if (observacoesSono.text.trim().isNotEmpty) 'observacoesSono': observacoesSono.text.trim(),
-        });
-        ref.invalidate(diaProvider(hojeApi));
-      } catch (_) {}
-    }
-  }
+  await context.push('/alinhamento/checkin');
 }
 
 class _FluxoCiclo extends StatelessWidget {
@@ -1957,12 +1758,14 @@ class _Metas extends StatelessWidget {
 
 // ── Tarefa Central da semana (fixada) ──
 
-class _CentralSemana extends ConsumerWidget {
-  final ZonaAcao z;
-  const _CentralSemana({required this.z});
+/// Tarefa Central da semana: exibida na Zona de Revisão (ciclo semanal).
+class CentralSemanaCard extends ConsumerWidget {
+  const CentralSemanaCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final z = ref.watch(zonaAcaoProvider).value;
+    if (z == null) return const SizedBox.shrink();
     final c = z.semana['central'] is Map ? Map<String, dynamic>.from(z.semana['central'] as Map) : null;
     final blocos = ((c?['blocosHoje'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final livres = ((z.semana['livresHoje'] as List?) ?? const []).length;

@@ -7,6 +7,7 @@ import '../data/meses.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
+import 'widgets/mes_estrategico_painel.dart';
 
 // Meses 📅 e Revisão Trimestral 🎯 — bancos de revisão com conexões (semanas, ano, gratidão, finanças),
 // efetividade/performance, pilares e KPIs de YouTube, Produtos e Instagram.
@@ -130,8 +131,9 @@ class _MesesScreenState extends ConsumerState<MesesScreen> {
   int _ano = DateTime.now().year;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AlnScaffold(
     backgroundColor: kAlnBackground,
+    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -219,8 +221,9 @@ class MesScreen extends ConsumerWidget {
   const MesScreen({super.key, this.mes = ''});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => AlnScaffold(
     backgroundColor: kAlnBackground,
+    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -562,21 +565,10 @@ class _MesDetalheState extends ConsumerState<_MesDetalhe> {
                 onPlanner: () => context.push('/alinhamento/metas-planner'),
                 destaque: const ['consistencia', 'resultado'],
               ),
-              _grade([
-                _kpiBox('Efetividade semanal', _v(m.n('efetividadeSemanal'), suf: '%')),
-                _kpiBox('Performance semanal', _v(m.n('performanceSemanal'), suf: '%')),
-                _kpiBox('Efetividade mensal', _v(m.n('efetividadeMensal'), suf: '%'), sub: 'centrais + execução'),
-                _kpiBox('Média de pilares', _v(m.n('mediaPilares'), suf: '/10'), sub: m.s('statusPilares')),
-                _kpiBox(
-                  'Balanço mensal',
-                  _brl(m.n('balanco')),
-                  cor: ((m.n('balanco') ?? 0) >= 0) ? _verde : const Color(0xFFF87171),
-                ),
-                _kpiBox('Total de vendas', _v(m.n('totalVendas'))),
-                _kpiBox('Lucro total', _brl(m.n('lucroTotal'))),
-                _kpiBox('Gratidão', '${m.n('gratidaoTotal') ?? 0}', sub: 'registros no mês'),
-              ]),
-              const SizedBox(height: 12),
+              MesEstrategicoPainel(
+                m: m,
+                onSelectSemana: (inicio) => context.push('/alinhamento/semanas/$inicio'),
+              ),
               _secao('🗓 Semanas (conexão)', [
                 for (final s in m.l('semanas'))
                   InkWell(
@@ -740,14 +732,20 @@ class _TrimestreRevisaoScreenState extends ConsumerState<TrimestreRevisaoScreen>
   late String _ciclo = widget.cicloId;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AlnScaffold(
     backgroundColor: kAlnBackground,
+    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
       iconTheme: const IconThemeData(color: Colors.white),
       title: Text('🎯 Revisão Trimestral', style: alnText(18, weight: FontWeight.w800)),
       actions: [
+        IconButton(
+          tooltip: 'Histórico de trimestres',
+          icon: const Icon(Icons.insights_rounded, color: Colors.white),
+          onPressed: () => context.push('/alinhamento/trimestres'),
+        ),
         IconButton(
           tooltip: 'Planejamento trimestral',
           icon: const Icon(Icons.calendar_view_week_rounded, color: Colors.white),
@@ -764,9 +762,18 @@ class _TrimestreRevisaoScreenState extends ConsumerState<TrimestreRevisaoScreen>
           ),
           data: (t) => t.ciclo == null
               ? Center(
-                  child: FilledButton(
-                    onPressed: () => context.push('/alinhamento/ciclos'),
-                    child: const Text('Criar um ciclo de 12 semanas'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton(
+                        onPressed: () => context.push('/alinhamento/ciclos'),
+                        child: const Text('Criar um ciclo de 12 semanas'),
+                      ),
+                      TextButton(
+                        onPressed: () => context.push('/alinhamento/trimestres'),
+                        child: const Text('Ver histórico de trimestres'),
+                      ),
+                    ],
                   ),
                 )
               : _TrimestreDetalhe(key: ValueKey(t.cicloId), t: t, onCiclo: (id) => setState(() => _ciclo = id)),

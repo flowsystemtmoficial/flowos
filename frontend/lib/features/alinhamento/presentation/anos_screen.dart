@@ -7,6 +7,7 @@ import '../data/meses.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
+import 'widgets/ano_estrategico_painel.dart';
 
 // Anos 🧭 — banco de revisão anual: Review (expectativas · performance · gratidão) e KPIs do ano
 // (livros, corridas, hábitos, relatório financeiro, produtos, YouTube e Instagram).
@@ -90,8 +91,9 @@ class AnosScreen extends ConsumerWidget {
   const AnosScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => AlnScaffold(
     backgroundColor: kAlnBackground,
+    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -178,8 +180,9 @@ class AnoScreen extends ConsumerWidget {
   const AnoScreen({super.key, required this.ano});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => AlnScaffold(
     backgroundColor: kAlnBackground,
+    bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -262,7 +265,6 @@ class _AnoDetalheState extends ConsumerState<_AnoDetalhe> {
 
   @override
   Widget build(BuildContext context) {
-    final perfD = a.m('performanceDetalhe');
     final livros = a.m('livros');
     final corr = a.m('corridas');
     final hab = a.m('habitos');
@@ -362,17 +364,15 @@ class _AnoDetalheState extends ConsumerState<_AnoDetalhe> {
                 ),
               ),
               const SizedBox(height: 10),
-              _grade([
-                _box('Performance do ano', a.s('statusPerformance') ?? '—', sub: 'hábitos · execução · metas'),
-                _box('Hábitos', _v(perfD['habitos'], suf: '%')),
-                _box('Execução', _v(perfD['execucao'], suf: '%')),
-                _box('Metas anuais', _v(perfD['metas'], suf: '%')),
-                _box(
-                  '✨ Gratidão',
-                  '${a.m('gratidao')['total'] ?? 0}',
-                  sub: '${a.m('gratidao')['dias'] ?? 0} dias com gratidão',
-                ),
-              ]),
+              _divisor('Estratégia'),
+              AnoEstrategicoPainel(
+                a: a,
+                onSelectMes: (m) {
+                  if (m - 1 < saldos.length && saldos[m - 1]['mes'] != null) {
+                    context.push('/alinhamento/resultados/mes?mes=${saldos[m - 1]['mes']}');
+                  }
+                },
+              ),
               if (a.l('metas').isNotEmpty) ...[
                 const SizedBox(height: 10),
                 for (final m in a.l('metas'))
