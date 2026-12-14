@@ -362,7 +362,7 @@ class _FloatingNav extends StatelessWidget {
             border: Border.all(color: kImobBorder),
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 28, offset: const Offset(0, 10))],
           ),
-          child: Row(children: [
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (var i = 0; i < ImobShell._tabs.length; i++) ...[
               // Botão "+" central (entre Leads e Meu site) com as ações de criação.
               if (i == 2)
@@ -387,7 +387,9 @@ class _FloatingNav extends StatelessWidget {
                     ),
                   ),
                 ),
-              Expanded(
+              // Aba ativa vira "pílula" com ícone + nome; as demais mostram só o ícone.
+              Tooltip(
+                message: i == index ? '' : ImobShell._tabs[i].label,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
@@ -395,23 +397,31 @@ class _FloatingNav extends StatelessWidget {
                     onTap(i);
                   },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    height: 46,
+                    padding: EdgeInsets.symmetric(horizontal: i == index ? 16 : 12),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(23),
                       color: i == index ? accent : Colors.transparent,
                       boxShadow: i == index ? [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 14)] : null,
                     ),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(i == index ? ImobShell._tabs[i].active : ImobShell._tabs[i].icon,
-                          size: 22, color: i == index ? imobOn(accent) : kImobTextSec),
-                      const SizedBox(height: 2),
-                      Text(ImobShell._tabs[i].label,
-                          style: imobText(11.5,
-                              weight: i == index ? FontWeight.w800 : FontWeight.w600,
-                              color: i == index ? imobOn(accent) : kImobTextSec)),
-                    ]),
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(i == index ? ImobShell._tabs[i].active : ImobShell._tabs[i].icon,
+                            size: 22, color: i == index ? imobOn(accent) : kImobTextSec),
+                        if (i == index) ...[
+                          const SizedBox(width: 8),
+                          Text(ImobShell._tabs[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.fade,
+                              softWrap: false,
+                              style: imobText(13.5, weight: FontWeight.w800, color: imobOn(accent))),
+                        ],
+                      ]),
+                    ),
                   ),
                 ),
               ),

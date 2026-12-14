@@ -13,7 +13,19 @@ export const UNIFIED_SUBDOMAINS = [
   { host: 'autoflow.fgaos.com.br', dir: 'autoflow', label: 'AutoFlow' },
   { host: 'admin.fgaos.com.br', dir: 'admin', label: 'FGA OS Admin' },
   { host: 'corretorlink.fgaos.com.br', dir: 'corretorlink', label: 'CorretorLink' },
-  { host: 'imobgrowth.fgaos.com.br', dir: 'imobgrowth', label: 'ImobGrowth' },
+  {
+    host: 'imobgrowth.fgaos.com.br',
+    dir: 'imobgrowth',
+    label: 'ImobGrowth',
+    // Landing comercial (Next.js da `pagina/`) na raiz; o app Flutter (hash routing) fica em /app.
+    // `pages`: subpáginas da landing, servidas de `${path}${page}` na `pagina/`.
+    landing: {
+      target: 'https://sites-three-beta.vercel.app',
+      path: '/imobgrowth',
+      appPath: '/app',
+      pages: ['/produtos', '/produtos/sites', '/produtos/app', '/planos'],
+    },
+  },
 ];
 
 export const UNIFIED_PROXIES = [
@@ -40,6 +52,16 @@ export function buildUnifiedVercelConfig() {
 
   for (const item of UNIFIED_SUBDOMAINS) {
     const has = [{ type: 'host', value: item.host }];
+    if (item.landing) {
+      const { target, path: landingPath, appPath, pages = [] } = item.landing;
+      rewrites.push(
+        { source: '/', has, destination: `${target}${landingPath}` },
+        ...pages.map(page => ({ source: page, has, destination: `${target}${landingPath}${page}` })),
+        { source: '/_next/:path*', has, destination: `${target}/_next/:path*` },
+        { source: appPath, has, destination: `/${item.dir}/index.html` },
+        { source: `${appPath}/`, has, destination: `/${item.dir}/index.html` },
+      );
+    }
     rewrites.push(
       { source: '/', has, destination: `/${item.dir}/index.html` },
       { source: '/(.*\\..*)', has, destination: `/${item.dir}/$1` },
