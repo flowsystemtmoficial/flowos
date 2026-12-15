@@ -29,6 +29,7 @@ class _TriforceSelfVersionsScreenState
 
   bool _loading = true;
   List<Map<String, dynamic>> _otaReleases = [];
+  String? _releasesError;
   Map<String, int> _installByPlatform = {};
   List<Map<String, dynamic>> _buildRuns = [];
   Timer? _fastPollTimer;
@@ -62,6 +63,7 @@ class _TriforceSelfVersionsScreenState
   }
 
   Future<void> _load({bool silent = false}) async {
+    _releasesError = null;
     if (!silent && mounted) setState(() => _loading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -71,7 +73,11 @@ class _TriforceSelfVersionsScreenState
       final results = await Future.wait([
         authService
             .getAndroidOtaReleases(token: token)
-            .catchError((_) => <Map<String, dynamic>>[]),
+            .catchError((Object _) {
+              _releasesError =
+                  'Falha ao carregar os releases (verifique a conexão). Use o botão de atualizar para tentar de novo.';
+              return <Map<String, dynamic>>[];
+            }),
         authService
             .getAndroidBuildRuns(token: token, workflow: 'triforce')
             .catchError((_) => <Map<String, dynamic>>[]),
@@ -728,7 +734,7 @@ class _TriforceSelfVersionsScreenState
                             const SizedBox(height: 10),
                             if (_otaReleases.isEmpty)
                               Text(
-                                  'Nenhum release OTA encontrado para Triforce.',
+                                  _releasesError ?? 'Nenhum release OTA encontrado para Triforce.',
                                   style: alnText(12, color: kAlnTextSec))
                             else
                               for (final rel in _otaReleases)

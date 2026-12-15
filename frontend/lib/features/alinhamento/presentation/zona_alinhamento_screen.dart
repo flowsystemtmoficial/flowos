@@ -67,7 +67,6 @@ class ZonaAlinhamentoScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const AlnLembretesCard(),
                         _Cabecalho(z: z),
                         const SizedBox(height: 12),
                         _ProximoPasso(z: z),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart' show duracaoMin;
 import '../data/pilar.dart';
+import '../data/valores.dart' show RefValor;
 import '../data/visao.dart' show TipoVisao;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
@@ -98,29 +99,45 @@ class _Pagina extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 14),
-                Text(p.titulo, style: alnText(28, weight: FontWeight.w800, spacing: -0.6)),
+                const SizedBox(height: 18),
+                Text(p.titulo, style: alnText(32, weight: FontWeight.w900, spacing: -0.9)),
                 if ((p.motivacao ?? '').isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                    decoration: const BoxDecoration(
-                      border: Border(left: BorderSide(color: kAlnPrimary, width: 3)),
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: kAlnPrimary.withValues(alpha: 0.25)),
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [kAlnPrimary.withValues(alpha: 0.16), kAlnPrimary.withValues(alpha: 0.03)],
+                      ),
                     ),
-                    child: Column(
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'MOTIVAÇÃO CENTRAL',
-                          style: alnText(9.5, weight: FontWeight.w800, color: kAlnPrimary, spacing: 1.2),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          p.motivacao!,
-                          style: alnText(
-                            15.5,
-                            color: const Color(0xFFD1D5DB),
-                          ).copyWith(fontStyle: FontStyle.italic, height: 1.45),
+                        const Icon(Icons.format_quote_rounded, color: kAlnPrimary, size: 26),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'MOTIVAÇÃO CENTRAL',
+                                style: alnText(9.5, weight: FontWeight.w800, color: kAlnPrimary, spacing: 1.4),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                p.motivacao!,
+                                style: alnText(
+                                  16,
+                                  color: const Color(0xFFE5E7EB),
+                                ).copyWith(fontStyle: FontStyle.italic, height: 1.5),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -132,6 +149,8 @@ class _Pagina extends ConsumerWidget {
                 _PainelPilar(stats: d.stats, totalTopicos: d.topicos.length),
                 const SizedBox(height: 32),
                 _PorQue(pilar: p),
+                const SizedBox(height: 20),
+                _ValoresDoPilar(d: d),
                 const SizedBox(height: 36),
                 LayoutBuilder(
                   builder: (context, c) {
@@ -199,42 +218,74 @@ class _PainelPilar extends StatelessWidget {
     final tempo = s.minutosSemana == 0
         ? '0'
         : (h > 0 ? '${h}h${m > 0 ? m.toString().padLeft(2, '0') : ''}' : '${m}min');
-    final kpis = [
-      ('Total de hábitos', '${s.totalHabitos}'),
-      ('% tempo de qualidade', s.tempoQualidadePct == null ? '—' : '${s.tempoQualidadePct}%'),
-      ('Média dos grandes sonhos', s.mediaGrandesSonhos == null ? '—' : '${s.mediaGrandesSonhos}%'),
-      ('Habilidades ativas', '${s.habilidadesAtivas}/${s.totalHabilidades}'),
-      ('Total XP conhecimento', '${s.xpConhecimento}'),
-      ('Metas ativas · atingidas', '${s.metasAtivas} · ${s.metasAtingidas}'),
-      ('Visões · grandes sonhos', '${s.totalVisoes} · ${s.totalGrandesSonhos}'),
-      (
+    final kpis = <_Kpi>[
+      _Kpi(Icons.repeat_rounded, 'Total de hábitos', '${s.totalHabitos}', kCorTarefas),
+      _Kpi(
+        Icons.hourglass_bottom_rounded,
+        '% tempo de qualidade',
+        s.tempoQualidadePct == null ? '—' : '${s.tempoQualidadePct}%',
+        kAlnPrimary,
+      ),
+      _Kpi(
+        Icons.rocket_launch_rounded,
+        'Média dos grandes sonhos',
+        s.mediaGrandesSonhos == null ? '—' : '${s.mediaGrandesSonhos}%',
+        const Color(0xFFF472B6),
+      ),
+      _Kpi(
+        Icons.psychology_rounded,
+        'Habilidades ativas',
+        '${s.habilidadesAtivas}/${s.totalHabilidades}',
+        kCorHabilidades,
+      ),
+      _Kpi(Icons.bolt_rounded, 'Total XP conhecimento', '${s.xpConhecimento}', kAlnGold),
+      _Kpi(Icons.flag_rounded, 'Metas ativas · atingidas', '${s.metasAtivas} · ${s.metasAtingidas}', const Color(0xFF34D399)),
+      _Kpi(Icons.auto_awesome_rounded, 'Visões · grandes sonhos', '${s.totalVisoes} · ${s.totalGrandesSonhos}', kAlnPrimary),
+      _Kpi(
+        Icons.schedule_rounded,
         'Tempo na semana',
         s.metaSemanalMin == null ? tempo : '$tempo de ${duracaoMin(s.metaSemanalMin!)} (${s.tempoAlvoPct}%)',
+        const Color(0xFFE8913A),
       ),
-      ('Tópicos', '$totalTopicos'),
+      _Kpi(Icons.folder_open_rounded, 'Tópicos', '$totalTopicos', _cTopicos),
     ];
     return Container(
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cor.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: cor.withValues(alpha: 0.35)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [cor.withValues(alpha: 0.14), kAlnSurface, kAlnSurface],
+          stops: const [0, 0.45, 1],
+        ),
+        boxShadow: [BoxShadow(color: cor.withValues(alpha: 0.08), blurRadius: 30, offset: const Offset(0, 10))],
       ),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               SizedBox(
-                width: 72,
-                height: 72,
+                width: 96,
+                height: 96,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: cor.withValues(alpha: 0.22), blurRadius: 24)],
+                      ),
+                    ),
                     SizedBox.expand(
                       child: CircularProgressIndicator(
                         value: s.equilibrioIndice / 100,
-                        strokeWidth: 7,
+                        strokeWidth: 9,
                         backgroundColor: kAlnBorder,
                         valueColor: AlwaysStoppedAnimation(cor),
                         strokeCap: StrokeCap.round,
@@ -242,12 +293,12 @@ class _PainelPilar extends StatelessWidget {
                     ),
                     Text(
                       '${s.equilibrioIndice}%',
-                      style: alnText(17, weight: FontWeight.w900, color: cor),
+                      style: alnText(22, weight: FontWeight.w900, color: cor, spacing: -0.5),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 20),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,7 +307,7 @@ class _PainelPilar extends StatelessWidget {
                       children: [
                         Text(
                           'EQUILÍBRIO DO PILAR',
-                          style: alnText(10, weight: FontWeight.w800, color: cor, spacing: 1.2),
+                          style: alnText(10, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.4),
                         ),
                         const SizedBox(width: 6),
                         const Tooltip(
@@ -267,18 +318,13 @@ class _PainelPilar extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(s.equilibrio, style: alnText(17, weight: FontWeight.w800)),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
+                    Text(s.equilibrio, style: alnText(24, weight: FontWeight.w900, spacing: -0.5)),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        AlnPill(
-                          label: 'Prática ${s.pPratica}/70',
-                          color: coerenciaColor((s.pPratica * 100 / 70).round()),
-                        ),
-                        AlnPill(label: 'Estrutura ${s.pEstrutura}/30', color: kAlnTextSec),
                         AlnPill(label: 'Hábitos: ${s.statusHabitos}', color: kCorTarefas),
                         AlnPill(label: 'Habilidades: ${s.statusHabilidades}', color: kCorHabilidades),
                       ],
@@ -288,7 +334,54 @@ class _PainelPilar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, c) {
+              final lado = c.maxWidth >= 520;
+              final barras = [
+                Expanded(
+                  flex: lado ? 1 : 0,
+                  child: _BarraComposicao(
+                    label: 'Prática',
+                    valor: s.pPratica,
+                    max: 70,
+                    cor: coerenciaColor((s.pPratica * 100 / 70).round()),
+                  ),
+                ),
+                SizedBox(width: lado ? 16 : 0, height: lado ? 0 : 12),
+                Expanded(
+                  flex: lado ? 1 : 0,
+                  child: _BarraComposicao(
+                    label: 'Estrutura',
+                    valor: s.pEstrutura,
+                    max: 30,
+                    cor: coerenciaColor((s.pEstrutura * 100 / 30).round()),
+                  ),
+                ),
+              ];
+              return lado
+                  ? Row(children: barras)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _BarraComposicao(
+                          label: 'Prática',
+                          valor: s.pPratica,
+                          max: 70,
+                          cor: coerenciaColor((s.pPratica * 100 / 70).round()),
+                        ),
+                        const SizedBox(height: 12),
+                        _BarraComposicao(
+                          label: 'Estrutura',
+                          valor: s.pEstrutura,
+                          max: 30,
+                          cor: coerenciaColor((s.pEstrutura * 100 / 30).round()),
+                        ),
+                      ],
+                    );
+            },
+          ),
+          const SizedBox(height: 18),
           LayoutBuilder(
             builder: (context, c) {
               final cols = c.maxWidth >= 700 ? 3 : 2;
@@ -297,37 +390,143 @@ class _PainelPilar extends StatelessWidget {
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
-                children: [
-                  for (final (label, valor) in kpis)
-                    Container(
-                      width: w,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(color: kAlnSurfaceAlt, borderRadius: BorderRadius.circular(12)),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(valor, style: alnText(16, weight: FontWeight.w900)),
-                          const SizedBox(height: 2),
-                          Text(label, style: alnText(11, color: kAlnTextSec)),
-                        ],
-                      ),
-                    ),
-                ],
+                children: [for (final k in kpis) SizedBox(width: w, child: _KpiTile(k: k))],
               );
             },
           ),
           if (s.pendencias.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text('Para equilibrar este pilar', style: alnText(13, weight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            for (final pend in s.pendencias)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text('→ $pend', style: alnText(12.5, color: const Color(0xFFD1D5DB))),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: kAlnGold.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: kAlnGold.withValues(alpha: 0.25)),
               ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.tips_and_updates_rounded, size: 16, color: kAlnGold),
+                      const SizedBox(width: 8),
+                      Text('Para equilibrar este pilar', style: alnText(13, weight: FontWeight.w800, color: kAlnGold)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final pend in s.pendencias)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, right: 10),
+                            child: Container(
+                              width: 5,
+                              height: 5,
+                              decoration: const BoxDecoration(color: kAlnGold, shape: BoxShape.circle),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(pend, style: alnText(12.5, color: const Color(0xFFD1D5DB)).copyWith(height: 1.4)),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _Kpi {
+  final IconData icone;
+  final String label;
+  final String valor;
+  final Color cor;
+  const _Kpi(this.icone, this.label, this.valor, this.cor);
+}
+
+class _KpiTile extends StatelessWidget {
+  final _Kpi k;
+  const _KpiTile({required this.k});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: kAlnSurfaceAlt,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kAlnBorder.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: k.cor.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+            child: Icon(k.icone, size: 17, color: k.cor),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  k.valor,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: alnText(16, weight: FontWeight.w900, spacing: -0.2),
+                ),
+                const SizedBox(height: 1),
+                Text(k.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: alnText(10.5, color: kAlnTextSec)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BarraComposicao extends StatelessWidget {
+  final String label;
+  final int valor;
+  final int max;
+  final Color cor;
+  const _BarraComposicao({required this.label, required this.valor, required this.max, required this.cor});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(label, style: alnText(12, weight: FontWeight.w700, color: const Color(0xFFD1D5DB))),
+            const Spacer(),
+            Text('$valor', style: alnText(12, weight: FontWeight.w900, color: cor)),
+            Text(' / $max', style: alnText(12, color: kAlnTextSec)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: (valor / max).clamp(0.0, 1.0),
+            minHeight: 7,
+            backgroundColor: kAlnBorder,
+            valueColor: AlwaysStoppedAnimation(cor),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -344,15 +543,27 @@ class _PorQue extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'POR QUE ESSE PILAR É TÃO IMPORTANTE DE SER PRESERVADO EM MINHA VIDA?',
-          style: alnText(15, weight: FontWeight.w900, color: kAlnGold, spacing: 0.3),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1),
+              child: Icon(Icons.favorite_rounded, size: 18, color: kAlnGold),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Por que esse pilar é tão importante de ser preservado em minha vida?',
+                style: alnText(15, weight: FontWeight.w800, color: kAlnGold, spacing: -0.1),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         Material(
           color: kAlnGold.withValues(alpha: 0.07),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: kAlnGold.withValues(alpha: 0.3)),
           ),
           child: InkWell(
@@ -419,6 +630,102 @@ class _PorQue extends ConsumerWidget {
       pilar.id,
       () => ref.read(alinhamentoRepositoryProvider).updatePilar(pilar.id, {'porque': texto.trim()}),
     );
+  }
+}
+
+// ── Valores que este pilar honra (Valores & ID) ───────────────────────────────
+
+class _ValoresDoPilar extends ConsumerWidget {
+  final PilarDetalhe d;
+  const _ValoresDoPilar({required this.d});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ligados = d.valores.where((v) => v.ligado).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('VALORES QUE ESTE PILAR HONRA', style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.2)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final v in ligados)
+              ActionChip(
+                backgroundColor: kAlnSurface,
+                side: const BorderSide(color: kAlnBorder),
+                label: Text('${v.emoji ?? '💎'} ${v.nome}', style: alnText(12.5, weight: FontWeight.w600)),
+                onPressed: () => context.push('/alinhamento/valores/${v.id}'),
+              ),
+            if (ligados.isEmpty)
+              Text(
+                d.valores.isEmpty
+                    ? 'Cadastre seus valores em Valores & ID para ligá-los a este pilar.'
+                    : 'Nenhum valor ligado a este pilar ainda.',
+                style: alnText(12.5, color: kAlnTextSec),
+              ),
+            if (d.valores.isNotEmpty)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: kAlnTextSec, padding: EdgeInsets.zero),
+                icon: const Icon(Icons.add_link_rounded, size: 18),
+                label: Text('Ligar valores', style: alnText(13, color: kAlnTextSec)),
+                onPressed: () => _escolher(context, ref),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _escolher(BuildContext context, WidgetRef ref) async {
+    final pid = d.pilar.id;
+    final marcados = {for (final v in d.valores) if (v.ligado) v.id};
+    final inicial = {...marcados};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          backgroundColor: kAlnSurfaceAlt,
+          title: Text('Valores que este pilar honra', style: alnText(17, weight: FontWeight.w800)),
+          content: SizedBox(
+            width: 420,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final v in d.valores)
+                  CheckboxListTile(
+                    dense: true,
+                    value: marcados.contains(v.id),
+                    activeColor: kAlnPrimary,
+                    title: Text('${v.emoji ?? '💎'} ${v.nome}', style: alnText(14)),
+                    onChanged: (x) => setSt(() => x == true ? marcados.add(v.id) : marcados.remove(v.id)),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final repo = ref.read(alinhamentoRepositoryProvider);
+    await _acao(context, ref, pid, () async {
+      for (final id in marcados.difference(inicial)) {
+        await repo.linkValor(id, RefValor.pilar, pid);
+      }
+      for (final id in inicial.difference(marcados)) {
+        await repo.linkValor(id, RefValor.pilar, pid, ligado: false);
+      }
+    });
   }
 }
 

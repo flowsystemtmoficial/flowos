@@ -326,6 +326,7 @@ const REGISTROS = {
       tipoConteudo: { col: 'tipo_conteudo', type: 'enum', values: TIPOS_CONTEUDO },
       statusConteudo: { col: 'status_conteudo', type: 'enum', values: STATUS_CONTEUDO },
       notaRapida: { col: 'nota_rapida', type: 'text' },
+      imagens: { col: 'imagens', type: 'ids' }, // storageIds das imagens anexadas (máx. 20)
       temaId: { col: 'tema_id', type: 'ref' },
       canalId: { col: 'canal_id', type: 'ref' },
       clienteId: { col: 'cliente_id', type: 'ref' },
@@ -416,6 +417,14 @@ function normalizeRegistro(tipo, spec, args, current = null) {
         v = raw || f.def || null;
         if (v !== null && !f.values.includes(v)) throw httpError(`Valor inválido em "${key}".`);
         break;
+      case 'ids': {
+        // Lista de storageIds (texto), sem repetição. Guardada como JSON (coluna JSONB).
+        const lista = typeof raw === 'string' ? JSON.parse(raw || 'null') : raw;
+        const ids = Array.isArray(lista) ? [...new Set(lista.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+        if (ids.length > 20) throw httpError('Máximo de 20 imagens por tarefa.');
+        v = ids.length ? JSON.stringify(ids) : null;
+        break;
+      }
       case 'json': {
         // Só chaves conhecidas e numéricas; vazio = null. Guardado como texto JSON (coluna JSONB).
         const obj = typeof raw === 'string' ? JSON.parse(raw || 'null') : raw;
@@ -547,6 +556,18 @@ export async function loadRegistros(owner, { identityId = null, visionId = null,
   );
   out.checkin = ck.rows;
   return out;
+}
+
+// Pilares a que um registro (tarefa/hábito) serve: o próprio (pillar_id), os extras (pillar_ids) ou,
+// sem nenhum, o pilar da meta. `pilarDaMeta` = Map(goal_id → pillar_id); aceita também `goal_pillar` já resolvido na query.
+export function pilaresDoRegistro(t, pilarDaMeta = null) {
+  const ids = new Set(String(t?.pillar_ids || '').split(',').map((i) => i.trim()).filter(Boolean));
+  if (t?.pillar_id) ids.add(t.pillar_id);
+  if (!ids.size) {
+    const daMeta = (t?.goal_id && pilarDaMeta?.get(t.goal_id)) || t?.goal_pillar;
+    if (daMeta) ids.add(daMeta);
+  }
+  return ids;
 }
 
 // Vital só vale como vital quando serve a algo: hábito, batalha, projeto, meta, visão, ID, pilar ou Vital 3.
@@ -855,6 +876,7 @@ export function tarefaOut(req, row, checkinsPorTarefa, today) {
     diasSemana: row.diaria ? dias.filter((d) => d >= desde && d <= today).length : 0,
     xpPrevisto: xpPrevisto(row, dias, today),
     habito: row.diaria ? statsHabito(row, cks, today) : null,
+    imagensUrls: (Array.isArray(row.imagens) ? row.imagens : []).map((id) => fileUrl(req, id)).filter(Boolean),
     ...(row.diaria ? {} : statsTarefaUnica(row, today)),
   };
 }
@@ -1034,7 +1056,7 @@ async function gerarRecorrencia(owner, taskId) {
   const delta = Math.round((Date.parse(prox) - Date.parse(base)) / 86400000);
   const mover = (d) => (d ? addDaysStr(d, delta) : null);
   const skip = new Set([
-    'id', 'created_at', 'feita_em', 'minutos', 'status', 'top3', 'kpis', 'link_conteudo', 'proxima_id',
+    'id', 'created_at', 'feita_em', 'minutos', 'status', 'top3', 'kpis', 'imagens', 'link_conteudo', 'proxima_id',
     'data_prevista', 'data_inicio', 'data_fim', 'status_conteudo',
   ]);
   const cols = Object.keys(t).filter((c) => !skip.has(c));

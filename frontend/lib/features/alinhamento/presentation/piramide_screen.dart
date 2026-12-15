@@ -79,25 +79,58 @@ class PiramideScreen extends ConsumerWidget {
                         const SizedBox(height: 14),
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: (kCoresNivel[p.nivelAtual] ?? kAlnPrimary).withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
+                            gradient: LinearGradient(
+                              colors: [
+                                (kCoresNivel[p.nivelAtual] ?? kAlnPrimary).withValues(alpha: 0.22),
+                                (kCoresNivel[p.nivelAtual] ?? kAlnPrimary).withValues(alpha: 0.06),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: (kCoresNivel[p.nivelAtual] ?? kAlnPrimary).withValues(alpha: 0.5),
                             ),
                           ),
-                          child: Text(p.mensagem, style: alnText(13.5, weight: FontWeight.w700)),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('🎯', style: TextStyle(fontSize: 20)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  p.mensagem,
+                                  style: alnText(13.5, weight: FontWeight.w700).copyWith(height: 1.4),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         for (final a in p.alertas)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              a,
-                              style: alnText(12.5, weight: FontWeight.w600, color: const Color(0xFFE8913A)),
+                          Container(
+                            margin: const EdgeInsets.only(top: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE8913A).withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFE8913A).withValues(alpha: 0.35)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFFE8913A)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    a,
+                                    style: alnText(12.5, weight: FontWeight.w600, color: const Color(0xFFE8913A)),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         const SizedBox(height: 18),
+                        Text('DETALHES POR NÍVEL', style: alnText(11, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1)),
+                        const SizedBox(height: 10),
                         for (final n in p.niveis.reversed) ...[
                           _NivelCard(n: n, atual: n.nivel == p.nivelAtual),
                           const SizedBox(height: 10),
@@ -146,42 +179,47 @@ class PiramideScreen extends ConsumerWidget {
   }
 }
 
-/// A pirâmide: 5 faixas (base = 1), cada uma colorida pela nota do nível.
+/// A pirâmide: tronco de 5 faixas (base = nível 1). A intensidade da cor
+/// reflete a nota do nível; o nível atual ganha brilho e contorno.
 class _Triangulo extends StatelessWidget {
   final Piramide p;
   const _Triangulo({required this.p});
 
+  static const double _altura = 52;
+  static const double _gap = 5;
+
   @override
   Widget build(BuildContext context) {
+    final niveis = p.niveis.reversed.toList(); // topo (5) → base (1)
     return LayoutBuilder(
       builder: (context, c) {
-        final w = c.maxWidth.clamp(0, 520).toDouble();
+        final total = c.maxWidth.clamp(0, 600).toDouble();
+        final legenda = (total * 0.36).clamp(120.0, 190.0);
+        final largura = total - legenda - 12;
         return Center(
           child: SizedBox(
-            width: w,
+            width: total,
             child: Column(
               children: [
-                for (final n in p.niveis.reversed)
+                for (var i = 0; i < niveis.length; i++)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Container(
-                      width: w * (0.36 + 0.16 * (n.nivel - 1)),
-                      height: 42,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: (kCoresNivel[n.nivel] ?? kAlnPrimary).withValues(
-                          alpha: n.score == null ? 0.18 : 0.25 + 0.65 * (n.score! / 100),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: n.nivel == p.nivelAtual ? Colors.white : (kCoresNivel[n.nivel] ?? kAlnPrimary),
-                          width: n.nivel == p.nivelAtual ? 2 : 1,
-                        ),
-                      ),
-                      child: Text(
-                        '${n.emoji} ${n.nivel}. ${n.titulo} · ${n.score == null ? '—' : '${n.score}%'}',
-                        overflow: TextOverflow.ellipsis,
-                        style: alnText(12.5, weight: FontWeight.w800),
+                    padding: const EdgeInsets.only(bottom: _gap),
+                    child: SizedBox(
+                      height: _altura,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: largura,
+                            child: _Faixa(
+                              n: niveis[i],
+                              atual: niveis[i].nivel == p.nivelAtual,
+                              topo: 0.12 + 0.88 * i / niveis.length,
+                              base: 0.12 + 0.88 * (i + 1) / niveis.length,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: _Legenda(n: niveis[i], atual: niveis[i].nivel == p.nivelAtual)),
+                        ],
                       ),
                     ),
                   ),
@@ -194,6 +232,137 @@ class _Triangulo extends StatelessWidget {
   }
 }
 
+class _Faixa extends StatelessWidget {
+  final NivelPiramide n;
+  final bool atual;
+  final double topo, base;
+  const _Faixa({required this.n, required this.atual, required this.topo, required this.base});
+
+  @override
+  Widget build(BuildContext context) {
+    final cor = kCoresNivel[n.nivel] ?? kAlnPrimary;
+    return CustomPaint(
+      painter: _FaixaPainter(cor: cor, score: n.score, atual: atual, topo: topo, base: base),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6 + 40 * (1 - base)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(n.emoji, style: const TextStyle(fontSize: 16)),
+                const SizedBox(width: 5),
+                Text(
+                  n.score == null ? '—' : '${n.score}%',
+                  style: alnText(15, weight: FontWeight.w900),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FaixaPainter extends CustomPainter {
+  final Color cor;
+  final int? score;
+  final bool atual;
+  final double topo, base;
+  const _FaixaPainter({
+    required this.cor,
+    required this.score,
+    required this.atual,
+    required this.topo,
+    required this.base,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final ht = size.width * topo / 2;
+    final hb = size.width * base / 2;
+    final path = Path()
+      ..moveTo(cx - ht, 0)
+      ..lineTo(cx + ht, 0)
+      ..lineTo(cx + hb, size.height)
+      ..lineTo(cx - hb, size.height)
+      ..close();
+    final forca = score == null ? 0.0 : (score!.clamp(0, 100) / 100);
+    final rect = Offset.zero & size;
+
+    if (atual) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = cor.withValues(alpha: 0.55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      );
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(cor, Colors.white, 0.12)!.withValues(alpha: 0.30 + 0.55 * forca),
+            cor.withValues(alpha: 0.22 + 0.6 * forca),
+          ],
+        ).createShader(rect),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = atual ? 2 : 1
+        ..strokeJoin = StrokeJoin.round
+        ..color = atual ? Colors.white : cor.withValues(alpha: 0.9),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FaixaPainter o) =>
+      o.cor != cor || o.score != score || o.atual != atual || o.topo != topo || o.base != base;
+}
+
+class _Legenda extends StatelessWidget {
+  final NivelPiramide n;
+  final bool atual;
+  const _Legenda({required this.n, required this.atual});
+
+  @override
+  Widget build(BuildContext context) {
+    final cor = kCoresNivel[n.nivel] ?? kAlnPrimary;
+    return Row(
+      children: [
+        Container(width: 14, height: 1.5, color: cor.withValues(alpha: 0.7)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'NÍVEL ${n.nivel}',
+                style: alnText(9.5, weight: FontWeight.w800, color: cor, spacing: 0.8),
+              ),
+              Text(
+                n.titulo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: alnText(13, weight: atual ? FontWeight.w900 : FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _NivelCard extends StatelessWidget {
   final NivelPiramide n;
   final bool atual;
@@ -202,60 +371,106 @@ class _NivelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cor = kCoresNivel[n.nivel] ?? kAlnPrimary;
+    final cs = corScore(n.score);
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: kAlnSurface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: atual ? cor : kAlnBorder, width: atual ? 1.6 : 1),
+        boxShadow: atual ? [BoxShadow(color: cor.withValues(alpha: 0.25), blurRadius: 18)] : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(6)),
-                child: Text('${n.nivel}', style: alnText(12, weight: FontWeight.w900)),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 5, color: cor),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: cor.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(n.emoji, style: const TextStyle(fontSize: 18)),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'NÍVEL ${n.nivel}',
+                                style: alnText(9.5, weight: FontWeight.w800, color: cor, spacing: 0.8),
+                              ),
+                              Text(n.titulo, style: alnText(15.5, weight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                        if (atual) ...[
+                          const AlnPill(label: 'Foco agora', color: Colors.white),
+                          const SizedBox(width: 10),
+                        ],
+                        Text(
+                          n.score == null ? '—' : '${n.score}%',
+                          style: alnText(22, weight: FontWeight.w900, color: cs),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: (n.score ?? 0).clamp(0, 100) / 100,
+                        minHeight: 6,
+                        backgroundColor: kAlnSurfaceAlt,
+                        valueColor: AlwaysStoppedAnimation(cs),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('${n.foco} · ${n.status}', style: alnText(12, color: kAlnTextSec)),
+                    if (n.detalhes.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      for (final d in n.detalhes)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(d, style: alnText(12.5)),
+                        ),
+                    ],
+                    if (n.pilares.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final pl in n.pilares)
+                            ActionChip(
+                              label: Text(
+                                '${pl.icone ?? '🏛️'} ${pl.titulo} · ${pl.equilibrio}%${pl.definido ? '' : ' (auto)'}',
+                              ),
+                              labelStyle: alnText(11.5, weight: FontWeight.w600),
+                              backgroundColor: kAlnSurfaceAlt,
+                              side: BorderSide(color: cor.withValues(alpha: 0.5)),
+                              onPressed: () => context.push('/alinhamento/pilares/${pl.id}'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('${n.emoji} ${n.titulo}', style: alnText(15, weight: FontWeight.w800)),
-              ),
-              if (atual) const AlnPill(label: 'Foco agora', color: Colors.white),
-              const SizedBox(width: 6),
-              Text(
-                n.score == null ? '—' : '${n.score}%',
-                style: alnText(16, weight: FontWeight.w900, color: corScore(n.score)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text('${n.foco} · ${n.status}', style: alnText(12, color: kAlnTextSec)),
-          const SizedBox(height: 6),
-          for (final d in n.detalhes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(d, style: alnText(12.5)),
-            ),
-          if (n.pilares.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final pl in n.pilares)
-                  ActionChip(
-                    label: Text('${pl.icone ?? '🏛️'} ${pl.titulo} · ${pl.equilibrio}%${pl.definido ? '' : ' (auto)'}'),
-                    labelStyle: alnText(11.5, weight: FontWeight.w600),
-                    backgroundColor: kAlnSurfaceAlt,
-                    onPressed: () => context.push('/alinhamento/pilares/${pl.id}'),
-                  ),
-              ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }

@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/alinhamento_repository.dart';
+import '../data/identidade.dart' show duracaoMin;
 import '../data/metas_planner.dart' show kRotuloCiclo;
+import '../data/pilar.dart' show DistribuicaoTempo, VidaEquilibrio;
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 
@@ -215,6 +217,7 @@ class _MapaDecomposicaoScreenState extends ConsumerState<MapaDecomposicaoScreen>
 }
 
 // Alvo de 4 anéis: Processos (centro) → Consistência → Resultados → Jornada (borda).
+// Cada anel mostra a saúde como um arco de progresso na borda.
 class _Alvo extends StatelessWidget {
   final Map<String, dynamic> p;
   const _Alvo({required this.p});
@@ -222,10 +225,19 @@ class _Alvo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final aneis = {for (final a in _maps(p['aneis'])) a['chave'] as String: a};
-    const ordem = [('jornada', 1.0), ('resultados', 0.78), ('consistencia', 0.56), ('processos', 0.34)];
+    const ordem = [('jornada', 1.0), ('resultados', 0.8), ('consistencia', 0.6), ('processos', 0.4)];
     return LayoutBuilder(
       builder: (context, c) {
-        final tam = c.maxWidth.clamp(260.0, 380.0);
+        final tam = c.maxWidth.clamp(280.0, 400.0);
+        final faixa = tam * 0.1; // espessura de cada faixa
+        Widget pct(String k, {double size = 12}) {
+          final s = aneis[k]?['saude'] as num?;
+          return Text(
+            s == null ? '—' : '$s%',
+            style: alnText(size, weight: FontWeight.w900, color: _saude(s)),
+          );
+        }
+
         return Center(
           child: SizedBox(
             width: tam,
@@ -233,41 +245,63 @@ class _Alvo extends StatelessWidget {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                for (final (k, f) in ordem)
-                  Container(
-                    width: tam * f,
-                    height: tam * f,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _corAnel[k]!.withValues(alpha: 0.16),
-                      border: Border.all(color: _corAnel[k]!, width: 2),
-                    ),
+                CustomPaint(
+                  size: Size(tam, tam),
+                  painter: _AlvoPainter(
+                    aneis: [
+                      for (final (k, f) in ordem)
+                        (_corAnel[k]!, f, ((aneis[k]?['saude'] as num?) ?? 0).toDouble() / 100),
+                    ],
                   ),
+                ),
+                // Rótulos das faixas externas (Jornada, Resultados, Consistência).
                 for (final (k, f) in ordem)
-                  Positioned(
-                    top: k == 'processos' ? null : tam * (1 - f) / 2 + 8,
-                    child: IgnorePointer(
-                      child: Column(
-                        children: [
-                          Text(
-                            '${aneis[k]?['emoji'] ?? ''} ${aneis[k]?['titulo'] ?? k}',
-                            style: alnText(k == 'processos' ? 13 : 12, weight: FontWeight.w800),
+                  if (k != 'processos')
+                    Positioned(
+                      top: tam * (1 - f) / 2 + (faixa - 22) / 2 + 3,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: kAlnBackground.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: _corAnel[k]!.withValues(alpha: 0.6)),
                           ),
-                          Text(
-                            aneis[k]?['saude'] == null ? '—' : '${aneis[k]!['saude']}%',
-                            style: alnText(11.5, weight: FontWeight.w900, color: _saude(aneis[k]?['saude'] as num?)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${aneis[k]?['emoji'] ?? ''} ${aneis[k]?['titulo'] ?? k}',
+                                style: alnText(10.5, weight: FontWeight.w800),
+                              ),
+                              const SizedBox(width: 6),
+                              pct(k, size: 10.5),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
+                // Centro: Processos.
+                IgnorePointer(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${aneis['processos']?['emoji'] ?? '✅'}', style: const TextStyle(fontSize: 22)),
+                      Text(
+                        '${aneis['processos']?['titulo'] ?? 'Processos'}',
+                        style: alnText(12, weight: FontWeight.w800),
+                      ),
+                      pct('processos', size: 18),
+                    ],
                   ),
+                ),
                 Positioned(
                   bottom: 0,
                   right: 0,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(color: kAlnSurfaceAlt, borderRadius: BorderRadius.circular(10)),
-                    child: Text('nível de transformação →', style: alnText(10, color: kAlnTextSec)),
+                    child: Text('nível de transformação ↗', style: alnText(10, color: kAlnTextSec)),
                   ),
                 ),
               ],
@@ -277,6 +311,71 @@ class _Alvo extends StatelessWidget {
       },
     );
   }
+}
+
+class _AlvoPainter extends CustomPainter {
+  /// (cor, fração do raio, progresso 0..1) do anel externo para o interno.
+  final List<(Color, double, double)> aneis;
+  _AlvoPainter({required this.aneis});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centro = size.center(Offset.zero);
+    final raioMax = size.width / 2 - 6;
+    for (final (cor, f, prog) in aneis) {
+      final r = raioMax * f;
+      final rect = Rect.fromCircle(center: centro, radius: r);
+      // Preenchimento com gradiente radial.
+      canvas.drawCircle(
+        centro,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [cor.withValues(alpha: 0.30), cor.withValues(alpha: 0.10)],
+            stops: const [0.55, 1.0],
+          ).createShader(rect),
+      );
+      // Trilho do anel.
+      canvas.drawCircle(
+        centro,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = cor.withValues(alpha: 0.22),
+      );
+      // Arco de progresso (saúde) com brilho.
+      if (prog > 0) {
+        final sweep = (prog.clamp(0.0, 1.0)) * 2 * math.pi;
+        canvas.drawArc(
+          rect,
+          -math.pi / 2,
+          sweep,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7
+            ..strokeCap = StrokeCap.round
+            ..color = cor.withValues(alpha: 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        );
+        canvas.drawArc(
+          rect,
+          -math.pi / 2,
+          sweep,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.5
+            ..strokeCap = StrokeCap.round
+            ..color = cor,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AlvoPainter old) => old.aneis != aneis;
 }
 
 class _Anel extends StatelessWidget {
@@ -395,8 +494,12 @@ class _Decomposicao extends StatelessWidget {
 }
 
 /// Resumo visual em gráfico dos pilares (Zona de Alinhamento).
+///
+/// Com [vida], vira o card único "Equilíbrio da vida": índice, radar, anéis por pilar,
+/// distribuição do tempo (real × alvo) dentro de cada pilar e o alerta do pilar mais fraco.
 class ResumoPilaresMapa extends ConsumerWidget {
-  const ResumoPilaresMapa({super.key});
+  final VidaEquilibrio? vida;
+  const ResumoPilaresMapa({super.key, this.vida});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ref
@@ -411,6 +514,10 @@ class ResumoPilaresMapa extends ConsumerWidget {
           final regraOk = regra['ok'] == true;
           final ano = d['ano'];
 
+          final v = vida;
+          final corVida = v == null ? _saude(geral) : _saude(v.indice);
+          final tempoPorPilar = {for (final t in v?.distribuicao ?? const <DistribuicaoTempo>[]) t.pillarId: t};
+
           return InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: () => context.push('/alinhamento/mapa'),
@@ -419,14 +526,16 @@ class ResumoPilaresMapa extends ConsumerWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
+                    corVida.withValues(alpha: v == null ? 0 : 0.10),
                     const Color(0xFF171326),
                     kAlnSurface,
                   ],
+                  stops: const [0, 0.35, 1],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: kAlnPrimary.withValues(alpha: 0.45)),
+                border: Border.all(color: (v == null ? kAlnPrimary : corVida).withValues(alpha: 0.45)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,40 +544,76 @@ class ResumoPilaresMapa extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    '🎯 Pilares · Mapa de Decomposição${ano != null ? ' ($ano)' : ''}',
-                                    style: alnText(15, weight: FontWeight.w800),
+                        child: v != null
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'EQUILÍBRIO DA VIDA${ano != null ? ' · $ano' : ''}',
+                                        style: alnText(10.5, weight: FontWeight.w800, color: corVida, spacing: 1.2),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Tooltip(
+                                        message:
+                                            'Média dos pilares e pilar mais fraco pesam igual: uma área abandonada '
+                                            'puxa a vida inteira para baixo, mesmo que as outras estejam ótimas.',
+                                        child: Icon(Icons.info_outline_rounded, size: 14, color: kAlnTextSec),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: _saude(geral).withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(color: _saude(geral).withValues(alpha: 0.5)),
+                                  const SizedBox(height: 2),
+                                  Text(v.status, style: alnText(17, weight: FontWeight.w800)),
+                                  Text(
+                                    'Média ${v.media}% · mais fraco ${v.menor}% · distância entre pilares ${v.dispersao} pts',
+                                    style: alnText(11.5, color: kAlnTextSec),
                                   ),
-                                  child: Text(
-                                    'Equilíbrio Geral $geral%',
-                                    style: alnText(11, color: _saude(geral), weight: FontWeight.w900),
+                                  if ('${regra['texto'] ?? ''}'.isNotEmpty)
+                                    Text(
+                                      '${regra['texto']}',
+                                      style: alnText(11.5, color: regraOk ? _verde : kAlnGold, weight: FontWeight.w600),
+                                    ),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          '🎯 Pilares · Mapa de Decomposição${ano != null ? ' ($ano)' : ''}',
+                                          style: alnText(15, weight: FontWeight.w800),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: _saude(geral).withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(color: _saude(geral).withValues(alpha: 0.5)),
+                                        ),
+                                        child: Text(
+                                          'Execução geral $geral%',
+                                          style: alnText(11, color: _saude(geral), weight: FontWeight.w900),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${regra['texto'] ?? ''}',
-                              style: alnText(11.5, color: regraOk ? _verde : kAlnGold, weight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${regra['texto'] ?? ''}',
+                                    style: alnText(11.5, color: regraOk ? _verde : kAlnGold, weight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
                       ),
+                      if (v != null) ...[
+                        Text('${v.indice}%', style: alnText(30, weight: FontWeight.w900, color: corVida)),
+                        const SizedBox(width: 10),
+                      ],
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
@@ -508,11 +653,11 @@ class ResumoPilaresMapa extends ConsumerWidget {
                               decoration: BoxDecoration(
                                 color: kAlnBackground.withValues(alpha: 0.82),
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: _saude(geral).withValues(alpha: 0.5)),
+                                border: Border.all(color: corVida.withValues(alpha: 0.5)),
                               ),
                               child: Text(
-                                '$geral%',
-                                style: alnText(13, color: _saude(geral), weight: FontWeight.w900),
+                                '${v?.indice ?? geral}%',
+                                style: alnText(13, color: corVida, weight: FontWeight.w900),
                               ),
                             ),
                           ],
@@ -525,6 +670,7 @@ class ResumoPilaresMapa extends ConsumerWidget {
                             _PilarGraficoCard(
                               p: p,
                               cor: _corPilar[i % _corPilar.length],
+                              tempo: tempoPorPilar['${p['_id']}'],
                             ),
                         ],
                       );
@@ -549,6 +695,50 @@ class ResumoPilaresMapa extends ConsumerWidget {
                     },
                   ),
 
+                  if (v != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.schedule_rounded, size: 13, color: kAlnTextSec),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            v.distribuicao.any((d) => d.alvo != null)
+                                ? 'Tempo 7 dias: barra = real · marcador = alvo'
+                                : 'Tempo 7 dias · defina o tempo-alvo de cada pilar para comparar com o real',
+                            style: alnText(11, color: kAlnTextSec),
+                          ),
+                        ),
+                        Text(
+                          v.totalAlvoSemana == null
+                              ? duracaoMin(v.totalMinutosSemana)
+                              : '${duracaoMin(v.totalMinutosSemana)} de ${duracaoMin(v.totalAlvoSemana!)}',
+                          style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec),
+                        ),
+                      ],
+                    ),
+                    if (v.pilarMaisFraco != null) ...[
+                      const SizedBox(height: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => context.push('/alinhamento/pilares/${v.pilarMaisFraco!.id}'),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: _saude(v.menor).withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: _saude(v.menor).withValues(alpha: 0.35)),
+                          ),
+                          child: Text(
+                            '⚠️ ${v.pilarMaisFraco!.titulo} é o pilar que mais pede atenção'
+                            '${v.acaoSugerida != null ? ' → ${v.acaoSugerida}' : '.'}',
+                            style: alnText(12, color: _saude(v.menor), weight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                   const SizedBox(height: 8),
                   // Legenda dos 4 Anéis
                   Wrap(
@@ -586,14 +776,15 @@ class ResumoPilaresMapa extends ConsumerWidget {
       );
 }
 
-class _PilarGraficoCard extends StatelessWidget {
+class _PilarGraficoCard extends ConsumerWidget {
   final Map<String, dynamic> p;
   final Color cor;
+  final DistribuicaoTempo? tempo;
 
-  const _PilarGraficoCard({required this.p, required this.cor});
+  const _PilarGraficoCard({required this.p, required this.cor, this.tempo});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final nota = (p['nota'] as num?)?.toInt() ?? 0;
     final corSaude = _saude(p['nota'] as num?);
     final aneis = _maps(p['aneis']);
@@ -715,10 +906,138 @@ class _PilarGraficoCard extends StatelessWidget {
               ],
             ],
           ),
+          if (tempo != null) ...[
+            const SizedBox(height: 9),
+            _tempoRow(context, ref, tempo!),
+          ],
         ],
       ),
     );
   }
+
+  Future<void> _definirAlvo(BuildContext context, WidgetRef ref, DistribuicaoTempo d) =>
+      _definirAlvoPilar(context, ref, d);
+
+  /// Tempo real da semana × alvo: barra cheia = participação real, marcador = desejada.
+  Widget _tempoRow(BuildContext context, WidgetRef ref, DistribuicaoTempo d) {
+    final cor = d.pctAlvo == null ? kAlnPrimary : ((d.pctReal - d.pctAlvo!).abs() <= 10 ? _verde : kAlnGold);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => _definirAlvo(context, ref, d),
+          child: Row(
+            children: [
+              const Text('⏱', style: TextStyle(fontSize: 10.5)),
+              const SizedBox(width: 3),
+              Expanded(
+                child: Text(
+                  'Tempo 7 dias',
+                  style: alnText(9.5, color: kAlnTextSec, weight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                d.alvo == null
+                    ? '${duracaoMin(d.minutos)} · ${d.pctReal}%'
+                    : '${duracaoMin(d.minutos)}/${duracaoMin(d.alvo!)} · ${d.pctReal}% (alvo ${d.pctAlvo ?? 0}%)',
+                style: alnText(9.5, color: kAlnTextSec, weight: FontWeight.w700),
+              ),
+              const SizedBox(width: 6),
+              d.alvo == null
+                  ? Text('definir alvo', style: alnText(9.5, color: kAlnPrimary, weight: FontWeight.w800))
+                  : const Icon(Icons.edit_rounded, size: 11, color: kAlnTextSec),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, c) => Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                height: 5,
+                decoration: BoxDecoration(color: kAlnSurface, borderRadius: BorderRadius.circular(99)),
+              ),
+              Container(
+                height: 5,
+                width: c.maxWidth * (d.pctReal / 100).clamp(0.0, 1.0),
+                decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(99)),
+              ),
+              if (d.pctAlvo != null)
+                Positioned(
+                  left: (c.maxWidth * (d.pctAlvo! / 100).clamp(0.0, 1.0)) - 1.5,
+                  top: -3,
+                  child: Container(
+                    width: 3,
+                    height: 11,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tempo-alvo semanal do pilar (em horas, aceita decimais; vazio ou 0 remove o alvo).
+Future<void> _definirAlvoPilar(BuildContext context, WidgetRef ref, DistribuicaoTempo d) async {
+  final horas = d.alvo == null ? '' : (d.alvo! / 60).toStringAsFixed(d.alvo! % 60 == 0 ? 0 : 1);
+  final ctrl = TextEditingController(text: horas);
+  final texto = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: kAlnSurfaceAlt,
+      title: Text('Tempo-alvo semanal · ${d.titulo}', style: alnText(16, weight: FontWeight.w800)),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Quantas horas por semana este pilar merece? Compara o tempo real dos últimos 7 dias com o desejado.',
+              style: alnText(12.5, color: kAlnTextSec),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: alnText(14),
+              decoration: alnInputDecoration(hint: 'Ex.: 10 (horas por semana)'),
+              onSubmitted: (v) => Navigator.pop(ctx, v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: kAlnPrimary),
+          onPressed: () => Navigator.pop(ctx, ctrl.text),
+          child: const Text('Salvar'),
+        ),
+      ],
+    ),
+  );
+  if (texto == null || !context.mounted) return;
+  final h = double.tryParse(texto.trim().replaceAll(',', '.'));
+  if (texto.trim().isNotEmpty && (h == null || h < 0)) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe as horas como número.')));
+    return;
+  }
+  final minutos = h == null ? 0 : (h * 60).round();
+  try {
+    await ref.read(alinhamentoRepositoryProvider).updatePilar(d.pillarId, {'metaSemanalMin': minutos});
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    return;
+  }
+  ref.invalidate(pilaresProvider);
+  ref.invalidate(mapaDecomposicaoProvider);
 }
 
 class _RadarPilaresPainter extends CustomPainter {

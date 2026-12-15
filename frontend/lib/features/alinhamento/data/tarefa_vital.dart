@@ -284,6 +284,10 @@ class TarefaVital {
   final TipoConteudo? tipoConteudo;
   final StatusConteudo? statusConteudo;
   final String? notaRapida;
+
+  /// Imagens anexadas: storageIds (para salvar) e URLs (para exibir), na mesma ordem.
+  final List<String> imagens;
+  final List<String> imagensUrls;
   final String? temaId;
   final String? temaNome;
   final String? canalId;
@@ -361,6 +365,8 @@ class TarefaVital {
     required this.tipoConteudo,
     required this.statusConteudo,
     required this.notaRapida,
+    this.imagens = const [],
+    this.imagensUrls = const [],
     required this.temaId,
     required this.temaNome,
     required this.canalId,
@@ -445,6 +451,8 @@ class TarefaVital {
       tipoConteudo: TipoConteudo.fromApi(j['tipoConteudo'] as String?),
       statusConteudo: StatusConteudo.fromApi(j['statusConteudo'] as String?),
       notaRapida: j['notaRapida'] as String?,
+      imagens: [for (final e in (j['imagens'] as List?) ?? const []) e.toString()],
+      imagensUrls: [for (final e in (j['imagensUrls'] as List?) ?? const []) e.toString()],
       temaId: j['temaId'] as String?,
       temaNome: j['temaNome'] as String?,
       canalId: j['canalId'] as String?,

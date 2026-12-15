@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/business.dart';
 import '../data/business_layers.dart';
+import '../data/imob_capability_contract.dart';
 import '../data/imob_infra_layer_catalog.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
@@ -259,6 +260,10 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
               ),
               const SizedBox(height: 12),
               _PlanCard(plan: plan, color: _color, onEdit: _saving ? null : () => _editPlan(infra, plan)),
+              if (widget.layerId == 'interface') ...[
+                const SizedBox(height: 12),
+                _AppToSitesIntegration(infra: infra, data: data),
+              ],
               const SizedBox(height: 22),
               Row(children: [
                 Expanded(
@@ -751,6 +756,173 @@ class _BusinessAgents extends ConsumerWidget {
                   ),
                 ),
             ]),
+    );
+  }
+}
+
+/// Integração real ImobApp → Imob Sites: números lidos da base viva (todos os corretores somados).
+class _AppToSitesIntegration extends ConsumerStatefulWidget {
+  final BizInfra infra;
+  final BusinessData data;
+  const _AppToSitesIntegration({required this.infra, required this.data});
+
+  @override
+  ConsumerState<_AppToSitesIntegration> createState() => _AppToSitesIntegrationState();
+}
+
+class _AppToSitesIntegrationState extends ConsumerState<_AppToSitesIntegration> {
+  static const _ok = Color(0xFF34D399);
+  static const _warn = Color(0xFFF59E0B);
+  static const _bad = Color(0xFFF87171);
+
+  bool _testing = false;
+  ImobCatalogTest? _test;
+  String? _testError;
+
+  Future<void> _runTest() async {
+    setState(() {
+      _testing = true;
+      _testError = null;
+    });
+    try {
+      final r = await ref.read(imobGrowthRepositoryProvider).adminTestCatalog();
+      if (mounted) setState(() => _test = r);
+    } catch (_) {
+      if (mounted) setState(() => _testError = 'Não foi possível executar o teste.');
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  (String, Color) _contractText(ContractLink l) => switch (l.state) {
+        ContractState.linked => (
+            '${l.providers.map((m) => m.name).join(', ')} → ${l.consumers.map((m) => m.name).join(', ')}',
+            _ok,
+          ),
+        ContractState.missingProvider => (
+            '${l.consumers.map((m) => m.name).join(', ')} precisa disto, mas nenhum módulo conectado entrega',
+            _bad,
+          ),
+        ContractState.noConsumer => (
+            '${l.providers.map((m) => m.name).join(', ')} entrega, mas nenhum módulo conectado usa',
+            _warn,
+          ),
+        ContractState.idle => ('Nenhum módulo conectado nesta infra usa esta capacidade', kAlnTextSec),
+      };
+
+  Widget _contract() {
+    final links = resolveContracts(widget.data, widget.infra.id).where((l) => l.state != ContractState.idle).toList();
+    if (links.isEmpty) {
+      return const ImobEmptyHint('Conecte o ImobApp e o Imob Sites nesta infra para ver o contrato de dados.');
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final l in links)
+        Builder(builder: (_) {
+          final (text, color) = _contractText(l);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(l.state == ContractState.linked ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                  size: 15, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('${l.capability.label}: $text', style: alnText(12, color: color)),
+              ),
+            ]),
+          );
+        }),
+    ]);
+  }
+
+  Widget _testResult() {
+    if (_testing) return const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator());
+    final err = _testError;
+    if (err != null) return Text(err, style: alnText(12, color: _bad));
+    final t = _test;
+    if (t == null) return const SizedBox.shrink();
+    return Row(children: [
+      Icon(t.ok ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 16, color: t.ok ? _ok : _bad),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          t.ok
+              ? 'Catálogo OK: o site de "${t.slug}" serve ${t.served} de ${t.expected} imóveis (${t.ms} ms).'
+              : 'Falhou: ${t.reason}',
+          style: alnText(12, color: t.ok ? _ok : _bad),
+        ),
+      ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(imobIntegrationStatusProvider);
+    return ImobSection(
+      title: 'Integração: ImobApp → Imob Sites',
+      subtitle: 'Imóveis cadastrados no app que o site já exibe (todos os corretores)',
+      icon: Icons.sync_alt_rounded,
+      color: _ok,
+      onEdit: () => ref.invalidate(imobIntegrationStatusProvider),
+      child: async.when(
+        loading: () => const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
+        error: (_, _) => const ImobEmptyHint('Não foi possível ler o estado da integração. Toque em "Editar" para tentar de novo.'),
+        data: (s) {
+          if (s.inApp == 0) return const ImobEmptyHint('Nenhum imóvel cadastrado no ImobApp ainda.');
+          final alerts = <String>[
+            if (s.blockedBySite > 0) '${s.blockedBySite} imóvel(is) de corretor com site desligado ou inativo',
+            if (s.noPhoto > 0) '${s.noPhoto} sem foto',
+            if (s.noPrice > 0) '${s.noPrice} sem preço (aparece como "Consulte")',
+          ];
+          Widget stat(String label, int n, Color c) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: c.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.withValues(alpha: 0.4)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('$n', style: alnText(18, weight: FontWeight.w800, color: c)),
+                  Text(label, style: alnText(11, color: kAlnTextSec)),
+                ]),
+              );
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              stat('no app', s.inApp, kAlnTextSec),
+              stat('no site', s.onSite, _ok),
+              stat('ocultos', s.hidden, kAlnTextSec),
+              stat('corretores com site', s.tenantsWithSite, _ok),
+              stat('leads (30 dias)', s.leads30d, const Color(0xFF38BDF8)),
+              stat('cliques WhatsApp (30 dias)', s.whatsapp30d, const Color(0xFF38BDF8)),
+            ]),
+            if (alerts.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final a in alerts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(children: [
+                    const Icon(Icons.warning_amber_rounded, size: 15, color: _warn),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(a, style: alnText(12, color: _warn))),
+                  ]),
+                ),
+            ],
+            const SizedBox(height: 12),
+            Text('CONTRATO DE DADOS', style: alnText(10.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.2)),
+            const SizedBox(height: 6),
+            _contract(),
+            const SizedBox(height: 8),
+            Row(children: [
+              OutlinedButton.icon(
+                onPressed: _testing ? null : _runTest,
+                icon: const Icon(Icons.science_outlined, size: 16),
+                label: const Text('Testar integração'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _testResult()),
+            ]),
+          ]);
+        },
+      ),
     );
   }
 }

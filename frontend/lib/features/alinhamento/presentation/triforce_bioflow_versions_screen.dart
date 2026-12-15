@@ -29,6 +29,7 @@ class _TriforceBioFlowVersionsScreenState
 
   bool _loading = true;
   List<Map<String, dynamic>> _otaReleases = [];
+  String? _releasesError;
   Map<String, int> _installByPlatform = {};
   List<Map<String, dynamic>> _buildRuns = [];
   Timer? _fastPollTimer;
@@ -62,6 +63,7 @@ class _TriforceBioFlowVersionsScreenState
   }
 
   Future<void> _load({bool silent = false}) async {
+    _releasesError = null;
     if (!silent && mounted) setState(() => _loading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -71,7 +73,11 @@ class _TriforceBioFlowVersionsScreenState
       final results = await Future.wait([
         authService
             .getAndroidOtaReleases(token: token)
-            .catchError((_) => <Map<String, dynamic>>[]),
+            .catchError((Object _) {
+              _releasesError =
+                  'Falha ao carregar os releases (verifique a conexão). Use o botão de atualizar para tentar de novo.';
+              return <Map<String, dynamic>>[];
+            }),
         authService
             .getAndroidBuildRuns(token: token, workflow: 'bioflow')
             .catchError((_) => <Map<String, dynamic>>[]),
@@ -464,7 +470,7 @@ class _TriforceBioFlowVersionsScreenState
               _sectionCard(
                 'Releases OTA Publicados (${_otaReleases.length})',
                 _otaReleases.isEmpty
-                    ? Text('Nenhum release OTA publicado para BioFlow.',
+                    ? Text(_releasesError ?? 'Nenhum release OTA publicado para BioFlow.',
                         style: alnText(12.5, color: kAlnTextSec))
                     : Column(
                         children: _otaReleases.map((rel) {

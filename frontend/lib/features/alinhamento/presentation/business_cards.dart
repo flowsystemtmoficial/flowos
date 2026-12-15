@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/business.dart';
 import '../data/business_market.dart';
+import '../data/imob_capability_contract.dart' show resolvePort;
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
 import 'business_forms.dart';
@@ -275,6 +276,7 @@ class BizModuleCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cor = kindColor(module.kind);
+    final bank = ref.watch(businessProvider).value?.modules ?? const <BizModule>[];
     return BizCard(
       color: cor,
       onTap: () => _editar(context),
@@ -346,11 +348,11 @@ class BizModuleCard extends ConsumerWidget {
           ],
           if (module.provides.isNotEmpty) ...[
             const SizedBox(height: 12),
-            _Portas('Entrega', module.provides, provided: true),
+            _Portas('Entrega', module.provides, provided: true, module: module, bank: bank),
           ],
           if (module.needs.isNotEmpty) ...[
             const SizedBox(height: 8),
-            _Portas('Precisa de', module.needs, provided: false),
+            _Portas('Precisa de', module.needs, provided: false, module: module, bank: bank),
           ],
           const SizedBox(height: 12),
           Row(
@@ -547,7 +549,9 @@ class _Portas extends StatelessWidget {
   final String titulo;
   final List<String> portas;
   final bool provided;
-  const _Portas(this.titulo, this.portas, {required this.provided});
+  final BizModule module;
+  final List<BizModule> bank;
+  const _Portas(this.titulo, this.portas, {required this.provided, required this.module, required this.bank});
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -556,7 +560,8 @@ class _Portas extends StatelessWidget {
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       Text(titulo, style: alnText(11, weight: FontWeight.w700, color: kAlnTextSec)),
-      for (final p in portas) BizPortChip(p, provided: provided, dense: true),
+      for (final p in portas)
+        BizPortChip(p, provided: provided, dense: true, resolution: resolvePort(module, p, provided: provided, bank: bank)),
     ],
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/business.dart';
+import '../data/imob_capability_contract.dart' show PortResolution, PortStatus;
 import 'alinhamento_theme.dart';
 
 const kBizCyan = Color(0xFF22D3EE);
@@ -157,11 +158,31 @@ class BizPortChip extends StatelessWidget {
   final String capability;
   final bool provided;
   final bool dense;
-  const BizPortChip(this.capability, {super.key, required this.provided, this.dense = false});
+
+  /// Resolução contra o contrato tipado; null mantém o visual neutro de antes.
+  final PortResolution? resolution;
+  const BizPortChip(this.capability, {super.key, required this.provided, this.dense = false, this.resolution});
 
   @override
   Widget build(BuildContext context) {
-    final cor = provided ? kBizGreen : kBizAmber;
+    final r = resolution;
+    final cor = switch (r?.status) {
+      PortStatus.satisfied || PortStatus.consumed => kBizGreen,
+      PortStatus.unmet => const Color(0xFFF87171),
+      PortStatus.unused => kBizAmber,
+      _ => provided ? kBizGreen : kBizAmber,
+    };
+    final chip = _build(cor, r);
+    return r == null || r.detail.isEmpty ? chip : Tooltip(message: r.detail, child: chip);
+  }
+
+  Widget _build(Color cor, PortResolution? r) {
+    final icone = switch (r?.status) {
+      PortStatus.satisfied || PortStatus.consumed => Icons.link_rounded,
+      PortStatus.unmet => Icons.link_off_rounded,
+      PortStatus.unused => Icons.hourglass_empty_rounded,
+      _ => null,
+    };
     return Container(
       padding: EdgeInsets.symmetric(horizontal: dense ? 7 : 9, vertical: dense ? 3 : 4),
       decoration: BoxDecoration(
@@ -169,9 +190,15 @@ class BizPortChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cor.withValues(alpha: 0.3)),
       ),
-      child: Text(
-        capability,
-        style: alnText(dense ? 10.5 : 11.5, weight: FontWeight.w600, color: cor).copyWith(fontFamily: 'monospace'),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icone != null) ...[Icon(icone, size: dense ? 11 : 12, color: cor), const SizedBox(width: 4)],
+          Text(
+            capability,
+            style: alnText(dense ? 10.5 : 11.5, weight: FontWeight.w600, color: cor).copyWith(fontFamily: 'monospace'),
+          ),
+        ],
       ),
     );
   }

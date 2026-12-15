@@ -8,7 +8,7 @@
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { toConvex } from './convex_emu_core.js';
 import { todayStr, httpError, requireOwner, optionalDate } from './alinhamento_routes.js';
-import { loadRegistros, addDaysStr } from './alinhamento_identidade_routes.js';
+import { loadRegistros, addDaysStr, pilaresDoRegistro } from './alinhamento_identidade_routes.js';
 import { parseValoresTexto } from './alinhamento_valores_parser.js';
 
 const q = (sql, params) => alinhamentoPool.query(sql, params).then((r) => r.rows);
@@ -65,11 +65,14 @@ export async function alinhamentoValores(req, owner, today = todayStr()) {
   }
 
   // Execuções dos últimos 28 dias → valores honrados (pelo ID, visão, meta, projeto ou pilar da tarefa).
+  const pilarDaMeta = new Map(registros.meta.map((g) => [g.id, g.pillar_id]));
   const valoresDaTarefa = (t) => {
     const s = new Set();
-    for (const [tipo, col] of [['identidade', 'identity_id'], ['visao', 'vision_id'], ['meta', 'goal_id'], ['projeto', 'project_id'], ['pilar', 'pillar_id']]) {
+    for (const [tipo, col] of [['identidade', 'identity_id'], ['visao', 'vision_id'], ['meta', 'goal_id'], ['projeto', 'project_id']]) {
       if (t[col]) for (const v of valoresDaRef.get(`${tipo}:${t[col]}`) || []) s.add(v);
     }
+    // Pilar: o próprio, os extras (pillar_ids) ou o da meta — igual à tela de Pilares.
+    for (const pid of pilaresDoRegistro(t, pilarDaMeta)) for (const v of valoresDaRef.get(`pilar:${pid}`) || []) s.add(v);
     return s;
   };
   const tarefaPorId = new Map(registros.tarefa.map((t) => [t.id, t]));

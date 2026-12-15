@@ -12,6 +12,7 @@ import { toConvex } from './convex_emu_core.js';
 import { todayStr, httpError, requireOwner, optionalDate } from './alinhamento_routes.js';
 import { execucoes, painelIdentidades, addDaysStr } from './alinhamento_identidade_routes.js';
 import { alinhamentoValores } from './alinhamento_valores_routes.js';
+import { alinhamentoPilarQueries } from './alinhamento_pilar_routes.js';
 import { tresForcas } from './alinhamento_forcas_routes.js';
 
 const clamp = (n, a = 0, b = 100) => Math.max(a, Math.min(b, Math.round(n)));
@@ -35,7 +36,7 @@ export const SUGESTAO_TRAVA = {
 
 async function dadosSemana(req, owner, today) {
   const desde = addDaysStr(today, -6);
-  const [painelIds, tarefasRes, ckRes, vitRes, conqRes, revRes, parcRes, energiaRes, capRes, pqRes, valores] = await Promise.all([
+  const [painelIds, tarefasRes, ckRes, vitRes, conqRes, revRes, parcRes, energiaRes, capRes, pqRes, valores, pilares] = await Promise.all([
     painelIdentidades(req, owner, today),
     alinhamentoPool.query(
       `SELECT id, titulo, vital, diaria, top3, feita_em::text AS feita_em, data_prevista::text AS data_prevista,
@@ -79,6 +80,7 @@ async function dadosSemana(req, owner, today) {
       [owner]
     ),
     alinhamentoValores(req, owner, today).catch(() => null),
+    alinhamentoPilarQueries['alinhamento:listPilares'](req, {}).catch(() => null),
   ]);
   const forcasInternas = await tresForcas(req, owner, today).catch(() => null);
   const financas = await import('./alinhamento_vida_routes.js')
@@ -96,6 +98,7 @@ async function dadosSemana(req, owner, today) {
     capacidade: capRes.rows[0]?.capacidade || null,
     pq: pqRes.rows[0],
     valores,
+    pilares,
     forcasInternas,
     financas,
   };
@@ -107,18 +110,34 @@ function calcularTriforce(d, today) {
 
   // 🧭 Alinhamento: média do Índice de Coerência dos IDs, menos excesso de sonhos.
   const indices = d.identidades.map((i) => i.coerencia?.indice ?? 0);
-  let alinhamento = indices.length ? indices.reduce((a, b) => a + b, 0) / indices.length : 0;
+  const partes = [];
   const detAlinhamento = [];
   if (!indices.length) detAlinhamento.push('Crie seu ID Pessoal: quem você quer ser.');
-  else detAlinhamento.push(`Coerência média dos IDs: ${Math.round(alinhamento)}%`);
-  // Ideias Governantes e valores vividos (👉👉👉) pesam metade da força.
+  else {
+    const coerencia = indices.reduce((a, b) => a + b, 0) / indices.length;
+    partes.push(coerencia);
+    detAlinhamento.push(`Coerência média dos IDs: ${Math.round(coerencia)}%`);
+  }
+  // Ideias Governantes e valores vividos (👉👉👉) pesam como uma parte da força.
   if (d.valores?.score != null) {
-    alinhamento = indices.length ? (alinhamento + d.valores.score) / 2 : d.valores.score;
+    partes.push(d.valores.score);
     detAlinhamento.push(`Valores: ${d.valores.score}% alinhados (declarados × vividos)`);
     if (d.valores.alertas[0]) detAlinhamento.push(d.valores.alertas[0]);
   } else {
     detAlinhamento.push('Defina sua hierarquia de valores (Horizonte 8).');
   }
+  // Pilares da Vida: o equilíbrio (média + pilar mais fraco) entra como terceira parte — área negligenciada pesa.
+  const vida = d.pilares?.vida;
+  if (vida) {
+    partes.push(vida.indice);
+    detAlinhamento.push(`Pilares da Vida: ${vida.indice}% de equilíbrio (${vida.status.replace(/^\S+\s/, '')})`);
+    if (vida.pilarMaisFraco) {
+      detAlinhamento.push(`${vida.pilarMaisFraco.icone || '🏛️'} ${vida.pilarMaisFraco.titulo} pede atenção${vida.acaoSugerida ? `: ${vida.acaoSugerida}` : '.'}`);
+    }
+  } else {
+    detAlinhamento.push('Crie os Pilares da Vida: as áreas que dão sentido ao seu dia.');
+  }
+  let alinhamento = partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length : 0;
   if (d.pq.sonhos > 3) {
     alinhamento -= (d.pq.sonhos - 3) * 5;
     detAlinhamento.push(`${d.pq.sonhos} grandes sonhos ativos — muitos sonhos dividem a atenção.`);

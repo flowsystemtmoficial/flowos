@@ -39,6 +39,7 @@ class _TriforceFitflowVersionsScreenState
   final _searchCtrl = TextEditingController();
 
   List<Map<String, dynamic>> _otaReleases = [];
+  String? _releasesError;
   List<Map<String, dynamic>> _buildRuns = [];
   List<Map<String, dynamic>> _organizations = [];
   List<Map<String, dynamic>> _clients = [];
@@ -92,6 +93,7 @@ class _TriforceFitflowVersionsScreenState
       });
     }
 
+    _releasesError = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_jwt_token') ?? '';
@@ -99,7 +101,11 @@ class _TriforceFitflowVersionsScreenState
       final authService = ref.read(authServiceProvider);
 
       final results = await Future.wait([
-        authService.getAndroidOtaReleases(token: token).catchError((_) => <Map<String, dynamic>>[]),
+        authService.getAndroidOtaReleases(token: token).catchError((Object _) {
+          _releasesError =
+              'Falha ao carregar os releases (verifique a conexão). Use o botão de atualizar para tentar de novo.';
+          return <Map<String, dynamic>>[];
+        }),
         convex.query('organizations:list', {}).catchError((_) => <dynamic>[]),
         convex.query('app_clients:stats', {}).catchError((_) => <String, dynamic>{}),
         convex.query('app_clients:list', {'limit': 120}).catchError((_) => <dynamic>[]),
@@ -484,7 +490,7 @@ class _TriforceFitflowVersionsScreenState
 
     if (list.isEmpty) {
       return _emptyBox(
-        'Nenhum release OTA encontrado.',
+        _releasesError ?? 'Nenhum release OTA encontrado.',
         'Publique um APK pelo Dashboard (apk-publish ou wl-apk) para gerenciar aqui.',
       );
     }

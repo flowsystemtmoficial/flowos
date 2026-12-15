@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/business.dart';
 import '../data/business_layers.dart';
+import '../data/imob_capability_contract.dart' show resolvePort;
 import 'alinhamento_theme.dart';
 import 'business_cards.dart' show BizIdeias;
 import 'business_forms.dart';
@@ -498,6 +499,7 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
   Widget build(BuildContext context) {
     final cor = _layerColor(m.layer);
     final spec = layerSpec(m.layer);
+    final bank = ref.watch(businessProvider).value?.modules ?? const <BizModule>[];
     const maxEntregaveis = 4;
     final extras = m.deliverables.length - maxEntregaveis;
 
@@ -692,9 +694,11 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (m.provides.isNotEmpty) Text('Entrega', style: alnText(11, weight: FontWeight.w700, color: kAlnTextSec)),
-                              for (final p in m.provides) BizPortChip(p, provided: true, dense: true),
+                              for (final p in m.provides)
+                                BizPortChip(p, provided: true, dense: true, resolution: resolvePort(m, p, provided: true, bank: bank)),
                               if (m.needs.isNotEmpty) Text('Precisa de', style: alnText(11, weight: FontWeight.w700, color: kAlnTextSec)),
-                              for (final n in m.needs) BizPortChip(n, provided: false, dense: true),
+                              for (final n in m.needs)
+                                BizPortChip(n, provided: false, dense: true, resolution: resolvePort(m, n, provided: false, bank: bank)),
                             ],
                           ),
                         ],

@@ -75,7 +75,6 @@ class PlannerScreen extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        const AlnLembretesCard(),
                         if (d.rituais.isNotEmpty) ...[_Rituais(d: d), const SizedBox(height: 14)],
                         Row(
                           children: [

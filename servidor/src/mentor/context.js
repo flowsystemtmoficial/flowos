@@ -17,9 +17,9 @@ export const buildHolisticSnapshot = async (pools, owner, { includeFullFinance =
     ] = await Promise.all([
         qSafe(aln, 'SELECT visao,proposito FROM aln_governantes WHERE owner_email=$1', [owner]),
         qSafe(aln, 'SELECT tipo,texto FROM aln_visoes_infinitas WHERE owner_email=$1', [owner]),
-        qSafe(aln, 'SELECT id,nome,porque,grupo,topo FROM aln_valores WHERE owner_email=$1 ORDER BY topo DESC,ordem', [owner]),
-        qSafe(aln, 'SELECT id,nome,descricao FROM aln_tracos WHERE owner_email=$1 ORDER BY ordem', [owner]),
-        qSafe(aln, 'SELECT id,frase,palavra_chave FROM aln_motivacoes WHERE owner_email=$1 ORDER BY ordem', [owner]),
+        qSafe(aln, 'SELECT id,nome,emoji,declaracao,porque,categoria,tipo,(ordem<2) AS topo FROM aln_valores WHERE owner_email=$1 ORDER BY categoria,ordem', [owner]),
+        qSafe(aln, 'SELECT id,texto,emoji FROM aln_tracos WHERE owner_email=$1 ORDER BY ordem', [owner]),
+        qSafe(aln, 'SELECT id,texto,destaque,detalhe FROM aln_motivacoes WHERE owner_email=$1 ORDER BY ordem', [owner]),
         qSafe(aln, 'SELECT id,decisao,resultado FROM aln_dharma WHERE owner_email=$1 ORDER BY created_at DESC', [owner]),
         qSafe(aln, 'SELECT id,titulo,icone,motivacao,porque,meta_semanal_min FROM aln_pillars WHERE owner_email=$1 ORDER BY ordem', [owner]),
         qSafe(aln, 'SELECT to_jsonb(i) AS raw FROM aln_identities i WHERE owner_email=$1 ORDER BY created_at', [owner]),

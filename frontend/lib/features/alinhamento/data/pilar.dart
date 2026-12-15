@@ -184,6 +184,9 @@ class PilarDetalhe {
   final List<({String id, String texto})> topicos;
   final List<VisaoDoPilar> todasVisoes;
 
+  /// Todos os valores (Valores & ID); `ligado` = este pilar os honra.
+  final List<({String id, String nome, String? emoji, bool ligado})> valores;
+
   const PilarDetalhe({
     required this.pilar,
     required this.stats,
@@ -192,6 +195,7 @@ class PilarDetalhe {
     required this.tarefas,
     required this.topicos,
     required this.todasVisoes,
+    this.valores = const [],
   });
 
   List<VisaoDoPilar> get visoesConectadas => todasVisoes.where((v) => v.pillarId == pilar.id).toList();
@@ -207,6 +211,15 @@ class PilarDetalhe {
       tarefas: list('tarefas', Tarefa.fromJson),
       topicos: list('topicos', (m) => (id: m['_id'] as String, texto: (m['texto'] as String?) ?? '')),
       todasVisoes: list('visoes', VisaoDoPilar.fromJson),
+      valores: list(
+        'valores',
+        (m) => (
+          id: m['_id'] as String,
+          nome: (m['nome'] as String?) ?? '',
+          emoji: m['emoji'] as String?,
+          ligado: m['ligado'] == true,
+        ),
+      ),
     );
   }
 }

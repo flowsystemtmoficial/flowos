@@ -134,7 +134,6 @@ class ZonaAcaoScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const AlnLembretesCard(),
                       _Cabecalho(z: z),
                       const SizedBox(height: 14),
                       // Ação principal: o próximo dos 6 passos.

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -520,6 +521,10 @@ class _Pagina extends ConsumerWidget {
                 ),
               ],
 
+              // ── Imagens ──
+              const SizedBox(height: 12),
+              _ImagensTarefa(t: t, onSalvar: (ids) => _atualizar(context, ref, {'imagens': ids})),
+
               // ── Nota rápida ──
               const SizedBox(height: 12),
               Material(
@@ -800,6 +805,71 @@ class _HabilidadeDestrava extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Imagens anexadas à tarefa (prints, referências, mockups). Cada imagem é enviada
+/// ao servidor e a lista de storageIds é gravada na tarefa.
+class _ImagensTarefa extends ConsumerStatefulWidget {
+  final TarefaVital t;
+  final Future<void> Function(List<String> ids) onSalvar;
+  const _ImagensTarefa({required this.t, required this.onSalvar});
+
+  @override
+  ConsumerState<_ImagensTarefa> createState() => _ImagensTarefaState();
+}
+
+class _ImagensTarefaState extends ConsumerState<_ImagensTarefa> {
+  bool _ocupado = false;
+
+  Future<void> _run(Future<void> Function() fn) async {
+    setState(() => _ocupado = true);
+    try {
+      await fn();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _adicionar() async {
+    final picked = await FilePicker.pickFile(type: FileType.image);
+    if (picked == null || !mounted) return;
+    if (widget.t.imagens.length >= 20) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Máximo de 20 imagens por tarefa.')));
+      return;
+    }
+    await _run(() async {
+      final bytes = await picked.readAsBytes();
+      final id = await ref.read(alinhamentoRepositoryProvider).uploadImagem(bytes, picked.name);
+      await widget.onSalvar([...widget.t.imagens, id]);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.t;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '🖼️ IMAGENS${t.imagens.isEmpty ? '' : ' (${t.imagens.length})'}',
+          style: alnText(11, weight: FontWeight.w900, color: kAlnTextSec, spacing: 1.1),
+        ),
+        const SizedBox(height: 8),
+        AlnGaleria(
+          imagens: [
+            for (var i = 0; i < t.imagens.length; i++)
+              (id: t.imagens[i], url: i < t.imagensUrls.length ? t.imagensUrls[i] : null),
+          ],
+          ocupado: _ocupado,
+          addLabel: 'Adicionar imagem à tarefa',
+          onAdd: _adicionar,
+          onRemove: (id) => _run(() => widget.onSalvar([...t.imagens.where((x) => x != id)])),
+        ),
+      ],
     );
   }
 }

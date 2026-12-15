@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -65,8 +67,22 @@ class _TriforceAgendaTasksScreenState
   _AgendaTaskFilter _filter = _AgendaTaskFilter.abertas;
   String? _selectedProjectId;
 
+  static const Duration _autoRefreshEvery = Duration(seconds: 20);
+  Timer? _autoRefresh;
+  DateTime? _lastSync;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoRefresh = Timer.periodic(_autoRefreshEvery, (_) {
+      if (!mounted || _isCreating) return;
+      ref.invalidate(tarefasVitaisProvider);
+    });
+  }
+
   @override
   void dispose() {
+    _autoRefresh?.cancel();
     _quickTitleCtrl.dispose();
     super.dispose();
   }
@@ -354,34 +370,13 @@ class _TriforceAgendaTasksScreenState
           ],
         ),
         actions: [
-          TextButton.icon(
-            onPressed: () => context.go('/alinhamento/tarefas'),
-            icon: const Icon(Icons.open_in_new_rounded, size: 16),
-            label: const Text('Ver no Triforce'),
-            style: TextButton.styleFrom(foregroundColor: _accentColor),
-          ),
-          IconButton(
-            icon: Icon(Icons.refresh, color: _accentColor),
-            tooltip: 'Atualizar tarefas',
-            onPressed: () => ref.invalidate(tarefasVitaisProvider),
-          ),
-          const SizedBox(width: 8),
+          _buildLiveBadge(isDark),
+          const SizedBox(width: 16),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _accentColor,
-        foregroundColor: Colors.white,
-        onPressed: () async {
-          await context.push('/alinhamento/tarefas/nova');
-          ref.invalidate(tarefasVitaisProvider);
-        },
-        icon: const Icon(Icons.add_task_rounded),
-        label: const Text(
-          'Nova tarefa vital',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
       body: dados.when(
+        skipLoadingOnRefresh: true,
+        skipLoadingOnReload: true,
         loading: () => Center(
           child: CircularProgressIndicator(color: _accentColor),
         ),
@@ -392,6 +387,7 @@ class _TriforceAgendaTasksScreenState
           ),
         ),
         data: (d) {
+          _lastSync = DateTime.now();
           final agendaProject = _findAgendaProject(d.projetos);
           final scopedTasks = _showAllTriforce
               ? d.tarefas
@@ -435,7 +431,8 @@ class _TriforceAgendaTasksScreenState
               ref.invalidate(painelExecucaoProvider);
             },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 96),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               children: [
                 _buildKpiRow(
                   isDark,
@@ -445,27 +442,176 @@ class _TriforceAgendaTasksScreenState
                   doneCount,
                 ),
                 const SizedBox(height: 16),
-                _buildToolbar(isDark, d.projetos, d.tarefas, agendaProject),
+                _buildToolbar(
+                  isDark,
+                  d.projetos,
+                  d.tarefas,
+                  agendaProject,
+                  {
+                    _AgendaTaskFilter.abertas: openCount,
+                    _AgendaTaskFilter.hoje: todayCount,
+                    _AgendaTaskFilter.atrasadas: lateCount,
+                    _AgendaTaskFilter.feitas: doneCount,
+                    _AgendaTaskFilter.todas: scopedTasks.length,
+                  },
+                ),
                 const SizedBox(height: 12),
                 _buildQuickCreateBar(isDark, agendaProject),
                 const SizedBox(height: 16),
                 if (visibleTasks.isEmpty)
                   _buildEmptyState(isDark, agendaProject, d.tarefas)
                 else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: visibleTasks.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) =>
-                        _buildTaskCard(visibleTasks[index], isDark),
-                  ),
+                  ..._buildGroups(visibleTasks, hoje, isDark),
               ],
             ),
           );
         },
       ),
     );
+  }
+
+  Widget _buildLiveBadge(bool isDark) {
+    final t = _lastSync;
+    final hh = t == null
+        ? '--:--'
+        : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return Tooltip(
+      message: 'Atualiza sozinho a cada ${_autoRefreshEvery.inSeconds}s',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: _green.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: _green,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Ao vivo · $hh',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _green,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildGroups(
+    List<TarefaVital> tasks,
+    DateTime hoje,
+    bool isDark,
+  ) {
+    if (_filter == _AgendaTaskFilter.feitas) {
+      return [_groupHeader('Concluídas', _green, tasks.length, isDark),
+        ...tasks.map((t) => _spaced(_buildTaskCard(t, isDark)))];
+    }
+    final late = <TarefaVital>[];
+    final today = <TarefaVital>[];
+    final next = <TarefaVital>[];
+    final noDate = <TarefaVital>[];
+    final done = <TarefaVital>[];
+    for (final t in tasks) {
+      final p = t.prazo ?? t.dataInicio;
+      if (t.feita) {
+        done.add(t);
+      } else if (t.atrasada) {
+        late.add(t);
+      } else if (p == null) {
+        noDate.add(t);
+      } else if (!p.isAfter(hoje.add(const Duration(hours: 23, minutes: 59)))) {
+        today.add(t);
+      } else {
+        next.add(t);
+      }
+    }
+    final groups = <(String, Color, List<TarefaVital>)>[
+      ('Atrasadas', _red, late),
+      ('Hoje', const Color(0xFFF5B942), today),
+      ('Próximos dias', _accentColor, next),
+      ('Sem prazo', kAlnTextSec, noDate),
+      ('Concluídas', _green, done),
+    ];
+    return [
+      for (final g in groups)
+        if (g.$3.isNotEmpty) ...[
+          _groupHeader(g.$1, g.$2, g.$3.length, isDark),
+          ...g.$3.map((t) => _spaced(_buildTaskCard(t, isDark))),
+          const SizedBox(height: 6),
+        ],
+    ];
+  }
+
+  Widget _spaced(Widget w) =>
+      Padding(padding: const EdgeInsets.only(bottom: 10), child: w);
+
+  Widget _groupHeader(String label, Color color, int count, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 10, left: 2),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              letterSpacing: 0.8,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white70 : Colors.black54,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _relativeDate(DateTime d) {
+    final n = DateTime.now();
+    final hoje = DateTime(n.year, n.month, n.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final diff = day.difference(hoje).inDays;
+    if (diff == 0) return 'Hoje';
+    if (diff == 1) return 'Amanhã';
+    if (diff == -1) return 'Ontem';
+    if (diff < 0) return '${-diff} dias de atraso';
+    if (diff <= 7) return 'Em $diff dias';
+    return _formatDate(d);
   }
 
   Widget _buildKpiRow(
@@ -559,6 +705,7 @@ class _TriforceAgendaTasksScreenState
     List<ProjetoRef> projetos,
     List<TarefaVital> allTasks,
     ProjetoRef? agendaProject,
+    Map<_AgendaTaskFilter, int> counts,
   ) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -576,7 +723,8 @@ class _TriforceAgendaTasksScreenState
         children: [
           for (final f in _AgendaTaskFilter.values)
             ChoiceChip(
-              label: Text(f.label),
+              label: Text('${f.label} · ${counts[f] ?? 0}'),
+              showCheckmark: false,
               selected: _filter == f,
               selectedColor: _accentColor,
               labelStyle: TextStyle(
@@ -770,9 +918,7 @@ class _TriforceAgendaTasksScreenState
                             ),
                           if (prazo != null)
                             _chip(
-                              t.atrasada
-                                  ? 'Atrasada · ${_formatDate(prazo)}'
-                                  : _formatDate(prazo),
+                              _relativeDate(prazo),
                               t.atrasada ? _red : kAlnTextSec,
                             ),
                           _chip('+${t.xpTarefa} XP', const Color(0xFFF5B942)),

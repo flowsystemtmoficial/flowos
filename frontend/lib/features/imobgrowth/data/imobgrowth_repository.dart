@@ -515,6 +515,75 @@ class ImobMarketSummary {
       );
 }
 
+/// Estado real da integração ImobApp → Imob Sites (todos os corretores somados).
+class ImobIntegrationStatus {
+  final Map<String, int> properties;
+  final Map<String, int> tenants;
+  final Map<String, int> leads;
+  final String? lastPropertyUpdate;
+  final String? lastLeadAt;
+  const ImobIntegrationStatus({
+    this.properties = const {},
+    this.tenants = const {},
+    this.leads = const {},
+    this.lastPropertyUpdate,
+    this.lastLeadAt,
+  });
+
+  int get inApp => properties['inApp'] ?? 0;
+  int get onSite => properties['onSite'] ?? 0;
+  int get blockedBySite => properties['blockedBySite'] ?? 0;
+  int get hidden => properties['hidden'] ?? 0;
+  int get noPhoto => properties['noPhoto'] ?? 0;
+  int get noPrice => properties['noPrice'] ?? 0;
+  int get tenantsWithSite => tenants['withSite'] ?? 0;
+  int get tenantsSiteOff => tenants['siteOff'] ?? 0;
+  int get leadsTotal => leads['total'] ?? 0;
+  int get leads30d => leads['last30d'] ?? 0;
+  int get whatsapp30d => leads['whatsapp30d'] ?? 0;
+
+  static Map<String, int> _ints(dynamic v) => {
+        for (final e in ((v as Map?) ?? const {}).entries)
+          if (e.value is num || e.value is String) '${e.key}': _i(e.value),
+      };
+
+  factory ImobIntegrationStatus.fromJson(Map<String, dynamic> j) {
+    final p = (j['properties'] as Map?) ?? const {};
+    final l = (j['leads'] as Map?) ?? const {};
+    return ImobIntegrationStatus(
+      properties: _ints(p),
+      tenants: _ints(j['tenants']),
+      leads: _ints(l),
+      lastPropertyUpdate: _s(p['lastPropertyUpdate']),
+      lastLeadAt: _s(l['lastLeadAt']),
+    );
+  }
+}
+
+/// Resultado do teste de ponta a ponta do catálogo público (mesmas funções que servem o site).
+class ImobCatalogTest {
+  final bool ok;
+  final String slug, reason;
+  final int expected, served, ms;
+  const ImobCatalogTest({
+    this.ok = false,
+    this.slug = '',
+    this.reason = '',
+    this.expected = 0,
+    this.served = 0,
+    this.ms = 0,
+  });
+
+  factory ImobCatalogTest.fromJson(Map<String, dynamic> j) => ImobCatalogTest(
+        ok: j['ok'] == true,
+        slug: _s(j['slug']) ?? '',
+        reason: _s(j['reason']) ?? '',
+        expected: _i(j['expected']),
+        served: _i(j['served']),
+        ms: _i(j['ms']),
+      );
+}
+
 /// Acesso à API do ImobGrowth (Convex-emu). [tenantSlug] permite ao admin agir em nome de um cliente.
 class ImobGrowthRepository {
   final ConvexClient _client;
@@ -559,6 +628,16 @@ class ImobGrowthRepository {
   Future<ImobMarketSummary> adminMarketSummary() async {
     final res = await _client.query('imob:adminMarketSummary', {});
     return ImobMarketSummary.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobIntegrationStatus> adminIntegrationStatus() async {
+    final res = await _client.query('imob:adminIntegrationStatus', {});
+    return ImobIntegrationStatus.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobCatalogTest> adminTestCatalog() async {
+    final res = await _client.query('imob:adminTestCatalog', {});
+    return ImobCatalogTest.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
   Future<ImobTenant> adminGetTenant(String id) async {
@@ -756,5 +835,8 @@ final imobAdminTicketsProvider = FutureProvider.autoDispose<List<ImobTicket>>((r
   return ref.watch(imobGrowthRepositoryProvider).adminListTickets();
 });
 
-final imobMarketSummaryProvider = FutureProvider.autoDispose<ImobMarketSummary>(
+final imobIntegrationStatusProvider = FutureProvider.autoDispose<ImobIntegrationStatus>(
+    (ref) => ref.watch(imobGrowthRepositoryProvider).adminIntegrationStatus());
+
+final imobMarketSummaryProvider =FutureProvider.autoDispose<ImobMarketSummary>(
     (ref) => ref.watch(imobGrowthRepositoryProvider).adminMarketSummary());

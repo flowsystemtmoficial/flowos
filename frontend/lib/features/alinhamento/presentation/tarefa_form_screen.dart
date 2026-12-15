@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -103,6 +106,13 @@ class _FormState extends ConsumerState<_Form> {
   late StatusConteudo? _statusConteudo = _t?.statusConteudo;
   bool _salvando = false;
 
+  /// Imagens anexadas: já salvas (url) ou recém-enviadas (bytes para pré-visualizar).
+  late final List<({String id, String? url, Uint8List? bytes})> _imagens = [
+    for (var i = 0; i < (_t?.imagens.length ?? 0); i++)
+      (id: _t!.imagens[i], url: i < _t!.imagensUrls.length ? _t!.imagensUrls[i] : null, bytes: null),
+  ];
+  bool _enviandoImagem = false;
+
   /// Formulário enxuto: o essencial à vista, o resto em "Mais detalhes".
   late bool _maisDetalhes = _editando;
 
@@ -117,11 +127,82 @@ class _FormState extends ConsumerState<_Form> {
     super.dispose();
   }
 
+  Future<void> _addImagem() async {
+    if (_imagens.length >= 20) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Máximo de 20 imagens por tarefa.')));
+      return;
+    }
+    final picked = await FilePicker.pickFile(type: FileType.image);
+    if (picked == null || !mounted) return;
+    setState(() => _enviandoImagem = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final id = await ref.read(alinhamentoRepositoryProvider).uploadImagem(bytes, picked.name);
+      if (mounted) setState(() => _imagens.add((id: id, url: null, bytes: bytes)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _enviandoImagem = false);
+    }
+  }
+
+  Widget _imagensSecao() => Wrap(
+    spacing: 10,
+    runSpacing: 10,
+    children: [
+      for (final img in _imagens)
+        Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 110,
+                height: 84,
+                child: img.bytes != null
+                    ? Image.memory(img.bytes!, fit: BoxFit.cover)
+                    : (img.url == null
+                          ? const Icon(Icons.broken_image_outlined, color: kAlnTextSec)
+                          : Image.network(
+                              img.url!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: kAlnTextSec),
+                            )),
+              ),
+            ),
+            Positioned(
+              top: 2,
+              right: 2,
+              child: InkWell(
+                onTap: () => setState(() => _imagens.remove(img)),
+                child: const CircleAvatar(
+                  radius: 11,
+                  backgroundColor: Colors.black54,
+                  child: Icon(Icons.close_rounded, size: 14, color: Colors.white),
+                ),
+              ),
+            ),
+          ],
+        ),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(foregroundColor: kAlnTextSec, side: const BorderSide(color: kAlnBorder)),
+        onPressed: _enviandoImagem ? null : _addImagem,
+        icon: _enviandoImagem
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.add_photo_alternate_outlined, size: 18),
+        label: const Text('Adicionar imagem'),
+      ),
+    ],
+  );
+
   int? _num(TextEditingController c) => int.tryParse(c.text.trim());
 
   Future<void> _salvar() async {
     if (_titulo.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dê um nome à tarefa.')));
+      return;
+    }
+    if (_enviandoImagem) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Aguarde o envio da imagem terminar.')));
       return;
     }
     var link = _link.text.trim();
@@ -160,6 +241,7 @@ class _FormState extends ConsumerState<_Form> {
       'tipoConteudo': _tipoConteudo?.api,
       'statusConteudo': _statusConteudo?.api,
       'notaRapida': _nota.text.trim(),
+      'imagens': [for (final i in _imagens) i.id],
       'linkConteudo': link,
       'primeiroPasso': _primeiroPasso.text.trim(),
       'energia': _energia?.api,
@@ -431,6 +513,8 @@ class _FormState extends ConsumerState<_Form> {
                     hint: 'A menor ação que tira a tarefa do zero',
                   ),
                 ),
+                _secao('Imagens'),
+                _imagensSecao(),
                 _secao('Prioridade'),
                 _chips(
                   PrioridadeSonho.values,

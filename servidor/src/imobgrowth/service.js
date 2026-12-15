@@ -365,6 +365,75 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     };
   }
 
+  /**
+   * Status vivo da integração ImobApp → Imob Sites, somando todos os corretores.
+   * Somente leitura. "No site" = imóvel não oculto de corretor ativo com site habilitado
+   * (mesma regra de publicSite/publicProperty).
+   */
+  async function adminIntegrationStatus(req) {
+    await requireAdmin(req);
+    const [props, tenants, leads] = await Promise.all([
+      db.query(`SELECT COUNT(*)::int AS in_app,
+                       COUNT(*) FILTER (WHERE p.status <> 'hidden' AND t.status = 'active' AND t.site_enabled = TRUE)::int AS on_site,
+                       COUNT(*) FILTER (WHERE p.status <> 'hidden' AND (t.status <> 'active' OR t.site_enabled IS NOT TRUE))::int AS blocked_by_site,
+                       COUNT(*) FILTER (WHERE p.status = 'hidden')::int AS hidden,
+                       COUNT(*) FILTER (WHERE p.status <> 'hidden' AND jsonb_array_length(p.photo_urls) = 0)::int AS no_photo,
+                       COUNT(*) FILTER (WHERE p.status <> 'hidden' AND COALESCE(p.price, 0) = 0)::int AS no_price,
+                       MAX(p.updated_at) AS last_property_update
+                  FROM ig_properties p JOIN ig_tenants t ON t.id = p.tenant_id`),
+      db.query(`SELECT COUNT(*)::int AS total,
+                       COUNT(*) FILTER (WHERE status = 'active' AND site_enabled = TRUE)::int AS with_site,
+                       COUNT(*) FILTER (WHERE status = 'active' AND site_enabled IS NOT TRUE)::int AS site_off
+                  FROM ig_tenants`),
+      db.query(`SELECT COUNT(*)::int AS total,
+                       COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '30 days')::int AS last_30d,
+                       COUNT(*) FILTER (WHERE source = 'whatsapp_click' AND created_at > NOW() - INTERVAL '30 days')::int AS whatsapp_30d,
+                       MAX(created_at) AS last_lead_at
+                  FROM ig_leads`),
+    ]);
+    return {
+      properties: toClient(props.rows[0] || {}),
+      tenants: toClient(tenants.rows[0] || {}),
+      leads: toClient(leads.rows[0] || {}),
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Teste de ponta a ponta do contrato `imoveis.catalogo`: usa as MESMAS funções que servem o site público
+   * (publicSite/publicProperty) no corretor com mais imóveis visíveis e confere com o que está no banco.
+   * Somente leitura.
+   */
+  async function adminTestCatalog(req) {
+    await requireAdmin(req);
+    const started = Date.now();
+    const top = await db.query(
+      `SELECT t.slug, COUNT(p.id)::int AS visible
+         FROM ig_tenants t JOIN ig_properties p ON p.tenant_id = t.id AND p.status <> 'hidden'
+        WHERE t.status = 'active' AND t.site_enabled = TRUE
+        GROUP BY t.id ORDER BY visible DESC, t.slug LIMIT 1`,
+    );
+    const row = top.rows[0];
+    if (!row) return { ok: false, reason: 'Nenhum corretor com site ligado e imóvel visível.', ms: Date.now() - started };
+    const site = await publicSite(row.slug);
+    const served = site?.properties?.length ?? 0;
+    let propertyOk = false;
+    if (served > 0) {
+      const one = await publicProperty(row.slug, site.properties[0].slug);
+      propertyOk = Boolean(one?.property?.slug === site.properties[0].slug);
+    }
+    const ok = served === row.visible && served > 0 && propertyOk;
+    return {
+      ok,
+      slug: row.slug,
+      expected: row.visible,
+      served,
+      propertyOk,
+      reason: ok ? '' : `Site serve ${served} de ${row.visible} imóveis visíveis${propertyOk ? '' : '; página de imóvel falhou'}.`,
+      ms: Date.now() - started,
+    };
+  }
+
   /** Com `plan_id`, o nome do plano vem do catálogo publicado (mantém `plan_name` coerente). */
   async function withPlanName(fields) {
     if (!fields.plan_id) return fields;
@@ -920,6 +989,8 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:adminGetTenant': adminGetTenant,
       'imob:adminListAllProperties': adminListAllProperties,
       'imob:adminMarketSummary': adminMarketSummary,
+      'imob:adminIntegrationStatus': adminIntegrationStatus,
+      'imob:adminTestCatalog': adminTestCatalog,
       'imob:getMyTenant': getMyTenant,
       'imob:getMyPlan': getMyPlan,
       'imob:listProperties': listProperties,

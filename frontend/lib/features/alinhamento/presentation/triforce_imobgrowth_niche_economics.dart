@@ -20,8 +20,6 @@ class ImobNicheEconomicsSection extends ConsumerStatefulWidget {
 }
 
 class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
-  String? _selectedId;
-
   @override
   Widget build(BuildContext context) {
     final market = watchImobGrowthMarket(ref);
@@ -57,7 +55,8 @@ class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
       ]);
     }
 
-    final current = niches.where((e) => e.$2.id == _selectedId).firstOrNull ?? niches.first;
+    // Só o nicho em foco (cai no primeiro se nenhum estiver marcado).
+    final current = niches.where((e) => e.$2.isEmFoco).firstOrNull ?? niches.first;
     final n = current.$2;
     Future<void> edit(int tab) => openAndSaveMarketNiche(
           context,
@@ -70,8 +69,8 @@ class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       header,
-      ImobNicheSelector(niches: niches, selectedId: n.id, onSelected: (id) => setState(() => _selectedId = id)),
-      const SizedBox(height: 12),
+      Text(n.isEmFoco ? 'Nicho em foco · ${n.name}' : n.name, style: alnText(13, weight: FontWeight.w800)),
+      const SizedBox(height: 10),
       LayoutBuilder(builder: (context, c) {
         final conta = _Account(niche: n, onEdit: () => edit(_tabConta));
         final custos = _Costs(niche: n, onEdit: () => edit(_tabCustos));

@@ -16,6 +16,7 @@ import {
   execucoes,
   esperadosNaJanela,
   xpHabilidade,
+  pilaresDoRegistro,
 } from './alinhamento_identidade_routes.js';
 
 const PILLAR_COLS =
@@ -291,10 +292,19 @@ export const alinhamentoPilarQueries = {
       ),
     ]);
     const porPilar = (rows) => porChave(rows.filter((r) => r.pillar_id), 'pillar_id');
+    const pilarDaMeta = new Map(registros.meta.map((g) => [g.id, g.pillar_id]));
     const metas = porPilar(registros.meta);
     const habs = porPilar(registros.habilidade);
-    const tarefas = porPilar(registros.tarefa);
-    const cks = porPilar(registros.checkin);
+    // Tarefas e hábitos contam em todos os pilares a que servem (pillar_id, pillar_ids ou pilar da meta).
+    const tarefas = new Map();
+    for (const t of registros.tarefa) {
+      for (const pid of pilaresDoRegistro(t, pilarDaMeta)) {
+        if (!tarefas.has(pid)) tarefas.set(pid, []);
+        tarefas.get(pid).push(t);
+      }
+    }
+    const ckPorTarefa = porChave(registros.checkin, 'task_id');
+    const cks = (pid) => (tarefas.get(pid) || []).flatMap((t) => ckPorTarefa.get(t.id) || []);
     const agg = await sonhoAgg(owner);
     const visoes = porChave(
       visRes.rows.map((v) => decorate(v, today, req, agg)),
@@ -310,7 +320,7 @@ export const alinhamentoPilarQueries = {
           meta: metas.get(row.id),
           habilidade: habs.get(row.id),
           tarefa: tarefas.get(row.id),
-          checkin: cks.get(row.id),
+          checkin: cks(row.id),
         },
         visoes.get(row.id) || [],
         row,
@@ -318,7 +328,7 @@ export const alinhamentoPilarQueries = {
       ),
     }));
     // Hábitos ativos sem pilar não entram no equilíbrio de nenhuma área.
-    const habitosSemPilar = registros.tarefa.filter((t) => t.diaria && t.ativo !== false && !t.pillar_id).length;
+    const habitosSemPilar = registros.tarefa.filter((t) => t.diaria && t.ativo !== false && !pilaresDoRegistro(t, pilarDaMeta).size).length;
     // "Cuide de você primeiro": Bem-estar (autonomia) para trás enquanto a Carreira (pertencimento) avança.
     const alertas = [];
     const bem = pilares.filter((p) => p.forca === 'autonomia');
@@ -336,8 +346,8 @@ export const alinhamentoPilarQueries = {
     const owner = await requireOwner(req);
     const row = await loadPillar(owner, args.id);
     const today = todayStr();
-    const [registros, visRes, topRes] = await Promise.all([
-      loadRegistros(owner, { pillarId: row.id }),
+    const [todos, visRes, topRes, valRes] = await Promise.all([
+      loadRegistros(owner),
       alinhamentoPool.query(`SELECT ${VISION_COLS} FROM aln_visions WHERE owner_email = $1 ORDER BY created_at ASC`, [
         owner,
       ]),
@@ -345,7 +355,25 @@ export const alinhamentoPilarQueries = {
         `SELECT id, pillar_id, secao, texto, created_at FROM aln_pillar_items WHERE pillar_id = $1 ORDER BY created_at ASC`,
         [row.id]
       ),
+      // Valores (Valores & ID) com a marca de quais este pilar honra.
+      alinhamentoPool.query(
+        `SELECT v.id, v.nome, v.emoji, v.categoria,
+                EXISTS (SELECT 1 FROM aln_valor_links l WHERE l.valor_id = v.id AND l.ref_tipo = 'pilar' AND l.ref_id = $2) AS ligado
+           FROM aln_valores v WHERE v.owner_email = $1 ORDER BY v.categoria, v.ordem`,
+        [owner, row.id]
+      ),
     ]);
+    // Mesma regra da lista de pilares: hábitos/tarefas por pillar_id, pillar_ids ou pilar da meta.
+    const pilarDaMeta = new Map(todos.meta.map((g) => [g.id, g.pillar_id]));
+    const tarefaDoPilar = todos.tarefa.filter((t) => pilaresDoRegistro(t, pilarDaMeta).has(row.id));
+    const idsTarefa = new Set(tarefaDoPilar.map((t) => t.id));
+    const registros = {
+      meta: todos.meta.filter((g) => g.pillar_id === row.id),
+      habilidade: todos.habilidade.filter((h) => h.pillar_id === row.id),
+      conquista: [],
+      tarefa: tarefaDoPilar,
+      checkin: todos.checkin.filter((c) => idsTarefa.has(c.task_id)),
+    };
     const agg = await sonhoAgg(owner);
     const visoes = visRes.rows.map((v) => decorate(v, today, req, agg));
     const ckPorTarefa = porChave(registros.checkin, 'task_id');
@@ -361,6 +389,7 @@ export const alinhamentoPilarQueries = {
       habilidades: registros.habilidade.map((r) => registroOut(req, r)),
       tarefas: registros.tarefa.map((r) => tarefaOut(req, r, ckPorTarefa, today)),
       topicos: topRes.rows.map(toConvex),
+      valores: valRes.rows.map(toConvex),
       visoes: visoes.map((v) => ({
         _id: v._id,
         titulo: v.titulo,

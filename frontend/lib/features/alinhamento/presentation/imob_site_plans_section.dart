@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 import '../data/business.dart';
+import '../data/imob_niche_io.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'alinhamento_theme.dart';
-import 'triforce_imobgrowth_niche_common.dart' show imobBrl, kImobAccent;
+import 'triforce_imobgrowth_niche_common.dart'
+    show imobBrl, imobFocusNiche, kImobAccent, watchImobGrowthInfra, watchImobGrowthMarket, watchImobInfraContext;
 
 const _kGreen = Color(0xFF34D399);
 const _kGold = Color(0xFFFBBF24);
@@ -90,6 +93,48 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
     await _run(() => ref.read(imobPlanCatalogRepositoryProvider).publish(draft), 'Planos publicados no site.');
   }
 
+  void _prompt(List<BizModule> modules) {
+    final data = ref.read(businessProvider).valueOrNull;
+    final infra = data == null ? null : watchImobGrowthInfra(ref, data);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
+    final ctx = watchImobInfraContext(ref);
+    final c = infra?.commercial;
+    showImobPrompt(
+      context,
+      title: 'Prompt dos planos do site',
+      prompt: buildImobPlansPrompt(
+        infraName: ctx.name,
+        mechanism: ctx.mechanism,
+        offer: ctx.offer,
+        focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
+        pricing: c == null || c.pricingModel.isEmpty
+            ? ''
+            : '${c.pricingModelLabel}: setup R\$ ${c.setup.round()}, mensal R\$ ${c.monthly.round()}, performance ${c.feePercent}%',
+        modules: [for (final m in modules.where((m) => m.isActive)) (m.id, m.name)],
+      ),
+    );
+  }
+
+  Future<void> _import(ImobPlanCatalog draft, List<BizModule> modules) async {
+    final ids = {for (final m in modules) m.id};
+    final result = await showImobImport<ImobPlansImport>(
+      context,
+      title: 'Importar planos da IA',
+      parse: (t) => ImobPlansImport.parse(t, moduleIds: ids),
+      counts: (v) => v.counts,
+      allowReplace: draft.plans.isNotEmpty || draft.rows.isNotEmpty,
+    );
+    if (result == null) return;
+    final next = result.$1.applyTo(draft, replace: result.$2);
+    if (next.sameAs(draft)) {
+      _snack('Nada novo para importar. Use "Substituir" para trocar pelos da IA.', error: true);
+      return;
+    }
+    setState(() => _draft = next);
+    _snack('Planos importados no rascunho. Revise, salve e publique.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(imobPlanCatalogProvider);
@@ -121,6 +166,21 @@ class _ImobSitePlansSectionState extends ConsumerState<ImobSitePlansSection> {
                 : null,
             onPublish: unpublished && draft.plans.isNotEmpty ? () => _publish(draft) : null,
           ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: () => _prompt(modules),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+              label: const Text('Gerar prompt IA'),
+              style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _import(draft, modules),
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: const Text('Importar da IA'),
+              style: OutlinedButton.styleFrom(foregroundColor: kImobAiColor, side: const BorderSide(color: kImobAiColor)),
+            ),
+          ]),
           const SizedBox(height: 22),
           _SectionTitle(
             icon: Icons.view_column_rounded,

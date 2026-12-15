@@ -6,7 +6,7 @@
 // ============================================================
 import { alinhamentoPool } from '../db_alinhamento.js';
 import { requireOwner, todayStr } from './alinhamento_routes.js';
-import { addDaysStr } from './alinhamento_identidade_routes.js';
+import { addDaysStr, esperadosNaJanela, pilaresDoRegistro } from './alinhamento_identidade_routes.js';
 import { segundaDe } from './alinhamento_semana_routes.js';
 import { pilares, carregar, metaOut, cadeia, resolverAnuais } from './alinhamento_metas_planner_routes.js';
 
@@ -23,15 +23,10 @@ const media = (xs) => {
 };
 const ROTA_NIVEL = { anual: '/alinhamento/anos', trimestral: '/alinhamento/trimestre/revisao', mensal: '/alinhamento/resultados/mes', semanal: '/alinhamento/semanas' };
 
-// Esperados de um hábito entre [de, ate] pelos dias fixos (0 = segunda).
+// Esperados de um hábito entre [de, ate] — mesma regra da tela de Pilares (dias fixos, frequência semanal, todo dia).
 function esperados(h, de, ate) {
-  const fixos = String(h.dias_fixos || '').split(',').filter(Boolean).map(Number);
-  let n = 0;
-  for (let d = h.criado > de ? h.criado : de; d <= ate; d = addDaysStr(d, 1)) {
-    const dow = (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7;
-    if (fixos.length ? fixos.includes(dow) : !h.frequencia_semanal || h.frequencia_semanal >= 7) n += 1;
-  }
-  return n;
+  const ini = h.criado > de ? h.criado : de;
+  return ini > ate ? 0 : esperadosNaJanela(h, ini, ate);
 }
 
 const saudeRitmo = (st) => (st?.startsWith('🏆') || st?.startsWith('🟢') || st?.startsWith('⚪ Inicia') ? 100 : st?.startsWith('🟡') ? 80 : st?.startsWith('🔴') ? 35 : null);
@@ -47,7 +42,7 @@ export const alinhamentoMapaQueries = {
       pilares(owner),
       carregar(owner),
       qs(
-        `SELECT t.id, t.titulo, t.pillar_id, t.goal_id, t.vital, t.top3, t.batalha_id, t.feita_em::text AS feita_em,
+        `SELECT t.id, t.titulo, t.pillar_id, t.pillar_ids, t.goal_id, t.vital, t.top3, t.batalha_id, t.feita_em::text AS feita_em,
                 COALESCE(t.data_prevista, t.data_inicio)::text AS plan, g.pillar_id AS goal_pillar
            FROM aln_tasks t LEFT JOIN aln_goals g ON g.id = t.goal_id
           WHERE t.owner_email = $1 AND COALESCE(t.diaria, FALSE) = FALSE AND COALESCE(t.status, '') <> 'cancelado'
@@ -55,7 +50,7 @@ export const alinhamentoMapaQueries = {
         [owner, seg, fimSem]
       ),
       qs(
-        `SELECT t.id, t.titulo, t.pillar_id, t.goal_id, t.dias_fixos, t.frequencia_semanal, t.created_at::date::text AS criado, g.pillar_id AS goal_pillar
+        `SELECT t.id, t.titulo, t.pillar_id, t.pillar_ids, t.goal_id, t.dias_fixos, t.frequencia_semanal, t.created_at::date::text AS criado, g.pillar_id AS goal_pillar
            FROM aln_tasks t LEFT JOIN aln_goals g ON g.id = t.goal_id WHERE t.owner_email = $1 AND t.diaria AND t.ativo IS NOT FALSE`,
         [owner]
       ),
@@ -65,7 +60,9 @@ export const alinhamentoMapaQueries = {
     ]);
     const { ano, anuais: todasAnuais } = resolverAnuais(ctx, args?.ano, !!args?.anoExplicito);
     const anuais = todasAnuais.filter((g) => !g.pausada);
-    const pilarDe = (x) => x.pillar_id || x.goal_pillar || null;
+    // Uma tarefa pode servir a vários pilares (pillar_ids) e herda o pilar da meta quando não tem um próprio.
+    const pilaresDe = (x) => pilaresDoRegistro(x);
+    const noPilar = (x, id) => (id ? pilaresDe(x).has(id) : pilaresDe(x).size === 0);
     const metasComProcesso = new Set([...tarefas, ...habitos].map((t) => t.goal_id).filter(Boolean));
     const visoesComMeta = new Set(ctx.rows.map((g) => g.vision_id).filter(Boolean));
     const goalVision = await qs(`SELECT DISTINCT vision_id FROM aln_goals WHERE owner_email = $1 AND vision_id IS NOT NULL`, [owner]);
@@ -73,13 +70,13 @@ export const alinhamentoMapaQueries = {
 
     const porPilar = [...pils, { id: null, nome: 'Sem pilar', emoji: '🏷', ordem: 999 }].map((p) => {
       // ✅ Processos (semana)
-      const tp = tarefas.filter((t) => pilarDe(t) === p.id);
+      const tp = tarefas.filter((t) => noPilar(t, p.id));
       const planejadas = tp.filter((t) => t.plan && t.plan >= seg && t.plan <= fimSem);
       const vencidas = tp.filter((t) => t.feita_em);
       const atrasadas = tp.filter((t) => !t.feita_em && t.plan && t.plan < today);
       const saudeProc = planejadas.length ? pct(planejadas.filter((t) => t.feita_em).length, planejadas.length) : vencidas.length ? 100 : atrasadas.length ? 0 : null;
       // 💪 Consistência (hábitos: semana e mês)
-      const hp = habitos.filter((h) => pilarDe(h) === p.id);
+      const hp = habitos.filter((h) => noPilar(h, p.id));
       const espSem = hp.reduce((a, h) => a + esperados(h, seg, today), 0);
       const feitosSem = cks.filter((c) => c.dia >= seg && hp.some((h) => h.id === c.task_id)).length;
       const espMes = hp.reduce((a, h) => a + esperados(h, mes, today), 0);

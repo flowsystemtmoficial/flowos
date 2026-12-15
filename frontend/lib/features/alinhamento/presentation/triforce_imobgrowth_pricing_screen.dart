@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/business.dart';
 import '../data/business_market.dart';
+import '../data/company_map.dart' show CompanyRow, companyRow;
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
@@ -12,6 +13,7 @@ import 'front_office_pricing_dialog.dart' show PricingModelType;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_site_plans_section.dart';
+import 'market_niche_view.dart' show openAndSaveMarketNiche;
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_economics.dart';
 
@@ -145,6 +147,21 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     }
   }
 
+  /// Abre o editor do nicho em foco direto na aba "A conta" (índice 7).
+  VoidCallback? _editAccountCallback(CompanyRow? market, MarketNiche? focus) {
+    if (market == null || focus == null) return null;
+    final idx = imobNichesOf(market).where((e) => e.$2.id == focus.id).firstOrNull?.$1;
+    if (idx == null) return null;
+    return () => openAndSaveMarketNiche(
+          context,
+          ref,
+          market: market,
+          existingNiche: focus,
+          existingIndex: idx,
+          initialTabIndex: 7,
+        );
+  }
+
   void _prompt(BizInfra infra, MarketNiche? focus) {
     final ctx = watchImobInfraContext(ref);
     final c = infra.commercial;
@@ -178,26 +195,39 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     );
   }
 
-  Future<void> _import(BizInfra infra) async {
+  Future<void> _import(BizInfra infra, CompanyRow? market, MarketNiche? focus) async {
     final result = await showImobImport<ImobPricingImport>(
       context,
       title: 'Importar precificação da IA',
       parse: ImobPricingImport.parse,
       counts: (v) => v.counts,
-      allowReplace: infra.commercial.pricingModel.isNotEmpty,
+      allowReplace: infra.commercial.pricingModel.isNotEmpty || (focus?.costs.hasContent ?? false),
     );
     if (result == null) return;
-    final commercial = result.$1.applyTo(_commercialJson(infra), replace: result.$2);
-    if (commercial == null) {
-      _snack('A infra já tem modelo definido. Use "Substituir" para trocar pelo da IA.', error: true);
+    final imp = result.$1;
+    final replace = result.$2;
+    final commercial = imp.applyTo(_commercialJson(infra), replace: replace);
+    final mk = market, fc = focus;
+    final updatedNiche = (mk != null && fc != null && imp.hasNicheData) ? imp.applyToNiche(fc, replace: replace) : null;
+    final nicheChanged = updatedNiche != null &&
+        (!identical(updatedNiche.account, fc!.account) || !identical(updatedNiche.costs, fc.costs));
+    if (commercial == null && !nicheChanged) {
+      _snack('Nada novo para importar. Use "Substituir" para trocar pelo da IA.', error: true);
       return;
     }
     setState(() => _saving = true);
     try {
-      await _saveCommercial(infra, commercial);
+      if (commercial != null) await _saveCommercial(infra, commercial);
+      if (nicheChanged) {
+        final all = MarketStructuredData.fromDetails(companyRow(mk!['details'])).niches;
+        await saveImobNiches(ref, mk, [for (final n in all) n.id == fc.id ? updatedNiche : n]);
+      }
       ref.invalidate(businessProvider);
       if (mounted) setState(() => _draft = null);
-      _snack('Precificação importada: ${imobPricingModelLabel('${commercial['pricing_model']}')}.');
+      _snack('${[
+        if (commercial != null) 'modelo ${imobPricingModelLabel('${commercial['pricing_model']}')}',
+        if (nicheChanged) 'conta e custos do nicho',
+      ].join(' + ')} importados.');
     } catch (e) {
       _snack('$e'.replaceFirst('Exception: ', ''), error: true);
     } finally {
@@ -245,7 +275,10 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
           final saved = _fromInfra(infra);
           final draft = _draft ?? saved;
           final dirty = _draft != null && !_draft!.sameAs(saved);
-          final gain = focus?.account.additionalContributionPerMonth ?? 0;
+          final accountGain = focus?.account.additionalContributionPerMonth ?? 0;
+          // Sem "A conta" preenchida, puxa do nicho em foco: 1 venda a mais por mês pelo LTV médio.
+          final estimatedGain = accountGain > 0 ? 0.0 : _ltvEstimate(focus);
+          final gain = accountGain > 0 ? accountGain : estimatedGain;
           final monthlyCosts = focus?.costs.totalMonthly ?? 0;
           final c = infra.commercial;
 
@@ -271,7 +304,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     filled: steps.where((s) => s).length,
                     total: steps.length,
                     onPrompt: () => _prompt(infra, focus),
-                    onImport: _saving ? null : () => _import(infra),
+                    onImport: _saving ? null : () => _import(infra, market, focus),
                   ),
                   ImobChapter(
                     number: 1,
@@ -310,7 +343,13 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     subtitle: 'O preço só é "óbvio" quando o ganho do corretor é bem maior do que ele paga.',
                     color: _kGreen,
                     onEdit: null,
-                    child: _ClientRoi(draft: draft.normalized(), gain: gain, nicheName: focus?.name ?? ''),
+                    child: _ClientRoi(
+                      draft: draft.normalized(),
+                      gain: gain,
+                      nicheName: focus?.name ?? '',
+                      estimated: estimatedGain > 0,
+                      onEditAccount: _editAccountCallback(market, focus),
+                    ),
                   ),
                   ImobChapter(
                     number: 4,
@@ -708,6 +747,18 @@ class _Dial extends StatelessWidget {
 
 // ───────────────────────────── Capítulo 3: vale a pena para o cliente ─────────────────────────────
 
+/// Ganho mensal estimado a partir do Market Data do nicho em foco (LTV médio × 1 venda a mais/mês).
+/// Usado só quando "A conta" do nicho ainda não foi preenchida. 0 se não houver LTV.
+double _ltvEstimate(MarketNiche? niche) {
+  if (niche == null) return 0;
+  double num(String s) => double.tryParse(s.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  final md = niche.marketData;
+  final lo = num(md.ltvMin), hi = num(md.ltvMax), single = num(md.ltvEstimado);
+  if (lo > 0 && hi > 0) return (lo + hi) / 2;
+  if (lo > 0 || hi > 0) return math.max(lo, hi);
+  return single;
+}
+
 /// O que o cliente paga por mês, contando a parte de performance sobre o ganho.
 double _monthlyPay(_Draft d, double gain) => d.monthly + d.fee / 100 * gain;
 
@@ -715,7 +766,25 @@ class _ClientRoi extends StatelessWidget {
   final _Draft draft;
   final double gain;
   final String nicheName;
-  const _ClientRoi({required this.draft, required this.gain, required this.nicheName});
+  final bool estimated;
+  final VoidCallback? onEditAccount;
+  const _ClientRoi({
+    required this.draft,
+    required this.gain,
+    required this.nicheName,
+    this.estimated = false,
+    this.onEditAccount,
+  });
+
+  Widget _accountButton() => Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: onEditAccount,
+          icon: const Icon(Icons.calculate_outlined, size: 18),
+          label: const Text('Preencher A conta do nicho'),
+          style: OutlinedButton.styleFrom(foregroundColor: _kGreen, side: const BorderSide(color: _kGreen)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -723,7 +792,10 @@ class _ClientRoi extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(18),
         decoration: imobPanel(_kGreen, fill: 0.04, border: 0.25),
-        child: const ImobChapterHint('Ainda não há a conta do nicho em foco (quanto a infra gera para o cliente).'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const ImobChapterHint('Ainda não há a conta do nicho em foco (quanto a infra gera para o cliente).'),
+          if (onEditAccount != null) ...[const SizedBox(height: 12), _accountButton()],
+        ]),
       );
     }
     final pay = _monthlyPay(draft, gain);
@@ -751,6 +823,14 @@ class _ClientRoi extends StatelessWidget {
         _Bar('Ele paga', pay, math.max(gain, pay), _kBlue),
         const SizedBox(height: 14),
         Text(verdict, style: alnText(13.5, weight: FontWeight.w800, color: color)),
+        if (estimated) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Estimativa do nicho: 1 venda a mais por mês pelo LTV médio. Preencha "A conta" (capítulo 5) para refinar.',
+            style: alnText(11.5, color: kAlnTextSec),
+          ),
+          if (onEditAccount != null) ...[const SizedBox(height: 10), _accountButton()],
+        ],
       ]),
     );
 

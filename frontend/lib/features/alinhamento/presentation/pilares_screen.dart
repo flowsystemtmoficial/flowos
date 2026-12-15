@@ -6,7 +6,6 @@ import '../data/alinhamento_repository.dart';
 import '../data/identidade.dart' show duracaoMin;
 import '../data/pilar.dart';
 import 'aln_page_widgets.dart';
-import 'assistente_bot.dart' show abrirAssistente;
 import 'alinhamento_theme.dart';
 import 'coerencia_widgets.dart';
 import 'mapa_screen.dart' show ResumoPilaresMapa;
@@ -37,16 +36,6 @@ class PilaresScreen extends ConsumerWidget {
             onPressed: () => context.push('/alinhamento/piramide'),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: kAlnPrimary,
-        foregroundColor: Colors.white,
-        onPressed: () async {
-          await abrirAssistente(context, fluxo: 'pilar');
-          ref.invalidate(pilaresProvider);
-        },
-        icon: const Icon(Icons.add_rounded),
-        label: Text('Novo pilar', style: alnText(14, weight: FontWeight.w700)),
       ),
       body: pilares.when(
         loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
@@ -86,9 +75,8 @@ class PilaresScreen extends ConsumerWidget {
                     'As áreas que dão sentido à sua vida. Cada visão, meta, habilidade e hábito sustenta um pilar.',
                     style: alnText(13, color: kAlnTextSec),
                   ),
-                  if (dados.vida != null) ...[const SizedBox(height: 16), _Equilibrio(dados: dados)],
                   const SizedBox(height: 16),
-                  const ResumoPilaresMapa(),
+                  ResumoPilaresMapa(vida: dados.vida),
                   for (final a in dados.alertas)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -139,200 +127,6 @@ class PilaresScreen extends ConsumerWidget {
   }
 }
 
-/// Equilíbrio da vida: índice (média + pilar mais fraco), barras por pilar e distribuição do tempo.
-class _Equilibrio extends StatelessWidget {
-  final PilaresDados dados;
-  const _Equilibrio({required this.dados});
-
-  @override
-  Widget build(BuildContext context) {
-    final v = dados.vida!;
-    final cor = coerenciaColor(v.indice);
-    final temAlvo = v.distribuicao.any((d) => d.alvo != null);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: kAlnSurface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: cor.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'EQUILÍBRIO DA VIDA',
-                          style: alnText(10.5, weight: FontWeight.w800, color: cor, spacing: 1.2),
-                        ),
-                        const SizedBox(width: 6),
-                        const Tooltip(
-                          message:
-                              'Média dos pilares e pilar mais fraco pesam igual: uma área abandonada '
-                              'puxa a vida inteira para baixo, mesmo que as outras estejam ótimas.',
-                          child: Icon(Icons.info_outline_rounded, size: 14, color: kAlnTextSec),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(v.status, style: alnText(17, weight: FontWeight.w800)),
-                    Text(
-                      'Média ${v.media}% · mais fraco ${v.menor}% · distância entre pilares ${v.dispersao} pts',
-                      style: alnText(11.5, color: kAlnTextSec),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '${v.indice}%',
-                style: alnText(26, weight: FontWeight.w900, color: cor),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          for (final r in dados.pilares)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 150,
-                    child: Text(
-                      '${r.pilar.icone ?? '🏛️'} ${r.pilar.titulo}',
-                      overflow: TextOverflow.ellipsis,
-                      style: alnText(12.5, weight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: r.stats.equilibrioIndice / 100,
-                        minHeight: 8,
-                        backgroundColor: kAlnBorder,
-                        valueColor: AlwaysStoppedAnimation(coerenciaColor(r.stats.equilibrioIndice)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 36,
-                    child: Text(
-                      '${r.stats.equilibrioIndice}%',
-                      textAlign: TextAlign.right,
-                      style: alnText(11.5, weight: FontWeight.w800, color: coerenciaColor(r.stats.equilibrioIndice)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (v.pilarMaisFraco != null) ...[
-            const SizedBox(height: 4),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => context.push('/alinhamento/pilares/${v.pilarMaisFraco!.id}'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  '⚠️ ${v.pilarMaisFraco!.titulo} é o pilar que mais pede atenção'
-                  '${v.acaoSugerida != null ? ' → ${v.acaoSugerida}' : '.'}',
-                  style: alnText(12, color: coerenciaColor(v.menor)),
-                ),
-              ),
-            ),
-          ],
-          const Divider(color: kAlnBorder, height: 28),
-          Row(
-            children: [
-              Text('Distribuição do tempo (7 dias)', style: alnText(13.5, weight: FontWeight.w800)),
-              const Spacer(),
-              Text(
-                v.totalAlvoSemana == null
-                    ? duracaoMin(v.totalMinutosSemana)
-                    : '${duracaoMin(v.totalMinutosSemana)} de ${duracaoMin(v.totalAlvoSemana!)}',
-                style: alnText(12, weight: FontWeight.w700, color: kAlnTextSec),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            temAlvo
-                ? 'Barra cheia = participação real no seu tempo · marcador = participação desejada (tempo-alvo).'
-                : 'Defina o tempo-alvo semanal de cada pilar para comparar o real com o desejado.',
-            style: alnText(11, color: kAlnTextSec),
-          ),
-          const SizedBox(height: 10),
-          for (final d in v.distribuicao)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${d.icone ?? '🏛️'} ${d.titulo}',
-                          overflow: TextOverflow.ellipsis,
-                          style: alnText(12, weight: FontWeight.w600),
-                        ),
-                      ),
-                      Text(
-                        d.alvo == null
-                            ? '${duracaoMin(d.minutos)} · ${d.pctReal}%'
-                            : '${duracaoMin(d.minutos)}/${duracaoMin(d.alvo!)} · ${d.pctReal}% (alvo ${d.pctAlvo ?? 0}%)',
-                        style: alnText(11, color: kAlnTextSec),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  LayoutBuilder(
-                    builder: (context, c) => Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          height: 8,
-                          decoration: BoxDecoration(color: kAlnBorder, borderRadius: BorderRadius.circular(99)),
-                        ),
-                        Container(
-                          height: 8,
-                          width: c.maxWidth * (d.pctReal / 100).clamp(0.0, 1.0),
-                          decoration: BoxDecoration(
-                            color: d.pctAlvo == null
-                                ? kAlnPrimary
-                                : ((d.pctReal - d.pctAlvo!).abs() <= 10 ? const Color(0xFF10B981) : kAlnGold),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                        if (d.pctAlvo != null)
-                          Positioned(
-                            left: (c.maxWidth * (d.pctAlvo! / 100).clamp(0.0, 1.0)) - 1.5,
-                            top: -3,
-                            child: Container(
-                              width: 3,
-                              height: 14,
-                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PilarCard extends ConsumerWidget {
   final PilarResumo resumo;
   const _PilarCard({required this.resumo});
@@ -346,8 +140,8 @@ class _PilarCard extends ConsumerWidget {
       color: kAlnSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: kAlnBorder),
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: cor.withValues(alpha: 0.3)),
       ),
       child: InkWell(
         onTap: () async {
@@ -358,7 +152,7 @@ class _PilarCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: 100,
+              height: 200,
               child: p.capaUrl != null
                   ? Image.network(p.capaUrl!, fit: BoxFit.cover, errorBuilder: (_, _, _) => _gradiente(cor))
                   : _gradiente(cor),
@@ -370,7 +164,16 @@ class _PilarCard extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(p.icone ?? '🏛️', style: const TextStyle(fontSize: 26)),
+                      Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: cor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(p.icone ?? '🏛️', style: const TextStyle(fontSize: 22)),
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -392,10 +195,24 @@ class _PilarCard extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [AlnPill(label: '${s.equilibrioIndice}% · ${s.equilibrio}', color: cor)],
+                  Row(
+                    children: [
+                      Text('${s.equilibrioIndice}%', style: alnText(18, weight: FontWeight.w900, color: cor, spacing: -0.4)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: s.equilibrioIndice / 100,
+                            minHeight: 6,
+                            backgroundColor: kAlnBorder,
+                            valueColor: AlwaysStoppedAnimation(cor),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AlnPill(label: s.equilibrio, color: cor),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Wrap(

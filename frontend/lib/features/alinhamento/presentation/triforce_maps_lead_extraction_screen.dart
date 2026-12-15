@@ -7,8 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/widgets/touch_scale_effect.dart';
 import '../data/business_leads.dart';
-import '../data/business_market.dart';
-import '../data/company_map.dart';
 import 'alinhamento_theme.dart';
 
 class TriforceMapsLeadExtractionScreen extends ConsumerStatefulWidget {
@@ -30,12 +28,20 @@ class TriforceMapsLeadExtractionScreen extends ConsumerStatefulWidget {
 
 class _TriforceMapsLeadExtractionScreenState
     extends ConsumerState<TriforceMapsLeadExtractionScreen> {
-  final _nicheController = TextEditingController();
+  /// Segmentos do mercado imobiliário alvo do ImobGrowth.
+  static const _imobSegments = <String>[
+    'Imobiliária',
+    'Corretor de imóveis',
+    'Construtora',
+    'Incorporadora',
+    'Loteadora',
+    'Administradora de imóveis',
+  ];
+
   final _cityController = TextEditingController();
+  final Set<String> _segments = {'Imobiliária'};
 
   String? _selectedMarketId;
-  String? _selectedNicheName;
-  bool _useCustomNiche = true;
 
   bool _requireWhatsapp = true;
   bool _isSearching = false;
@@ -47,9 +53,16 @@ class _TriforceMapsLeadExtractionScreenState
   @override
   void initState() {
     super.initState();
-    if (widget.initialNiche != null && widget.initialNiche!.isNotEmpty) {
-      _selectedNicheName = widget.initialNiche;
-      _nicheController.text = widget.initialNiche!;
+    final initialNiche = widget.initialNiche?.trim() ?? '';
+    if (initialNiche.isNotEmpty) {
+      final match = _imobSegments.where(
+        (e) => e.toLowerCase() == initialNiche.toLowerCase(),
+      );
+      if (match.isNotEmpty) {
+        _segments
+          ..clear()
+          ..add(match.first);
+      }
     }
     if (widget.initialCity != null && widget.initialCity!.isNotEmpty) {
       _cityController.text = widget.initialCity!;
@@ -61,48 +74,30 @@ class _TriforceMapsLeadExtractionScreenState
 
   @override
   void dispose() {
-    _nicheController.dispose();
     _cityController.dispose();
     super.dispose();
   }
 
   Future<void> _searchPlaces() async {
-    final rawNiche = _useCustomNiche
-        ? _nicheController.text.trim()
-        : (_selectedNicheName ?? _nicheController.text.trim());
-    final rawCity = _cityController.text.trim();
+    final city = _cityController.text.trim();
 
-    if (rawNiche.isEmpty && rawCity.isEmpty) {
+    if (city.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Informe o que buscar (ex: Clínica Odontológica Itapipoca).'),
+          content: Text('Informe a cidade (ex: Itapipoca - CE).'),
           backgroundColor: Color(0xFFEF4444),
         ),
       );
       return;
     }
-
-    String niche = rawNiche;
-    String city = rawCity;
-    String? queryTerm;
-
-    if (city.isEmpty && niche.isNotEmpty) {
-      queryTerm = niche;
-      if (niche.contains(' em ')) {
-        final parts = niche.split(' em ');
-        niche = parts.first.trim();
-        city = parts.sublist(1).join(' em ').trim();
-      } else {
-        final words = niche.split(RegExp(r'\s+'));
-        if (words.length > 1) {
-          city = words.last;
-        } else {
-          city = 'Brasil';
-        }
-      }
-    } else if (niche.isEmpty && city.isNotEmpty) {
-      queryTerm = city;
-      niche = city;
+    if (_segments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selecione ao menos um segmento imobiliário.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
     }
 
     setState(() {
@@ -113,18 +108,28 @@ class _TriforceMapsLeadExtractionScreenState
 
     try {
       final convex = ref.read(convexClientProvider);
-      final result = await convex.query('gt_leads:searchPlaces', {
-        'niche': niche,
-        'city': city,
-        'query': ?queryTerm,
-        'productId': 'triforce',
-        'requireWhatsapp': _requireWhatsapp,
-      });
+      final responses = await Future.wait(_segments.map((segment) async {
+        final result = await convex.query('gt_leads:searchPlaces', {
+          'niche': segment,
+          'city': city,
+          'query': '$segment em $city',
+          'productId': 'triforce',
+          'requireWhatsapp': _requireWhatsapp,
+        });
+        return (result as List?)
+                ?.map((e) => Map<String, dynamic>.from(e as Map))
+                .toList() ??
+            <Map<String, dynamic>>[];
+      }));
 
-      final list = (result as List?)
-              ?.map((e) => Map<String, dynamic>.from(e as Map))
-              .toList() ??
-          [];
+      // Une os segmentos removendo duplicados (mesma empresa em buscas diferentes).
+      final seen = <String>{};
+      final list = <Map<String, dynamic>>[];
+      for (final item in responses.expand((e) => e)) {
+        final key = (item['googlePlaceId'] ?? '${item['name']}|${item['address']}')
+            .toString();
+        if (seen.add(key)) list.add(item);
+      }
 
       final selected = <int>{};
       for (var i = 0; i < list.length; i++) {
@@ -308,27 +313,6 @@ class _TriforceMapsLeadExtractionScreenState
 
   @override
   Widget build(BuildContext context) {
-    final marketsAsync = ref.watch(businessMarketsProvider);
-    final markets = companyRows(marketsAsync.asData?.value['markets']);
-
-    // Extrai pares de (Mercado, Nicho) mapeados no sistema
-    final List<({String marketId, String marketName, String nicheName})> mappedNiches = [];
-    for (final m in markets) {
-      final marketId = (m['id'] ?? '').toString();
-      final marketName = (m['name'] ?? 'Mercado').toString().trim();
-      final details = companyRow(m['details']);
-      final structured = MarketStructuredData.fromDetails(details);
-      for (final n in structured.niches) {
-        if (n.name.trim().isNotEmpty) {
-          mappedNiches.add((
-            marketId: marketId,
-            marketName: marketName,
-            nicheName: n.name.trim(),
-          ));
-        }
-      }
-    }
-
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       physics: const BouncingScrollPhysics(),
@@ -340,7 +324,7 @@ class _TriforceMapsLeadExtractionScreenState
             children: [
               _buildTopHeroCard(),
               const SizedBox(height: 16),
-              _buildSearchFilterCard(mappedNiches),
+              _buildSearchFilterCard(),
               const SizedBox(height: 20),
               if (_searchResults.isNotEmpty) ...[
                 _buildMetricsBar(),
@@ -402,7 +386,7 @@ class _TriforceMapsLeadExtractionScreenState
                 Row(
                   children: [
                     Text(
-                      'Extração de Leads no Google Maps',
+                      'Extração de Leads Imobiliários · ImobGrowth',
                       style: GoogleFonts.outfit(
                         color: Colors.white,
                         fontSize: 18,
@@ -431,7 +415,7 @@ class _TriforceMapsLeadExtractionScreenState
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Conecte-se aos nichos mapeados no Triforce para extrair dados em tempo real (telefones, WhatsApp, avaliações e websites) e alimentar seu pipeline comercial.',
+                  'Prospecção do ImobGrowth: digite a cidade e extraia imobiliárias, corretores e construtoras em tempo real (telefones, WhatsApp, avaliações e websites) para alimentar seu pipeline.',
                   style: GoogleFonts.inter(color: kAlnTextSec, fontSize: 12.5),
                 ),
               ],
@@ -442,9 +426,52 @@ class _TriforceMapsLeadExtractionScreenState
     );
   }
 
-  Widget _buildSearchFilterCard(
-    List<({String marketId, String marketName, String nicheName})> mappedNiches,
-  ) {
+  Widget _buildSegmentChip(String segment) {
+    final active = _segments.contains(segment);
+    return TouchScaleEffect(
+      onTap: () => setState(() {
+        if (active) {
+          _segments.remove(segment);
+        } else {
+          _segments.add(segment);
+        }
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? const Color(0xFF6366F1).withValues(alpha: 0.18)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? const Color(0xFF818CF8) : kAlnBorder,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              active ? Icons.check_circle_rounded : Icons.circle_outlined,
+              size: 14,
+              color: active ? const Color(0xFF818CF8) : kAlnTextSec,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              segment,
+              style: alnText(
+                11.5,
+                weight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? Colors.white : kAlnTextSec,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchFilterCard() {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -455,153 +482,39 @@ class _TriforceMapsLeadExtractionScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Definir Alvo de Prospecção',
-                  style: GoogleFonts.outfit(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              TouchScaleEffect(
-                onTap: () => setState(() => _useCustomNiche = !_useCustomNiche),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _useCustomNiche
-                        ? const Color(0xFF6366F1).withValues(alpha: 0.15)
-                        : Colors.white.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: _useCustomNiche ? const Color(0xFF818CF8) : kAlnBorder,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _useCustomNiche ? Icons.edit_note_rounded : Icons.list_alt_rounded,
-                        size: 14,
-                        color: _useCustomNiche ? const Color(0xFF818CF8) : kAlnTextSec,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _useCustomNiche ? 'Digitar Nicho Manual' : 'Usar Nicho Mapeado',
-                        style: GoogleFonts.inter(
-                          color: _useCustomNiche ? const Color(0xFF818CF8) : kAlnTextSec,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Definir Alvo de Prospecção',
+            style: GoogleFonts.outfit(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 16),
 
-          // Linha de Inputs: Nicho e Cidade
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Coluna 1: Nicho ou Termo Livre
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_useCustomNiche ? 'Termo de Busca / Nicho:' : 'Nicho Mapeado:', style: alnText(12, weight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    if (!_useCustomNiche && mappedNiches.isNotEmpty)
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedNicheName ?? (mappedNiches.isNotEmpty ? mappedNiches.first.nicheName : null),
-                        dropdownColor: const Color(0xFF161822),
-                        style: alnText(13),
-                        isExpanded: true,
-                        decoration: _inputDecoration('Selecione um nicho mapeado'),
-                        items: mappedNiches.map((item) {
-                          return DropdownMenuItem<String>(
-                            value: item.nicheName,
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF6366F1).withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    item.marketName,
-                                    style: GoogleFonts.inter(
-                                      color: const Color(0xFF818CF8),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    item.nicheName,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: alnText(13, weight: FontWeight.w600),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            final match = mappedNiches.firstWhere((x) => x.nicheName == val);
-                            setState(() {
-                              _selectedNicheName = val;
-                              _selectedMarketId = match.marketId;
-                            });
-                          }
-                        },
-                      )
-                    else
-                      TextField(
-                        controller: _nicheController,
-                        style: alnText(13),
-                        decoration: _inputDecoration(
-                          'Ex: Clínica Odontológica Itapipoca, Energia Solar Fortaleza...',
-                          prefixIcon: Icons.search_rounded,
-                        ),
-                        onSubmitted: (_) => _searchPlaces(),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
+          Text('Cidade / Região:', style: alnText(12, weight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _cityController,
+            style: alnText(13),
+            autofocus: true,
+            decoration: _inputDecoration(
+              'Ex: Itapipoca - CE, Fortaleza - CE, São Paulo - SP...',
+              prefixIcon: Icons.location_on_rounded,
+              prefixColor: const Color(0xFF22D3EE),
+            ),
+            onSubmitted: (_) => _searchPlaces(),
+          ),
+          const SizedBox(height: 14),
 
-              // Coluna 2: Cidade / Região
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Cidade / Região (Opcional):', style: alnText(12, weight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _cityController,
-                      style: alnText(13),
-                      decoration: _inputDecoration(
-                        'Ex: Itapipoca - CE, São Paulo - SP... (ou deixe em branco se já digitou na busca)',
-                        prefixIcon: Icons.location_on_rounded,
-                        prefixColor: const Color(0xFF22D3EE),
-                      ),
-                      onSubmitted: (_) => _searchPlaces(),
-                    ),
-                  ],
-                ),
-              ),
+          Text('Segmentos imobiliários:', style: alnText(12, weight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final segment in _imobSegments)
+                _buildSegmentChip(segment),
             ],
           ),
           const SizedBox(height: 14),
@@ -1163,7 +1076,7 @@ class _TriforceMapsLeadExtractionScreenState
             ),
             const SizedBox(height: 6),
             Text(
-              'Selecione um nicho mapeado e sua cidade de atuação acima e clique em "Extrair Leads no Maps".',
+              'Digite a cidade, escolha os segmentos imobiliários e clique em "Extrair Leads no Maps".',
               style: GoogleFonts.inter(color: kAlnTextSec, fontSize: 12),
             ),
           ],

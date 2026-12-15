@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/alinhamento_repository.dart';
+import '../data/imob_market_map.dart' show extractAiJson;
 import '../data/significado.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'piramide_screen.dart' show corScore;
 
 const kCorBemEstar = Color(0xFF10B981);
@@ -16,6 +19,135 @@ void invalidarSignificado(WidgetRef ref) {
   ref.invalidate(semanaIdealProvider);
   ref.invalidate(pilarSignificadoProvider);
   ref.invalidate(pilaresProvider);
+}
+
+
+const _kDiasJson = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+
+String _semAcento(String t) => t
+    .toLowerCase()
+    .replaceAll(RegExp('[áàâã]'), 'a')
+    .replaceAll(RegExp('[éê]'), 'e')
+    .replaceAll('í', 'i')
+    .replaceAll(RegExp('[óôõ]'), 'o')
+    .replaceAll('ú', 'u')
+    .replaceAll('ç', 'c')
+    .trim();
+
+/// Resposta da IA já validada: vida/dia ideal + blocos da semana (dow, bloco, pilar, atividade, minutos).
+class SemanaIdealImport {
+  final String? vidaIdeal;
+  final String? diaIdeal;
+  final List<({int dow, String bloco, String? pilar, String? atividade, int? minutos})> slots;
+  const SemanaIdealImport(this.vidaIdeal, this.diaIdeal, this.slots);
+
+  static SemanaIdealImport parse(String text) {
+    final json = extractAiJson(text);
+    String? txt(dynamic v) {
+      final t = (v ?? '').toString().trim();
+      return t.isEmpty ? null : t;
+    }
+
+    final slots = <({int dow, String bloco, String? pilar, String? atividade, int? minutos})>[];
+    for (final e in (json['semana'] is List ? json['semana'] as List : const [])) {
+      if (e is! Map) continue;
+      final dow = _kDiasJson.indexOf(_semAcento(e['dia']?.toString() ?? '').substring(0, (e['dia']?.toString().length ?? 0) < 3 ? 0 : 3));
+      final bloco = _semAcento(e['bloco']?.toString() ?? '');
+      if (dow < 0 || !kBlocosIdeal.any((b) => b.$1 == bloco)) continue;
+      final pilar = txt(e['pilar']);
+      final atividade = txt(e['atividade']);
+      if (pilar == null && atividade == null) continue;
+      final m = e['minutos'];
+      slots.add((
+        dow: dow,
+        bloco: bloco,
+        pilar: pilar,
+        atividade: atividade,
+        minutos: m is num ? m.round() : int.tryParse('${m ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '')),
+      ));
+    }
+    final r = SemanaIdealImport(txt(json['vidaIdeal']), txt(json['diaIdeal']), slots);
+    if (r.vidaIdeal == null && r.diaIdeal == null && slots.isEmpty) {
+      throw const FormatException('O JSON não tem "vidaIdeal", "diaIdeal" nem "semana". Confira se a IA seguiu o formato do prompt.');
+    }
+    return r;
+  }
+
+  Map<String, int> get counts => {
+    'Vida ideal': vidaIdeal == null ? 0 : 1,
+    'Dia ideal': diaIdeal == null ? 0 : 1,
+    'Blocos da semana': slots.length,
+  };
+}
+
+/// Monta o prompt para uma IA externa me entrevistar e devolver tudo pronto para preencher a tela:
+/// Vida Ideal, Dia Ideal e os 21 blocos da Semana Ideal (7 dias × manhã/tarde/noite).
+String _buildPromptSemanaIdeal(SemanaIdeal? s) {
+  final pilares = s?.pilares ?? const <PilarRef>[];
+  final sb = StringBuffer()
+    ..writeln(
+      'Você é meu Mentor de Autonomia e Bem-estar do Sistema Triforce. Sua missão é me entrevistar e me ajudar a desenhar '
+      'minha VIDA IDEAL, meu DIA IDEAL e minha SEMANA IDEAL, entregando tudo em JSON para eu importar no app.',
+    )
+    ..writeln()
+    ..writeln(
+      'Conceito: bem-estar é autonomia — tomar minhas próprias decisões, desenhar o dia, a semana e a vida ideal e ter '
+      'controle das minhas ações rumo aos meus sonhos. Cuidar de mim primeiro para depois cuidar de outras pessoas.',
+    )
+    ..writeln()
+    ..writeln('=== MEUS PILARES DA VIDA (use EXATAMENTE estes nomes) ===');
+  if (pilares.isEmpty) {
+    sb.writeln('• (nenhum pilar cadastrado ainda — sugira nomes de pilares e eu cadastro depois)');
+  } else {
+    for (final p in pilares) {
+      sb.writeln('• ${p.icone ?? '🏛️'} ${p.titulo}${p.forca != null ? ' (força: ${p.forca!.label})' : ''}');
+    }
+  }
+
+  sb
+    ..writeln()
+    ..writeln('=== O QUE JÁ ESTÁ PREENCHIDO ===')
+    ..writeln('• Vida ideal: ${(s?.vidaIdeal ?? '').trim().isEmpty ? '(vazio)' : s!.vidaIdeal!.trim()}')
+    ..writeln('• Dia ideal: ${(s?.diaIdeal ?? '').trim().isEmpty ? '(vazio)' : s!.diaIdeal!.trim()}');
+  final slots = s?.slots ?? const <SlotIdeal>[];
+  if (slots.isEmpty) {
+    sb.writeln('• Semana ideal: (nenhum bloco preenchido)');
+  } else {
+    sb.writeln('• Semana ideal (blocos já preenchidos):');
+    for (final sl in slots) {
+      final bloco = kBlocosIdeal.firstWhere((b) => b.$1 == sl.bloco, orElse: () => kBlocosIdeal.first).$2;
+      sb.writeln(
+        '  - ${kDiasSemanaIdeal[sl.dow.clamp(0, 6)]} · $bloco · ${s!.pilar(sl.pillarId)?.titulo ?? '-'} · '
+        '${(sl.atividade ?? '').isEmpty ? '-' : sl.atividade} · ${sl.minutos ?? '-'} min',
+      );
+    }
+  }
+
+  sb
+    ..writeln()
+    ..writeln('=== COMO CONDUZIR ===')
+    ..writeln('1. Apresente-se em uma linha e me faça, de uma vez, no máximo 5 perguntas curtas sobre: meus sonhos de longo prazo, '
+        'como é meu dia hoje (horário de acordar/dormir, trabalho, treino, família), o que me drena e o que me dá energia, '
+        'compromissos fixos da semana e o que eu gostaria de ter mais tempo para fazer.')
+    ..writeln('2. Depois da minha resposta, faça no máximo mais 1 rodada de perguntas, só se for realmente necessário.')
+    ..writeln('3. Entregue a resposta final SOMENTE como um bloco de código JSON válido (```json), sem comentários, no formato abaixo.')
+    ..writeln()
+    ..writeln('Regras:')
+    ..writeln('• "semana" tem até 21 blocos: dia (seg, ter, qua, qui, sex, sab, dom) × bloco (manha, tarde, noite). Omita os blocos livres.')
+    ..writeln('• "pilar" deve ser EXATAMENTE um dos nomes da lista de pilares acima (sem o emoji).')
+    ..writeln('• "minutos" é um número inteiro (minutos dedicados ao pilar naquele bloco, ex: 90).')
+    ..writeln('• Equilibre os pilares, proteja descanso, saúde e relações e respeite meus compromissos fixos. Seja realista.')
+    ..writeln('• "vidaIdeal" = uma frase-guia curta. "diaIdeal" = do acordar ao dormir, com horários, hábitos e o que torna o dia ideal.')
+    ..writeln()
+    ..writeln('{')
+    ..writeln('  "vidaIdeal": "frase-guia",')
+    ..writeln('  "diaIdeal": "do acordar ao dormir...",')
+    ..writeln('  "semana": [')
+    ..writeln('    { "dia": "seg", "bloco": "manha", "pilar": "Nome do pilar", "atividade": "treino + leitura", "minutos": 90 },')
+    ..writeln('    { "dia": "seg", "bloco": "tarde", "pilar": "Nome do pilar", "atividade": "trabalho profundo", "minutos": 180 }')
+    ..writeln('  ]')
+    ..writeln('}');
+  return sb.toString();
 }
 
 /// 🥰 Bem-estar · Autonomia: desenhe o dia ideal, a semana ideal e a vida ideal — e compare com a semana real.
@@ -110,6 +242,89 @@ class SemanaIdealScreen extends ConsumerWidget {
     invalidarSignificado(ref);
   }
 
+  Future<void> _copiarPromptIA(BuildContext context, WidgetRef ref) async {
+    final prompt = _buildPromptSemanaIdeal(ref.read(semanaIdealProvider).valueOrNull);
+    await Clipboard.setData(ClipboardData(text: prompt));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF0F172A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: kCorBemEstar.withValues(alpha: 0.5)),
+        ),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: kCorBemEstar, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Prompt copiado! Cole numa IA e depois use Importar com a resposta em JSON.',
+                style: alnText(12.5, color: Colors.white, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  Future<void> _importar(BuildContext context, WidgetRef ref) async {
+    final r = await showImobImport<SemanaIdealImport>(
+      context,
+      title: 'Importar Dia, Semana e Vida Ideal',
+      parse: SemanaIdealImport.parse,
+      counts: (v) => v.counts,
+    );
+    if (r == null || !context.mounted) return;
+    final (dados, substituir) = r;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final repo = ref.read(alinhamentoRepositoryProvider);
+      final atual = await ref.read(semanaIdealProvider.future);
+      String? escolhe(String? novo, String? antigo) =>
+          (novo != null && (substituir || (antigo ?? '').trim().isEmpty)) ? novo : null;
+      final vida = escolhe(dados.vidaIdeal, atual.vidaIdeal);
+      final dia = escolhe(dados.diaIdeal, atual.diaIdeal);
+      if (vida != null || dia != null) await repo.salvarIdeais(vidaIdeal: vida, diaIdeal: dia);
+
+      final pilarPorNome = {for (final p in atual.pilares) _semAcento(p.titulo): p.id};
+      var gravados = 0;
+      final semPilar = <String>{};
+      for (final s in dados.slots) {
+        if (!substituir && atual.slot(s.dow, s.bloco) != null) continue;
+        String? pid;
+        if (s.pilar != null) {
+          final k = _semAcento(s.pilar!);
+          pid = pilarPorNome[k] ??
+              pilarPorNome.entries.where((e) => e.key.contains(k) || k.contains(e.key)).map((e) => e.value).firstOrNull;
+          if (pid == null) semPilar.add(s.pilar!);
+        }
+        await repo.salvarSlotIdeal({
+          'dow': s.dow,
+          'bloco': s.bloco,
+          'pillarId': pid,
+          'atividade': s.atividade,
+          'minutos': s.minutos,
+        });
+        gravados++;
+      }
+      invalidarSignificado(ref);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Importado: $gravados bloco(s)${vida != null ? ' · vida ideal' : ''}${dia != null ? ' · dia ideal' : ''}.'
+            '${semPilar.isNotEmpty ? ' Pilar não encontrado (blocos sem pilar): ${semPilar.join(', ')}.' : ''}',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Erro ao importar: $e')));
+    }
+  }
+
   Future<void> _copiar(BuildContext context, WidgetRef ref) async {
     var de = 0;
     final para = <int>{1, 2, 3, 4};
@@ -179,6 +394,46 @@ class SemanaIdealScreen extends ConsumerWidget {
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text('🥰 Dia, Semana e Vida Ideal', style: alnText(17, weight: FontWeight.w800)),
         actions: [
+          IconButton(
+            tooltip: 'Copiar prompt IA (a IA te entrevista e devolve JSON para o Importar)',
+            icon: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: kCorBemEstar.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: kCorBemEstar.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.auto_awesome_rounded, color: kCorBemEstar, size: 16),
+                  const SizedBox(width: 6),
+                  Text('Copiar prompt IA', style: alnText(12, color: kCorBemEstar, weight: FontWeight.w700)),
+                ],
+              ),
+            ),
+            onPressed: () => _copiarPromptIA(context, ref),
+          ),
+          IconButton(
+            tooltip: 'Importar a resposta da IA (JSON)',
+            icon: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFF0EA5E9).withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.download_rounded, color: Color(0xFF0EA5E9), size: 16),
+                  const SizedBox(width: 6),
+                  Text('Importar', style: alnText(12, color: const Color(0xFF0EA5E9), weight: FontWeight.w700)),
+                ],
+              ),
+            ),
+            onPressed: () => _importar(context, ref),
+          ),
           IconButton(
             tooltip: 'Copiar um dia para outros',
             icon: const Icon(Icons.copy_all_rounded, color: kAlnTextSec),

@@ -28,6 +28,7 @@ class _TriforceSentinelaVersionsScreenState
 
   bool _loading = true;
   List<Map<String, dynamic>> _otaReleases = [];
+  String? _releasesError;
   List<Map<String, dynamic>> _installStats = [];
   List<Map<String, dynamic>> _buildRuns = [];
   Timer? _fastPollTimer;
@@ -61,6 +62,7 @@ class _TriforceSentinelaVersionsScreenState
   }
 
   Future<void> _load({bool silent = false}) async {
+    _releasesError = null;
     if (!silent && mounted) setState(() => _loading = true);
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -70,7 +72,11 @@ class _TriforceSentinelaVersionsScreenState
       final results = await Future.wait([
         authService
             .getAndroidOtaReleases(token: token)
-            .catchError((_) => <Map<String, dynamic>>[]),
+            .catchError((Object _) {
+              _releasesError =
+                  'Falha ao carregar os releases (verifique a conexão). Use o botão de atualizar para tentar de novo.';
+              return <Map<String, dynamic>>[];
+            }),
         authService
             .getAndroidBuildRuns(token: token, workflow: 'sentinela')
             .catchError((_) => <Map<String, dynamic>>[]),
@@ -722,7 +728,7 @@ class _TriforceSentinelaVersionsScreenState
                             const SizedBox(height: 10),
                             if (_otaReleases.isEmpty)
                               Text(
-                                  'Nenhum release OTA encontrado para Sentinela GPS.',
+                                  _releasesError ?? 'Nenhum release OTA encontrado para Sentinela GPS.',
                                   style: alnText(12, color: kAlnTextSec))
                             else
                               for (final rel in _otaReleases)

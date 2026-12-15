@@ -1,7 +1,11 @@
 import 'dart:convert';
 
+import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
+
 import 'business_market.dart';
 import 'imob_market_map.dart' show extractAiJson;
+
+part 'imob_plans_io.dart';
 
 /// Prompt e importação (via IA externa) dos Nichos, Dores e Persona do ImobGrowth.
 ///
@@ -794,13 +798,74 @@ class ImobPricingImport {
   final String metric;
   final Map<String, Map<String, num>> models; // id → {setup, monthly, fee_percent}
   final Map<String, String> notes; // id → justificativa
+  final MarketNicheAccount? account; // "A conta" do nicho em foco
+  final List<MarketCostItem> costs; // "Custos" do nicho em foco
   const ImobPricingImport({
     required this.recommended,
     required this.rationale,
     required this.metric,
     required this.models,
     required this.notes,
+    this.account,
+    this.costs = const [],
   });
+
+  static MarketNicheAccount? _parseAccount(Object? raw) {
+    final m = _asMap(raw);
+    if (m.isEmpty) return null;
+    var conv = _cleanMoney(m['melhora_conversao_percent'] ?? m['conversion_improvement_percent']).toDouble();
+    if (conv > 100) conv = 100;
+    final a = MarketNicheAccount(
+      monthlyOpportunities: _cleanMoney(m['oportunidades_mes'] ?? m['monthly_opportunities']).toDouble(),
+      conversionImprovementPercent: conv,
+      contributionMarginPerSale: _cleanMoney(m['margem_por_venda'] ?? m['contribution_margin_per_sale']).toDouble(),
+      implementationDescription: _cleanText(m['implantacao'] ?? m['implementation_description']),
+      recurrenceDescription: _cleanText(m['recorrencia'] ?? m['recurrence_description']),
+    );
+    final empty = a.monthlyOpportunities <= 0 &&
+        a.conversionImprovementPercent <= 0 &&
+        a.contributionMarginPerSale <= 0 &&
+        a.implementationDescription.isEmpty &&
+        a.recurrenceDescription.isEmpty;
+    return empty ? null : a;
+  }
+
+  static List<MarketCostItem> _parseCosts(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <MarketCostItem>[];
+    for (final e in raw.whereType<Map>()) {
+      final m = _asMap(e);
+      final amount = _cleanMoney(m['valor'] ?? m['amount']).toDouble();
+      if (amount <= 0) continue;
+      final cat = _cleanText(m['categoria'] ?? m['category']);
+      final rec = _cleanText(m['recorrencia'] ?? m['recurrence']).toLowerCase();
+      out.add(MarketCostItem(
+        id: '${DateTime.now().microsecondsSinceEpoch}_${out.length}',
+        category: kCostCategories.contains(cat) ? cat : 'Outros',
+        name: _cleanText(m['nome'] ?? m['name']),
+        amount: amount,
+        recurrence: rec.startsWith('uni') || rec.startsWith('pont') ? 'unico' : 'mensal',
+      ));
+    }
+    return out;
+  }
+
+  bool get hasNicheData => account != null || costs.isNotEmpty;
+
+  /// Aplica "A conta" e os "Custos" ao nicho em foco.
+  /// Mesclar: só preenche o que o nicho ainda não tem. Substituir: a IA vence.
+  MarketNiche applyToNiche(MarketNiche niche, {bool replace = false}) {
+    final a = niche.account;
+    final accountEmpty = a.monthlyOpportunities <= 0 &&
+        a.conversionImprovementPercent <= 0 &&
+        a.contributionMarginPerSale <= 0;
+    final useAccount = account != null && (replace || accountEmpty);
+    final useCosts = costs.isNotEmpty && (replace || !niche.costs.hasContent);
+    return niche.copyWith(
+      account: useAccount ? account : null,
+      costs: useCosts ? MarketNicheCosts(costs) : null,
+    );
+  }
 
   static ImobPricingImport parse(String text) {
     final json = extractAiJson(text);
@@ -842,6 +907,8 @@ class ImobPricingImport {
       metric: _cleanText(_asMap(rawModels['fixo_performance'])['metric'] ?? _asMap(rawModels['fixo_performance'])['metrica']),
       models: models,
       notes: notes,
+      account: _parseAccount(json['conta_do_nicho'] ?? json['account']),
+      costs: _parseCosts(json['custos'] ?? json['costs']),
     );
   }
 
@@ -849,6 +916,8 @@ class ImobPricingImport {
         'Modelos com valores': models.length,
         'Modelo recomendado': recommended.isEmpty ? 0 : 1,
         'Justificativas': notes.length + (rationale.isEmpty ? 0 : 1),
+        'A conta do nicho': account == null ? 0 : 1,
+        'Custos do nicho': costs.length,
       };
 
   /// Monta o `commercial` da infraestrutura com o modelo recomendado.
@@ -911,6 +980,16 @@ String buildImobPricingPrompt({
       'clientes_para_meta': 'quantos clientes para chegar a R\$ 10 mil/mês de recorrência',
     },
     'faixa_de_mercado': 'o que concorrentes e soluções parecidas cobram (com fonte; se for estimativa, diga)',
+    'conta_do_nicho': {
+      'oportunidades_mes': 40,
+      'melhora_conversao_percent': 10,
+      'margem_por_venda': 6000,
+      'implantacao': 'o que é feito na implantação para este nicho',
+      'recorrencia': 'o que é entregue todo mês para este nicho',
+    },
+    'custos': [
+      {'categoria': 'Equipe (ou: Aluguel / estrutura, Equipamentos, Marketing, Outros)', 'nome': 'Suporte e acompanhamento', 'valor': 400, 'recorrencia': 'mensal (ou: unico)'},
+    ],
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''Você é um estrategista de precificação de SaaS e serviços de IA para o mercado imobiliário brasileiro.
@@ -928,6 +1007,8 @@ DIRETRIZES
 - Valores em R\$ realistas para o corretor; compare com o que o mercado cobra e explique a margem.
 - Valores dos campos setup, monthly e fee_percent: só número, sem "R\$" nem "%".
 - Preencha os 4 modelos, mesmo o que não recomenda, para eu poder comparar.
+- conta_do_nicho: o ganho mensal que a infraestrutura gera para UM cliente do nicho em foco. oportunidades_mes = leads/contatos que ele recebe por mês; melhora_conversao_percent = quanto a infra aumenta o fechamento (só número); margem_por_venda = quanto ele ganha (comissão/contribuição) em cada venda fechada, em R\$. Use números conservadores e diga que são estimativas na justificativa.
+- custos: o que custa operar um cliente deste nicho (IA, hospedagem, suporte, ferramentas). Cada item com categoria (Equipe, Aluguel / estrutura, Equipamentos, Marketing ou Outros), nome, valor em R\$ (só número) e recorrencia (mensal ou unico).
 - Não invente dados; quando for estimativa, diga que é estimativa.
 
 $_rules

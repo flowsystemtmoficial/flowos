@@ -346,6 +346,7 @@ export const schemaReady = (async () => {
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS tipo_conteudo VARCHAR(20);
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS status_conteudo VARCHAR(20);
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS nota_rapida TEXT;
+      ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS imagens JSONB;
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS tema_id UUID REFERENCES aln_cadastros(id) ON DELETE SET NULL;
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS canal_id UUID REFERENCES aln_cadastros(id) ON DELETE SET NULL;
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS cliente_id UUID REFERENCES aln_cadastros(id) ON DELETE SET NULL;
