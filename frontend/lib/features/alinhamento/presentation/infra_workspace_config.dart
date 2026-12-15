@@ -2,6 +2,58 @@ import 'package:flutter/material.dart';
 
 import '../data/infra_sector.dart';
 
+/// Telas padrão de uma infra gerada por config. Rotas, menu lateral e árvore do Triforce leem
+/// esta lista: para uma infra ter uma tela, basta listá-la em [InfraWorkspaceConfig.screens].
+enum InfraScreen {
+  mercado('mercado', 'Mercado', Icons.public_rounded),
+  nichos('nichos', 'Nichos', Icons.hub_rounded, prefix: true),
+  dores('dores', 'Dores', Icons.healing_rounded),
+  personas('personas', 'Persona', Icons.person_search_rounded),
+  marca('marca', 'Marca', Icons.palette_outlined),
+  oferta('oferta', 'Mecanismo / Oferta', Icons.diamond_rounded),
+
+  /// Grupo com as 5 camadas ([kInfraLayers]); a rota raiz redireciona para `dados`.
+  infraestrutura('infraestrutura', 'Infraestrutura', Icons.layers_rounded, prefix: true),
+  modulos('modulos', 'Banco de Módulos', Icons.extension_rounded),
+  precificacao('precificacao', 'Precificação', Icons.price_change_outlined),
+  relatorios('relatorios', 'Relatórios', Icons.assignment_outlined),
+  tarefas('tarefas', 'Tarefas', Icons.task_alt_rounded),
+  financeiro('financeiro', 'Financeiro', Icons.account_balance_wallet_outlined);
+
+  final String seg;
+  final String label;
+  final IconData icon;
+
+  /// O item fica selecionado em qualquer subcaminho (`nichos/:id`, `infraestrutura/dados`).
+  final bool prefix;
+  const InfraScreen(this.seg, this.label, this.icon, {this.prefix = false});
+}
+
+/// As 5 camadas da infraestrutura (segmento da URL, nome, ícone).
+const kInfraLayers = <(String, String, IconData)>[
+  ('dados', 'Dados', Icons.storage_rounded),
+  ('inteligencia', 'Inteligência', Icons.psychology_rounded),
+  ('orquestracao', 'Orquestração', Icons.account_tree_rounded),
+  ('interface', 'Interface', Icons.forum_rounded),
+  ('governanca', 'Governança', Icons.verified_user_rounded),
+];
+
+/// Todas as telas que uma infra com app e site (o ImobGrowth) pode ter; as geradas usam um subconjunto.
+const kInfraScreensWithoutApp = <InfraScreen>[
+  InfraScreen.mercado,
+  InfraScreen.nichos,
+  InfraScreen.dores,
+  InfraScreen.personas,
+  InfraScreen.marca,
+  InfraScreen.oferta,
+  InfraScreen.infraestrutura,
+  InfraScreen.modulos,
+  InfraScreen.precificacao,
+  InfraScreen.relatorios,
+  InfraScreen.tarefas,
+  InfraScreen.financeiro,
+];
+
 /// Uma "Infraestrutura de IA" do Triforce (Operação › Infraestruturas de IA).
 ///
 /// O servidor garante uma infra + um mercado fixos por [key] (`system_key`, ver
@@ -32,12 +84,20 @@ class InfraWorkspaceConfig {
   /// A infra publica planos num site-catálogo (`/planos`). Sem site, a seção "Planos do site" some.
   final bool hasSitePlans;
 
+  /// Ícone da infra no menu.
+  final IconData icon;
+
+  /// Telas geradas (rotas + menu). Vazio = infra legada com rotas e menu escritos à mão (ImobGrowth).
+  final List<InfraScreen> screens;
+
   const InfraWorkspaceConfig({
     required this.key,
     required this.label,
     required this.accent,
     required this.nicheHint,
     required this.sector,
+    this.icon = Icons.auto_awesome_rounded,
+    this.screens = const [],
     this.brandEcosystem,
     this.brandAppLabel,
     this.hasApp = false,
@@ -46,12 +106,25 @@ class InfraWorkspaceConfig {
 
   String get basePath => '/alinhamento/operacao/infra-ia/$key';
 
+  /// Rota de uma tela gerada (`.../growth-restaurante/mercado`).
+  String screenPath(InfraScreen s) => '$basePath/${s.seg}';
+
+  /// Palavras que ligam uma tarefa/plano a esta infra (Tarefas).
+  List<String> get taskKeywords => [label.toLowerCase(), key];
+
+  /// Tag de nota rápida das tarefas ("#growthrestaurante").
+  String get taskTag => '#${key.replaceAll('-', '')}';
+
+  /// Infras com menu e rotas gerados por esta config.
+  static List<InfraWorkspaceConfig> get generated => [for (final c in all) if (c.screens.isNotEmpty) c];
+
   static const imobgrowth = InfraWorkspaceConfig(
     key: 'imobgrowth',
     label: 'ImobGrowth',
     accent: Color(0xFF0EA5E9),
     nicheHint: 'Ex.: Corretor de lançamentos',
     sector: kImobSector,
+    icon: Icons.real_estate_agent_rounded,
     brandEcosystem: 'corretor_link',
     brandAppLabel: 'CorretorLink',
     hasApp: true,
@@ -64,6 +137,8 @@ class InfraWorkspaceConfig {
     accent: Color(0xFFFF6B00),
     nicheHint: 'Ex.: Pizzarias com delivery',
     sector: kRestauranteSector,
+    icon: Icons.restaurant_rounded,
+    screens: kInfraScreensWithoutApp,
   );
 
   static const all = [imobgrowth, growthRestaurante];

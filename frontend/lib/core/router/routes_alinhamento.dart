@@ -158,106 +158,138 @@ import '../../features/dashboard/presentation/flowos_mindmaps_screen.dart';
 import '../../features/dashboard/presentation/flowos_mindmap_editor_screen.dart';
 import '../../features/dashboard/presentation/mindmap_api.dart';
 
-/// Telas de gestão do Growth Restaurante (Triforce › Infraestruturas de IA). Reaproveitam as
-/// telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e os textos.
-/// Estáticas antes das irmãs com parâmetro (`nichos` antes de `nichos/:nicheId`).
-List<RouteBase> _buildInfraGrowthRestauranteRoutes() {
-  const cfg = InfraWorkspaceConfig.growthRestaurante;
+/// Rotas de uma infra gerada por [InfraWorkspaceConfig.screens] (Triforce › Infraestruturas de IA).
+/// Reaproveitam as telas do ImobGrowth dentro de um [InfraWorkspaceHost], que troca o workspace e
+/// os textos. Estáticas antes das irmãs com parâmetro (`nichos` antes de `nichos/:nicheId`).
+/// Para criar outra infra, basta registrá-la em `InfraWorkspaceConfig.all` com `screens`.
+List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
   final base = cfg.basePath;
+  final id = cfg.key.replaceAll('-', '_');
+  String name(String s) => 'alinhamento_operacao_${id}_$s';
   Widget host(Widget child) => InfraWorkspaceHost(config: cfg, child: child);
-  return [
-    GoRoute(
-      path: '$base/mercado',
-      name: 'alinhamento_operacao_growth_restaurante_mercado',
-      builder: (context, state) => host(const TriforceImobGrowthMarketScreen()),
-    ),
-    GoRoute(
-      path: '$base/nichos',
-      name: 'alinhamento_operacao_growth_restaurante_nichos',
-      builder: (context, state) => host(const TriforceImobGrowthNichesScreen()),
-    ),
-    GoRoute(
-      path: '$base/nichos/:nicheId',
-      name: 'alinhamento_operacao_growth_restaurante_nicho',
-      builder: (context, state) => host(TriforceImobGrowthNicheFocusScreen(nicheId: state.pathParameters['nicheId'] ?? '')),
-    ),
-    GoRoute(
-      path: '$base/nichos/:nicheId/editar',
-      name: 'alinhamento_operacao_growth_restaurante_nicho_editar',
-      builder: (context, state) => host(TriforceImobGrowthNicheScreen(nicheId: state.pathParameters['nicheId'] ?? '')),
-    ),
-    GoRoute(
-      path: '$base/dores',
-      name: 'alinhamento_operacao_growth_restaurante_dores',
-      builder: (context, state) => host(const TriforceImobGrowthPainsScreen()),
-    ),
-    GoRoute(
-      path: '$base/personas',
-      name: 'alinhamento_operacao_growth_restaurante_personas',
-      builder: (context, state) => host(const TriforceImobGrowthPersonasScreen()),
-    ),
-    GoRoute(
-      path: '$base/marca',
-      name: 'alinhamento_operacao_growth_restaurante_marca',
-      builder: (context, state) => host(const TriforceImobGrowthBrandScreen()),
-    ),
-    GoRoute(
-      path: '$base/precificacao',
-      name: 'alinhamento_operacao_growth_restaurante_precificacao',
-      builder: (context, state) => host(const TriforceImobGrowthPricingScreen()),
-    ),
-    GoRoute(
-      path: '$base/oferta',
-      name: 'alinhamento_operacao_growth_restaurante_oferta',
-      builder: (context, state) => host(const TriforceImobGrowthOfferScreen()),
-    ),
-    GoRoute(
-      path: '$base/infraestrutura',
-      name: 'alinhamento_operacao_growth_restaurante_infraestrutura',
-      redirect: (context, state) => '$base/infraestrutura/dados',
-    ),
-    GoRoute(
-      path: '$base/infraestrutura/:camada',
-      name: 'alinhamento_operacao_growth_restaurante_infraestrutura_camada',
-      redirect: (context, state) {
-        const valid = {'dados', 'inteligencia', 'orquestracao', 'interface', 'governanca'};
-        return valid.contains(state.pathParameters['camada']) ? null : '$base/infraestrutura/dados';
-      },
-      builder: (context, state) =>
-          host(TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados')),
-    ),
-    // O Banco de Módulos é global (compartilhado por todas as infras): mesma tela do Negócio.
-    GoRoute(
-      path: '$base/modulos',
-      name: 'alinhamento_operacao_growth_restaurante_modulos',
-      builder: (context, state) => const BusinessScreen(initialTab: 1),
-    ),
-    GoRoute(
-      path: '$base/relatorios',
-      name: 'alinhamento_operacao_growth_restaurante_relatorios',
-      builder: (context, state) => host(const BusinessReportsScreen(onlyImob: true)),
-    ),
-    GoRoute(
-      path: '$base/tarefas',
-      name: 'alinhamento_operacao_growth_restaurante_tarefas',
-      builder: (context, state) => TriforceAgendaTasksScreen(
-        productName: cfg.label,
-        keywords: const ['growth restaurante', 'growth-restaurante'],
-        tag: '#growthrestaurante',
-        accentColor: cfg.accent,
-        navIndex: AlnBottomNav.infraIa,
-      ),
-    ),
-    GoRoute(
-      path: '$base/financeiro',
-      name: 'alinhamento_operacao_growth_restaurante_financeiro',
-      builder: (context, state) => TriforcePlatformCostsScreen(
-        platformSlug: cfg.key,
-        platformTitle: cfg.label,
-      ),
-    ),
-  ];
+
+  List<RouteBase> routesOf(InfraScreen s) => switch (s) {
+        InfraScreen.mercado => [
+            GoRoute(
+              path: '$base/mercado',
+              name: name('mercado'),
+              builder: (context, state) => host(const TriforceImobGrowthMarketScreen()),
+            ),
+          ],
+        InfraScreen.nichos => [
+            GoRoute(
+              path: '$base/nichos',
+              name: name('nichos'),
+              builder: (context, state) => host(const TriforceImobGrowthNichesScreen()),
+            ),
+            GoRoute(
+              path: '$base/nichos/:nicheId',
+              name: name('nicho'),
+              builder: (context, state) =>
+                  host(TriforceImobGrowthNicheFocusScreen(nicheId: state.pathParameters['nicheId'] ?? '')),
+            ),
+            GoRoute(
+              path: '$base/nichos/:nicheId/editar',
+              name: name('nicho_editar'),
+              builder: (context, state) =>
+                  host(TriforceImobGrowthNicheScreen(nicheId: state.pathParameters['nicheId'] ?? '')),
+            ),
+          ],
+        InfraScreen.dores => [
+            GoRoute(
+              path: '$base/dores',
+              name: name('dores'),
+              builder: (context, state) => host(const TriforceImobGrowthPainsScreen()),
+            ),
+          ],
+        InfraScreen.personas => [
+            GoRoute(
+              path: '$base/personas',
+              name: name('personas'),
+              builder: (context, state) => host(const TriforceImobGrowthPersonasScreen()),
+            ),
+          ],
+        InfraScreen.marca => [
+            GoRoute(
+              path: '$base/marca',
+              name: name('marca'),
+              builder: (context, state) => host(const TriforceImobGrowthBrandScreen()),
+            ),
+          ],
+        InfraScreen.oferta => [
+            GoRoute(
+              path: '$base/oferta',
+              name: name('oferta'),
+              builder: (context, state) => host(const TriforceImobGrowthOfferScreen()),
+            ),
+          ],
+        InfraScreen.infraestrutura => [
+            GoRoute(
+              path: '$base/infraestrutura',
+              name: name('infraestrutura'),
+              redirect: (context, state) => '$base/infraestrutura/dados',
+            ),
+            GoRoute(
+              path: '$base/infraestrutura/:camada',
+              name: name('infraestrutura_camada'),
+              redirect: (context, state) => kInfraLayers.any((l) => l.$1 == state.pathParameters['camada'])
+                  ? null
+                  : '$base/infraestrutura/dados',
+              builder: (context, state) =>
+                  host(TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados')),
+            ),
+          ],
+        // O Banco de Módulos é global (compartilhado por todas as infras): mesma tela do Negócio.
+        InfraScreen.modulos => [
+            GoRoute(
+              path: '$base/modulos',
+              name: name('modulos'),
+              builder: (context, state) => const BusinessScreen(initialTab: 1),
+            ),
+          ],
+        InfraScreen.precificacao => [
+            GoRoute(
+              path: '$base/precificacao',
+              name: name('precificacao'),
+              builder: (context, state) => host(const TriforceImobGrowthPricingScreen()),
+            ),
+          ],
+        InfraScreen.relatorios => [
+            GoRoute(
+              path: '$base/relatorios',
+              name: name('relatorios'),
+              builder: (context, state) => host(const BusinessReportsScreen(onlyImob: true)),
+            ),
+          ],
+        InfraScreen.tarefas => [
+            GoRoute(
+              path: '$base/tarefas',
+              name: name('tarefas'),
+              builder: (context, state) => TriforceAgendaTasksScreen(
+                productName: cfg.label,
+                keywords: cfg.taskKeywords,
+                tag: cfg.taskTag,
+                accentColor: cfg.accent,
+                navIndex: AlnBottomNav.infraIa,
+              ),
+            ),
+          ],
+        InfraScreen.financeiro => [
+            GoRoute(
+              path: '$base/financeiro',
+              name: name('financeiro'),
+              builder: (context, state) =>
+                  TriforcePlatformCostsScreen(platformSlug: cfg.key, platformTitle: cfg.label),
+            ),
+          ],
+      };
+
+  return [for (final s in cfg.screens) ...routesOf(s)];
 }
+
+/// Rotas de todas as infras geradas por config.
+List<RouteBase> buildInfraWorkspaceRoutes() =>
+    [for (final cfg in InfraWorkspaceConfig.generated) ..._buildInfraRoutes(cfg)];
 
 List<RouteBase> buildAlinhamentoRoutes() => [
   // === ROTAS: ALINHAMENTO ===
@@ -1023,7 +1055,7 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     name: 'alinhamento_operacao_imobgrowth_dores',
     builder: (context, state) => const TriforceImobGrowthPainsScreen(),
   ),
-  ..._buildInfraGrowthRestauranteRoutes(),
+  ...buildInfraWorkspaceRoutes(),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/personas',
     name: 'alinhamento_operacao_imobgrowth_personas',

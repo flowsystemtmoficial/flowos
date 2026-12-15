@@ -1,0 +1,51 @@
+# Como criar uma nova Infraestrutura de IA (Triforce)
+
+Exemplo existente: **Growth Restaurante** (`growth-restaurante`). O ImobGrowth é a infra legada, com rotas e menu escritos à mão e telas extras (Extração Maps, KPIs, Clientes, Suporte, Playbook, Versões, Logs, Sites).
+
+Esta receita cobre a **gestão no Triforce** (Mercado, Nichos, Dores, Persona, Marca, Oferta, Infraestrutura, Banco de Módulos, Precificação, Relatórios, Tarefas, Financeiro). App próprio (flavor, backend, CI) é outra entrega.
+
+## Passos (3 arquivos + 1 conferência)
+
+### 1. Servidor: registrar o workspace
+`servidor/src/business/system-workspace.js`
+- Criar `<NOME>_KEY`, o seed da infra (`infraSeed`: nome, mercado, nicho, textos preliminares), `marketName` e `sectorStats`.
+- Adicionar a entrada em `SYSTEM_WORKSPACES` (`key`, `infraSeed`, `marketName`, `sectorStats`, `legacyInfraLike`).
+- `system_key` é VARCHAR(40), minúsculas, números e hífen.
+- Teste: duplicar o caso do Growth Restaurante em `servidor/tests/system-workspace.test.js` (coexistência, idempotência, adoção do mercado existente).
+- A chave é **adotada por nome**: se já existe um mercado/infra com o nome do seed, ele é vinculado sem duplicar.
+
+### 2. Frontend: o vocabulário do setor
+`frontend/lib/features/alinhamento/data/infra_sector.dart`
+- Criar uma constante `kXxxSector` (`InfraSector`). São os termos que entram nos prompts de IA: cliente, concorrentes, regulação, faixa de setup, exemplos numéricos etc.
+- Os textos são hipóteses até serem validados: revise antes de usar os prompts.
+
+### 3. Frontend: a config da infra
+`frontend/lib/features/alinhamento/presentation/infra_workspace_config.dart`
+- Criar `static const xxx = InfraWorkspaceConfig(key, label, accent, nicheHint, sector, icon, screens: kInfraScreensWithoutApp)` e incluir em `all`.
+- Isto gera **sozinho**: rotas (`routes_alinhamento.dart` › `buildInfraWorkspaceRoutes`), árvore do Triforce (`nav_node.dart` › `_infraNode`) e menu lateral (`aln_page_widgets.dart` › `_generatedInfraRail`).
+- Quando houver app: `hasApp: true` (blocos da base viva e integração app→site), `hasSitePlans: true` (capítulo "Planos do site"), `brandEcosystem`/`brandAppLabel` (Marca mostra a identidade visual).
+- Para ter menos telas, liste só as desejadas em `screens` (Mercado é obrigatório: o workspace nasce nele).
+
+### 4. Conferir
+```powershell
+cd frontend; flutter test test/infra_catalog_test.dart
+cd ../servidor; npm test
+```
+`infra_catalog_test.dart` percorre **todas** as infras de `InfraWorkspaceConfig.all` e falha se: a chave não está no servidor, falta rota para uma tela, o menu aponta para rota inexistente, há id de menu duplicado, ou algum prompt traz vocabulário de outro setor (imobiliário/corretor/COFECI).
+
+## O que ainda é manual (fora da config)
+
+| Onde | O quê |
+|---|---|
+| `triforce_platform_costs_screen.dart` (`_saasOptions`) | Incluir `('<key>', '<Label>')` para o nome aparecer no seletor do Financeiro |
+| `triforce_search_dialog.dart` | Entradas da busca global (opcional) |
+| Tarefas | Funcionam por palavra no título do plano (`label` em minúsculas, ou a `key`) ou pela tag `#<key sem hífen>` |
+| Jarvis (`servidor/src/mentor/context.js`, `imobgrowth-context.js`) | Contexto do mentor para a nova infra (não coberto) |
+| Mercado/Nicho | O texto das telas vem do `InfraSector`; o cadastro do mercado é pelo seed |
+
+## Limites conhecidos
+- **Banco de Módulos é global**, compartilhado por todas as infras.
+- Versões, Logs de Erros e Sites dependem de um app; ficam de fora até existir.
+- Algumas cores internas das telas de nicho ainda usam o azul do ImobGrowth.
+- O primeiro acesso a Mercado cria infra e mercado no banco do dono logado: teste com banco local isolado, nunca na VPS (ver `docs/GROWTH-RESTAURANTE-ROTEIRO-TESTE.md`).
+- Se houver 3 ou mais infras, vale mover o `InfraSector` para o banco (JSON por infra), para criar infra sem deploy.

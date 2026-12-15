@@ -21,6 +21,7 @@ import '../data/alinhamento_repository.dart'
         lembretesProvider,
         zonaAlinhamentoProvider;
 import 'alinhamento_theme.dart';
+import 'infra_workspace_config.dart';
 import 'assistente_bot.dart' show AssistenteFab;
 import 'piramide_screen.dart' show corScore;
 import 'triforce_header.dart';
@@ -756,6 +757,76 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   bool _infraIaExpanded = false;
   bool _imobgrowthExpanded = false;
   bool _imobInfraExpanded = false;
+  /// Grupos abertos das infras geradas por config: `<key>` (a infra) e `<key>:infra` (as camadas).
+  final Set<String> _infraOpen = {};
+
+  /// Menu das infras geradas por [InfraWorkspaceConfig.screens]: uma entrada nova na config
+  /// aparece aqui sem mexer neste arquivo.
+  List<Widget> _generatedInfraRail(BuildContext context, String currentPath) {
+    Icon chevron(bool open) => Icon(
+          open ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded,
+          size: 14,
+          color: kAlnTextSec,
+        );
+    void toggle(String k) => setState(() => _infraOpen.contains(k) ? _infraOpen.remove(k) : _infraOpen.add(k));
+
+    return [
+      for (final cfg in InfraWorkspaceConfig.generated) ...[
+        _AlnSubNavItem(
+          label: cfg.label,
+          icon: cfg.icon,
+          trailing: chevron(_infraOpen.contains(cfg.key)),
+          isSelected: currentPath.contains('/infra-ia/${cfg.key}') && !_infraOpen.contains(cfg.key),
+          onTap: () => toggle(cfg.key),
+        ),
+        if (_infraOpen.contains(cfg.key))
+          Padding(
+            padding: const EdgeInsets.only(left: 12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final s in cfg.screens)
+                  if (s == InfraScreen.infraestrutura) ...[
+                    _AlnSubNavItem(
+                      label: s.label,
+                      icon: s.icon,
+                      trailing: chevron(_infraOpen.contains('${cfg.key}:infra')),
+                      isSelected: currentPath.startsWith('${cfg.basePath}/infraestrutura') &&
+                          !_infraOpen.contains('${cfg.key}:infra'),
+                      onTap: () => toggle('${cfg.key}:infra'),
+                    ),
+                    if (_infraOpen.contains('${cfg.key}:infra'))
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (seg, label, icon) in kInfraLayers)
+                              _AlnSubNavItem(
+                                label: label,
+                                icon: icon,
+                                isSelected: currentPath == '${cfg.basePath}/infraestrutura/$seg',
+                                onTap: () => context.go('${cfg.basePath}/infraestrutura/$seg'),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ] else
+                    _AlnSubNavItem(
+                      label: s.label,
+                      icon: s.icon,
+                      isSelected: s.prefix
+                          ? currentPath.startsWith(cfg.screenPath(s))
+                          : currentPath == cfg.screenPath(s),
+                      onTap: () => context.go(cfg.screenPath(s)),
+                    ),
+              ],
+            ),
+          ),
+      ],
+    ];
+  }
+
   String _navMode = 'tudo'; // 'tudo' | 'vida' | 'cerebro' | 'negocio'
 
   Future<void> _setNavMode(String m) async {
@@ -960,13 +1031,23 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
       } else if (currentUri.path.startsWith('/alinhamento/operacao/infra-ia')) {
         final isImob = currentUri.path.contains('/imobgrowth');
         final isImobInfra = currentUri.path.contains('/imobgrowth/infraestrutura');
+        // Infras geradas: abrem o grupo da infra (e o das camadas) da rota atual.
+        final toOpen = <String>{
+          for (final c in InfraWorkspaceConfig.generated)
+            if (currentUri.path.startsWith('${c.basePath}/')) ...[
+              c.key,
+              if (currentUri.path.startsWith('${c.basePath}/infraestrutura')) '${c.key}:infra',
+            ],
+        };
         if (!_infraIaExpanded ||
             (isImob && !_imobgrowthExpanded) ||
-            (isImobInfra && !_imobInfraExpanded)) {
+            (isImobInfra && !_imobInfraExpanded) ||
+            !_infraOpen.containsAll(toOpen)) {
           setState(() {
             _infraIaExpanded = true;
             if (isImob) _imobgrowthExpanded = true;
             if (isImobInfra) _imobInfraExpanded = true;
+            _infraOpen.addAll(toOpen);
           });
         }
       } else if (currentUri.path.contains('/alinhamento/operacao/plataformas') ||
@@ -3182,6 +3263,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                           ],
                                         ),
                                       ),
+                                    ..._generatedInfraRail(context, currentPath),
                                   ],
                                 ),
                               ),
