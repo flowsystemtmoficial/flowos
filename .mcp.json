@@ -2,8 +2,8 @@
   "mcpServers": {
     "fgaos-vps": {
       "type": "stdio",
-      "command": "bash",
-      "args": [".cursor/scripts/mcp-fgaos-vps.sh"]
+      "command": "node",
+      "args": ["servidor/scripts/admin/mcp-bridge.js"]
     }
   }
 }
