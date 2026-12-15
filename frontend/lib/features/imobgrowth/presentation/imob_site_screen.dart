@@ -133,6 +133,8 @@ class ImobSiteScreen extends ConsumerWidget {
                     child: QrImageView(data: url, size: 180),
                   ),
                 ),
+                const SizedBox(height: 18),
+                _FeedCard(accent: accent),
                 const SizedBox(height: 10),
                 Center(
                   child: Text('Use o QR code em placas, cartões e no stories.', style: imobText(12, color: kImobTextSec)),
@@ -195,6 +197,57 @@ class ImobSiteScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+
+/// Feed XML para ZAP, VivaReal e OLX: o corretor cola o link no painel do portal.
+class _FeedCard extends ConsumerWidget {
+  final Color accent;
+  const _FeedCard({required this.accent});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(imobFeedInfoProvider).valueOrNull;
+    if (info == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: kImobSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kImobBorder),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Anunciar em portais', style: imobText(15, weight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+          '${info.ready} ${info.ready == 1 ? 'imóvel pronto' : 'imóveis prontos'} no feed (ZAP, VivaReal, OLX). '
+          'Cole este link no painel do portal; ele atualiza sozinho.',
+          style: imobText(12.5, color: kImobTextSec),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kImobBorder)),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: info.url));
+            imobSnack(context, 'Link do feed copiado.');
+          },
+          icon: const Icon(Icons.copy_rounded, size: 18),
+          label: const Text('Copiar link do feed'),
+        ),
+        if (info.pending.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Faltam dados em ${info.pending.length}:', style: imobText(12.5, weight: FontWeight.w700, color: accent)),
+          const SizedBox(height: 4),
+          for (final p in info.pending.take(5))
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text('• ${p.title}: ${p.reasons.join(', ')}', style: imobText(12, color: kImobTextSec)),
+            ),
+        ],
+      ]),
     );
   }
 }

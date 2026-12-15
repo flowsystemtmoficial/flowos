@@ -8,6 +8,7 @@ import { createImobService } from '../imobgrowth/service.js';
 import { createLeadNotifier } from '../imobgrowth/lead_notification.js';
 import { sendEmail } from '../email.js';
 import { createPixPayment } from '../mercadopago.js';
+import { buildVrSyncXml } from '../imobgrowth/portal_feed.js';
 import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
 
 const imob = createImobService({
@@ -104,6 +105,28 @@ router.get('/public/site/:slug', async (req, res) => {
   } catch (err) {
     console.error('[ImobGrowth] public/site:', err.message);
     res.status(500).json({ error: 'Erro ao carregar o site.' });
+  }
+});
+
+// Feed XML (VRSync) para ZAP/VivaReal/OLX: só imóveis disponíveis e completos do site público.
+router.get('/public/site/:slug/feed/vrsync.xml', async (req, res) => {
+  try {
+    const data = await imob.publicSite(req.params.slug);
+    if (!data) return res.status(404).type('text/plain').send('Site não encontrado.');
+    const t = data.tenant;
+    const origin = resolveRequestOrigin(req);
+    const site = t.customDomain ? `https://${t.customDomain}` : `https://sites.fgaos.com.br/imoveis/${t.slug}`;
+    const { xml } = buildVrSyncXml({
+      tenant: t,
+      properties: data.properties,
+      propertyUrl: (p) => `${site}/${p.slug}`,
+      assetUrl: (u) => resolvePublicAssetUrl(origin, u) || u,
+    });
+    publicCache(res);
+    res.type('application/xml; charset=utf-8').send(xml);
+  } catch (err) {
+    console.error('[ImobGrowth] public/feed:', err.message);
+    res.status(500).type('text/plain').send('Erro ao gerar o feed.');
   }
 });
 

@@ -22,6 +22,8 @@ import {
   toPublic,
 } from './core.js';
 import { convertLeadToTenant } from './lead_conversion.js';
+import { listingIssues } from './portal_feed.js';
+import { computeKpis } from './kpis.js';
 import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
 
 export const IMOB_SCHEMA_SQL = `
@@ -548,6 +550,60 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       addons: Array.isArray(published?.addons) ? published.addons : [],
       yearlyDiscount: Number(published?.yearlyDiscount ?? 0),
     };
+  }
+
+  /** Feed para portais: o que está pronto e o que falta em cada imóvel. */
+  async function getMyFeedInfo(req, args) {
+    const { tenant } = await getImobTenant(req, args);
+    const res = await db.query(
+      `SELECT id, title, status, property_type, price, city, photo_urls FROM ig_properties
+        WHERE tenant_id = $1 AND status <> 'hidden' ORDER BY updated_at DESC`,
+      [tenant.id],
+    );
+    const rows = res.rows.map((r) => toPublic(r));
+    const pending = rows
+      .map((p) => ({ id: p.id, title: p.title, reasons: listingIssues(p) }))
+      .filter((p) => p.reasons.length && !p.reasons.includes('Não está disponível'));
+    const ready = rows.filter((p) => listingIssues(p).length === 0).length;
+    return toClient({ feed_path: `/api/imobgrowth/public/site/${tenant.slug}/feed/vrsync.xml`, ready, pending });
+  }
+
+  /** KPIs do negócio (Triforce › ImobGrowth › KPIs). */
+  async function adminKpis(req) {
+    await requireAdmin(req);
+    const tenants = await db.query(`
+      SELECT t.status, t.payment_status, t.monthly_fee, t.created_at, t.canceled_at, t.trial_ends_at, t.last_seen_at,
+             (SELECT COUNT(*)::int FROM ig_properties p WHERE p.tenant_id = t.id) AS property_count,
+             EXISTS (SELECT 1 FROM ig_invoices i WHERE i.tenant_id = t.id AND i.status = 'paid') AS has_paid_invoice
+        FROM ig_tenants t`);
+    const paid = await db.query(`
+      SELECT to_char(date_trunc('month', paid_at), 'YYYY-MM') AS month, SUM(amount) AS total
+        FROM ig_invoices WHERE status = 'paid' AND paid_at >= date_trunc('month', NOW()) - INTERVAL '5 months'
+       GROUP BY 1 ORDER BY 1`);
+    let funnel = {};
+    try {
+      const f = await db.query(`SELECT status, COUNT(*)::int AS n FROM gt_leads WHERE product_id = 'imobgrowth' GROUP BY status`);
+      funnel = Object.fromEntries(f.rows.map((r) => [r.status, r.n]));
+    } catch (err) {
+      console.error('[ImobGrowth] KPIs: funil indisponível:', err.message);
+    }
+    return toClient(
+      computeKpis({
+        tenants: tenants.rows.map((r) => ({
+          status: r.status,
+          paymentStatus: r.payment_status,
+          monthlyFee: Number(r.monthly_fee || 0),
+          createdAt: r.created_at,
+          canceledAt: r.canceled_at,
+          trialEndsAt: r.trial_ends_at,
+          lastSeenAt: r.last_seen_at,
+          propertyCount: r.property_count,
+          hasPaidInvoice: r.has_paid_invoice,
+        })),
+        paidByMonth: paid.rows,
+        funnel,
+      }),
+    );
   }
 
   /** Últimas faturas do corretor (sem o QR do PIX). */
@@ -1078,6 +1134,8 @@ export function createImobService({ db, getEmail, toClient = toPublic, notify = 
       'imob:getMyTenant': getMyTenant,
       'imob:getMyPlan': getMyPlan,
       'imob:getMyInvoices': getMyInvoices,
+      'imob:getMyFeedInfo': getMyFeedInfo,
+      'imob:adminKpis': adminKpis,
       'imob:listProperties': listProperties,
       'imob:getProperty': getProperty,
       'imob:listLeads': listLeads,

@@ -546,6 +546,7 @@ List<NavSecao> triforceNavSecoes({
                       ),
                   ],
                 ),
+                _imob('kpis', 'KPIs', Icons.insights_rounded),
                 _imob('clientes', 'Clientes', Icons.people_alt_rounded),
                 _imob('suporte', 'Suporte', Icons.support_agent_rounded),
                 _imob('modulos', 'Banco de Módulos', Icons.extension_rounded),

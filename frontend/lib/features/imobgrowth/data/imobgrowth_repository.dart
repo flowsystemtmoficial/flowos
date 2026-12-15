@@ -14,6 +14,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 class ImobUrls {
   static const appUrl = 'https://imobgrowth.fgaos.com.br';
   static const catalogBase = 'https://sites.fgaos.com.br/imoveis';
+  static const apiBase = 'https://api.fgaos.com.br';
 
   static String site(ImobTenant t) =>
       (t.customDomain ?? '').isNotEmpty ? 'https://${t.customDomain}' : '$catalogBase/${t.slug}';
@@ -229,6 +230,53 @@ class ImobMyPlan {
         addons: [for (final e in (j['addons'] as List? ?? const [])) ImobPlanAddon.fromJson(_m(e))],
         yearlyDiscount: _d(j['yearlyDiscount']),
       );
+}
+
+/// `imob:getMyFeedInfo`: quantos imóveis já estão prontos para o feed dos portais e o que falta nos outros.
+class ImobFeedInfo {
+  final String feedPath;
+  final int ready;
+  final List<({String title, List<String> reasons})> pending;
+  const ImobFeedInfo({required this.feedPath, required this.ready, required this.pending});
+
+  String get url => '${ImobUrls.apiBase}$feedPath';
+
+  factory ImobFeedInfo.fromJson(Map<String, dynamic> j) => ImobFeedInfo(
+        feedPath: _s(j['feedPath']) ?? '',
+        ready: _i(j['ready']),
+        pending: [
+          for (final e in (j['pending'] as List? ?? const []))
+            (
+              title: _s((e as Map)['title']) ?? 'Imóvel',
+              reasons: [for (final r in (e['reasons'] as List? ?? const [])) '$r'],
+            ),
+        ],
+      );
+}
+
+/// `imob:adminKpis`: indicadores do negócio ImobGrowth (Triforce).
+class ImobKpis {
+  final Map<String, dynamic> raw;
+  const ImobKpis(this.raw);
+
+  double _n(String k) => _d(raw[k]);
+  double get mrr => _n('mrr');
+  double get arpu => _n('arpu');
+  double get lateValue => _n('lateValue');
+  int get payingCount => _i(raw['payingCount']);
+  int get activeCount => _i(raw['activeCount']);
+  int get trialingCount => _i(raw['trialingCount']);
+  int get lateCount => _i(raw['lateCount']);
+  int get atRiskCount => _i(raw['atRiskCount']);
+  int get canceled30Count => _i(raw['canceled30Count']);
+  double? get churn30Pct => raw['churn30Pct'] == null ? null : _n('churn30Pct');
+  double? get activationPct => raw['activationPct'] == null ? null : _n('activationPct');
+  double? get trialConversionPct => raw['trialConversionPct'] == null ? null : _n('trialConversionPct');
+  Map<String, dynamic> get funnel => Map<String, dynamic>.from(raw['funnel'] as Map? ?? const {});
+  List<({String month, double total})> get collected => [
+        for (final e in (raw['collected'] as List? ?? const []))
+          (month: '${(e as Map)['month']}', total: _d(e['total'])),
+      ];
 }
 
 /// Resposta de `imob:createMyPix`: PIX da próxima mensalidade, ou a data em que ela poderá ser paga.
@@ -708,6 +756,16 @@ class ImobGrowthRepository {
     return ImobMyPlan.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
+  Future<ImobFeedInfo> getMyFeedInfo({String? tenantSlug}) async {
+    final res = await _client.query('imob:getMyFeedInfo', _t(tenantSlug));
+    return ImobFeedInfo.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobKpis> adminKpis() async {
+    final res = await _client.query('imob:adminKpis', {});
+    return ImobKpis(Map<String, dynamic>.from(res as Map));
+  }
+
   Future<ImobPixCharge> createMyPix({String? tenantSlug}) async {
     final res = await _client.mutation('imob:createMyPix', _t(tenantSlug));
     return ImobPixCharge.fromJson(Map<String, dynamic>.from(res as Map));
@@ -850,6 +908,15 @@ final imobMyTenantProvider = FutureProvider.autoDispose<ImobTenant>((ref) async 
 final imobMyPlanProvider = FutureProvider.autoDispose<ImobMyPlan>((ref) {
   final slug = ref.watch(imobActingTenantSlugProvider);
   return ref.watch(imobGrowthRepositoryProvider).getMyPlan(tenantSlug: slug);
+});
+
+final imobFeedInfoProvider = FutureProvider.autoDispose<ImobFeedInfo>((ref) {
+  final slug = ref.watch(imobActingTenantSlugProvider);
+  return ref.watch(imobGrowthRepositoryProvider).getMyFeedInfo(tenantSlug: slug);
+});
+
+final imobKpisProvider = FutureProvider.autoDispose<ImobKpis>((ref) {
+  return ref.watch(imobGrowthRepositoryProvider).adminKpis();
 });
 
 final imobPropertiesProvider = FutureProvider.autoDispose<List<ImobProperty>>((ref) {

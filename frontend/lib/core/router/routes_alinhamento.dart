@@ -127,6 +127,7 @@ import '../../features/alinhamento/presentation/aln_page_widgets.dart'
     show AlnScaffold, AlnBottomNav;
 import '../../features/alinhamento/presentation/assistente_bot.dart';
 import '../../features/leads/presentation/fga_leads_screen.dart';
+import '../../features/alinhamento/presentation/triforce_imobgrowth_kpis_screen.dart';
 import '../../features/alinhamento/presentation/dias_screen.dart';
 import '../../features/alinhamento/presentation/checkin_matinal_screen.dart';
 import '../../features/alinhamento/presentation/gratidao_screen.dart';
@@ -996,6 +997,11 @@ List<RouteBase> buildAlinhamentoRoutes() => [
       platformSlug: 'imobgrowth',
       platformTitle: 'ImobGrowth',
     ),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/kpis',
+    name: 'alinhamento_operacao_imobgrowth_kpis',
+    builder: (context, state) => const TriforceImobGrowthKpisScreen(),
   ),
   GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/playbook',
