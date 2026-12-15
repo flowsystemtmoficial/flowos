@@ -14,17 +14,21 @@ const _ciano = Color(0xFF22D3EE);
 const _agua = Color(0xFF38BDF8);
 const _verde = Color(0xFF10B981);
 
-String diaApi(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-String _ddmm(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+String diaApi(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _ddmm(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 String _hm(int min) => '${min ~/ 60}h${(min % 60).toString().padLeft(2, '0')}';
-String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+String _num(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 String _coracoes(int? vida) {
   if (vida == null) return '🤍🤍🤍🤍🤍';
   final cheios = (vida / 20).round().clamp(0, 5);
   return '${'❤️' * cheios}${'🤍' * (5 - cheios)}';
 }
 
-bool _mesmoDia(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+bool _mesmoDia(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// Patente do dia a partir do score (0–100).
 ({String titulo, String emoji}) patenteDoDia(int? score) {
@@ -40,7 +44,9 @@ bool _mesmoDia(DateTime a, DateTime b) => a.year == b.year && a.month == b.month
 int sequenciaDeDias(List<DiaCiclo> dias, DateTime hoje) {
   final reg = {for (final d in dias.where((x) => x.registrado)) diaApi(d.dia)};
   var cursor = DateTime(hoje.year, hoje.month, hoje.day);
-  if (!reg.contains(diaApi(cursor))) cursor = cursor.subtract(const Duration(days: 1));
+  if (!reg.contains(diaApi(cursor))) {
+    cursor = cursor.subtract(const Duration(days: 1));
+  }
   var n = 0;
   while (reg.contains(diaApi(cursor))) {
     n++;
@@ -91,7 +97,8 @@ class _AnelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_AnelPainter old) => old.progresso != progresso || old.cor != cor;
+  bool shouldRepaint(_AnelPainter old) =>
+      old.progresso != progresso || old.cor != cor;
 }
 
 class _AnelScore extends StatelessWidget {
@@ -119,7 +126,15 @@ class _AnelScore extends StatelessWidget {
                   score == null ? '—' : '${(v * 100).round()}',
                   style: alnText(38, weight: FontWeight.w900, color: cor),
                 ),
-                Text('SCORE DO DIA', style: alnText(9.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.2)),
+                Text(
+                  'SCORE DO DIA',
+                  style: alnText(
+                    9.5,
+                    weight: FontWeight.w800,
+                    color: kAlnTextSec,
+                    spacing: 1.2,
+                  ),
+                ),
               ],
             ),
           ),
@@ -134,7 +149,12 @@ class _BarraMeta extends StatelessWidget {
   final String valor;
   final double fracao;
   final Color cor;
-  const _BarraMeta({required this.rotulo, required this.valor, required this.fracao, required this.cor});
+  const _BarraMeta({
+    required this.rotulo,
+    required this.valor,
+    required this.fracao,
+    required this.cor,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -144,7 +164,16 @@ class _BarraMeta extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(rotulo, style: alnText(11.5, color: kAlnTextSec, weight: FontWeight.w600))),
+            Expanded(
+              child: Text(
+                rotulo,
+                style: alnText(
+                  11.5,
+                  color: kAlnTextSec,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ),
             Text(valor, style: alnText(11.5, weight: FontWeight.w800)),
           ],
         ),
@@ -173,19 +202,19 @@ class _BarraMeta extends StatelessWidget {
 class DiasHeroHoje extends StatelessWidget {
   final DiaCiclo? hoje;
   final MetasDia metas;
-  final int sequencia;
-  final int registradosCiclo;
-  final int totalCiclo;
-  final VoidCallback onAbrir;
+  final int? sequencia;
+  final int? registradosCiclo;
+  final int? totalCiclo;
+  final VoidCallback? onAbrir;
   final VoidCallback onCheckin;
   const DiasHeroHoje({
     super.key,
     required this.hoje,
     required this.metas,
-    required this.sequencia,
-    required this.registradosCiclo,
-    required this.totalCiclo,
-    required this.onAbrir,
+    this.sequencia,
+    this.registradosCiclo,
+    this.totalCiclo,
+    this.onAbrir,
     required this.onCheckin,
   });
 
@@ -196,6 +225,8 @@ class DiasHeroHoje extends StatelessWidget {
     final cor = corScore(score);
     final patente = patenteDoDia(score);
     final agora = DateTime.now();
+    final data = h?.dia ?? agora;
+    final ehHoje = _mesmoDia(data, agora);
 
     final anel = _AnelScore(score: score);
     final barras = Column(
@@ -208,8 +239,12 @@ class DiasHeroHoje extends StatelessWidget {
         ),
         _BarraMeta(
           rotulo: '🌙 Sono',
-          valor: h?.horasSono == null ? '— / ${_num(metas.metaSonoH)}h' : '${_num(h!.horasSono!)}h / ${_num(metas.metaSonoH)}h',
-          fracao: metas.metaSonoH > 0 ? (h?.horasSono ?? 0) / metas.metaSonoH : 0,
+          valor: h?.horasSono == null
+              ? '— / ${_num(metas.metaSonoH)}h'
+              : '${_num(h!.horasSono!)}h / ${_num(metas.metaSonoH)}h',
+          fracao: metas.metaSonoH > 0
+              ? (h?.horasSono ?? 0) / metas.metaSonoH
+              : 0,
           cor: _azul,
         ),
         _BarraMeta(
@@ -220,8 +255,11 @@ class DiasHeroHoje extends StatelessWidget {
         ),
         _BarraMeta(
           rotulo: '⏱ Tempo produtivo',
-          valor: '${_hm(h?.tempoProdutivo ?? 0)} / ${_hm(metas.metaProdutivoMin)}',
-          fracao: metas.metaProdutivoMin > 0 ? (h?.tempoProdutivo ?? 0) / metas.metaProdutivoMin : 0,
+          valor:
+              '${_hm(h?.tempoProdutivo ?? 0)} / ${_hm(metas.metaProdutivoMin)}',
+          fracao: metas.metaProdutivoMin > 0
+              ? (h?.tempoProdutivo ?? 0) / metas.metaProdutivoMin
+              : 0,
           cor: const Color(0xFFF59E0B),
         ),
       ],
@@ -232,12 +270,19 @@ class DiasHeroHoje extends StatelessWidget {
       children: [
         Row(
           children: [
-            AlnPill(label: 'hoje', color: _ciano),
-            const SizedBox(width: 8),
+            if (ehHoje) ...[
+              AlnPill(label: 'hoje', color: _ciano),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: Text(
                 '${patente.emoji} ${patente.titulo}',
-                style: alnText(12, weight: FontWeight.w900, color: cor, spacing: 1.4),
+                style: alnText(
+                  12,
+                  weight: FontWeight.w900,
+                  color: cor,
+                  spacing: 1.4,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -245,7 +290,7 @@ class DiasHeroHoje extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '${h?.diaSemana ?? ''} · ${_ddmm(agora)}',
+          '${h?.diaSemana ?? ''} · ${_ddmm(data)}',
           style: alnText(22, weight: FontWeight.w900),
         ),
         const SizedBox(height: 2),
@@ -260,9 +305,17 @@ class DiasHeroHoje extends StatelessWidget {
           spacing: 8,
           runSpacing: 6,
           children: [
-            _chipHero('🔥 $sequencia ${sequencia == 1 ? 'dia' : 'dias'} seguidos', const Color(0xFFF59E0B)),
-            _chipHero('📅 $registradosCiclo/$totalCiclo no ciclo', _azul),
-            _chipHero('${_coracoes(h?.vidaAvatar)}  ${h?.vidaAvatar == null ? '' : '${h!.vidaAvatar}/100'}', const Color(0xFFF87171)),
+            if (sequencia != null)
+              _chipHero(
+                '🔥 $sequencia ${sequencia == 1 ? 'dia' : 'dias'} seguidos',
+                const Color(0xFFF59E0B),
+              ),
+            if (registradosCiclo != null)
+              _chipHero('📅 $registradosCiclo/$totalCiclo no ciclo', _azul),
+            _chipHero(
+              '${_coracoes(h?.vidaAvatar)}  ${h?.vidaAvatar == null ? '' : '${h!.vidaAvatar}/100'}',
+              const Color(0xFFF87171),
+            ),
           ],
         ),
       ],
@@ -272,12 +325,23 @@ class DiasHeroHoje extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: _azul, foregroundColor: Colors.black),
-          onPressed: onAbrir,
-          icon: Icon(h?.registrado == true ? Icons.edit_calendar_rounded : Icons.rocket_launch_rounded, size: 18),
-          label: Text(h?.registrado == true ? 'Abrir o dia' : 'Registrar hoje'),
-        ),
+        if (onAbrir != null)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _azul,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: onAbrir,
+            icon: Icon(
+              h?.registrado == true
+                  ? Icons.edit_calendar_rounded
+                  : Icons.rocket_launch_rounded,
+              size: 18,
+            ),
+            label: Text(
+              h?.registrado == true ? 'Abrir o dia' : 'Registrar hoje',
+            ),
+          ),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: Colors.amberAccent,
@@ -297,11 +361,21 @@ class DiasHeroHoje extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [cor.withValues(alpha: 0.20), const Color(0xFF131A22), kAlnSurface],
+          colors: [
+            cor.withValues(alpha: 0.20),
+            const Color(0xFF131A22),
+            kAlnSurface,
+          ],
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: cor.withValues(alpha: 0.55), width: 1.2),
-        boxShadow: [BoxShadow(color: cor.withValues(alpha: 0.14), blurRadius: 28, spreadRadius: 1)],
+        boxShadow: [
+          BoxShadow(
+            color: cor.withValues(alpha: 0.14),
+            blurRadius: 28,
+            spreadRadius: 1,
+          ),
+        ],
       ),
       child: LayoutBuilder(
         builder: (context, c) {
@@ -360,7 +434,11 @@ class DiasHeroHoje extends StatelessWidget {
 class DiasFaixaSemana extends StatelessWidget {
   final List<DiaCiclo> diasDesc; // mais recente primeiro
   final void Function(DiaCiclo) onTap;
-  const DiasFaixaSemana({super.key, required this.diasDesc, required this.onTap});
+  const DiasFaixaSemana({
+    super.key,
+    required this.diasDesc,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -378,7 +456,10 @@ class DiasFaixaSemana extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('⚡ Pulso dos últimos 7 dias', style: alnText(12.5, weight: FontWeight.w800, color: kAlnTextSec)),
+          Text(
+            '⚡ Pulso dos últimos 7 dias',
+            style: alnText(12.5, weight: FontWeight.w800, color: kAlnTextSec),
+          ),
           const SizedBox(height: 10),
           SizedBox(
             height: 92,
@@ -397,11 +478,18 @@ class DiasFaixaSemana extends StatelessWidget {
                           children: [
                             Text(
                               d.scoreDia?.toString() ?? '·',
-                              style: alnText(10.5, weight: FontWeight.w800, color: corScore(d.scoreDia)),
+                              style: alnText(
+                                10.5,
+                                weight: FontWeight.w800,
+                                color: corScore(d.scoreDia),
+                              ),
                             ),
                             const SizedBox(height: 3),
                             TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: ((d.scoreDia ?? 0) / 100).clamp(0.06, 1.0)),
+                              tween: Tween(
+                                begin: 0,
+                                end: ((d.scoreDia ?? 0) / 100).clamp(0.06, 1.0),
+                              ),
                               duration: const Duration(milliseconds: 800),
                               curve: Curves.easeOutBack,
                               builder: (_, v, _) => Container(
@@ -413,22 +501,36 @@ class DiasFaixaSemana extends StatelessWidget {
                                     end: Alignment.bottomCenter,
                                     colors: d.scoreDia == null
                                         ? [Colors.white12, Colors.white10]
-                                        : [corScore(d.scoreDia), corScore(d.scoreDia).withValues(alpha: 0.35)],
+                                        : [
+                                            corScore(d.scoreDia),
+                                            corScore(
+                                              d.scoreDia,
+                                            ).withValues(alpha: 0.35),
+                                          ],
                                   ),
-                                  border: _mesmoDia(d.dia, hoje) ? Border.all(color: _ciano, width: 1.5) : null,
+                                  border: _mesmoDia(d.dia, hoje)
+                                      ? Border.all(color: _ciano, width: 1.5)
+                                      : null,
                                 ),
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              d.diaSemana.length > 3 ? d.diaSemana.substring(0, 3) : d.diaSemana,
+                              d.diaSemana.length > 3
+                                  ? d.diaSemana.substring(0, 3)
+                                  : d.diaSemana,
                               style: alnText(
                                 10,
-                                color: _mesmoDia(d.dia, hoje) ? _ciano : kAlnTextSec,
+                                color: _mesmoDia(d.dia, hoje)
+                                    ? _ciano
+                                    : kAlnTextSec,
                                 weight: FontWeight.w700,
                               ),
                             ),
-                            Text(_ddmm(d.dia), style: alnText(9.5, color: kAlnTextSec)),
+                            Text(
+                              _ddmm(d.dia),
+                              style: alnText(9.5, color: kAlnTextSec),
+                            ),
                           ],
                         ),
                       ),
@@ -459,7 +561,12 @@ class DiasCabecalhoSemana extends StatelessWidget {
         Flexible(
           child: Text(
             texto,
-            style: alnText(12, weight: FontWeight.w900, color: _azul, spacing: 0.8),
+            style: alnText(
+              12,
+              weight: FontWeight.w900,
+              color: _azul,
+              spacing: 0.8,
+            ),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -485,26 +592,55 @@ class DiaCardEpico extends StatelessWidget {
     final humor = d.intDe('comoMeSinto');
     final kcal = d.intDe('totalKcal');
     final foco = d.textoDe('focoSemana') ?? d.focoSemanaSugerido;
-    final bordaCor = ehHoje ? _ciano : (d.registrado ? cor.withValues(alpha: 0.35) : kAlnBorder);
+    final bordaCor = ehHoje
+        ? _ciano
+        : (d.registrado ? cor.withValues(alpha: 0.35) : kAlnBorder);
 
     final chips = <Widget>[
       if (d.habitosProgramados > 0)
-        _chip(d.statusDisciplinaHabitos, '${d.habitosFeitos}/${d.habitosProgramados} hábitos')
+        _chip(
+          d.statusDisciplinaHabitos,
+          '${d.habitosFeitos}/${d.habitosProgramados} hábitos',
+        )
       else
         _chip('⚪', 'Nenhum hábito programado'),
-      _chip(d.statusSono, d.horasSono != null ? '💤 ${_num(d.horasSono!)}h' : '💤 Sem registro'),
-      _chip(d.statusAgua, '💧 ${d.litros != null ? '${_num(d.litros!)}L' : 'Sem registro'}'),
+      _chip(
+        d.statusSono,
+        d.horasSono != null ? '💤 ${_num(d.horasSono!)}h' : '💤 Sem registro',
+      ),
+      _chip(
+        d.statusAgua,
+        '💧 ${d.litros != null ? '${_num(d.litros!)}L' : 'Sem registro'}',
+      ),
       _chip(d.statusKcal, '🔥 ${kcal ?? '—'} kcal'),
       _chip(d.statusSaude, '❤️ Saúde'),
       _chip(d.statusTempoProdutivo, '⏱ ${_hm(d.tempoProdutivo)}'),
-      Text('⚡ ${d.scoreAcao}%', style: alnText(12, color: kAlnTextSec, weight: FontWeight.w700)),
+      Text(
+        '⚡ ${d.scoreAcao}%',
+        style: alnText(12, color: kAlnTextSec, weight: FontWeight.w700),
+      ),
       if (d.tarefasFeitas + d.vitaisFeitas > 0)
-        Text('✅ ${d.tarefasFeitas} tarefas · ⚔ ${d.vitaisFeitas} vitais', style: alnText(12, color: kAlnTextSec)),
-      if (d.meditar) Text('🧘 meditou', style: alnText(12, color: const Color(0xFF34D399), weight: FontWeight.w700)),
+        Text(
+          '✅ ${d.tarefasFeitas} tarefas · ⚔ ${d.vitaisFeitas} vitais',
+          style: alnText(12, color: kAlnTextSec),
+        ),
+      if (d.meditar)
+        Text(
+          '🧘 meditou',
+          style: alnText(
+            12,
+            color: const Color(0xFF34D399),
+            weight: FontWeight.w700,
+          ),
+        ),
       if (d.mausHabitosDia.isNotEmpty)
         Text(
           '⛓️ ${d.mausHabitosDia.where((m) => m.resistido).length}/${d.mausHabitosDia.length} dias limpos',
-          style: alnText(12, color: const Color(0xFF34D399), weight: FontWeight.w700),
+          style: alnText(
+            12,
+            color: const Color(0xFF34D399),
+            weight: FontWeight.w700,
+          ),
         ),
     ];
 
@@ -519,7 +655,14 @@ class DiaCardEpico extends StatelessWidget {
             color: kAlnSurface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: bordaCor, width: ehHoje ? 1.4 : 1),
-            boxShadow: ehHoje ? [BoxShadow(color: _ciano.withValues(alpha: 0.10), blurRadius: 18)] : null,
+            boxShadow: ehHoje
+                ? [
+                    BoxShadow(
+                      color: _ciano.withValues(alpha: 0.10),
+                      blurRadius: 18,
+                    ),
+                  ]
+                : null,
           ),
           child: IntrinsicHeight(
             child: Row(
@@ -541,23 +684,40 @@ class DiaCardEpico extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (humor != null && humor >= 1 && humor <= kComoMeSinto.length) ...[
+                            if (humor != null &&
+                                humor >= 1 &&
+                                humor <= kComoMeSinto.length) ...[
                               const SizedBox(width: 8),
-                              Text(kComoMeSinto[humor - 1].$2, style: const TextStyle(fontSize: 16)),
+                              Text(
+                                kComoMeSinto[humor - 1].$2,
+                                style: const TextStyle(fontSize: 16),
+                              ),
                             ],
                             const Spacer(),
-                            if (ehHoje) ...[AlnPill(label: 'hoje', color: _ciano), const SizedBox(width: 8)],
+                            if (ehHoje) ...[
+                              AlnPill(label: 'hoje', color: _ciano),
+                              const SizedBox(width: 8),
+                            ],
                             if (d.registrado && d.scoreDia != null)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: cor.withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: cor.withValues(alpha: 0.5)),
+                                  border: Border.all(
+                                    color: cor.withValues(alpha: 0.5),
+                                  ),
                                 ),
                                 child: Text(
                                   '${patente.emoji} ${d.scoreDia}',
-                                  style: alnText(14, weight: FontWeight.w900, color: cor),
+                                  style: alnText(
+                                    14,
+                                    weight: FontWeight.w900,
+                                    color: cor,
+                                  ),
                                 ),
                               ),
                           ],
@@ -572,14 +732,26 @@ class DiaCardEpico extends StatelessWidget {
                         ),
                         if (foco != null && foco.trim().isNotEmpty) ...[
                           const SizedBox(height: 6),
-                          Text('👁 $foco', style: alnText(13, weight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text(
+                            '👁 $foco',
+                            style: alnText(13, weight: FontWeight.w600),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ],
                         const SizedBox(height: 8),
                         if (d.registrado)
-                          Wrap(spacing: 12, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: chips)
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 5,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: chips,
+                          )
                         else
                           Text(
-                            ehHoje ? '🚀 Dia em aberto — toque para começar' : '⚪ Sem registro — toque para registrar',
+                            ehHoje
+                                ? '🚀 Dia em aberto — toque para começar'
+                                : '⚪ Sem registro — toque para registrar',
                             style: alnText(12.5, color: kAlnTextSec),
                           ),
                         if (d.registrado) ...[
@@ -589,7 +761,9 @@ class DiaCardEpico extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: ((d.scoreDia ?? 0) / 100).clamp(0.0, 1.0),
                               minHeight: 4,
-                              backgroundColor: Colors.white.withValues(alpha: 0.06),
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.06,
+                              ),
                               valueColor: AlwaysStoppedAnimation(cor),
                             ),
                           ),
@@ -606,10 +780,12 @@ class DiaCardEpico extends StatelessWidget {
     );
   }
 
-  Widget _chip(String status, String texto) =>
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(status, style: const TextStyle(fontSize: 11)),
-        const SizedBox(width: 4),
-        Text(texto, style: alnText(12)),
-      ]);
+  Widget _chip(String status, String texto) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(status, style: const TextStyle(fontSize: 11)),
+      const SizedBox(width: 4),
+      Text(texto, style: alnText(12)),
+    ],
+  );
 }

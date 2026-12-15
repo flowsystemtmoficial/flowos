@@ -196,9 +196,10 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
                         },
                       ),
                       const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Container(
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final largo = c.maxWidth >= 820;
+                          final modos = Container(
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
                               color: kAlnSurface,
@@ -213,59 +214,62 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
                                 _modoBtn('matriz', 'Matriz', Icons.grid_view_rounded),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (_projeto != null)
-                            Flexible(
-                              child: InputChip(
-                                label: Text(
-                                  d.tarefas.where((t) => t.projectId == _projeto).firstOrNull?.projetoTitulo ??
-                                      'Projeto',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                avatar: const Text('📁'),
-                                onDeleted: () => setState(() => _projeto = null),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      if (_modo == 'lista')
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final v in _Visao.values)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: _pill(
-                                    v.label,
-                                    _visao == v,
-                                    () => setState(() => _visao = v),
-                                    contagem: v == _Visao.todas ? null : d.tarefas.where((t) => _filtra(t, hoje, v)).length,
-                                    alerta: v == _Visao.atrasadas,
+                          );
+                          final pills = SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final v in _Visao.values)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: _pill(
+                                      v.label,
+                                      _visao == v,
+                                      () => setState(() => _visao = v),
+                                      contagem: v == _Visao.todas
+                                          ? null
+                                          : d.tarefas.where((t) => _filtra(t, hoje, v)).length,
+                                      alerta: v == _Visao.atrasadas,
+                                    ),
                                   ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final t in TipoTarefa.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: _chip(
-                                  '${t.emoji} ${t.label}',
-                                  _tipo == t,
-                                  () => setState(() => _tipo = _tipo == t ? null : t),
-                                  pequeno: true,
+                              ],
+                            ),
+                          );
+                          final extras = <Widget>[
+                            _tipoMenu(),
+                            if (_projeto != null)
+                              Flexible(
+                                child: InputChip(
+                                  label: Text(
+                                    d.tarefas.where((t) => t.projectId == _projeto).firstOrNull?.projetoTitulo ??
+                                        'Projeto',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  avatar: const Text('📁'),
+                                  onDeleted: () => setState(() => _projeto = null),
                                 ),
                               ),
-                          ],
-                        ),
+                          ];
+                          final mostraPills = _modo == 'lista';
+                          if (largo) {
+                            return Row(
+                              children: [
+                                modos,
+                                const SizedBox(width: 12),
+                                if (mostraPills) Expanded(child: pills) else const Spacer(),
+                                const SizedBox(width: 8),
+                                ...extras,
+                              ],
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [modos, const SizedBox(width: 8), ...extras]),
+                              if (mostraPills) ...[const SizedBox(height: 8), pills],
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 10),
                       AlnAddField(
@@ -385,17 +389,44 @@ class _TarefasScreenState extends ConsumerState<TarefasScreen> {
     );
   }
 
-  Widget _chip(String label, bool sel, VoidCallback onTap, {bool pequeno = false}) => ChoiceChip(
-    selected: sel,
-    onSelected: (_) => onTap(),
-    label: Text(label),
-    visualDensity: pequeno ? VisualDensity.compact : null,
-    labelStyle: alnText(pequeno ? 11.5 : 12.5, weight: FontWeight.w600, color: sel ? Colors.white : kAlnTextSec),
-    selectedColor: kAlnPrimary.withValues(alpha: 0.35),
-    backgroundColor: kAlnSurface,
-    side: BorderSide(color: sel ? kAlnPrimary : kAlnBorder),
-    showCheckmark: false,
-  );
+  /// Filtro por tipo recolhido num menu (substitui a linha de chips).
+  Widget _tipoMenu() {
+    final sel = _tipo;
+    return PopupMenuButton<TipoTarefa?>(
+      tooltip: 'Filtrar por tipo',
+      color: kAlnSurface,
+      position: PopupMenuPosition.under,
+      onSelected: (v) => setState(() => _tipo = v),
+      itemBuilder: (_) => [
+        PopupMenuItem<TipoTarefa?>(value: null, child: Text('Todos os tipos', style: alnText(13))),
+        for (final t in TipoTarefa.values)
+          PopupMenuItem<TipoTarefa?>(
+            value: t,
+            child: Text('${t.emoji} ${t.label}', style: alnText(13, weight: _tipo == t ? FontWeight.w800 : FontWeight.w500)),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: sel != null ? kAlnPrimary.withValues(alpha: 0.22) : kAlnSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: sel != null ? kAlnPrimary : kAlnBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.filter_list_rounded, size: 15, color: sel != null ? Colors.white : kAlnTextSec),
+            const SizedBox(width: 6),
+            Text(
+              sel != null ? '${sel.emoji} ${sel.label}' : 'Tipo',
+              style: alnText(12.5, weight: FontWeight.w700, color: sel != null ? Colors.white : kAlnTextSec),
+            ),
+            const Icon(Icons.arrow_drop_down_rounded, size: 18, color: kAlnTextSec),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _modoBtn(String valor, String label, IconData icone) {
     final sel = _modo == valor;
@@ -569,31 +600,36 @@ class TarefaVitalCard extends ConsumerWidget {
     final corPrazo = t.atrasada ? _vermelho : (venceHoje ? kCorVital3 : kAlnTextSec);
     final corBarra = t.feita ? _verde : (t.atrasada ? _vermelho : (venceHoje ? kCorVital3 : kAlnPrimary));
     final temTempo = t.minutos > 0 || (t.tempoEsperado ?? 0) > 0;
-    final chips = <Widget>[
-      _MiniChip(t.statusDeadline, cor: corPrazo, forte: t.atrasada || venceHoje),
-      if (t.prazo != null && t.aberta) _MiniChip(dataLonga(t.prazo!)),
-      if (t.prioridade != null) _MiniChip('${t.prioridade!.emoji} ${t.prioridade!.label}'),
-      if (t.xpTarefa > 0 && t.aberta) _MiniChip('+${t.xpTarefa} XP', cor: kAlnGold),
+    // Linha de metadados: prazo em destaque + informações curtas com ícone.
+    final meta = <Widget>[
+      _PrazoPill(t.statusDeadline, cor: corPrazo, forte: t.atrasada || venceHoje, feita: t.feita),
+      if (t.prazo != null && t.aberta) _MetaItem(Icons.event_rounded, dataLonga(t.prazo!)),
+      if (t.prioridade != null) _MetaItem(Icons.flag_rounded, t.prioridade!.label),
       if (temTempo)
-        _MiniChip(
-          '⏱️ ${fmtDuracao(t.minutos)}${(t.tempoEsperado ?? 0) > 0 ? ' / ${fmtDuracao(t.tempoEsperado!)}' : ''}',
+        _MetaItem(
+          Icons.timer_outlined,
+          '${fmtDuracao(t.minutos)}${(t.tempoEsperado ?? 0) > 0 ? ' / ${fmtDuracao(t.tempoEsperado!)}' : ''}',
         ),
-      if (t.evento) const _MiniChip('📅 Evento'),
-      if (t.tipo != null) _MiniChip('${t.tipo!.emoji} ${t.tipo!.label}'),
-      if (t.projetoTitulo != null) _MiniChip('${t.projetoIcone ?? '📁'} ${t.projetoTitulo}'),
-      if (t.batalhaTitulo != null) _MiniChip('⚔️ ${t.batalhaTitulo}'),
-      if (t.canalNome != null) _MiniChip('📺 ${t.canalNome}'),
-      if (t.clienteNome != null) _MiniChip('👥 ${t.clienteNome}'),
-      if (t.statusConteudo != null) _MiniChip('${t.statusConteudo!.emoji} ${t.statusConteudo!.label}'),
-      if (t.recorrencia != Recorrencia.nenhuma) _MiniChip('🔁 ${t.recorrencia.label}'),
-      if (t.responsavel != null) _MiniChip('👤 ${t.responsavel}'),
+      if (t.evento) const _MetaItem(Icons.calendar_month_rounded, 'Evento'),
+      if (t.recorrencia != Recorrencia.nenhuma) _MetaItem(Icons.repeat_rounded, t.recorrencia.label),
+      if (t.responsavel != null) _MetaItem(Icons.person_outline_rounded, t.responsavel!),
     ];
+    // Contexto (onde a tarefa vive): chips discretos, no máximo 4 + contador.
+    final contexto = <String>[
+      if (t.tipo != null) '${t.tipo!.emoji} ${t.tipo!.label}',
+      if (t.projetoTitulo != null) '${t.projetoIcone ?? '📁'} ${t.projetoTitulo}',
+      if (t.batalhaTitulo != null) '⚔️ ${t.batalhaTitulo}',
+      if (t.canalNome != null) '📺 ${t.canalNome}',
+      if (t.clienteNome != null) '👥 ${t.clienteNome}',
+      if (t.statusConteudo != null) '${t.statusConteudo!.emoji} ${t.statusConteudo!.label}',
+    ];
+    final semVinculo = !t.vitalValida && t.aberta;
     return Material(
-      color: kAlnSurface,
+      color: t.atrasada ? Color.alphaBlend(_vermelho.withValues(alpha: 0.04), kAlnSurface) : kAlnSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: kAlnBorder),
+        side: BorderSide(color: t.atrasada ? _vermelho.withValues(alpha: 0.28) : kAlnBorder),
       ),
       child: InkWell(
         hoverColor: kAlnSurfaceAlt,
@@ -637,36 +673,56 @@ class TarefaVitalCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${t.top3 ? '⭐ ' : ''}${t.titulo}',
-                        style: alnText(
-                          15,
-                          weight: FontWeight.w700,
-                          color: t.feita ? kAlnTextSec : Colors.white,
-                        ).copyWith(decoration: t.feita ? TextDecoration.lineThrough : null),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                '${t.top3 ? '⭐ ' : ''}${t.titulo}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: alnText(
+                                  15,
+                                  weight: FontWeight.w700,
+                                  color: t.feita ? kAlnTextSec : Colors.white,
+                                ).copyWith(decoration: t.feita ? TextDecoration.lineThrough : null, height: 1.3),
+                              ),
+                            ),
+                          ),
+                          if (t.xpTarefa > 0 && t.aberta) ...[
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: kAlnGold.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '+${t.xpTarefa} XP',
+                                style: alnText(11.5, weight: FontWeight.w800, color: kAlnGold),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 8),
-                      Wrap(spacing: 6, runSpacing: 6, children: chips),
-                      if (!t.vitalValida && t.aberta) ...[
+                      Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: meta),
+                      if (contexto.isNotEmpty || semVinculo) ...[
                         const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: kCorVital3.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.link_off_rounded, size: 14, color: kCorVital3),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  'Sem conexão: ligue a um projeto, batalha, meta ou visão para valer XP de vital.',
-                                  style: alnText(11.5, color: kCorVital3),
-                                ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final c in contexto.take(4)) _MiniChip(c),
+                            if (contexto.length > 4) _MiniChip('+${contexto.length - 4}'),
+                            if (semVinculo)
+                              Tooltip(
+                                message: 'Ligue a um projeto, batalha, meta ou visão para valer XP de vital.',
+                                child: _MiniChip('🔗 Sem vínculo', cor: kCorVital3, forte: true),
                               ),
-                            ],
-                          ),
+                          ],
                         ),
                       ],
                     ],
@@ -679,6 +735,52 @@ class TarefaVitalCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Prazo da tarefa: pílula com ponto de cor (vermelho = atrasada, âmbar = vence hoje).
+class _PrazoPill extends StatelessWidget {
+  final String texto;
+  final Color cor;
+  final bool forte;
+  final bool feita;
+  const _PrazoPill(this.texto, {required this.cor, required this.forte, required this.feita});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = feita ? _verde : cor;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: forte || feita ? c.withValues(alpha: 0.15) : kAlnSurfaceAlt,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+          Text(texto, style: alnText(11.5, weight: FontWeight.w700, color: c)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Informação curta com ícone (data, prioridade, tempo...).
+class _MetaItem extends StatelessWidget {
+  final IconData icone;
+  final String texto;
+  const _MetaItem(this.icone, this.texto);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icone, size: 13, color: kAlnTextSec),
+      const SizedBox(width: 4),
+      Text(texto, style: alnText(11.5, color: kAlnTextSec)),
+    ],
+  );
 }
 
 class _MiniChip extends StatelessWidget {

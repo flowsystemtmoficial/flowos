@@ -15,12 +15,20 @@ import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
 
 const _azul = Color(0xFF60A5FA);
 const _laranja = Color(0xFFE8913A);
-const _camposTextoEditaveis = ['treinos', 'conquistaDia', 'gratidao', 'notasMausHabitos'];
+const _camposTextoEditaveis = [
+  'treinos',
+  'conquistaDia',
+  'gratidao',
+  'notasMausHabitos',
+];
 
-String _api(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-String _ddmm(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+String _api(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _ddmm(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 String _hm(int min) => '${min ~/ 60}h${(min % 60).toString().padLeft(2, '0')}';
-String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+String _num(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
 /// Vida do avatar em 5 corações (média do score dos últimos 7 dias).
 String coracoes(int? vida) {
@@ -32,6 +40,7 @@ String coracoes(int? vida) {
 void invalidarDias(WidgetRef ref) {
   ref.invalidate(diaProvider);
   ref.invalidate(diasProvider);
+  ref.invalidate(diasMesProvider);
 }
 
 /// Card de um dia (lista do ciclo) — mesmo padrão visual da lista de Meses.
@@ -60,12 +69,19 @@ class _DiaLinha extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text('${_ddmm(d.dia)} · ${d.diaSemana}', style: alnText(15, weight: FontWeight.w800)),
+                  child: Text(
+                    '${_ddmm(d.dia)} · ${d.diaSemana}',
+                    style: alnText(15, weight: FontWeight.w800),
+                  ),
                 ),
                 if (d.scoreDia != null)
                   Text(
                     '${d.scoreDia}',
-                    style: alnText(16, weight: FontWeight.w900, color: corScore(d.scoreDia)),
+                    style: alnText(
+                      16,
+                      weight: FontWeight.w900,
+                      color: corScore(d.scoreDia),
+                    ),
                   ),
               ],
             ),
@@ -76,16 +92,32 @@ class _DiaLinha extends StatelessWidget {
                 runSpacing: 4,
                 children: [
                   if (d.intDe('comoMeSinto') != null)
-                    Text(kComoMeSinto[d.intDe('comoMeSinto')! - 1].$2, style: alnText(12)),
-                  Text('🌙 ${d.horasSono != null ? '${_num(d.horasSono!)}h' : '—'}', style: alnText(12)),
-                  Text('💧 ${d.litros != null ? '${_num(d.litros!)}L' : '—'}', style: alnText(12)),
+                    Text(
+                      kComoMeSinto[d.intDe('comoMeSinto')! - 1].$2,
+                      style: alnText(12),
+                    ),
+                  Text(
+                    '🌙 ${d.horasSono != null ? '${_num(d.horasSono!)}h' : '—'}',
+                    style: alnText(12),
+                  ),
+                  Text(
+                    '💧 ${d.litros != null ? '${_num(d.litros!)}L' : '—'}',
+                    style: alnText(12),
+                  ),
                   Text('⚡ ${d.scoreAcao}%', style: alnText(12)),
                   Text('⏱ ${_hm(d.tempoProdutivo)}', style: alnText(12)),
-                  if (d.habitosProgramados > 0) Text('🔁 ${d.habitosFeitos}/${d.habitosProgramados}', style: alnText(12)),
+                  if (d.habitosProgramados > 0)
+                    Text(
+                      '🔁 ${d.habitosFeitos}/${d.habitosProgramados}',
+                      style: alnText(12),
+                    ),
                 ],
               )
             else
-              Text('Sem registro — toque para registrar', style: alnText(12, color: kAlnTextSec)),
+              Text(
+                'Sem registro — toque para registrar',
+                style: alnText(12, color: kAlnTextSec),
+              ),
           ],
         ),
       ),
@@ -105,7 +137,12 @@ class DiasDoCicloSecao extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const AlnSecaoTitulo(titulo: 'Dias do ciclo', emoji: '📅', cor: _azul, fontSize: 18),
+        const AlnSecaoTitulo(
+          titulo: 'Dias do ciclo',
+          emoji: '📅',
+          cor: _azul,
+          fontSize: 18,
+        ),
         const SizedBox(height: 8),
         if (d != null) ...[
           Text(
@@ -154,19 +191,31 @@ class DiasDoCicloSecao extends ConsumerWidget {
 }
 
 /// Todos os dias de um ciclo (ou do ciclo atual), agrupados por semana.
-class DiasScreen extends ConsumerWidget {
+class DiasScreen extends ConsumerStatefulWidget {
   final String? cicloId;
   const DiasScreen({super.key, this.cicloId});
 
+  @override
+  ConsumerState<DiasScreen> createState() => _DiasScreenState();
+}
+
+class _DiasScreenState extends ConsumerState<DiasScreen> {
+  String? get cicloId => widget.cicloId;
+  String _mes = AlnSeletorMes.atual();
+
   Future<void> _metas(BuildContext context, WidgetRef ref, MetasDia m) async {
-    final habitosLista = ref.read(habitosProvider).asData?.value.habitos ?? const [];
+    final habitosLista =
+        ref.read(habitosProvider).asData?.value.habitos ?? const [];
     final habitoAgua = habitosLista
         .where(
           (h) =>
               h.ativo &&
               (h.unidadeHabito == 'L' ||
                   h.unidadeHabito == 'ml' ||
-                  RegExp(r'\b([aá]gua|hidrat)\b', caseSensitive: false).hasMatch(h.titulo)),
+                  RegExp(
+                    r'\b([aá]gua|hidrat)\b',
+                    caseSensitive: false,
+                  ).hasMatch(h.titulo)),
         )
         .firstOrNull;
     final habitoTreino = habitosLista
@@ -174,15 +223,20 @@ class DiasScreen extends ConsumerWidget {
           (h) =>
               h.ativo &&
               (h.unidadeHabito.toLowerCase() == 'kcal' ||
-                  RegExp(r'\b(treino|treinar|caloria|kcal|corrida|academia|exerc[ií]cio)\b', caseSensitive: false)
-                      .hasMatch(h.titulo)),
+                  RegExp(
+                    r'\b(treino|treinar|caloria|kcal|corrida|academia|exerc[ií]cio)\b',
+                    caseSensitive: false,
+                  ).hasMatch(h.titulo)),
         )
         .firstOrNull;
 
     final aguaHabitL = habitoAgua != null && habitoAgua.valorIdealHabito > 0
-        ? (habitoAgua.unidadeHabito == 'L' ? habitoAgua.valorIdealHabito : habitoAgua.valorIdealHabito / 1000.0)
+        ? (habitoAgua.unidadeHabito == 'L'
+              ? habitoAgua.valorIdealHabito
+              : habitoAgua.valorIdealHabito / 1000.0)
         : null;
-    final kcalHabit = habitoTreino != null &&
+    final kcalHabit =
+        habitoTreino != null &&
             habitoTreino.unidadeHabito.toLowerCase() == 'kcal' &&
             habitoTreino.valorIdealHabito > 0
         ? habitoTreino.valorIdealHabito.round()
@@ -204,13 +258,17 @@ class DiasScreen extends ConsumerWidget {
     };
     final hints = {
       if (habitoAgua != null) 'metaAguaL': 'Do hábito: ${habitoAgua.titulo}',
-      if (habitoTreino != null) 'metaKcal': 'Do hábito de treino: ${habitoTreino.titulo}',
+      if (habitoTreino != null)
+        'metaKcal': 'Do hábito de treino: ${habitoTreino.titulo}',
     };
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kAlnSurfaceAlt,
-        title: Text('Metas do dia', style: alnText(17, weight: FontWeight.w800)),
+        title: Text(
+          'Metas do dia',
+          style: alnText(17, weight: FontWeight.w800),
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -220,7 +278,9 @@ class DiasScreen extends ConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: TextField(
                     controller: e.value,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     style: alnText(14),
                     decoration: alnInputDecoration(
                       label: rotulos[e.key],
@@ -232,14 +292,21 @@ class DiasScreen extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Salvar'),
+          ),
         ],
       ),
     );
     if (ok == true) {
       await ref.read(alinhamentoRepositoryProvider).salvarMetasDia({
-        for (final e in c.entries) e.key: double.tryParse(e.value.text.trim().replaceAll(',', '.')),
+        for (final e in c.entries)
+          e.key: double.tryParse(e.value.text.trim().replaceAll(',', '.')),
       });
       invalidarDias(ref);
     }
@@ -249,8 +316,11 @@ class DiasScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(diasProvider(cicloId));
+  Widget build(BuildContext context) {
+    // Com ?ciclo=... mostra o ciclo inteiro; sem ele, navega mês a mês.
+    final async = cicloId != null
+        ? ref.watch(diasProvider(cicloId))
+        : ref.watch(diasMesProvider(_mes));
     return AlnScaffold(
       backgroundColor: kAlnBackground,
       bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
@@ -262,8 +332,19 @@ class DiasScreen extends ConsumerWidget {
         actions: [
           TextButton.icon(
             onPressed: () => context.go('/alinhamento/dia'),
-            icon: const Icon(Icons.wb_sunny_rounded, color: Colors.amberAccent, size: 17),
-            label: Text('Hoje', style: alnText(13, color: Colors.amberAccent, weight: FontWeight.w800)),
+            icon: const Icon(
+              Icons.wb_sunny_rounded,
+              color: Colors.amberAccent,
+              size: 17,
+            ),
+            label: Text(
+              'Hoje',
+              style: alnText(
+                13,
+                color: Colors.amberAccent,
+                weight: FontWeight.w800,
+              ),
+            ),
           ),
           if (async.valueOrNull != null)
             IconButton(
@@ -274,7 +355,8 @@ class DiasScreen extends ConsumerWidget {
         ],
       ),
       body: async.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
+        loading: () =>
+            const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
         error: (e, _) => Center(
           child: Text(e.toString(), style: alnText(13, color: kAlnTextSec)),
         ),
@@ -285,11 +367,14 @@ class DiasScreen extends ConsumerWidget {
             porSemana.putIfAbsent(x.semana, () => []).add(x);
           }
           final agora = DateTime.now();
-          final hoje = desc.where((x) => DateUtils.isSameDay(x.dia, agora)).firstOrNull;
+          final hoje = desc
+              .where((x) => DateUtils.isSameDay(x.dia, agora))
+              .firstOrNull;
           Future<void> abrir(DiaCiclo x) async {
             await context.push('/alinhamento/dias/${_api(x.dia)}');
             invalidarDias(ref);
           }
+
           return RefreshIndicator(
             color: kAlnPrimary,
             onRefresh: () async => invalidarDias(ref),
@@ -300,32 +385,52 @@ class DiasScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        d.ciclo != null ? '🗓️ ${d.ciclo!.titulo}' : 'Últimos dias (sem ciclo ativo)',
-                        style: alnText(13, color: kAlnTextSec),
-                      ),
+                      if (cicloId == null)
+                        AlnSeletorMes(
+                          mes: _mes,
+                          onChanged: (m) => setState(() => _mes = m),
+                        ),
+                      if (d.ciclo != null)
+                        Text(
+                          '🗓️ ${d.ciclo!.titulo}',
+                          style: alnText(13, color: kAlnTextSec),
+                        ),
                       const SizedBox(height: 10),
                       DiasHeroHoje(
                         hoje: hoje,
                         metas: d.metas,
                         sequencia: sequenciaDeDias(desc, agora),
-                        registradosCiclo: desc.where((x) => x.registrado).length,
+                        registradosCiclo: desc
+                            .where((x) => x.registrado)
+                            .length,
                         totalCiclo: desc.length,
                         onAbrir: () async {
-                          await context.push('/alinhamento/dias/${_api(agora)}');
+                          await context.push(
+                            '/alinhamento/dias/${_api(agora)}',
+                          );
                           invalidarDias(ref);
                         },
-                        onCheckin: () => abrirCheckinMatinalGlobal(context, ref),
+                        onCheckin: () =>
+                            abrirCheckinMatinalGlobal(context, ref),
                       ),
                       DiasFaixaSemana(diasDesc: desc, onTap: abrir),
-                      DiasGraficosPainel(dias: d.dias, metas: d.metas, onSelectDia: abrir),
+                      DiasGraficosPainel(
+                        dias: d.dias,
+                        metas: d.metas,
+                        onSelectDia: abrir,
+                      ),
                       const SizedBox(height: 8),
-                      Text('Últimos dias', style: alnText(13, color: kAlnTextSec)),
+                      Text(
+                        'Últimos dias',
+                        style: alnText(13, color: kAlnTextSec),
+                      ),
                       const SizedBox(height: 10),
                       for (final e in porSemana.entries) ...[
                         Builder(
                           builder: (context) {
-                            final s = d.semanas.where((x) => x.semana == e.key).firstOrNull;
+                            final s = d.semanas
+                                .where((x) => x.semana == e.key)
+                                .firstOrNull;
                             return DiasCabecalhoSemana(
                               texto:
                                   '${e.key != null ? 'SEMANA ${e.key}' : 'FORA DO CICLO'}'
@@ -334,7 +439,8 @@ class DiasScreen extends ConsumerWidget {
                             );
                           },
                         ),
-                        for (final x in e.value) DiaCardEpico(d: x, onTap: () => abrir(x)),
+                        for (final x in e.value)
+                          DiaCardEpico(d: x, onTap: () => abrir(x)),
                       ],
                     ],
                   ),
@@ -352,7 +458,11 @@ class DiasScreen extends ConsumerWidget {
 class DiaFormScreen extends ConsumerWidget {
   final String dia;
   final bool autoAbrirCheckin;
-  const DiaFormScreen({super.key, required this.dia, this.autoAbrirCheckin = false});
+  const DiaFormScreen({
+    super.key,
+    required this.dia,
+    this.autoAbrirCheckin = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -366,7 +476,9 @@ class DiaFormScreen extends ConsumerWidget {
           ),
           error: (e, _) => AlnScaffold(
             backgroundColor: kAlnBackground,
-            bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
+            bottomNavigationBar: const AlnBottomNav(
+              index: AlnBottomNav.revisao,
+            ),
             appBar: AppBar(backgroundColor: Colors.transparent),
             body: Center(
               child: Text(e.toString(), style: alnText(14, color: kAlnTextSec)),
@@ -406,6 +518,7 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
       });
     }
   }
+
   late final Map<String, dynamic> _v = {
     for (final k in const [
       'garrafas',
@@ -423,8 +536,15 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
       k: d.campos[k],
   };
   late final Map<String, TextEditingController> _t = {
-    for (final k in _camposTextoEditaveis) k: TextEditingController(text: d.textoDe(k)),
-    for (final k in const ['totalKcal', 'treinoMin', 'meditacaoMin', 'leituraMin', 'tempoProdutivoManual'])
+    for (final k in _camposTextoEditaveis)
+      k: TextEditingController(text: d.textoDe(k)),
+    for (final k in const [
+      'totalKcal',
+      'treinoMin',
+      'meditacaoMin',
+      'leituraMin',
+      'tempoProdutivoManual',
+    ])
       k: TextEditingController(text: d.intDe(k)?.toString() ?? ''),
   };
   bool _salvando = false;
@@ -443,7 +563,13 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
       'dia': _api(d.dia),
       ..._v,
       for (final k in _camposTextoEditaveis) k: _t[k]!.text.trim(),
-      for (final k in const ['totalKcal', 'treinoMin', 'meditacaoMin', 'leituraMin', 'tempoProdutivoManual'])
+      for (final k in const [
+        'totalKcal',
+        'treinoMin',
+        'meditacaoMin',
+        'leituraMin',
+        'tempoProdutivoManual',
+      ])
         k: int.tryParse(_t[k]!.text.trim()),
     };
     try {
@@ -452,19 +578,61 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
       ref.invalidate(zonaAlinhamentoProvider);
       if (mounted) {
         setState(() => _salvando = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('📅 Dia salvo.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('📅 Dia salvo.')));
       }
     } catch (e) {
       if (mounted) {
         setState(() => _salvando = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
 
-  Widget _secao(String emoji, String titulo) => Padding(
-    padding: const EdgeInsets.only(top: 22, bottom: 10),
-    child: AlnSecaoTitulo(titulo: titulo, emoji: emoji, cor: _azul, fontSize: 16),
+  Widget _cardSecao(
+    String emoji,
+    String titulo,
+    Color cor,
+    List<Widget> filhos,
+  ) => Container(
+    margin: const EdgeInsets.only(top: 16),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [cor.withValues(alpha: 0.10), kAlnSurface],
+      ),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: cor.withValues(alpha: 0.35)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: cor.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: cor.withValues(alpha: 0.45)),
+          ),
+          child: Text(
+            '${titulo.toUpperCase()} $emoji',
+            style: alnText(
+              11.5,
+              weight: FontWeight.w900,
+              color: cor,
+              spacing: 0.9,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...filhos,
+      ],
+    ),
   );
 
   Widget _texto(String k, String label, {String? hint, int max = 4}) => Padding(
@@ -486,8 +654,11 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
     decoration: alnInputDecoration(label: label),
   );
 
-  Widget _check(String k, String label) =>
-      FilterChip(selected: _v[k] == true, onSelected: (s) => setState(() => _v[k] = s), label: Text(label));
+  Widget _check(String k, String label) => FilterChip(
+    selected: _v[k] == true,
+    onSelected: (s) => setState(() => _v[k] = s),
+    label: Text(label),
+  );
 
   Widget _contador(String k, String label, {String? sufixo}) {
     final n = (_v[k] as num?)?.toInt() ?? 0;
@@ -495,7 +666,10 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
       children: [
         Expanded(child: Text(label, style: alnText(13.5))),
         IconButton(
-          icon: const Icon(Icons.remove_circle_outline_rounded, color: kAlnTextSec),
+          icon: const Icon(
+            Icons.remove_circle_outline_rounded,
+            color: kAlnTextSec,
+          ),
           onPressed: n > 0 ? () => setState(() => _v[k] = n - 1) : null,
         ),
         Text('$n${sufixo ?? ''}', style: alnText(15, weight: FontWeight.w800)),
@@ -519,16 +693,22 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
   Widget build(BuildContext context) {
     final m = d.metas;
     final garrafas = (_v['garrafas'] as num?)?.toInt();
-    final litrosAgora = garrafas == null || m == null ? null : garrafas * m.garrafaMl / 1000;
+    final litrosAgora = garrafas == null || m == null
+        ? null
+        : garrafas * m.garrafaMl / 1000;
     final isHoje = _api(d.dia) == _api(DateTime.now());
-    final habitosLista = ref.watch(habitosProvider).asData?.value.habitos ?? const [];
+    final habitosLista =
+        ref.watch(habitosProvider).asData?.value.habitos ?? const [];
     final habitoAgua = habitosLista
         .where(
           (h) =>
               h.ativo &&
               (h.unidadeHabito == 'L' ||
                   h.unidadeHabito == 'ml' ||
-                  RegExp(r'\b([aá]gua|hidrat)\b', caseSensitive: false).hasMatch(h.titulo)),
+                  RegExp(
+                    r'\b([aá]gua|hidrat)\b',
+                    caseSensitive: false,
+                  ).hasMatch(h.titulo)),
         )
         .firstOrNull;
     final zonaAcao = ref.watch(zonaAcaoProvider).asData?.value;
@@ -544,13 +724,18 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('☀️ Dia · ${d.diaSemana}, ${_ddmm(d.dia)}', style: alnText(17, weight: FontWeight.w800)),
+        title: Text(
+          '☀️ Dia · ${d.diaSemana}, ${_ddmm(d.dia)}',
+          style: alnText(17, weight: FontWeight.w800),
+        ),
         actions: [
           IconButton(
             tooltip: 'Check-in matinal',
             icon: Icon(
               checkinFeito ? Icons.wb_sunny_rounded : Icons.wb_sunny_outlined,
-              color: checkinFeito ? const Color(0xFF10B981) : Colors.amberAccent,
+              color: checkinFeito
+                  ? const Color(0xFF10B981)
+                  : Colors.amberAccent,
             ),
             onPressed: () => abrirCheckinMatinalGlobal(context, ref),
           ),
@@ -562,14 +747,20 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
           IconButton(
             tooltip: 'Dia anterior',
             icon: const Icon(Icons.chevron_left_rounded, color: Colors.white),
-            onPressed: () =>
-                context.pushReplacement('/alinhamento/dias/${_api(d.dia.subtract(const Duration(days: 1)))}'),
+            onPressed: () => context.pushReplacement(
+              '/alinhamento/dias/${_api(d.dia.subtract(const Duration(days: 1)))}',
+            ),
           ),
           if (d.hoje == null || d.dia.isBefore(d.hoje!))
             IconButton(
               tooltip: 'Próximo dia',
-              icon: const Icon(Icons.chevron_right_rounded, color: Colors.white),
-              onPressed: () => context.pushReplacement('/alinhamento/dias/${_api(d.dia.add(const Duration(days: 1)))}'),
+              icon: const Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white,
+              ),
+              onPressed: () => context.pushReplacement(
+                '/alinhamento/dias/${_api(d.dia.add(const Duration(days: 1)))}',
+              ),
             ),
         ],
       ),
@@ -606,13 +797,17 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                     children: [
                       Icon(
                         Icons.wb_sunny_rounded,
-                        color: checkinFeito ? const Color(0xFF10B981) : Colors.amberAccent,
+                        color: checkinFeito
+                            ? const Color(0xFF10B981)
+                            : Colors.amberAccent,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          checkinFeito ? '☀️ Check-in Matinal Concluído' : '☀️ Check-in Matinal Pendente',
+                          checkinFeito
+                              ? '☀️ Check-in Matinal Concluído'
+                              : '☀️ Check-in Matinal Pendente',
                           style: alnText(15, weight: FontWeight.w800),
                         ),
                       ),
@@ -622,15 +817,25 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                           backgroundColor: checkinFeito
                               ? const Color(0xFF10B981).withValues(alpha: 0.18)
                               : Colors.amberAccent.withValues(alpha: 0.2),
-                          foregroundColor: checkinFeito ? const Color(0xFF10B981) : Colors.amberAccent,
+                          foregroundColor: checkinFeito
+                              ? const Color(0xFF10B981)
+                              : Colors.amberAccent,
                         ),
-                        onPressed: () => abrirCheckinMatinalGlobal(context, ref),
-                        icon: Icon(checkinFeito ? Icons.edit_rounded : Icons.play_arrow_rounded, size: 16),
+                        onPressed: () =>
+                            abrirCheckinMatinalGlobal(context, ref),
+                        icon: Icon(
+                          checkinFeito
+                              ? Icons.edit_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 16,
+                        ),
                         label: Text(
                           checkinFeito ? 'Editar' : 'Fazer Check-in',
                           style: alnText(
                             12,
-                            color: checkinFeito ? const Color(0xFF10B981) : Colors.amberAccent,
+                            color: checkinFeito
+                                ? const Color(0xFF10B981)
+                                : Colors.amberAccent,
                             weight: FontWeight.w800,
                           ),
                         ),
@@ -642,12 +847,18 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                     if (intencaoDia != null && intencaoDia.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('🎯 Intenção: “$intencaoDia”', style: alnText(13.5, weight: FontWeight.w700)),
+                        child: Text(
+                          '🎯 Intenção: “$intencaoDia”',
+                          style: alnText(13.5, weight: FontWeight.w700),
+                        ),
                       ),
                     if (sentirDia != null && sentirDia.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
-                        child: Text('✨ Como quero me sentir: $sentirDia', style: alnText(12.5, color: kAlnTextSec)),
+                        child: Text(
+                          '✨ Como quero me sentir: $sentirDia',
+                          style: alnText(12.5, color: kAlnTextSec),
+                        ),
                       ),
                     Wrap(
                       spacing: 8,
@@ -661,7 +872,10 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                         ])
                           if (val != null)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: kAlnBackground.withValues(alpha: 0.55),
                                 borderRadius: BorderRadius.circular(8),
@@ -683,74 +897,24 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
               ),
             ),
 
-            // ── Painel do dia ──
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: kAlnSurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: corScore(d.scoreDia).withValues(alpha: 0.5)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${d.cicloTitulo != null ? '🗓️ ${d.cicloTitulo}' : 'Sem ciclo ativo'}'
-                    '${d.semana != null ? ' · Semana ${d.semana}/12' : ''}',
-                    style: alnText(12.5, color: kAlnTextSec),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Score do dia', style: alnText(11.5, color: kAlnTextSec)),
-                            Text(
-                              d.scoreDia?.toString() ?? '—',
-                              style: alnText(28, weight: FontWeight.w900, color: corScore(d.scoreDia)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Score de ação', style: alnText(11.5, color: kAlnTextSec)),
-                            Text(
-                              '${d.scoreAcao}%',
-                              style: alnText(22, weight: FontWeight.w900, color: corScore(d.scoreAcao)),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('Vida do avatar', style: alnText(11.5, color: kAlnTextSec)),
-                          Text(coracoes(d.vidaAvatar), style: const TextStyle(fontSize: 14)),
-                          Text(
-                            d.vidaAvatar == null ? '—' : '${d.vidaAvatar}/100',
-                            style: alnText(11, color: kAlnTextSec),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Score do dia = ação 35% · saúde 25% · produtividade 20% · mente 20%. '
-                    'Os valores calculados se atualizam ao salvar.',
-                    style: alnText(11, color: kAlnTextSec),
-                  ),
-                ],
+            // ── Herói do dia ──
+            DiasHeroHoje(
+              hoje: d,
+              metas: m ?? const MetasDia(3, 500, 2200, 8, 240),
+              onCheckin: () => abrirCheckinMatinalGlobal(context, ref),
+            ),
+            Center(
+              child: Text(
+                'Score do dia = ação 35% · saúde 25% · produtividade 20% · mente 20%.',
+                style: alnText(11, color: kAlnTextSec),
               ),
             ),
 
             const SizedBox(height: 16),
-            Text('Check-in matinal e fechamento', style: alnText(15, weight: FontWeight.w700)),
+            Text(
+              'Check-in matinal e fechamento',
+              style: alnText(15, weight: FontWeight.w700),
+            ),
             const SizedBox(height: 6),
             Text(
               'Registre mente, sono, intenção e gratidão no check-in matinal, ou feche o dia com o TRI.',
@@ -768,7 +932,8 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                 ),
                 if (DateUtils.isSameDay(d.dia, DateTime.now()))
                   OutlinedButton.icon(
-                    onPressed: () => abrirAssistente(context, fluxo: 'fechamento_dia'),
+                    onPressed: () =>
+                        abrirAssistente(context, fluxo: 'fechamento_dia'),
                     icon: const Icon(Icons.nightlight_round, size: 18),
                     label: const Text('Fechar o dia com o TRI'),
                   ),
@@ -776,10 +941,24 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
             ),
             const SizedBox(height: 12),
             ref
-                .watch(semanaRegistroProvider(_api(DateTime(d.dia.year, d.dia.month, d.dia.day - d.dia.weekday + 1))))
+                .watch(
+                  semanaRegistroProvider(
+                    _api(
+                      DateTime(
+                        d.dia.year,
+                        d.dia.month,
+                        d.dia.day - d.dia.weekday + 1,
+                      ),
+                    ),
+                  ),
+                )
                 .when(
-                  loading: () => const LinearProgressIndicator(color: kAlnPrimary),
-                  error: (e, _) => Text('Foco da semana indisponível.', style: alnText(12.5, color: kAlnTextSec)),
+                  loading: () =>
+                      const LinearProgressIndicator(color: kAlnPrimary),
+                  error: (e, _) => Text(
+                    'Foco da semana indisponível.',
+                    style: alnText(12.5, color: kAlnTextSec),
+                  ),
                   data: (semana) => Text(
                     '🎯 Foco da semana: ${semana.s('focoSemana') ?? 'defina no planejamento semanal'}',
                     style: alnText(13, color: kAlnTextSec),
@@ -787,387 +966,547 @@ class _DiaFormState extends ConsumerState<_DiaForm> {
                 ),
 
             // ── Saúde ──
-            _secao('💧', 'Saúde'),
-            if (isHoje && habitoAgua != null)
-              Builder(
-                builder: (context) {
-                  final un = habitoAgua.unidadeHabito;
-                  final ideal = habitoAgua.valorIdealHabito > 0 ? habitoAgua.valorIdealHabito : 2.0;
-                  final mlHoje = un == 'L' ? (habitoAgua.qtdHoje * 1000).round() : habitoAgua.qtdHoje.round();
-                  final mlAlvo = un == 'L' ? (ideal * 1000).round() : ideal.round();
-                  final pct = mlAlvo > 0 ? ((mlHoje / mlAlvo) * 100).clamp(0, 100).round() : 0;
-                  final faltamMl = (mlAlvo - mlHoje).clamp(0, mlAlvo);
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.38)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.water_drop_rounded, color: Color(0xFF38BDF8), size: 18),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '💧 Hidratação (${habitoAgua.titulo}): $mlHoje ml / $mlAlvo ml ($pct%)',
-                                style: alnText(12.5, color: Colors.white, weight: FontWeight.w800),
+            _cardSecao('💧', 'Saúde', const Color(0xFF38BDF8), [
+              if (isHoje && habitoAgua != null)
+                Builder(
+                  builder: (context) {
+                    final un = habitoAgua.unidadeHabito;
+                    final ideal = habitoAgua.valorIdealHabito > 0
+                        ? habitoAgua.valorIdealHabito
+                        : 2.0;
+                    final mlHoje = un == 'L'
+                        ? (habitoAgua.qtdHoje * 1000).round()
+                        : habitoAgua.qtdHoje.round();
+                    final mlAlvo = un == 'L'
+                        ? (ideal * 1000).round()
+                        : ideal.round();
+                    final pct = mlAlvo > 0
+                        ? ((mlHoje / mlAlvo) * 100).clamp(0, 100).round()
+                        : 0;
+                    final faltamMl = (mlAlvo - mlHoje).clamp(0, mlAlvo);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: const Color(
+                            0xFF38BDF8,
+                          ).withValues(alpha: 0.38),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.water_drop_rounded,
+                                color: Color(0xFF38BDF8),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '💧 Hidratação (${habitoAgua.titulo}): $mlHoje ml / $mlAlvo ml ($pct%)',
+                                  style: alnText(
+                                    12.5,
+                                    color: Colors.white,
+                                    weight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => context.push(
+                                  '/alinhamento/habitos/${habitoAgua.id}/estatisticas',
+                                ),
+                                child: const Text('Ver hábito'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: (pct.clamp(0, 100)) / 100,
+                              minHeight: 7,
+                              backgroundColor: kAlnBorder,
+                              valueColor: AlwaysStoppedAnimation(
+                                pct >= 100
+                                    ? const Color(0xFF10B981)
+                                    : const Color(0xFF38BDF8),
                               ),
                             ),
-                            TextButton(
-                              onPressed: () => context.push('/alinhamento/habitos/${habitoAgua.id}/estatisticas'),
-                              child: const Text('Ver hábito'),
-                            ),
-                          ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final (ml, rotulo) in const [
+                                (200, '🥤 +200 ml'),
+                                (300, '🥛 +300 ml'),
+                                (500, '🍼 +500 ml'),
+                              ])
+                                ActionChip(
+                                  backgroundColor: const Color(
+                                    0xFF0284C7,
+                                  ).withValues(alpha: 0.22),
+                                  side: BorderSide(
+                                    color: const Color(
+                                      0xFF38BDF8,
+                                    ).withValues(alpha: 0.45),
+                                  ),
+                                  label: Text(
+                                    rotulo,
+                                    style: alnText(
+                                      11.5,
+                                      weight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  onPressed: () async {
+                                    try {
+                                      await ref
+                                          .read(alinhamentoRepositoryProvider)
+                                          .marcarHoje(
+                                            habitoAgua.id,
+                                            true,
+                                            addMl: ml,
+                                          );
+                                      ref.invalidate(habitosProvider);
+                                      invalidarDias(ref);
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(content: Text(e.toString())),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              Text(
+                                faltamMl > 0
+                                    ? 'Faltam $faltamMl ml'
+                                    : '🏆 Meta de ${(mlAlvo / 1000).toStringAsFixed(1)}L batida!',
+                                style: alnText(
+                                  11,
+                                  color: faltamMl > 0
+                                      ? const Color(0xFF7DD3FC)
+                                      : const Color(0xFF10B981),
+                                  weight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                )
+              else ...[
+                _contador('garrafas', '🍶 Garrafas de água bebidas'),
+                _status(
+                  litrosAgora == null
+                      ? d.statusAgua
+                      : '${_num(litrosAgora)} L de ${_num(m!.metaAguaL)} L (garrafa de ${m.garrafaMl} ml) · ${d.statusAgua}',
+                ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.restaurant_menu_rounded, size: 16),
+                  label: const Text('Itens & Cardápio'),
+                  onPressed: () => context.push('/alinhamento/cardapio'),
+                ),
+              ),
+              if (d.refeicoesDia.isNotEmpty) ...[
+                Text(
+                  '🍽️ O que comi (Refeições & Receitas)',
+                  style: alnText(13, weight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final r in d.refeicoesDia)
+                      FilterChip(
+                        selected: r.marcado,
+                        label: Text(
+                          '${r.icone ?? '🍽️'} ${r.nome}${r.kcal != null ? ' · ${r.kcal!.round()} kcal' : ''}${r.saudavel ? ' ✅' : ''}',
                         ),
-                        const SizedBox(height: 6),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: (pct.clamp(0, 100)) / 100,
-                            minHeight: 7,
-                            backgroundColor: kAlnBorder,
-                            valueColor: AlwaysStoppedAnimation(
-                              pct >= 100 ? const Color(0xFF10B981) : const Color(0xFF38BDF8),
-                            ),
+                        onSelected: (s) async {
+                          try {
+                            await ref
+                                .read(alinhamentoRepositoryProvider)
+                                .marcarRefeicaoDia(
+                                  r.id,
+                                  dia: _api(d.dia),
+                                  marcado: s,
+                                );
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(e.toString())),
+                              );
+                            }
+                          }
+                          ref.invalidate(diaProvider(_api(d.dia)));
+                          ref.invalidate(refeicoesProvider);
+                        },
+                      ),
+                  ],
+                ),
+                if (d.refeicoesAuto != null)
+                  _status(
+                    'Das refeições marcadas: ${d.refeicoesAuto!.n} refeição(ões), ${d.refeicoesAuto!.saudaveis} saudável(is), '
+                    '${d.refeicoesAuto!.kcal} kcal — usados quando os campos abaixo ficam vazios.',
+                  ),
+                const SizedBox(height: 8),
+              ],
+              _contador('refeicoes', '🍽️ Refeições'),
+              _contador('refeicoesSaudaveis', '🥗 Refeições saudáveis'),
+              _numero('totalKcal', '🔥 Total de kcal'),
+              _status(d.statusKcal),
+              Wrap(
+                spacing: 8,
+                children: [
+                  _check('dieta', '🥦 Segui a dieta'),
+                  _check('treinar', '🏋️ Treinei'),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      d.corridasDia == null
+                          ? '🏃 Nenhuma corrida neste dia'
+                          : '🏃 ${d.corridasDia!.n} corrida(s) · ${d.corridasDia!.km} km · ${d.corridasDia!.minutos} min',
+                      style: alnText(12.5, color: kAlnTextSec),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await context.push(
+                        '/alinhamento/corridas/nova?dia=${_api(d.dia)}',
+                      );
+                      ref.invalidate(diaProvider(_api(d.dia)));
+                    },
+                    child: const Text('+ Corrida'),
+                  ),
+                ],
+              ),
+              _texto(
+                'treinos',
+                '🏋️ Treinos',
+                hint: 'Ex: Peito e tríceps, corrida 5 km',
+              ),
+              _numero('treinoMin', '⏱ Minutos de treino'),
+              _status('❤️ Saúde: ${d.statusSaude}'),
+            ]),
+
+            // ── Rituais ──
+            _cardSecao('🧘', 'Rituais do dia', const Color(0xFFA78BFA), [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _check('meditacaoManha', '🌅 Meditação manhã'),
+                  _check('meditacaoNoite', '🌙 Meditação noite'),
+                  _check('leitura', '📚 Leitura'),
+                  _check('pesquisar', '🔎 Pesquisar'),
+                  _check('visualizacao', '👁️ Visualização'),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _numero('meditacaoMin', '🧘 Meditação (min)'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: _numero('leituraMin', '📚 Leitura (min)')),
+                ],
+              ),
+              _status(
+                '${d.meditar ? '✅ Meditou' : '⬜ Meditar'} · ${d.statusDisciplinaHabitos}',
+              ),
+            ]),
+
+            // ── Maus Hábitos & Anti-Hábitos (Dia Limpo) ──
+            _cardSecao(
+              '🛡️',
+              'Maus Hábitos / Anti-Hábitos (Dia Limpo)',
+              const Color(0xFFEF4444),
+              [
+                if (d.mausHabitosDia.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: kAlnSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: kAlnBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        const Text('🛡️', style: TextStyle(fontSize: 20)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Nenhum anti-hábito cadastrado. Crie um para registrar seus dias limpos e alimentar a corrente semanal.',
+                            style: alnText(12, color: kAlnTextSec),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final (ml, rotulo) in const [
-                              (200, '🥤 +200 ml'),
-                              (300, '🥛 +300 ml'),
-                              (500, '🍼 +500 ml'),
-                            ])
-                              ActionChip(
-                                backgroundColor: const Color(0xFF0284C7).withValues(alpha: 0.22),
-                                side: BorderSide(color: const Color(0xFF38BDF8).withValues(alpha: 0.45)),
-                                label: Text(rotulo, style: alnText(11.5, weight: FontWeight.w700)),
+                        TextButton(
+                          onPressed: () =>
+                              context.push('/alinhamento/habitos/novo'),
+                          child: const Text('+ Criar'),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  for (final mh in d.mausHabitosDia)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: kAlnSurface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: mh.resistido
+                              ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                              : const Color(0xFFEF4444).withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      mh.titulo,
+                                      style: alnText(
+                                        14.5,
+                                        weight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      mh.resistido
+                                          ? '🛡️ Dia limpo · Streak: ${mh.streakLimpo} dia(s) consecutivo(s)'
+                                          : '⚠️ Toque para registrar vitória (dia limpo)',
+                                      style: alnText(
+                                        11.5,
+                                        color: mh.resistido
+                                            ? const Color(0xFF34D399)
+                                            : kAlnTextSec,
+                                        weight: mh.resistido
+                                            ? FontWeight.w600
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: mh.resistido
+                                      ? const Color(0xFF10B981)
+                                      : const Color(0xFF374151),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  minimumSize: Size.zero,
+                                ),
+                                icon: Icon(
+                                  mh.resistido
+                                      ? Icons.verified_user_rounded
+                                      : Icons.shield_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(
+                                  mh.resistido
+                                      ? 'Resisti 🛡️'
+                                      : 'Marcar vitória',
+                                  style: alnText(12, weight: FontWeight.w700),
+                                ),
                                 onPressed: () async {
                                   try {
                                     await ref
                                         .read(alinhamentoRepositoryProvider)
-                                        .marcarHoje(habitoAgua.id, true, addMl: ml);
-                                    ref.invalidate(habitosProvider);
+                                        .toggleMauHabitoDia(
+                                          mh.id,
+                                          dia: _api(d.dia),
+                                          resistido: !mh.resistido,
+                                        );
                                     invalidarDias(ref);
                                   } catch (e) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(content: Text(e.toString())),
+                                      );
                                     }
                                   }
                                 },
                               ),
-                            Text(
-                              faltamMl > 0
-                                  ? 'Faltam $faltamMl ml'
-                                  : '🏆 Meta de ${(mlAlvo / 1000).toStringAsFixed(1)}L batida!',
-                              style: alnText(
-                                11,
-                                color: faltamMl > 0 ? const Color(0xFF7DD3FC) : const Color(0xFF10B981),
-                                weight: FontWeight.w700,
+                            ],
+                          ),
+                          if (mh.gatilhoRecaida != null &&
+                              mh.gatilhoRecaida!.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black26,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '⚠️ Gatilho: ${mh.gatilhoRecaida}',
+                                style: alnText(
+                                  11.5,
+                                  color: const Color(0xFFFCA5A5),
+                                ),
                               ),
                             ),
                           ],
-                        ),
-                      ],
+                          if (mh.comoEvitar != null &&
+                              mh.comoEvitar!.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black26,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                '🛡️ Defesa: ${mh.comoEvitar}',
+                                style: alnText(
+                                  11.5,
+                                  color: const Color(0xFF93C5FD),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  );
-                },
-              )
-            else ...[
-              _contador('garrafas', '🍶 Garrafas de água bebidas'),
-              _status(
-                litrosAgora == null
-                    ? d.statusAgua
-                    : '${_num(litrosAgora)} L de ${_num(m!.metaAguaL)} L (garrafa de ${m.garrafaMl} ml) · ${d.statusAgua}',
-              ),
-            ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.restaurant_menu_rounded, size: 16),
-                label: const Text('Itens & Cardápio'),
-                onPressed: () => context.push('/alinhamento/cardapio'),
-              ),
+                  _texto(
+                    'notasMausHabitos',
+                    'Observações sobre impulsos & vitórias',
+                    hint: 'Como lidou com os gatilhos hoje? O que funcionou?',
+                  ),
+                  const SizedBox(height: 6),
+                ],
+              ],
             ),
-            if (d.refeicoesDia.isNotEmpty) ...[
-              Text('🍽️ O que comi (Refeições & Receitas)', style: alnText(13, weight: FontWeight.w600)),
+
+            // ── Produtividade ──
+            _cardSecao('⏱', 'Produtividade', const Color(0xFFF59E0B), [
+              _status(
+                'Tempo produtivo: ${d.statusTempoProdutivo} · executado nas tarefas e hábitos: ${_hm(d.tempoProdutivoAuto)} · '
+                '${d.tarefasFeitas} tarefa(s), ${d.vitaisFeitas} vital(is)',
+              ),
+              _numero(
+                'tempoProdutivoManual',
+                'Tempo produtivo (min) — opcional, sobrescreve o automático',
+              ),
+              _status(
+                'Tempo total: ${_hm(d.tempoTotal)} (produtivo + treino + leitura + meditação)',
+              ),
+            ]),
+
+            // ── Conquistas & gratidão ──
+            _cardSecao('🏆', 'Conquistas & gratidão', kAlnGold, [
+              _texto('conquistaDia', '🏅 Conquista do dia'),
+              Text(
+                '🏆 Conquista da jornada (conexão)',
+                style: alnText(13, weight: FontWeight.w600),
+              ),
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final r in d.refeicoesDia)
-                    FilterChip(
-                      selected: r.marcado,
+                  for (final c in d.conquistas)
+                    ChoiceChip(
+                      selected: _v['conquistaId'] == c.id,
+                      onSelected: (s) =>
+                          setState(() => _v['conquistaId'] = s ? c.id : null),
                       label: Text(
-                        '${r.icone ?? '🍽️'} ${r.nome}${r.kcal != null ? ' · ${r.kcal!.round()} kcal' : ''}${r.saudavel ? ' ✅' : ''}',
+                        '${c.tipo == 'marco' ? '🏁' : '🏆'} ${c.titulo}',
                       ),
-                      onSelected: (s) async {
-                        try {
-                          await ref
-                              .read(alinhamentoRepositoryProvider)
-                              .marcarRefeicaoDia(r.id, dia: _api(d.dia), marcado: s);
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-                          }
-                        }
-                        ref.invalidate(diaProvider(_api(d.dia)));
-                        ref.invalidate(refeicoesProvider);
-                      },
+                      showCheckmark: false,
                     ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 14),
+                    label: const Text('Nova conquista'),
+                    onPressed: () async {
+                      await context.push('/alinhamento/conquistas/nova');
+                      ref.invalidate(diaProvider(_api(d.dia)));
+                    },
+                  ),
                 ],
               ),
-              if (d.refeicoesAuto != null)
-                _status(
-                  'Das refeições marcadas: ${d.refeicoesAuto!.n} refeição(ões), ${d.refeicoesAuto!.saudaveis} saudável(is), '
-                  '${d.refeicoesAuto!.kcal} kcal — usados quando os campos abaixo ficam vazios.',
-                ),
-              const SizedBox(height: 8),
-            ],
-            _contador('refeicoes', '🍽️ Refeições'),
-            _contador('refeicoesSaudaveis', '🥗 Refeições saudáveis'),
-            _numero('totalKcal', '🔥 Total de kcal'),
-            _status(d.statusKcal),
-            Wrap(spacing: 8, children: [_check('dieta', '🥦 Segui a dieta'), _check('treinar', '🏋️ Treinei')]),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    d.corridasDia == null
-                        ? '🏃 Nenhuma corrida neste dia'
-                        : '🏃 ${d.corridasDia!.n} corrida(s) · ${d.corridasDia!.km} km · ${d.corridasDia!.minutos} min',
-                    style: alnText(12.5, color: kAlnTextSec),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    await context.push('/alinhamento/corridas/nova?dia=${_api(d.dia)}');
-                    ref.invalidate(diaProvider(_api(d.dia)));
-                  },
-                  child: const Text('+ Corrida'),
-                ),
-              ],
-            ),
-            _texto('treinos', '🏋️ Treinos', hint: 'Ex: Peito e tríceps, corrida 5 km'),
-            _numero('treinoMin', '⏱ Minutos de treino'),
-            _status('❤️ Saúde: ${d.statusSaude}'),
-
-            // ── Rituais ──
-            _secao('🧘', 'Rituais do dia'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _check('meditacaoManha', '🌅 Meditação manhã'),
-                _check('meditacaoNoite', '🌙 Meditação noite'),
-                _check('leitura', '📚 Leitura'),
-                _check('pesquisar', '🔎 Pesquisar'),
-                _check('visualizacao', '👁️ Visualização'),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _numero('meditacaoMin', '🧘 Meditação (min)')),
-                const SizedBox(width: 8),
-                Expanded(child: _numero('leituraMin', '📚 Leitura (min)')),
-              ],
-            ),
-            _status('${d.meditar ? '✅ Meditou' : '⬜ Meditar'} · ${d.statusDisciplinaHabitos}'),
-
-            // ── Maus Hábitos & Anti-Hábitos (Dia Limpo) ──
-            _secao('🛡️', 'Maus Hábitos / Anti-Hábitos (Dia Limpo)'),
-            if (d.mausHabitosDia.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(12),
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: kAlnSurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: kAlnBorder),
-                ),
-                child: Row(
-                  children: [
-                    const Text('🛡️', style: TextStyle(fontSize: 20)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Nenhum anti-hábito cadastrado. Crie um para registrar seus dias limpos e alimentar a corrente semanal.',
-                        style: alnText(12, color: kAlnTextSec),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.push('/alinhamento/habitos/novo'),
-                      child: const Text('+ Criar'),
-                    ),
-                  ],
-                ),
-              )
-            else ...[
-              for (final mh in d.mausHabitosDia)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: kAlnSurface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: mh.resistido
-                          ? const Color(0xFF10B981).withValues(alpha: 0.5)
-                          : const Color(0xFFEF4444).withValues(alpha: 0.3),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '🙏 Diário de gratidão',
+                      style: alnText(13, weight: FontWeight.w600),
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(mh.titulo, style: alnText(14.5, weight: FontWeight.w700)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  mh.resistido
-                                      ? '🛡️ Dia limpo · Streak: ${mh.streakLimpo} dia(s) consecutivo(s)'
-                                      : '⚠️ Toque para registrar vitória (dia limpo)',
-                                  style: alnText(
-                                    11.5,
-                                    color: mh.resistido ? const Color(0xFF34D399) : kAlnTextSec,
-                                    weight: mh.resistido ? FontWeight.w600 : FontWeight.normal,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: mh.resistido ? const Color(0xFF10B981) : const Color(0xFF374151),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              minimumSize: Size.zero,
-                            ),
-                            icon: Icon(mh.resistido ? Icons.verified_user_rounded : Icons.shield_outlined, size: 16),
-                            label: Text(
-                              mh.resistido ? 'Resisti 🛡️' : 'Marcar vitória',
-                              style: alnText(12, weight: FontWeight.w700),
-                            ),
-                            onPressed: () async {
-                              try {
-                                await ref
-                                    .read(alinhamentoRepositoryProvider)
-                                    .toggleMauHabitoDia(mh.id, dia: _api(d.dia), resistido: !mh.resistido);
-                                invalidarDias(ref);
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-                                }
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      if (mh.gatilhoRecaida != null && mh.gatilhoRecaida!.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(6)),
-                          child: Text(
-                            '⚠️ Gatilho: ${mh.gatilhoRecaida}',
-                            style: alnText(11.5, color: const Color(0xFFFCA5A5)),
-                          ),
-                        ),
-                      ],
-                      if (mh.comoEvitar != null && mh.comoEvitar!.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(6)),
-                          child: Text(
-                            '🛡️ Defesa: ${mh.comoEvitar}',
-                            style: alnText(11.5, color: const Color(0xFF93C5FD)),
-                          ),
-                        ),
-                      ],
-                    ],
+                  TextButton(
+                    onPressed: () => context.push('/alinhamento/gratidao'),
+                    child: const Text('Ver diário'),
                   ),
-                ),
-              _texto(
-                'notasMausHabitos',
-                'Observações sobre impulsos & vitórias',
-                hint: 'Como lidou com os gatilhos hoje? O que funcionou?',
+                ],
               ),
-              const SizedBox(height: 6),
-            ],
-
-            // ── Produtividade ──
-            _secao('⏱', 'Produtividade'),
-            _status(
-              'Tempo produtivo: ${d.statusTempoProdutivo} · executado nas tarefas e hábitos: ${_hm(d.tempoProdutivoAuto)} · '
-              '${d.tarefasFeitas} tarefa(s), ${d.vitaisFeitas} vital(is)',
-            ),
-            _numero('tempoProdutivoManual', 'Tempo produtivo (min) — opcional, sobrescreve o automático'),
-            _status('Tempo total: ${_hm(d.tempoTotal)} (produtivo + treino + leitura + meditação)'),
-
-            // ── Conquistas & gratidão ──
-            _secao('🏆', 'Conquistas & gratidão'),
-            _texto('conquistaDia', '🏅 Conquista do dia'),
-            Text('🏆 Conquista da jornada (conexão)', style: alnText(13, weight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final c in d.conquistas)
-                  ChoiceChip(
-                    selected: _v['conquistaId'] == c.id,
-                    onSelected: (s) => setState(() => _v['conquistaId'] = s ? c.id : null),
-                    label: Text('${c.tipo == 'marco' ? '🏁' : '🏆'} ${c.titulo}'),
-                    showCheckmark: false,
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.add_rounded, size: 14),
-                  label: const Text('Nova conquista'),
-                  onPressed: () async {
-                    await context.push('/alinhamento/conquistas/nova');
-                    ref.invalidate(diaProvider(_api(d.dia)));
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('🙏 Diário de gratidão', style: alnText(13, weight: FontWeight.w600)),
-                ),
-                TextButton(onPressed: () => context.push('/alinhamento/gratidao'), child: const Text('Ver diário')),
-              ],
-            ),
-            GratidaoDiaChips(dia: _api(d.dia), gratidoes: d.gratidoes),
-            const SizedBox(height: 10),
-            _texto('gratidao', 'Por quê? (opcional)', hint: 'Escreva sobre as gratidões de hoje', max: 6),
+              GratidaoDiaChips(dia: _api(d.dia), gratidoes: d.gratidoes),
+              const SizedBox(height: 10),
+              _texto(
+                'gratidao',
+                'Por quê? (opcional)',
+                hint: 'Escreva sobre as gratidões de hoje',
+                max: 6,
+              ),
+            ]),
 
             if (!d.registrado)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text('Este dia ainda não foi registrado.', style: alnText(12, color: _laranja)),
+                child: Text(
+                  'Este dia ainda não foi registrado.',
+                  style: alnText(12, color: _laranja),
+                ),
               ),
             const SizedBox(height: 6),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _azul, minimumSize: const Size.fromHeight(50)),
+              style: FilledButton.styleFrom(
+                backgroundColor: _azul,
+                minimumSize: const Size.fromHeight(50),
+              ),
               onPressed: _salvando ? null : _salvar,
               child: Text(_salvando ? 'Salvando…' : 'Salvar o dia'),
             ),

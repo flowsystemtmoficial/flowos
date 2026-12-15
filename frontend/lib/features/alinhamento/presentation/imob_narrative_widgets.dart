@@ -53,7 +53,8 @@ class ImobGradientText extends StatelessWidget {
 
 /// Ponto que pulsa: indica que a tela acompanha os dados ao vivo.
 class ImobLiveDot extends StatefulWidget {
-  const ImobLiveDot({super.key});
+  final Color color;
+  const ImobLiveDot([this.color = kImobGood, Key? key]) : super(key: key);
 
   @override
   State<ImobLiveDot> createState() => _ImobLiveDotState();
@@ -78,9 +79,9 @@ class _ImobLiveDotState extends State<ImobLiveDot> with SingleTickerProviderStat
             Container(
               width: 14 * _c.value,
               height: 14 * _c.value,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: kImobGood.withValues(alpha: 0.5 * (1 - _c.value))),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.5 * (1 - _c.value))),
             ),
-            Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: kImobGood)),
+            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
           ]),
         ),
       );
@@ -189,6 +190,69 @@ class ImobChapter extends StatelessWidget {
         child,
         const SizedBox(height: 52),
       ]),
+    );
+  }
+}
+
+/// Valor em texto ("+400 mil", "R$ 292,3 bi", "426.260") cujo número conta de zero até o valor.
+class ImobCountUp extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final List<Color>? gradient;
+  const ImobCountUp(this.text, {super.key, required this.style, this.gradient});
+
+  Widget _render(String s) => gradient == null ? Text(s, style: style) : ImobGradientText(s, style: style, colors: gradient!);
+
+  @override
+  Widget build(BuildContext context) {
+    final m = RegExp(r'\d[\d.,]*\d|\d').firstMatch(text);
+    if (m == null) return _render(text);
+    final raw = m.group(0)!;
+    var decimals = 0;
+    var thousands = false;
+    String clean;
+    if (raw.contains(',')) {
+      final i = raw.lastIndexOf(',');
+      decimals = raw.length - i - 1;
+      thousands = raw.contains('.');
+      clean = '${raw.substring(0, i).replaceAll('.', '')}.${raw.substring(i + 1)}';
+    } else if (raw.contains('.')) {
+      final dots = '.'.allMatches(raw).length;
+      final after = raw.length - raw.lastIndexOf('.') - 1;
+      if (dots > 1 || after == 3) {
+        thousands = true;
+        clean = raw.replaceAll('.', '');
+      } else {
+        decimals = after;
+        clean = raw;
+      }
+    } else {
+      clean = raw;
+    }
+    final value = double.tryParse(clean);
+    if (value == null) return _render(text);
+    final prefix = text.substring(0, m.start), suffix = text.substring(m.end);
+
+    String fmt(double v) {
+      final fixed = v.toStringAsFixed(decimals);
+      final parts = fixed.split('.');
+      var intPart = parts[0];
+      if (thousands) {
+        final b = StringBuffer();
+        for (var i = 0; i < intPart.length; i++) {
+          if (i > 0 && (intPart.length - i) % 3 == 0) b.write('.');
+          b.write(intPart[i]);
+        }
+        intPart = b.toString();
+      }
+      return decimals > 0 ? '$intPart,${parts[1]}' : intPart;
+    }
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value),
+      duration: const Duration(milliseconds: 1500),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => _render('$prefix${fmt(v)}$suffix'),
     );
   }
 }

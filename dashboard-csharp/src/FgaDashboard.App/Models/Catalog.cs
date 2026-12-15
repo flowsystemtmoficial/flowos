@@ -27,6 +27,12 @@ public sealed class ModuleDef
     public required string Label { get; init; }
     public required string Icon { get; init; }
 
+    /// <summary>Texto curto exibido no cartão da home.</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>Cor de destaque (hex) do cartão do produto.</summary>
+    public string Accent { get; init; } = "#9DB7D3";
+
     /// <summary>Recursos que essa ação disputa (normalmente "frontend" — só um build Flutter por vez).</summary>
     public required string[] Resources { get; init; }
 

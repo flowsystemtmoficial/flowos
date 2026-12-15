@@ -1,7 +1,7 @@
 part of 'triforce_imobgrowth_niche_focus_screen.dart';
 
 // Capítulos do mapeamento do nicho (perfil, dores, jornada, players, abordagem, tendências,
-// teses e fontes). Compartilha _Reveal, _GradientText e as cores da tela do nicho.
+// teses e fontes). Compartilha ImobReveal, ImobGradientText e as cores da tela do nicho.
 
 const _kStageColors = {
   'atrai': Color(0xFF38BDF8),
@@ -99,7 +99,7 @@ class _MapPains extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final (i, d) in items.indexed)
-          _Reveal(
+          ImobReveal(
             delayMs: 70 * (i % 6),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 18),
@@ -292,7 +292,7 @@ class _MapPlayers extends StatelessWidget {
               child: Row(children: [for (final l in labels) Expanded(child: Padding(padding: const EdgeInsets.only(right: 18), child: head(l)))]),
             ),
           for (final (i, p) in items.indexed)
-            _Reveal(
+            ImobReveal(
               delayMs: 70 * (i % 6),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -345,7 +345,7 @@ class _MapApproach extends StatelessWidget {
       if (a.gancho.isNotEmpty)
         _mapLabeled(
           'O GANCHO',
-          _GradientText(a.gancho, colors: const [Colors.white, _kPink], style: alnText(22, weight: FontWeight.w900, spacing: -0.3).copyWith(height: 1.25)),
+          ImobGradientText(a.gancho, colors: const [Colors.white, _kPink], style: alnText(22, weight: FontWeight.w900, spacing: -0.3).copyWith(height: 1.25)),
           _kPink,
         ),
       if (a.canais.isNotEmpty) _mapLabeled('ONDE ALCANÇAR', _mapChips(a.canais, _kPink), _kPink),
@@ -425,7 +425,7 @@ class _MapTrends extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (i, t) in items.indexed)
-          _Reveal(
+          ImobReveal(
             delayMs: 60 * (i % 6),
             child: Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -457,7 +457,7 @@ class _MapTheses extends StatelessWidget {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final (idx, (n, label, text)) in items.indexed)
-        _Reveal(
+        ImobReveal(
           delayMs: 90 * idx,
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -98,6 +98,28 @@ router.get('/public/site/:slug/imovel/:propertySlug', async (req, res) => {
   }
 });
 
+// ── Admin (Triforce › Gerenciamento de Sites › Infras) ───────────────────────
+router.get('/admin/sites', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ sites: await imob.adminListSites(req) });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] admin/sites:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao listar sites.' : err.message });
+  }
+});
+
+router.patch('/admin/sites/:slug', express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, site: await imob.adminSetSiteEnabled(req, req.params.slug, req.body?.enabled) });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    if (status >= 500) console.error('[ImobGrowth] admin/sites PATCH:', err.message);
+    res.status(status).json({ error: status >= 500 ? 'Erro ao atualizar site.' : err.message });
+  }
+});
+
 // Leads do site público: limite por IP para evitar spam.
 const leadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

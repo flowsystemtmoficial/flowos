@@ -171,3 +171,8 @@ debug/
 FlutterSharedPreferences.xml
 serviceAccountKey.json
 *adminsdk*.json
+
+# dashboard-csharp: artefatos de publish/Velopack
+dashboard-csharp/publish/
+dashboard-csharp/.vpk-temp/
+dashboard-csharp/releases/

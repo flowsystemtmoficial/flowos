@@ -26,6 +26,7 @@ public sealed class ProcessJobRunner
         public System.Text.StringBuilder Buffer { get; } = new();
         public readonly object Lock = new();
         public bool LogWriteFailed;
+        public bool BufferReleased;
         public int RestartCount;
     }
 
@@ -162,10 +163,20 @@ public sealed class ProcessJobRunner
             h.Status = status;
         });
 
+        _history.CloseLog(record.Id);
+        // O registro do job fica em _jobs até o app fechar (reabrir o console a partir do histórico),
+        // mas o buffer em memória é liberado: o log completo está em disco e GetBuffer lê de lá.
+        lock (state.Lock)
+        {
+            if (!state.LogWriteFailed)
+            {
+                state.Buffer.Clear();
+                state.Buffer.Capacity = 0;
+                state.BufferReleased = true;
+            }
+        }
+
         JobExited?.Invoke(record);
-        // Job (e buffer) fica em _jobs até o app fechar — igual dashboard/server.js, que nunca
-        // remove do Map `jobs`; só filtra por `!done` em /api/jobs. Isso permite reabrir o console
-        // de um job já terminado (buffer final) a partir do histórico.
     }
 
     private void Emit(string jobId, string chunk)
@@ -191,7 +202,10 @@ public sealed class ProcessJobRunner
     {
         if (_jobs.TryGetValue(jobId, out var state))
         {
-            lock (state.Lock) return state.Buffer.ToString();
+            lock (state.Lock)
+            {
+                if (!state.BufferReleased) return state.Buffer.ToString();
+            }
         }
         var log = _history.ReadLog(jobId);
         return log.Length > 0 ? log : "[dashboard] Esta execução não possui log salvo. Os logs de versões anteriores eram mantidos apenas durante a sessão. Use 'Executar novamente' para iniciar uma nova execução com log persistente.\n";

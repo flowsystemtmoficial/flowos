@@ -12,6 +12,7 @@ import '../data/imob_market_map.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'imob_narrative_widgets.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kStageColors = {
@@ -177,7 +178,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                     const _EmptyState()
                   else ...[
                     if (map.contextoSetor.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: 1,
                         title: 'O tamanho do jogo',
                         subtitle: 'Os números que explicam o ritmo do mercado',
@@ -185,7 +186,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _SectorNumbers(stats: map.contextoSetor),
                       ),
                     if (!(map.tam.isEmpty && map.sam.isEmpty && map.som.isEmpty))
-                      _Chapter(
+                      ImobChapter(
                         number: 2,
                         title: 'Quanto vale',
                         subtitle: 'Do mercado total até a fatia realmente alcançável',
@@ -193,7 +194,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _SizeRings(tam: map.tam, sam: map.sam, som: map.som),
                       ),
                     if (map.segmentos.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: 3,
                         title: 'Quem compra',
                         subtitle: 'Segmentos: quantos são, quanto gastam e o que dói',
@@ -201,7 +202,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _Segments(items: map.segmentos),
                       ),
                     if (map.jornada.any((s) => !s.isEmpty))
-                      _Chapter(
+                      ImobChapter(
                         number: 4,
                         title: 'A jornada e onde a IA entra',
                         subtitle: 'Toque numa etapa para ver o que acontece hoje e onde a IA pode atuar',
@@ -209,7 +210,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _Journey(stages: map.jornada),
                       ),
                     if (map.players.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: 5,
                         title: 'Quem já disputa',
                         subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
@@ -217,7 +218,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _Players(items: map.players),
                       ),
                     if (map.tendencias.isNotEmpty || map.regulacao.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: 6,
                         title: 'O que está mudando',
                         subtitle: 'Tendências do setor e as regras do jogo',
@@ -225,7 +226,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                         child: _Trends(trends: map.tendencias, rules: map.regulacao),
                       ),
                     if (map.teses.values.any((v) => v.isNotEmpty) || map.perguntas.values.any((v) => v.isNotEmpty))
-                      _Chapter(
+                      ImobChapter(
                         number: 7,
                         title: 'A lógica da oportunidade',
                         subtitle: 'Cinco passos que explicam por que este mercado vale a aposta',
@@ -245,141 +246,6 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
 }
 
 // ───────────────────────────── Animações e utilitários ─────────────────────────────
-
-/// Entra suavemente (fade + subida) quando aparece.
-class _Reveal extends StatelessWidget {
-  final Widget child;
-  final int delayMs;
-  const _Reveal({required this.child, this.delayMs = 0});
-
-  @override
-  Widget build(BuildContext context) {
-    final total = 700 + delayMs;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: total),
-      curve: Interval(delayMs / total, 1, curve: Curves.easeOutCubic),
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(offset: Offset(0, 22 * (1 - t)), child: child),
-      ),
-      child: child,
-    );
-  }
-}
-
-/// Texto preenchido com degradê.
-class _GradientText extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final List<Color> colors;
-  const _GradientText(this.text, {required this.style, required this.colors});
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => LinearGradient(colors: colors).createShader(Rect.fromLTWH(0, 0, r.width, r.height)),
-        child: Text(text, style: style.copyWith(color: Colors.white)),
-      );
-}
-
-/// Valor em texto ("+400 mil", "R$ 292,3 bi", "426.260") cujo número conta de zero até o valor.
-class _CountUp extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final List<Color>? gradient;
-  const _CountUp(this.text, {required this.style, this.gradient});
-
-  Widget _render(String s) => gradient == null ? Text(s, style: style) : _GradientText(s, style: style, colors: gradient!);
-
-  @override
-  Widget build(BuildContext context) {
-    final m = RegExp(r'\d[\d.,]*\d|\d').firstMatch(text);
-    if (m == null) return _render(text);
-    final raw = m.group(0)!;
-    var decimals = 0;
-    var thousands = false;
-    String clean;
-    if (raw.contains(',')) {
-      final i = raw.lastIndexOf(',');
-      decimals = raw.length - i - 1;
-      thousands = raw.contains('.');
-      clean = '${raw.substring(0, i).replaceAll('.', '')}.${raw.substring(i + 1)}';
-    } else if (raw.contains('.')) {
-      final dots = '.'.allMatches(raw).length;
-      final after = raw.length - raw.lastIndexOf('.') - 1;
-      if (dots > 1 || after == 3) {
-        thousands = true;
-        clean = raw.replaceAll('.', '');
-      } else {
-        decimals = after;
-        clean = raw;
-      }
-    } else {
-      clean = raw;
-    }
-    final value = double.tryParse(clean);
-    if (value == null) return _render(text);
-    final prefix = text.substring(0, m.start), suffix = text.substring(m.end);
-
-    String fmt(double v) {
-      final fixed = v.toStringAsFixed(decimals);
-      final parts = fixed.split('.');
-      var intPart = parts[0];
-      if (thousands) {
-        final b = StringBuffer();
-        for (var i = 0; i < intPart.length; i++) {
-          if (i > 0 && (intPart.length - i) % 3 == 0) b.write('.');
-          b.write(intPart[i]);
-        }
-        intPart = b.toString();
-      }
-      return decimals > 0 ? '$intPart,${parts[1]}' : intPart;
-    }
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value),
-      duration: const Duration(milliseconds: 1500),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => _render('$prefix${fmt(v)}$suffix'),
-    );
-  }
-}
-
-/// Ponto que pulsa: indica que a tela está acompanhando o mercado ao vivo.
-class _LiveDot extends StatefulWidget {
-  const _LiveDot();
-
-  @override
-  State<_LiveDot> createState() => _LiveDotState();
-}
-
-class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 14,
-        height: 14,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) => Stack(alignment: Alignment.center, children: [
-            Container(
-              width: 14 * _c.value,
-              height: 14 * _c.value,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _kGood.withValues(alpha: 0.5 * (1 - _c.value))),
-            ),
-            Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: _kGood)),
-          ]),
-        ),
-      );
-}
 
 // ───────────────────────────── Hero ─────────────────────────────
 
@@ -422,14 +288,14 @@ class _Hero extends StatelessWidget {
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        const _LiveDot(),
+        const ImobLiveDot(),
         Text('${name.toUpperCase()} · MERCADO DA INFRA ${infraName.toUpperCase()}',
             style: alnText(11, weight: FontWeight.w800, color: kImobAccent, spacing: 1.6)),
         Text(map.atualizadoEm.isEmpty ? 'ao vivo' : 'ao vivo · atualizado em ${map.atualizadoEm}',
             style: alnText(11, color: kAlnTextSec)),
       ]),
       const SizedBox(height: 18),
-      _GradientText(
+      ImobGradientText(
         tese,
         colors: const [Colors.white, Color(0xFFBAE6FD), _kAi],
         style: alnText(wide ? 40 : 29, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.12),
@@ -466,7 +332,7 @@ class _Hero extends StatelessWidget {
       ]),
     ]);
 
-    return _Reveal(
+    return ImobReveal(
       child: Stack(children: [
         Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _GlowPainter()))),
         Padding(
@@ -531,59 +397,11 @@ class _RingPainter extends CustomPainter {
 
 // ───────────────────────────── Capítulos ─────────────────────────────
 
-class _Chapter extends StatelessWidget {
-  final int number;
-  final String title, subtitle;
-  final Color color;
-  final Widget child;
-  const _Chapter({required this.number, required this.title, required this.subtitle, required this.color, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 700;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          height: 1,
-          margin: const EdgeInsets.only(bottom: 36),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.7), color.withValues(alpha: 0)]),
-          ),
-        ),
-        _Reveal(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _GradientText(
-              '$number'.padLeft(2, '0'),
-              colors: [color, color.withValues(alpha: 0.15)],
-              style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: alnText(13, color: kAlnTextSec)),
-                ]),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 28),
-        child,
-        const SizedBox(height: 52),
-      ]),
-    );
-  }
-}
-
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
 
   @override
-  Widget build(BuildContext context) => _Reveal(
+  Widget build(BuildContext context) => ImobReveal(
         delayMs: 200,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
@@ -614,7 +432,7 @@ class _SectorNumbers extends StatelessWidget {
         final w = (c.maxWidth - (cols - 1) * 1) / cols;
         return Wrap(children: [
           for (var i = 0; i < stats.length; i++)
-            _Reveal(
+            ImobReveal(
               delayMs: 80 * (i % 8),
               child: Container(
                 width: w,
@@ -623,7 +441,7 @@ class _SectorNumbers extends StatelessWidget {
                   border: Border(left: BorderSide(color: kImobAccent.withValues(alpha: 0.35), width: 2)),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _CountUp(
+                  ImobCountUp(
                     stats[i].valor.isEmpty ? '—' : stats[i].valor,
                     gradient: const [Colors.white, kImobAccent],
                     style: alnText(38, weight: FontWeight.w900, spacing: -1),
@@ -774,7 +592,7 @@ class _Ledger extends StatelessWidget {
               ]),
             ),
           for (final (ri, row) in rows.indexed)
-            _Reveal(
+            ImobReveal(
               delayMs: 70 * (ri % 6),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -837,7 +655,7 @@ class _Segments extends StatelessWidget {
                   ? null
                   : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (s.quantidade.isNotEmpty)
-                        _GradientText(s.quantidade, colors: const [Colors.white, _kGood], style: alnText(18, weight: FontWeight.w900)),
+                        ImobGradientText(s.quantidade, colors: const [Colors.white, _kGood], style: alnText(18, weight: FontWeight.w900)),
                       if (s.ticket.isNotEmpty) Text(s.ticket, style: alnText(12.5, color: Colors.white60)),
                     ]),
               _body(s.dorPrincipal, icon: Icons.local_fire_department_rounded, iconColor: _kBad),
@@ -1094,7 +912,7 @@ class _Trends extends StatelessWidget {
         const SizedBox(height: 14),
         if (items.isEmpty) Text('—', style: alnText(13, color: kAlnTextSec)),
         for (final (i, t) in items.indexed)
-          _Reveal(
+          ImobReveal(
             delayMs: 60 * (i % 6),
             child: Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -1142,7 +960,7 @@ class _Theses extends StatelessWidget {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final (idx, (n, label, text)) in theses.indexed)
-        _Reveal(
+        ImobReveal(
           delayMs: 90 * idx,
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -13,6 +13,7 @@ import '../data/imob_niche_map.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'imob_narrative_widgets.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 part 'triforce_imobgrowth_niche_map_view.dart';
@@ -214,7 +215,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                     )
                   else ...[
                     if (hasMarket)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'O tamanho do nicho',
                         subtitle: d.cidadeFoco.isEmpty ? 'Os números que dizem se vale a pena' : 'Os números de ${d.cidadeFoco}',
@@ -222,7 +223,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _Numbers(d: d),
                       ),
                     if (!map.perfil.isEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Quem é o cliente',
                         subtitle: 'Quem decide, como opera e como fala do próprio problema',
@@ -230,7 +231,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapProfile(p: map.perfil),
                       ),
                     if (map.dores.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Onde dói',
                         subtitle: 'As dores do nicho, quanto custam e com que frequência aparecem',
@@ -238,7 +239,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapPains(items: map.dores),
                       ),
                     if (hasWhy)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Por que este nicho, e por que agora',
                         subtitle: 'A tese em duas frases',
@@ -246,7 +247,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _Why(why: niche.whyMarket, now: niche.whyNow),
                       ),
                     if (hasScore)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'O Niche Score',
                         subtitle: 'Dez critérios, de 0 a 5: onde o nicho brilha e onde trava',
@@ -254,7 +255,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _ScoreStory(niche: niche, ranking: widget.home ? const [] : ranking),
                       ),
                     if (map.jornada.any((s) => !s.isEmpty))
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'A jornada e onde a IA entra',
                         subtitle: 'Toque numa etapa para ver o que acontece hoje neste nicho e onde a IA atua',
@@ -262,7 +263,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapJourney(stages: map.jornada),
                       ),
                     if (map.players.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Quem já atende este nicho',
                         subtitle: 'Concorrentes, pontos fortes, fracos e a brecha de cada um',
@@ -270,7 +271,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapPlayers(items: map.players),
                       ),
                     if (tickets.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Quanto eles pagam',
                         subtitle: 'Os tickets do nicho e o valor de um cliente ao longo do tempo',
@@ -278,7 +279,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _Tickets(tickets: tickets, d: d),
                       ),
                     if (hasWay)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'Como chegar neles',
                         subtitle: 'Achar, abrir a conversa e mostrar o potencial',
@@ -286,7 +287,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _Path(d: d),
                       ),
                     if (!map.abordagem.isEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'A abordagem',
                         subtitle: 'O gancho, a primeira mensagem e o que responder quando travarem',
@@ -294,7 +295,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapApproach(a: map.abordagem),
                       ),
                     if (map.tendencias.isNotEmpty)
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'O que está mudando',
                         subtitle: 'Tendências que mexem com este nicho',
@@ -302,7 +303,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                         child: _MapTrends(items: map.tendencias),
                       ),
                     if (map.teses.values.any((v) => v.isNotEmpty))
-                      _Chapter(
+                      ImobChapter(
                         number: ++n,
                         title: 'A lógica da oportunidade',
                         subtitle: 'Cinco passos que explicam por que este nicho vale a aposta',
@@ -323,137 +324,6 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
 }
 
 // ───────────────────────────── Animações e utilitários ─────────────────────────────
-
-class _Reveal extends StatelessWidget {
-  final Widget child;
-  final int delayMs;
-  const _Reveal({required this.child, this.delayMs = 0});
-
-  @override
-  Widget build(BuildContext context) {
-    final total = 700 + delayMs;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: total),
-      curve: Interval(delayMs / total, 1, curve: Curves.easeOutCubic),
-      builder: (context, t, child) =>
-          Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 22 * (1 - t)), child: child)),
-      child: child,
-    );
-  }
-}
-
-class _GradientText extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final List<Color> colors;
-  const _GradientText(this.text, {required this.style, required this.colors});
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => LinearGradient(colors: colors).createShader(Rect.fromLTWH(0, 0, r.width, r.height)),
-        child: Text(text, style: style.copyWith(color: Colors.white)),
-      );
-}
-
-/// Texto cujo primeiro número conta de zero até o valor ("200.000", "3,5", "R$ 1.800").
-class _CountUp extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final List<Color>? gradient;
-  const _CountUp(this.text, {required this.style, this.gradient});
-
-  Widget _render(String s) => gradient == null ? Text(s, style: style) : _GradientText(s, style: style, colors: gradient!);
-
-  @override
-  Widget build(BuildContext context) {
-    final m = RegExp(r'\d[\d.,]*\d|\d').firstMatch(text);
-    if (m == null) return _render(text);
-    final raw = m.group(0)!;
-    var decimals = 0;
-    var thousands = false;
-    String clean;
-    if (raw.contains(',')) {
-      final i = raw.lastIndexOf(',');
-      decimals = raw.length - i - 1;
-      thousands = raw.contains('.');
-      clean = '${raw.substring(0, i).replaceAll('.', '')}.${raw.substring(i + 1)}';
-    } else if (raw.contains('.')) {
-      final dots = '.'.allMatches(raw).length;
-      final after = raw.length - raw.lastIndexOf('.') - 1;
-      if (dots > 1 || after == 3) {
-        thousands = true;
-        clean = raw.replaceAll('.', '');
-      } else {
-        decimals = after;
-        clean = raw;
-      }
-    } else {
-      clean = raw;
-    }
-    final value = double.tryParse(clean);
-    if (value == null) return _render(text);
-    final prefix = text.substring(0, m.start), suffix = text.substring(m.end);
-
-    String fmt(double v) {
-      final parts = v.toStringAsFixed(decimals).split('.');
-      var intPart = parts[0];
-      if (thousands) {
-        final b = StringBuffer();
-        for (var i = 0; i < intPart.length; i++) {
-          if (i > 0 && (intPart.length - i) % 3 == 0) b.write('.');
-          b.write(intPart[i]);
-        }
-        intPart = b.toString();
-      }
-      return decimals > 0 ? '$intPart,${parts[1]}' : intPart;
-    }
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value),
-      duration: const Duration(milliseconds: 1400),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => _render('$prefix${fmt(v)}$suffix'),
-    );
-  }
-}
-
-/// Ponto que pulsa, no mesmo estilo da tela de Mercado.
-class _PulseDot extends StatefulWidget {
-  final Color color;
-  const _PulseDot(this.color);
-
-  @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
-
-class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 14,
-        height: 14,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) => Stack(alignment: Alignment.center, children: [
-            Container(
-              width: 14 * _c.value,
-              height: 14 * _c.value,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color.withValues(alpha: 0.5 * (1 - _c.value))),
-            ),
-            Container(width: 6, height: 6, decoration: BoxDecoration(shape: BoxShape.circle, color: widget.color)),
-          ]),
-        ),
-      );
-}
 
 /// Valor numérico de uma string ("1.800", "3,5", "R$ 200") ou null.
 double? _num(String s) {
@@ -516,7 +386,7 @@ class _Hero extends StatelessWidget {
 
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        _PulseDot(badge),
+        ImobLiveDot(badge),
         Text(badgeText, style: alnText(11, weight: FontWeight.w800, color: badge, spacing: 1.6)),
         if (rank > 0 && !niche.isArquivado)
           Text('#$rank de $total no ranking', style: alnText(11, color: kAlnTextSec)),
@@ -524,7 +394,7 @@ class _Hero extends StatelessWidget {
         Text('mapeamento ${(completeness * 100).round()}%', style: alnText(11, weight: FontWeight.w700, color: _kGood)),
       ]),
       const SizedBox(height: 18),
-      _GradientText(
+      ImobGradientText(
         niche.name,
         colors: [Colors.white, const Color(0xFFFDE68A), badge],
         style: alnText(wide ? 44 : 31, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.1),
@@ -571,7 +441,7 @@ class _Hero extends StatelessWidget {
       ]),
     ]);
 
-    return _Reveal(
+    return ImobReveal(
       child: Stack(children: [
         Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _GlowPainter(badge)))),
         Padding(
@@ -644,61 +514,13 @@ class _RingPainter extends CustomPainter {
 
 // ───────────────────────────── Capítulos ─────────────────────────────
 
-class _Chapter extends StatelessWidget {
-  final int number;
-  final String title, subtitle;
-  final Color color;
-  final Widget child;
-  const _Chapter({required this.number, required this.title, required this.subtitle, required this.color, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 700;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          height: 1,
-          margin: const EdgeInsets.only(bottom: 36),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [color.withValues(alpha: 0), color.withValues(alpha: 0.7), color.withValues(alpha: 0)]),
-          ),
-        ),
-        _Reveal(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _GradientText(
-              '$number'.padLeft(2, '0'),
-              colors: [color, color.withValues(alpha: 0.15)],
-              style: alnText(wide ? 64 : 48, weight: FontWeight.w900, spacing: -2).copyWith(height: 0.95),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: alnText(wide ? 28 : 22, weight: FontWeight.w900, spacing: -0.4)),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: alnText(13, color: kAlnTextSec)),
-                ]),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 28),
-        child,
-        const SizedBox(height: 52),
-      ]),
-    );
-  }
-}
-
 class _Empty extends StatelessWidget {
   final VoidCallback onPrompt, onEdit;
   final VoidCallback? onImport;
   const _Empty({required this.onPrompt, required this.onImport, required this.onEdit});
 
   @override
-  Widget build(BuildContext context) => _Reveal(
+  Widget build(BuildContext context) => ImobReveal(
         delayMs: 200,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
@@ -759,7 +581,7 @@ class _Numbers extends StatelessWidget {
       final w = c.maxWidth / cols;
       return Wrap(children: [
         for (var i = 0; i < items.length; i++)
-          _Reveal(
+          ImobReveal(
             delayMs: 90 * i,
             child: Container(
               width: w,
@@ -768,7 +590,7 @@ class _Numbers extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(items[i].$1, size: 18, color: kImobAccent.withValues(alpha: 0.8)),
                 const SizedBox(height: 8),
-                _CountUp(items[i].$3,
+                ImobCountUp(items[i].$3,
                     gradient: const [Colors.white, kImobAccent], style: alnText(36, weight: FontWeight.w900, spacing: -1)),
                 const SizedBox(height: 4),
                 Text(items[i].$2, style: alnText(13, color: Colors.white70).copyWith(height: 1.4)),
@@ -818,13 +640,13 @@ class _Why extends StatelessWidget {
       if (c.maxWidth < 760 || cards.length == 1) {
         return Column(children: [
           for (final (i, card) in cards.indexed)
-            Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 14), child: _Reveal(delayMs: 100 * i, child: card)),
+            Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 14), child: ImobReveal(delayMs: 100 * i, child: card)),
         ]);
       }
       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (i, card) in cards.indexed) ...[
           if (i > 0) const SizedBox(width: 16),
-          Expanded(child: _Reveal(delayMs: 100 * i, child: card)),
+          Expanded(child: ImobReveal(delayMs: 100 * i, child: card)),
         ],
       ]);
     });
@@ -1070,7 +892,7 @@ class _Tickets extends StatelessWidget {
 
     final cards = [
       for (final (i, t) in tickets.indexed)
-        _Reveal(
+        ImobReveal(
           delayMs: 100 * i,
           child: Container(
             padding: const EdgeInsets.all(20),
@@ -1090,7 +912,7 @@ class _Tickets extends StatelessWidget {
                 child: Text(t.type.toUpperCase(), style: alnText(10, weight: FontWeight.w900, color: _kGood, spacing: 1)),
               ),
               const SizedBox(height: 12),
-              _CountUp(imobRange(t.min, t.max, prefix: 'R\$ '),
+              ImobCountUp(imobRange(t.min, t.max, prefix: 'R\$ '),
                   gradient: const [Colors.white, _kGood], style: alnText(28, weight: FontWeight.w900, spacing: -0.5)),
               const SizedBox(height: 4),
               Text(t.label.isEmpty ? 'Serviço' : t.label, style: alnText(13, color: Colors.white70)),
@@ -1163,7 +985,7 @@ class _Path extends StatelessWidget {
       final wide = c.maxWidth >= 860;
       Widget step(int i) {
         final s = steps[i];
-        return _Reveal(
+        return ImobReveal(
           delayMs: 120 * i,
           child: Container(
             padding: const EdgeInsets.all(20),

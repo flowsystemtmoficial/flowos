@@ -126,35 +126,64 @@ class _TriforceSitesManagementScreenState
     }
   }
 
-  /// Infras (ImobGrowth): clientes ativos + domínio próprio, somente leitura.
+  /// Infras (ImobGrowth): sites públicos de todos os clientes (rota admin).
   Future<List<Map<String, dynamic>>> _fetchInfraSites() async {
     try {
-      final results = await Future.wait([
-        http.get(Uri.parse('$_apiBase/api/imobgrowth/organizations')),
-        http.get(Uri.parse('$_apiBase/api/imobgrowth/public/domains')),
-      ]);
-      if (results[0].statusCode != 200) return _infraSites;
-      final orgs = (jsonDecode(results[0].body)['organizations'] as List? ?? []);
-      final hostBySlug = <String, String>{};
-      if (results[1].statusCode == 200) {
-        for (final d in (jsonDecode(results[1].body)['domains'] as List? ?? [])) {
-          if (d is Map) hostBySlug['${d['slug']}'] = '${d['host']}';
-        }
-      }
-      return orgs.whereType<Map>().map((e) {
+      final res = await http.get(
+        Uri.parse('$_apiBase/api/imobgrowth/admin/sites'),
+        headers: {'Authorization': 'Bearer ${await _token()}'},
+      );
+      if (res.statusCode != 200) return _infraSites;
+      final list = (jsonDecode(res.body)['sites'] as List? ?? []);
+      return list.whereType<Map>().map((e) {
         final slug = '${e['slug'] ?? ''}';
-        final host = hostBySlug[slug];
+        final host = e['host']?.toString();
         return <String, dynamic>{
-          'path': host ?? '/$slug',
+          'slug': slug,
+          'path': (host != null && host.isNotEmpty) ? host : '/$slug',
           'title': e['name'] ?? slug,
           'category': 'imobgrowth',
-          'enabled': true,
-          'readOnly': true,
-          if (host != null) 'url': 'https://$host',
+          'enabled': e['enabled'] != false,
+          if (host != null && host.isNotEmpty) 'url': 'https://$host',
         };
       }).toList();
     } catch (_) {
       return _infraSites;
+    }
+  }
+
+  Future<void> _toggleInfraSite(Map<String, dynamic> site, bool newEnabled) async {
+    final slug = site['slug']?.toString() ?? '';
+    if (slug.isEmpty) return;
+    final prev = site['enabled'] != false;
+    setState(() => site['enabled'] = newEnabled);
+    try {
+      final res = await http.patch(
+        Uri.parse('$_apiBase/api/imobgrowth/admin/sites/$slug'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ${await _token()}',
+        },
+        body: jsonEncode({'enabled': newEnabled}),
+      );
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newEnabled ? 'Site "${site['title']}" ativado!' : 'Site "${site['title']}" desativado!',
+            style: alnText(12),
+          ),
+          backgroundColor: newEnabled ? _siteEmerald : Colors.redAccent,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => site['enabled'] = prev);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao atualizar site: $e'), backgroundColor: Colors.redAccent),
+      );
     }
   }
 
@@ -201,7 +230,7 @@ class _TriforceSitesManagementScreenState
 
   Future<void> _toggleSite(Map<String, dynamic> site, bool newEnabled) async {
     if (_group == 'bio') return _toggleBioSite(site, newEnabled);
-    if (_group == 'infra') return;
+    if (_group == 'infra') return _toggleInfraSite(site, newEnabled);
     final path = site['path']?.toString() ?? '';
     if (path.isEmpty) return;
 
@@ -452,7 +481,7 @@ class _TriforceSitesManagementScreenState
   Widget _buildKpiStrip(int total, int enabled, int disabled) {
     final (totalLabel, totalSub) = switch (_group) {
       'bio' => ('TOTAL DE BIOSITES', 'Cartões BioFlow'),
-      'infra' => ('TOTAL DE INFRAS', 'Clientes ImobGrowth'),
+      'infra' => ('TOTAL DE INFRAS', 'Sites ImobGrowth'),
       _ => ('TOTAL DE SITES', 'Rotas no pagina'),
     };
     final cards = [
@@ -635,7 +664,6 @@ class _TriforceSitesManagementScreenState
     final path = site['path']?.toString() ?? '/';
     final category = site['category']?.toString() ?? 'services';
     final enabled = site['enabled'] != false;
-    final readOnly = site['readOnly'] == true;
     final statusColor = enabled ? _siteEmerald : Colors.redAccent;
 
     return AnimatedOpacity(
@@ -726,14 +754,14 @@ class _TriforceSitesManagementScreenState
                   Row(
                     children: [
                       Text(
-                        readOnly ? 'Ativo (gerido no ImobGrowth)' : (enabled ? 'Site ativo' : 'Site desativado'),
+                        enabled ? 'Site ativo' : 'Site desativado',
                         style: alnText(12, color: kAlnTextSec),
                       ),
                       const SizedBox(width: 8),
                       Switch(
                         value: enabled,
                         activeThumbColor: _siteEmerald,
-                        onChanged: readOnly ? null : (val) => _toggleSite(site, val),
+                        onChanged: (val) => _toggleSite(site, val),
                       ),
                       const Spacer(),
                       IconButton(

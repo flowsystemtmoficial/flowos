@@ -274,8 +274,10 @@ class AlinhamentoRepository {
   Future<DiaCiclo> getDia(String dia) async =>
       DiaCiclo.fromJson(Map<String, dynamic>.from(await _client.query('alinhamento:getDia', {'dia': dia}) as Map));
 
-  Future<DiasCiclo> listDias({String? cicloId}) async => DiasCiclo.fromJson(
-    Map<String, dynamic>.from(await _client.query('alinhamento:listDias', {'cicloId': ?cicloId}) as Map),
+  Future<DiasCiclo> listDias({String? cicloId, String? de, String? ate}) async => DiasCiclo.fromJson(
+    Map<String, dynamic>.from(
+      await _client.query('alinhamento:listDias', {'cicloId': ?cicloId, 'de': ?de, 'ate': ?ate}) as Map,
+    ),
   );
 
   Future<void> salvarDia(Map<String, dynamic> data) => _client.mutation('alinhamento:salvarDia', data);
@@ -1190,6 +1192,13 @@ final diasProvider = FutureProvider.autoDispose.family<DiasCiclo, String?>((ref,
   return ref.watch(alinhamentoRepositoryProvider).listDias(cicloId: cicloId);
 });
 
+/// Dias de um mês ('YYYY-MM').
+final diasMesProvider = FutureProvider.autoDispose.family<DiasCiclo, String>((ref, mes) {
+  final p = mes.split('-').map(int.parse).toList();
+  final ultimo = DateTime(p[0], p[1] + 1, 0).day.toString().padLeft(2, '0');
+  return ref.watch(alinhamentoRepositoryProvider).listDias(de: '$mes-01', ate: '$mes-$ultimo');
+});
+
 final gratidaoProvider = FutureProvider.autoDispose<DiarioGratidao>((ref) {
   return ref.watch(alinhamentoRepositoryProvider).listGratidao();
 });
@@ -1261,6 +1270,70 @@ extension AlinhamentoAcaoRepository on AlinhamentoRepository {
 final zonaAcaoProvider = FutureProvider.autoDispose<ZonaAcao>((ref) {
   return ref.watch(alinhamentoRepositoryProvider).zonaAcao();
 });
+
+/// Sequência de check-ins matinais (dias seguidos, recorde e últimos 7 dias).
+class CheckinStreak {
+  final int atual;
+  final int melhor;
+  final bool feitoHoje;
+  final int total;
+  final List<({String dia, bool feito, bool pulou})> ultimos7;
+
+  /// Dias dos últimos 30 em que o check-in foi pulado e não feito depois.
+  final int pulos30;
+  final List<({String dia, String motivo, int vezes})> pulosRecentes;
+  const CheckinStreak({
+    required this.atual,
+    required this.melhor,
+    required this.feitoHoje,
+    required this.total,
+    required this.ultimos7,
+    this.pulos30 = 0,
+    this.pulosRecentes = const [],
+  });
+
+  factory CheckinStreak.fromJson(Map<String, dynamic> j) => CheckinStreak(
+    atual: (j['atual'] as num?)?.toInt() ?? 0,
+    melhor: (j['melhor'] as num?)?.toInt() ?? 0,
+    feitoHoje: j['feitoHoje'] == true,
+    total: (j['total'] as num?)?.toInt() ?? 0,
+    ultimos7: [
+      for (final e in (j['ultimos7'] as List? ?? const []))
+        (dia: '${(e as Map)['dia']}', feito: e['feito'] == true, pulou: e['pulou'] == true),
+    ],
+    pulos30: (j['pulos30'] as num?)?.toInt() ?? 0,
+    pulosRecentes: [
+      for (final e in (j['pulosRecentes'] as List? ?? const []))
+        (
+          dia: '${(e as Map)['dia']}',
+          motivo: '${e['motivo'] ?? ''}',
+          vezes: (e['vezes'] as num?)?.toInt() ?? 1,
+        ),
+    ],
+  );
+}
+
+final checkinStreakProvider = FutureProvider.autoDispose<CheckinStreak>((ref) async {
+  final client = ref.watch(alinhamentoRepositoryProvider);
+  return client.checkinStreak();
+});
+
+/// Check-ins e pulos de uma semana (7 dias a partir de `inicio`), para a revisão semanal.
+final checkinSemanaProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, inicio) async {
+  final repo = ref.watch(alinhamentoRepositoryProvider);
+  return repo.checkinSemana(inicio);
+});
+
+extension CheckinStreakRepository on AlinhamentoRepository {
+  Future<Map<String, dynamic>> checkinSemana(String inicio) async =>
+      Map<String, dynamic>.from(await _client.query('alinhamento:checkinSemana', {'inicio': inicio}) as Map);
+
+  Future<void> registrarPuloCheckin(String motivo) =>
+      _client.mutation('alinhamento:registrarPuloCheckin', {'motivo': motivo});
+
+  Future<CheckinStreak> checkinStreak() async =>
+      CheckinStreak.fromJson(Map<String, dynamic>.from(await _client.query('alinhamento:checkinStreak', {}) as Map));
+}
 
 /// Indica se o Check-in Matinal do dia atual já foi preenchido.
 final checkinMatinalFeitoProvider = Provider.autoDispose<bool>((ref) {
@@ -1339,8 +1412,9 @@ final planejamentoTrimestralProvider = FutureProvider.autoDispose.family<Planeja
 // ── Semanas 🗓 (banco de revisão semanal) ──
 
 extension AlinhamentoSemanasRepository on AlinhamentoRepository {
-  Future<SemanasPayload> listSemanas() async =>
-      SemanasPayload.fromJson(Map<String, dynamic>.from(await _client.query('alinhamento:listSemanas', {}) as Map));
+  Future<SemanasPayload> listSemanas({String? mes}) async => SemanasPayload.fromJson(
+    Map<String, dynamic>.from(await _client.query('alinhamento:listSemanas', {'mes': ?mes}) as Map),
+  );
 
   Future<SemanaRegistro> getSemanaRegistro(String inicio) async => SemanaRegistro(
     Map<String, dynamic>.from(
@@ -1351,6 +1425,11 @@ extension AlinhamentoSemanasRepository on AlinhamentoRepository {
 
 final semanasProvider = FutureProvider.autoDispose<SemanasPayload>((ref) {
   return ref.watch(alinhamentoRepositoryProvider).listSemanas();
+});
+
+/// Semanas que tocam um mês ('YYYY-MM').
+final semanasMesProvider = FutureProvider.autoDispose.family<SemanasPayload, String>((ref, mes) {
+  return ref.watch(alinhamentoRepositoryProvider).listSemanas(mes: mes);
 });
 
 final semanaRegistroProvider = FutureProvider.autoDispose.family<SemanaRegistro, String>((ref, inicio) {

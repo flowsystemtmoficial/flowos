@@ -331,8 +331,11 @@ class AlnBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // No PC (>= 800px), a navegação é exibida na lateral via AlnSideNav / AlnScaffold.
-    if (MediaQuery.sizeOf(context).width >= 800) {
+    // Navbar inferior removida: no PC a navegação fica na lateral (AlnSideNav /
+    // AlnScaffold) e no celular no menu (hambúrguer) do topo.
+    // ignore_for_file: dead_code
+    const ocultarNavInferior = true;
+    if (ocultarNavInferior || MediaQuery.sizeOf(context).width >= 800) {
       return const SizedBox.shrink();
     }
     final concluido = ref.watch(comeceConcluidoProvider).asData?.value ?? true;
@@ -4518,6 +4521,56 @@ class _AlnRailFlyoutState extends State<AlnRailFlyout> {
         onExit: (_) => _scheduleClose(),
         child: _AlnRailFlyoutScope(child: widget.trigger),
       ),
+    );
+  }
+}
+
+/// Navegador de mês ('YYYY-MM') — setas + rótulo, no padrão do seletor de ano de Meses.
+class AlnSeletorMes extends StatelessWidget {
+  final String mes;
+  final ValueChanged<String> onChanged;
+  const AlnSeletorMes({super.key, required this.mes, required this.onChanged});
+
+  static const _nomes = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+  ];
+
+  static String atual() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month.toString().padLeft(2, '0')}';
+  }
+
+  String _mover(int delta) {
+    final p = mes.split('-').map(int.parse).toList();
+    final d = DateTime(p[0], p[1] + delta);
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = mes.split('-').map(int.parse).toList();
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          tooltip: 'Mês anterior',
+          onPressed: () => onChanged(_mover(-1)),
+          icon: const Icon(Icons.chevron_left_rounded, color: Colors.white),
+        ),
+        InkWell(
+          onTap: mes == atual() ? null : () => onChanged(atual()),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Text('${_nomes[p[1] - 1]} ${p[0]}', style: alnText(15, weight: FontWeight.w800)),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Próximo mês',
+          onPressed: () => onChanged(_mover(1)),
+          icon: const Icon(Icons.chevron_right_rounded, color: Colors.white),
+        ),
+      ],
     );
   }
 }

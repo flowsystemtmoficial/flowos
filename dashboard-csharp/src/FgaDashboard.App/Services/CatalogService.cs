@@ -21,6 +21,8 @@ public static class CatalogService
             Key = "barber",
             Label = "Agenda OS",
             Icon = "📅",
+            Description = "Agendamentos e gestão de barbearias",
+            Accent = "#B8A5E8",
             Resources = ["frontend"],
             Actions =
             [
@@ -39,6 +41,8 @@ public static class CatalogService
             Key = "tracker",
             Label = "SentinelaGPS",
             Icon = "🛰️",
+            Description = "Rastreamento e gestão de veículos",
+            Accent = "#86BEE8",
             Resources = ["frontend"],
             Actions =
             [
@@ -57,6 +61,8 @@ public static class CatalogService
             Key = "grillflow",
             Label = "GrillFlow",
             Icon = "🍔",
+            Description = "Pedidos, mesas e operação do restaurante",
+            Accent = "#F3AD7C",
             Resources = ["frontend"],
             Actions =
             [
@@ -79,6 +85,7 @@ public static class CatalogService
             Key = "admin",
             Label = "FGA Admin",
             Icon = "🏢",
+            Description = "Administração do ecossistema FlowOS",
             Resources = ["frontend"],
             Actions =
             [
@@ -96,6 +103,8 @@ public static class CatalogService
             Key = "fitflow",
             Label = "FitFlow",
             Icon = "🏋️",
+            Description = "Academias e aplicativos white-label",
+            Accent = "#E3C47D",
             Resources = ["frontend"],
             Actions =
             [
@@ -119,6 +128,8 @@ public static class CatalogService
             Key = "autoflow",
             Label = "AutoFlow",
             Icon = "🚗",
+            Description = "Estoque e vendas de veículos",
+            Accent = "#85C5B8",
             Resources = ["frontend"],
             Actions =
             [
@@ -134,6 +145,8 @@ public static class CatalogService
             Key = "alinhamento",
             Label = "Triforce",
             Icon = "✨",
+            Description = "Planejamento e organização pessoal",
+            Accent = "#C7AFE0",
             Resources = ["frontend"],
             Actions =
             [
@@ -150,6 +163,7 @@ public static class CatalogService
             Key = "conectaplay",
             Label = "ConectaPlay",
             Icon = "🎬",
+            Description = "Streaming (MVP em modo demo)",
             Resources = ["conectaplay"],
             Actions =
             [
@@ -163,6 +177,8 @@ public static class CatalogService
             Key = "imobgrowth",
             Label = "ImobGrowth",
             Icon = "🏠",
+            Description = "Apps white-label para corretores (imóveis e leads)",
+            Accent = "#0EA5E9",
             Resources = ["frontend"],
             Actions =
             [
@@ -180,6 +196,8 @@ public static class CatalogService
             Key = "bioflow",
             Label = "BioFlow",
             Icon = "📡",
+            Description = "BioSites rápidos e gestão de plaquinhas NFC",
+            Accent = "#8B5CF6",
             Resources = ["frontend"],
             Actions =
             [
@@ -194,6 +212,7 @@ public static class CatalogService
             Key = "pagina",
             Label = "Site (Next.js)",
             Icon = "🌐",
+            Description = "Site e páginas públicas",
             Resources = ["pagina"],
             Actions =
             [
@@ -206,6 +225,7 @@ public static class CatalogService
             Key = "servidor",
             Label = "Backend & VPS",
             Icon = "🖥️",
+            Description = "Desenvolvimento da API local",
             Resources = ["servidor"],
             Actions =
             [
@@ -221,6 +241,7 @@ public static class CatalogService
             Key = "tools",
             Label = "Ferramentas Flutter & Git",
             Icon = "🧰",
+            Description = "Dependências, análise e limpeza",
             Resources = ["frontend"],
             Actions =
             [
@@ -236,6 +257,7 @@ public static class CatalogService
             Key = "all",
             Label = "Deploy tudo",
             Icon = "🚀",
+            Description = "Publicar todos os sites e aplicativos web",
             Resources = ["frontend", "pagina"],
             Actions =
             [

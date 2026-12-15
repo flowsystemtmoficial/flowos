@@ -14,29 +14,8 @@ public sealed partial class ModuleListItemVm : ObservableObject
     public required string Key { get; init; }
     public required string Label { get; init; }
     public required string Icon { get; init; }
-    public string Description => Key switch
-    {
-        "barber" => "Agendamentos e gestão de barbearias",
-        "tracker" => "Rastreamento e gestão de veículos",
-        "grillflow" => "Pedidos, mesas e operação do restaurante",
-        "admin" => "Administração do ecossistema FlowOS",
-        "fitflow" => "Academias e aplicativos white-label",
-        "autoflow" => "Estoque e vendas de veículos",
-        "alinhamento" => "Planejamento e organização pessoal",
-        "imobgrowth" => "Apps white-label para corretores (imóveis e leads)",
-        "bioflow" => "BioSites rápidos e gestão de plaquinhas NFC",
-        "pagina" => "Site e páginas públicas",
-        "servidor" => "Desenvolvimento da API local",
-        "tools" => "Dependências, análise e limpeza",
-        _ => "Publicar todos os sites e aplicativos web",
-    };
-    public string Accent => Key switch
-    {
-        "barber" => "#B8A5E8", "tracker" => "#86BEE8", "grillflow" => "#F3AD7C",
-        "fitflow" => "#E3C47D", "autoflow" => "#85C5B8", "alinhamento" => "#C7AFE0",
-        "imobgrowth" => "#0EA5E9", "bioflow" => "#8B5CF6",
-        _ => "#9DB7D3",
-    };
+    public string Description { get; init; } = "";
+    public string Accent { get; init; } = "#9DB7D3";
 
     [ObservableProperty] private bool _hasRunningJob;
     [ObservableProperty] private string? _lastStatusLabel;
@@ -54,6 +33,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     private readonly Action<JobRecord> _onJobExited;
     private readonly Action<JobRecord> _onJobUpdated;
     private readonly Action _onHistoryChanged;
+    private readonly string _vpsApiUrl;
 
     private readonly List<ModuleListItemVm> _allModules = [];
     private readonly List<ModuleListItemVm> _allTools = [];
@@ -70,8 +50,9 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
     public ObservableCollection<HistoryItemVm> Recentes { get; } = [];
 
     public HomeViewModel(ProcessJobRunner jobs, HistoryStore history, IUiDialogService dialogs,
-        Action<string> navigateToModule, PublishedAppsService publishedApps)
+        Action<string> navigateToModule, PublishedAppsService publishedApps, string vpsApiUrl)
     {
+        _vpsApiUrl = vpsApiUrl;
         _jobs = jobs;
         _history = history;
         _dialogs = dialogs;
@@ -80,7 +61,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
 
         foreach (var m in CatalogService.Modules)
         {
-            var vm = new ModuleListItemVm { Key = m.Key, Label = m.Label, Icon = m.Icon };
+            var vm = new ModuleListItemVm { Key = m.Key, Label = m.Label, Icon = m.Icon, Description = m.Description, Accent = m.Accent };
             if (m.Key is "servidor" or "tools" or "all")
             {
                 _allTools.Add(vm);
@@ -204,7 +185,7 @@ public sealed partial class HomeViewModel : ObservableObject, IDisposable
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             var sw = Stopwatch.StartNew();
-            using var res = await http.GetAsync("https://api.fgaos.com.br/health");
+            using var res = await http.GetAsync($"{_vpsApiUrl}/health");
             sw.Stop();
             if (res.IsSuccessStatusCode)
             {

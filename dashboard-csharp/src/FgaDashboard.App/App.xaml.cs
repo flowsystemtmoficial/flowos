@@ -30,6 +30,8 @@ public partial class App : Application
         services.AddSingleton<IUiDialogService, UiDialogService>();
         services.AddSingleton<FlutterActions>();
         services.AddSingleton<VercelActions>();
+        services.AddSingleton<ServerActions>();
+        services.AddSingleton<CloudBuildActions>();
         services.AddSingleton<ActionDispatcher>();
         services.AddHttpClient<PublishService>();
         services.AddHttpClient<FitflowBackend>(http => http.Timeout = TimeSpan.FromSeconds(15));

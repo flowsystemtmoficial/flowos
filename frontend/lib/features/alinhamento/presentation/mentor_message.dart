@@ -127,81 +127,89 @@ class MentorMessage extends StatelessWidget {
       alignment: user ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         width: user ? null : double.infinity,
-        constraints: user ? const BoxConstraints(maxWidth: 720) : null,
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: user
-              ? kAlnPrimary.withValues(alpha: .15)
-              : kAlnSurface.withValues(alpha: .85),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: .07)),
-        ),
+        constraints: user ? const BoxConstraints(maxWidth: 620) : null,
+        margin: EdgeInsets.only(bottom: user ? 16 : 26, top: user ? 4 : 0),
+        padding: user
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 11)
+            : EdgeInsets.zero,
+        decoration: user
+            ? BoxDecoration(
+                color: kAlnPrimary.withValues(alpha: .16),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(6),
+                ),
+                border: Border.all(color: kAlnPrimary.withValues(alpha: .28)),
+              )
+            : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                if (!user)
-                  const Text('🔱', style: TextStyle(fontSize: 14))
-                else
-                  const Icon(
-                    Icons.person_outline,
-                    size: 14,
-                    color: kAlnPrimary,
-                  ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    user ? 'Você' : 'Jarvis',
-                    style: alnText(11.5, weight: FontWeight.w700),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+            if (!user)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF7C3AED), Color(0xFF00E5FF)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: const Text('🔱', style: TextStyle(fontSize: 13)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('Jarvis', style: alnText(12.5, weight: FontWeight.w800)),
+                  ],
                 ),
-                if (!user)
-                  IconButton(
-                    tooltip: 'Guardar na memória',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                    icon: const Icon(Icons.bookmark_add_outlined, size: 15),
-                    onPressed: () => editTriforceMemory(context, {
-                      'title': body
-                          .split('\n')
-                          .first
-                          .replaceAll(RegExp(r'[#*`]'), '')
-                          .trim()
-                          .substring(
-                            0,
-                            body
-                                .split('\n')
-                                .first
-                                .replaceAll(RegExp(r'[#*`]'), '')
-                                .trim()
-                                .length
-                                .clamp(0, 160),
-                          ),
-                      'body': body.substring(0, body.length.clamp(0, 6000)),
-                      'category': 'aprendizado',
-                      'source':
-                          'Resposta do Jarvis. Revise as informações antes de salvar.',
-                      'use_in_mentor': false,
-                    }),
-                  ),
-                if (!user)
-                  IconButton(
-                    tooltip: 'Copiar resposta',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                    icon: const Icon(Icons.copy_outlined, size: 14),
-                    onPressed: () =>
-                        Clipboard.setData(ClipboardData(text: body)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
+              ),
             _MentorMarkdownView(text: body),
+            if (!user)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Copiar resposta',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      icon: const Icon(Icons.copy_outlined, size: 15, color: kAlnTextSec),
+                      onPressed: () => Clipboard.setData(ClipboardData(text: body)),
+                    ),
+                    IconButton(
+                      tooltip: 'Guardar na memória',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      icon: const Icon(Icons.bookmark_add_outlined, size: 16, color: kAlnTextSec),
+                      onPressed: () {
+                        final firstLine = body
+                            .split('\n')
+                            .first
+                            .replaceAll(RegExp(r'[#*`]'), '')
+                            .trim();
+                        editTriforceMemory(context, {
+                          'title': firstLine.substring(0, firstLine.length.clamp(0, 160)),
+                          'body': body.substring(0, body.length.clamp(0, 6000)),
+                          'category': 'aprendizado',
+                          'source':
+                              'Resposta do Jarvis. Revise as informações antes de salvar.',
+                          'use_in_mentor': false,
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
             if (!user && suggestionButtons.isNotEmpty && onSendPrompt != null) ...[
               const SizedBox(height: 12),
               Wrap(
@@ -332,52 +340,85 @@ class _MentorMarkdownView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseStyle = alnText(13).copyWith(height: 1.52, color: Colors.white.withValues(alpha: 0.92));
-    final lines = text.split('\n');
-    final spans = <InlineSpan>[];
-
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
+    final baseStyle = alnText(14).copyWith(
+      height: 1.6,
+      color: Colors.white.withValues(alpha: 0.92),
+    );
+    final bulletRe = RegExp(r'^(\s*)([-•]|\*(?=\s)|\d+[.)])\s+(.*)$');
+    final blocks = <Widget>[];
+    for (final line in text.split('\n')) {
       final trimmed = line.trimLeft();
+      if (trimmed.isEmpty) {
+        blocks.add(const SizedBox(height: 8));
+        continue;
+      }
+      Widget? heading(int cut, double size, FontWeight w, Color c, double top) {
+        return Padding(
+          padding: EdgeInsets.only(top: top, bottom: 4),
+          child: Text.rich(TextSpan(
+            children: _parseInline(
+              trimmed.substring(cut),
+              alnText(size, weight: w, color: c).copyWith(height: 1.45),
+            ),
+          )),
+        );
+      }
 
       if (trimmed.startsWith('### ')) {
-        spans.add(
-          TextSpan(
-            children: _parseInline(
-              trimmed.substring(4),
-              alnText(14, weight: FontWeight.w800, color: const Color(0xFFC4B5FD)).copyWith(height: 1.7),
-            ),
-          ),
-        );
+        blocks.add(heading(4, 15, FontWeight.w800, const Color(0xFFC4B5FD), 8)!);
       } else if (trimmed.startsWith('## ')) {
-        spans.add(
-          TextSpan(
-            children: _parseInline(
-              trimmed.substring(3),
-              alnText(15, weight: FontWeight.w800, color: Colors.white).copyWith(height: 1.75),
-            ),
-          ),
-        );
+        blocks.add(heading(3, 16.5, FontWeight.w800, Colors.white, 10)!);
       } else if (trimmed.startsWith('# ')) {
-        spans.add(
-          TextSpan(
-            children: _parseInline(
-              trimmed.substring(2),
-              alnText(16, weight: FontWeight.w900, color: Colors.white).copyWith(height: 1.8),
-            ),
-          ),
-        );
+        blocks.add(heading(2, 18, FontWeight.w900, Colors.white, 12)!);
+      } else if (RegExp(r'^\d+[.)]\s+\S.{0,90}:?\s*$').hasMatch(trimmed) &&
+          RegExp(r'^\d+[.)]\s+\*\*').hasMatch(trimmed)) {
+        blocks.add(Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 2),
+          child: Text.rich(TextSpan(children: _parseInline(trimmed, baseStyle))),
+        ));
       } else {
-        spans.add(TextSpan(children: _parseInline(line, baseStyle)));
-      }
-
-      if (i < lines.length - 1) {
-        spans.add(const TextSpan(text: '\n'));
+        final m = bulletRe.firstMatch(line);
+        if (m != null) {
+          final indent = (m.group(1) ?? '').length;
+          final marker = m.group(2)!;
+          final numbered = RegExp(r'\d').hasMatch(marker);
+          blocks.add(Padding(
+            padding: EdgeInsets.only(
+              left: 4.0 + (indent >= 2 ? 18 : 0),
+              top: 2,
+              bottom: 2,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: numbered ? 24 : 16,
+                  child: Text(
+                    numbered ? marker : '•',
+                    style: baseStyle.copyWith(
+                      color: const Color(0xFFA78BFA),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: _parseInline(m.group(3)!, baseStyle)),
+                  ),
+                ),
+              ],
+            ),
+          ));
+        } else {
+          blocks.add(Text.rich(TextSpan(children: _parseInline(line, baseStyle))));
+        }
       }
     }
-
-    return SelectableText.rich(
-      TextSpan(style: baseStyle, children: spans),
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: blocks,
+      ),
     );
   }
 

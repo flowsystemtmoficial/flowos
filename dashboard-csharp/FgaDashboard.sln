@@ -1,8 +1,12 @@
-Microsoft Visual Studio Solution File, Format Version 12.00
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FgaDashboard.App", "src\FgaDashboard.App\FgaDashboard.App.csproj", "{B7E1A001-0000-4000-8000-000000000001}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{62EF7F5B-FDA5-4D58-9F72-0CF860F91B99}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FgaDashboard.Tests", "tests\FgaDashboard.Tests\FgaDashboard.Tests.csproj", "{35237698-8309-4FBA-9EC0-77FA929643EC}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -14,5 +18,12 @@ Global
 		{B7E1A001-0000-4000-8000-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B7E1A001-0000-4000-8000-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B7E1A001-0000-4000-8000-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{35237698-8309-4FBA-9EC0-77FA929643EC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{35237698-8309-4FBA-9EC0-77FA929643EC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{35237698-8309-4FBA-9EC0-77FA929643EC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{35237698-8309-4FBA-9EC0-77FA929643EC}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{35237698-8309-4FBA-9EC0-77FA929643EC} = {62EF7F5B-FDA5-4D58-9F72-0CF860F91B99}
 	EndGlobalSection
 EndGlobal

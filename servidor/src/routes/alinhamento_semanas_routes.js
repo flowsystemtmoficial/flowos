@@ -469,7 +469,7 @@ export async function consolidar(req, owner, inicio, row, { detalhe = false } = 
 }
 
 export const alinhamentoSemanasQueries = {
-  // { cicloId? } — 12 semanas do ciclo; sem ciclo: últimas 8 + a próxima.
+  // { cicloId? } — 12 semanas do ciclo; sem ciclo: últimas 8 + a próxima. { mes: 'YYYY-MM' } — semanas do mês.
   'alinhamento:listSemanas': async (req, args) => {
     const owner = await dono(req);
     const today = todayStr();
@@ -478,7 +478,14 @@ export const alinhamentoSemanasQueries = {
     if (args?.cicloId && UUID.test(String(args.cicloId))) {
       ciclo = (await qs('SELECT id, titulo, inicio::text AS inicio FROM aln_ciclos WHERE id = $1 AND owner_email = $2', [args.cicloId, owner]))[0] || null;
     } else ciclo = await cicloDe(owner, today);
-    if (ciclo) {
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(args?.mes || ''))) {
+      // { mes: 'YYYY-MM' } — semanas (segunda a domingo) que tocam o mês.
+      const [ano, m] = String(args.mes).split('-').map(Number);
+      const primeiro = `${args.mes}-01`;
+      const ultimo = new Date(Date.UTC(ano, m, 0)).toISOString().slice(0, 10);
+      ciclo = await cicloDe(owner, primeiro > today ? today : primeiro);
+      for (let ini = segundaDe(primeiro); ini <= ultimo; ini = addDaysStr(ini, 7)) inicios.push(ini);
+    } else if (ciclo) {
       const s0 = segundaDe(ciclo.inicio);
       inicios = Array.from({ length: 13 }, (_, i) => addDaysStr(s0, i * 7));
     } else {

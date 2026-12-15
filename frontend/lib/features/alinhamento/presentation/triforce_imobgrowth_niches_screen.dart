@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import '../data/company_map.dart';
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_focus_screen.dart';
 
@@ -23,6 +26,24 @@ class TriforceImobGrowthNichesScreen extends ConsumerStatefulWidget {
 
 class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
   bool _saving = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // A tela se atualiza sozinha: relê o mercado e o workspace a cada 30 s.
+    _timer = Timer.periodic(kImobAutoRefresh, (_) {
+      if (!mounted || _saving) return;
+      ref.invalidate(businessMarketsProvider);
+      ref.invalidate(imobGrowthWorkspaceProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;

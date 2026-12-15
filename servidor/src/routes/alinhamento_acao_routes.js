@@ -105,6 +105,14 @@ const schemaReady = (async () => {
       );
       CREATE INDEX IF NOT EXISTS idx_aln_blocos_owner ON aln_blocos(owner_email, dia DESC);
       ALTER TABLE aln_tasks ADD COLUMN IF NOT EXISTS fora_plano BOOLEAN NOT NULL DEFAULT FALSE;
+      CREATE TABLE IF NOT EXISTS aln_checkin_pulos (
+        owner_email VARCHAR(255) NOT NULL,
+        dia DATE NOT NULL,
+        motivo TEXT,
+        vezes INTEGER NOT NULL DEFAULT 1,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        PRIMARY KEY (owner_email, dia)
+      );
     `);
   } catch (err) {
     console.error('[Alinhamento] Erro ao criar Zona de Ação:', err.message);
@@ -242,6 +250,89 @@ async function marcarPassoAuto(owner, dia, chave) {
 }
 
 export const alinhamentoAcaoQueries = {
+  // Sequência de check-ins matinais: dias seguidos até hoje (ou até ontem, se hoje ainda está pendente).
+  'alinhamento:checkinStreak': async (req) => {
+    const owner = await dono(req);
+    const today = todayStr();
+    const rows = await qs(
+      `SELECT dia::text AS dia FROM aln_execucao_dia
+        WHERE owner_email = $1 AND dia >= $2::date AND dia <= $3::date
+          AND (estresse_manha IS NOT NULL OR ansiedade_manha IS NOT NULL OR energia IS NOT NULL OR motivacao IS NOT NULL
+               OR COALESCE(BTRIM(intencao), '') <> '' OR COALESCE(BTRIM(sentir), '') <> '')`,
+      [owner, addDaysStr(today, -364), today]
+    );
+    const feitos = new Set(rows.map((r) => r.dia));
+    const feitoHoje = feitos.has(today);
+    let atual = 0;
+    for (let d = feitoHoje ? today : addDaysStr(today, -1); feitos.has(d); d = addDaysStr(d, -1)) atual++;
+    let melhor = 0;
+    let corrida = 0;
+    for (let i = 364; i >= 0; i--) {
+      if (feitos.has(addDaysStr(today, -i))) melhor = Math.max(melhor, ++corrida);
+      else corrida = 0;
+    }
+    const pulosRows = await qs(
+      `SELECT dia::text AS dia, motivo, vezes FROM aln_checkin_pulos
+        WHERE owner_email = $1 AND dia >= $2::date AND dia <= $3::date ORDER BY dia DESC`,
+      [owner, addDaysStr(today, -29), today]
+    );
+    const pulou = new Set(pulosRows.map((r) => r.dia));
+    const ultimos7 = [];
+    for (let i = 6; i >= 0; i--) {
+      const dia = addDaysStr(today, -i);
+      ultimos7.push({ dia, feito: feitos.has(dia), pulou: !feitos.has(dia) && pulou.has(dia) });
+    }
+    // Dias em que pulou e não fez depois: é o padrão que importa.
+    const diasPulados30 = pulosRows.filter((r) => !feitos.has(r.dia)).length;
+    return {
+      atual,
+      melhor: Math.max(melhor, atual),
+      feitoHoje,
+      total: feitos.size,
+      ultimos7,
+      pulos30: diasPulados30,
+      pulosRecentes: pulosRows.slice(0, 5).map((r) => ({ dia: r.dia, motivo: r.motivo || '', vezes: Number(r.vezes) || 1 })),
+    };
+  },
+
+  // Check-ins e pulos dos 7 dias a partir de `inicio` (revisão semanal).
+  'alinhamento:checkinSemana': async (req, args) => {
+    const owner = await dono(req);
+    const inicio = /^\d{4}-\d{2}-\d{2}$/.test(String(args?.inicio || '')) ? String(args.inicio) : segundaDe(todayStr());
+    const fim = addDaysStr(inicio, 6);
+    const [feitosRows, pulosRows] = await Promise.all([
+      qs(
+        `SELECT dia::text AS dia FROM aln_execucao_dia
+          WHERE owner_email = $1 AND dia BETWEEN $2::date AND $3::date
+            AND (estresse_manha IS NOT NULL OR ansiedade_manha IS NOT NULL OR energia IS NOT NULL OR motivacao IS NOT NULL
+                 OR COALESCE(BTRIM(intencao), '') <> '' OR COALESCE(BTRIM(sentir), '') <> '')`,
+        [owner, inicio, fim]
+      ),
+      qs(
+        `SELECT dia::text AS dia, motivo, vezes FROM aln_checkin_pulos
+          WHERE owner_email = $1 AND dia BETWEEN $2::date AND $3::date`,
+        [owner, inicio, fim]
+      ),
+    ]);
+    const feitos = new Set(feitosRows.map((r) => r.dia));
+    const pulos = new Map(pulosRows.map((r) => [r.dia, r]));
+    const hoje = todayStr();
+    const dias = [];
+    for (let i = 0; i < 7; i++) {
+      const dia = addDaysStr(inicio, i);
+      const p = pulos.get(dia);
+      dias.push({
+        dia,
+        futuro: dia > hoje,
+        feito: feitos.has(dia),
+        pulou: !!p,
+        motivo: p?.motivo || '',
+        vezes: p ? Number(p.vezes) || 1 : 0,
+      });
+    }
+    return { inicio, dias, feitos: dias.filter((d) => d.feito).length, passados: dias.filter((d) => !d.futuro).length };
+  },
+
   'alinhamento:zonaAcao': async (req, args) => {
     const owner = await dono(req);
     const today = todayStr();
@@ -487,6 +578,19 @@ export const alinhamentoAcaoQueries = {
 };
 
 export const alinhamentoAcaoMutations = {
+  // Registra que o usuário dispensou o bloqueio do check-in matinal hoje (com o motivo dado).
+  'alinhamento:registrarPuloCheckin': async (req, args) => {
+    const owner = await dono(req);
+    const motivo = texto(args?.motivo);
+    if (!motivo || motivo.length < 10) throw httpError('Informe o motivo (mín. 10 caracteres).', 400);
+    await q(
+      `INSERT INTO aln_checkin_pulos (owner_email, dia, motivo) VALUES ($1, $2, $3)
+       ON CONFLICT (owner_email, dia) DO UPDATE SET motivo = EXCLUDED.motivo, vezes = aln_checkin_pulos.vezes + 1, updated_at = NOW()`,
+      [owner, todayStr(), motivo]
+    );
+    return { ok: true };
+  },
+
   // Define o Vital 3 do dia (máx. 3): marca top3 nas escolhidas, desmarca as outras abertas e registra no dia.
   'alinhamento:definirVital3': async (req, args) => {
     const owner = await dono(req);

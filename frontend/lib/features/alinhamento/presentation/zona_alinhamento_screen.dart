@@ -329,7 +329,6 @@ class _Ferramentas extends StatelessWidget {
   const _Ferramentas();
 
   static const _itens = [
-    ('👁️', '3 Visões Infinitas', '/alinhamento/visoes'),
     ('☯️', 'Yin Yang', '/alinhamento/yinyang'),
     ('🔺', 'Pirâmide da Vida Produtiva', '/alinhamento/piramide'),
     ('🔱', 'Triforce', '/alinhamento/triforce'),

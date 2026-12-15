@@ -8,7 +8,6 @@ import '../data/metas_planner.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'assistente_bot.dart' show abrirAssistente;
-import 'widgets/matriz_diferenciacao_dialog.dart';
 
 // Planner de Metas 🎯 — os 3 pilares (mensurável · elástica · diversificada), desdobramento ÷ (anual → trimestral →
 // mensal → semanal → diária) e mensuração × (ritmo, níveis e replanejamento). Planeje, execute, mensure, replaneje, conquiste.
@@ -621,34 +620,6 @@ class _MetasPlannerScreenState extends ConsumerState<MetasPlannerScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Nova Meta Anual',
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [kAlnPrimary, kAlnPrimary.withValues(alpha: 0.78)],
-                ),
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: kAlnPrimary.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.add_rounded, color: Colors.white, size: 16),
-                  const SizedBox(width: 4),
-                  Text('Nova Meta', style: alnText(12, color: Colors.white, weight: FontWeight.w800)),
-                ],
-              ),
-            ),
-            onPressed: () => abrirAssistente(context, fluxo: 'meta'),
-          ),
-          IconButton(
             tooltip: 'Copiar prompt Mentor IA (ajuda a criar metas, níveis e desdobramentos)',
             icon: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -670,23 +641,6 @@ class _MetasPlannerScreenState extends ConsumerState<MetasPlannerScreen> {
               ),
             ),
             onPressed: _copiarPromptIA,
-          ),
-          IconButton(
-            tooltip: 'Mapa de Decomposição por Pilar',
-            icon: const Icon(Icons.track_changes_rounded, color: Colors.white),
-            onPressed: () => context.push('/alinhamento/mapa'),
-          ),
-          IconButton(
-            tooltip: 'Matriz de Diferenciação Estratégica (QQPC)',
-            icon: const Text('💎', style: TextStyle(fontSize: 17)),
-            onPressed: () => abrirMatrizDiferenciacaoDialog(context),
-          ),
-          const AlnInfo(
-            titulo: 'Planner de Metas',
-            texto:
-                'Planeje ÷ · Execute × · Mensure · Replaneje · Conquiste.\n\n'
-                'Metas anuais por pilar, desdobradas em trimestre → mês → semana. '
-                'Os limites (quantidade ideal de metas, faixas do ritmo) ficam em ⚙️ Configurações.',
           ),
         ],
       ),

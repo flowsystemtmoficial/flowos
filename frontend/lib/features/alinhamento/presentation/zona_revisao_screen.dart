@@ -146,7 +146,6 @@ class ZonaRevisaoScreen extends ConsumerWidget {
               color: kAlnPrimary,
               onRefresh: () async {
                 ref.invalidate(zonaRevisaoProvider);
-                ref.invalidate(lembretesProvider);
               },
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 96),
@@ -155,7 +154,6 @@ class ZonaRevisaoScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const AlnLembretesCard(),
                         _Indicadores(itens: _maps(d['indicadores']).take(3).toList()),
                         const SizedBox(height: 16),
                         Row(

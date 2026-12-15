@@ -12,7 +12,6 @@ import '../data/mentor_repository.dart';
 import '../data/mentor_specialists.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
-import 'assistente_bot.dart' show abrirAssistente;
 import 'mentor_chat.dart';
 
 class MentorScreen extends ConsumerStatefulWidget {
@@ -188,11 +187,6 @@ class _MentorScreenState extends ConsumerState<MentorScreen> {
               onPressed: _openRolesSheet,
               icon: const Icon(Icons.groups_rounded, color: Color(0xFF38BDF8), size: 20),
             ),
-          IconButton(
-            tooltip: 'Abrir TRI (Ação Rápida)',
-            onPressed: () => abrirAssistente(context),
-            icon: const Icon(Icons.smart_toy_rounded, color: Color(0xFFA78BFA), size: 19),
-          ),
           IconButton(
             tooltip: 'Copiar Prompt Mestre Supremo (com todos os seus dados reais do Triforce)',
             onPressed: _copiandoDossie ? null : _copiarPromptMestreSupremo,

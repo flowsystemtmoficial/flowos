@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS ig_plan_catalog (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
+ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -707,7 +708,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     await ensureSchema();
     const s = String(slug || '').trim().toLowerCase();
     if (!s) throw imobError('Site não encontrado.', 404);
-    const t = await db.query("SELECT id FROM ig_tenants WHERE slug = $1 AND status = 'active' LIMIT 1", [s]);
+    const t = await db.query("SELECT id FROM ig_tenants WHERE slug = $1 AND status = 'active' AND site_enabled = TRUE LIMIT 1", [s]);
     const tenant = t.rows[0];
     if (!tenant) throw imobError('Site não encontrado.', 404);
     const lead = cleanLeadInput(body, source);
@@ -741,7 +742,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     const s = String(slug || '').trim().toLowerCase();
     if (!s) return null;
     const t = await db.query(
-      `SELECT ${PUBLIC_TENANT_COLUMNS} FROM ig_tenants WHERE slug = $1 AND status = 'active' LIMIT 1`,
+      `SELECT ${PUBLIC_TENANT_COLUMNS} FROM ig_tenants WHERE slug = $1 AND status = 'active' AND site_enabled = TRUE LIMIT 1`,
       [s],
     );
     const tenant = t.rows[0];
@@ -764,7 +765,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     const ps = String(propertySlug || '').trim().toLowerCase();
     if (!s || !ps) return null;
     const t = await db.query(
-      `SELECT ${PUBLIC_TENANT_COLUMNS} FROM ig_tenants WHERE slug = $1 AND status = 'active' LIMIT 1`,
+      `SELECT ${PUBLIC_TENANT_COLUMNS} FROM ig_tenants WHERE slug = $1 AND status = 'active' AND site_enabled = TRUE LIMIT 1`,
       [s],
     );
     const tenant = t.rows[0];
@@ -844,9 +845,37 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     await ensureSchema();
     const res = await db.query(
       `SELECT custom_domain AS host, slug FROM ig_tenants
-        WHERE status = 'active' AND custom_domain IS NOT NULL AND custom_domain <> ''`,
+        WHERE status = 'active' AND site_enabled = TRUE AND custom_domain IS NOT NULL AND custom_domain <> ''`,
     );
     return res.rows.map((r) => ({ host: r.host, slug: r.slug }));
+  }
+
+  /** Admin (Triforce): sites públicos de todos os clientes, com o estado do liga/desliga. */
+  async function adminListSites(req) {
+    await requireAdmin(req);
+    const res = await db.query(
+      `SELECT slug, name, status, site_enabled, custom_domain FROM ig_tenants ORDER BY name ASC`,
+    );
+    return res.rows.map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      status: r.status,
+      enabled: r.site_enabled !== false,
+      host: r.custom_domain || null,
+    }));
+  }
+
+  /** Admin (Triforce): liga/desliga o site público do cliente (o app do corretor não é afetado). */
+  async function adminSetSiteEnabled(req, slug, enabled) {
+    await requireAdmin(req);
+    const s = String(slug || '').trim().toLowerCase();
+    if (!s) throw imobError('slug é obrigatório.');
+    const res = await db.query(
+      `UPDATE ig_tenants SET site_enabled = $2, updated_at = NOW() WHERE slug = $1 RETURNING slug, name, site_enabled`,
+      [s, enabled !== false],
+    );
+    if (!res.rows[0]) throw imobError('Cliente não encontrado.', 404);
+    return { slug: res.rows[0].slug, name: res.rows[0].name, enabled: res.rows[0].site_enabled };
   }
 
   /** Lista pública (slug + nome) dos clientes ativos — usada pelo dashboard white-label. */
@@ -921,5 +950,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     publicCreateLead,
     publicProperty,
     publicDomains,
+    adminListSites,
+    adminSetSiteEnabled,
   };
 }

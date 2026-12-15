@@ -200,7 +200,12 @@ class _MentorChatState extends ConsumerState<MentorChat> {
       }
     }
 
-    return SizedBox(
+    return LayoutBuilder(builder: (context, box) {
+      const maxContent = 860.0;
+      final side = box.maxWidth > maxContent + 28
+          ? (box.maxWidth - maxContent) / 2
+          : 14.0;
+      return SizedBox(
       width: double.infinity,
       child: Column(
           children: [
@@ -216,7 +221,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
             Expanded(
               child: ListView(
                 controller: _scroll,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: EdgeInsets.symmetric(horizontal: side, vertical: 14),
                 children: [
                   if (state.previous != null)
                     Center(
@@ -271,7 +276,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
 
             if (state.error != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: EdgeInsets.symmetric(horizontal: side, vertical: 4),
                 child: SelectableText(
                   state.error!,
                   style: alnText(11.5, color: Colors.orangeAccent),
@@ -281,7 +286,7 @@ class _MentorChatState extends ConsumerState<MentorChat> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                padding: EdgeInsets.fromLTRB(side, 6, side, 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -382,15 +387,21 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                         ),
                       ),
                     MentorResearchControls(controller: state),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E1F20),
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Tooltip(
                           message: state.researchEnabled
                               ? 'Pesquisa na internet ativada (${state.status['research_daily'] ?? 0}/${state.status['researchDailyLimit'] ?? 5} hoje)'
                               : 'Ativar pesquisa na internet (${state.status['research_daily'] ?? 0}/${state.status['researchDailyLimit'] ?? 5} hoje)',
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(18),
                             onTap: state.busy || state.status['researchEnabled'] == false
                                 ? null
                                 : () {
@@ -398,18 +409,13 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                     state.emit();
                                   },
                             child: Container(
-                              height: 38,
+                              height: 36,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
                                 color: state.researchEnabled
                                     ? const Color(0xFF00E5FF).withValues(alpha: 0.16)
-                                    : kAlnSurface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: state.researchEnabled
-                                      ? const Color(0xFF00E5FF)
-                                      : kAlnBorder,
-                                ),
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(18),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -446,28 +452,17 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                             minLines: 1,
                             maxLines: 4,
                             maxLength: 3000,
-                            style: alnText(13),
+                            style: alnText(14),
                             decoration: InputDecoration(
-                              hintText: MediaQuery.sizeOf(context).width < 600
-                                  ? 'Converse com o Jarvis...'
-                                  : 'Converse com o Jarvis (Enter envia, Shift+Enter quebra linha)...',
-                              hintStyle: alnText(12, color: Colors.white30),
-                              filled: true,
-                              fillColor: kAlnSurface,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: kAlnBorder),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: kAlnBorder),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: kAlnPrimary),
-                              ),
+                              hintText: 'Peça ao Jarvis',
+                              hintStyle: alnText(14, color: Colors.white54),
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
                               contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                horizontal: 8,
                                 vertical: 9,
                               ),
                               isDense: true,
@@ -487,22 +482,17 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                             style: IconButton.styleFrom(
                               backgroundColor: _listening
                                   ? Colors.redAccent.withValues(alpha: 0.2)
-                                  : kAlnSurface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                side: BorderSide(
-                                  color: _listening ? Colors.redAccent : kAlnBorder,
-                                ),
-                              ),
+                                  : Colors.transparent,
+                              shape: const CircleBorder(),
                             ),
                             icon: Icon(
                               _listening ? Icons.mic_rounded : Icons.mic_none_rounded,
                               color: _listening ? Colors.redAccent : kAlnTextSec,
-                              size: 18,
+                              size: 20,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         SizedBox(
                           width: 38,
                           height: 38,
@@ -514,14 +504,13 @@ class _MentorChatState extends ConsumerState<MentorChat> {
                                 : null,
                             style: IconButton.styleFrom(
                               backgroundColor: kAlnPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                              shape: const CircleBorder(),
                             ),
                             icon: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
                           ),
                         ),
                       ],
+                      ),
                     ),
                   ],
                 ),
@@ -529,7 +518,8 @@ class _MentorChatState extends ConsumerState<MentorChat> {
             ),
           ],
         ),
-    );
+      );
+    });
   }
 }
 
@@ -550,13 +540,13 @@ class _MentorChipBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
           color: active ? accent.withValues(alpha: 0.16) : kAlnSurface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: active ? accent : kAlnBorder,
           ),

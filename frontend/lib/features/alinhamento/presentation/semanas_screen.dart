@@ -7,6 +7,7 @@ import '../data/semanas.dart';
 import 'aln_page_widgets.dart';
 import 'alinhamento_theme.dart';
 import 'metas_planner_screen.dart' show secaoMetasCiclo;
+import 'checkin_matinal_screen.dart' show CheckinSemanaCard;
 
 // Semanas 🗓 — banco de revisão semanal: conexões (Dias · Mês · Trimestre · Gratidão), casa, revisão, tarefas,
 // Vital 1-2-3, scores, vidas do avatar, sono, energia, meditação, disciplina, hábitos, pilares e a estrutura de revisão.
@@ -32,11 +33,18 @@ String _v(num? x, {String suf = ''}) => x == null ? '—' : '${x % 1 == 0 ? x.to
 
 // ── Lista ──
 
-class SemanasScreen extends ConsumerWidget {
+class SemanasScreen extends ConsumerStatefulWidget {
   const SemanasScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AlnScaffold(
+  ConsumerState<SemanasScreen> createState() => _SemanasScreenState();
+}
+
+class _SemanasScreenState extends ConsumerState<SemanasScreen> {
+  String _mes = AlnSeletorMes.atual();
+
+  @override
+  Widget build(BuildContext context) => AlnScaffold(
     backgroundColor: kAlnBackground,
     bottomNavigationBar: const AlnBottomNav(index: AlnBottomNav.revisao),
     appBar: AppBar(
@@ -46,7 +54,7 @@ class SemanasScreen extends ConsumerWidget {
       title: Text('🗓 Semanas', style: alnText(19, weight: FontWeight.w800)),
     ),
     body: ref
-        .watch(semanasProvider)
+        .watch(semanasMesProvider(_mes))
         .when(
           loading: () => const Center(child: CircularProgressIndicator(color: kAlnPrimary)),
           error: (e, _) => Center(
@@ -54,7 +62,7 @@ class SemanasScreen extends ConsumerWidget {
           ),
           data: (d) => RefreshIndicator(
             color: kAlnPrimary,
-            onRefresh: () async => ref.invalidate(semanasProvider),
+            onRefresh: () async => ref.invalidate(semanasMesProvider(_mes)),
             child: ListView(
               padding: const EdgeInsets.only(bottom: 48),
               children: [
@@ -62,11 +70,11 @@ class SemanasScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        d.ciclo != null ? 'Trimestre: ${d.ciclo!['titulo']}' : 'Últimas semanas',
-                        style: alnText(13, color: kAlnTextSec),
-                      ),
+                      AlnSeletorMes(mes: _mes, onChanged: (m) => setState(() => _mes = m)),
+                      if (d.ciclo != null)
+                        Text('Trimestre: ${d.ciclo!['titulo']}', style: alnText(13, color: kAlnTextSec)),
                       const SizedBox(height: 10),
+                      if (d.semanas.isEmpty) Text('Nenhuma semana neste mês.', style: alnText(13, color: kAlnTextSec)),
                       for (final s in d.semanas) _SemanaCard(s: s),
                     ],
                   ),
@@ -207,6 +215,7 @@ class _DetalheState extends ConsumerState<_Detalhe> {
   void _recarregar() {
     ref.invalidate(semanaRegistroProvider);
     ref.invalidate(semanasProvider);
+    ref.invalidate(semanasMesProvider);
     ref.invalidate(ciclosResultadosProvider);
   }
 
@@ -1008,6 +1017,7 @@ class _DetalheState extends ConsumerState<_Detalhe> {
               const SizedBox(height: 14),
               _buildVisualSemana(),
               const SizedBox(height: 16),
+              CheckinSemanaCard(inicio: s.inicio),
               _secao('🏠 Casa', [
                 for (final (k, t) in const [
                   ('limparCasa', '🧹 Limpar casa'),

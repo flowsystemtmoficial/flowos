@@ -166,10 +166,18 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
           });
         } catch (_) {}
       }
+      final antes = ref.read(checkinStreakProvider).value;
+      final nova = (antes == null || antes.feitoHoje) ? antes?.atual : antes.atual + 1;
       ref.invalidate(zonaAcaoProvider);
+      ref.invalidate(checkinStreakProvider);
       ref.invalidate(diaProvider(hoje));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('☀️ Check-in feito. Bom dia de execução!')));
+      final msg = nova == null || nova <= 1
+          ? '☀️ Check-in feito. Primeiro dia da sua sequência!'
+          : (antes != null && nova > antes.melhor && nova > 3
+              ? '🏆 $nova dias seguidos: novo recorde!'
+              : '🔥 $nova dias seguidos. Não quebre a corrente!');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       context.go('/alinhamento/acao');
     } catch (e) {
       if (mounted) {
@@ -182,6 +190,12 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
   Future<void> _dispensar() async {
     final motivo = await showDialog<String>(context: context, builder: (_) => const _DispensaDialog());
     if (motivo == null || !mounted) return;
+    // Registra o pulo e o motivo. Se a rede falhar, não prende o usuário fora do app.
+    try {
+      await ref.read(alinhamentoRepositoryProvider).registrarPuloCheckin(motivo);
+      ref.invalidate(checkinStreakProvider);
+    } catch (_) {}
+    if (!mounted) return;
     ref.read(checkinGateDispensadoProvider.notifier).state = true;
     context.go('/alinhamento/acao');
   }
@@ -228,6 +242,8 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _hero(now, z),
+                          const SizedBox(height: 12),
+                          _sequencia(ref.watch(checkinStreakProvider).value),
                           const SizedBox(height: 16),
                           _respiracao(),
                           const SizedBox(height: 12),
@@ -419,6 +435,78 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
     );
   }
 
+  /// Cartão da sequência: dias seguidos, recorde e os últimos 7 dias.
+  Widget _sequencia(CheckinStreak? s) {
+    if (s == null) return const SizedBox.shrink();
+    const sem = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    final emRisco = !s.feitoHoje && s.atual > 0;
+    final cor = emRisco ? _vermelho : _laranja;
+    final titulo = s.atual == 0
+        ? 'Comece sua sequência hoje'
+        : '${s.atual} ${s.atual == 1 ? 'dia seguido' : 'dias seguidos'}';
+    final base = emRisco
+        ? 'Sua sequência de ${s.atual} dias acaba hoje se você não fizer o check-in.'
+        : 'Recorde: ${s.melhor} · ${s.total} check-ins no último ano';
+    final sub = s.pulos30 > 0
+        ? '$base\nPulou ${s.pulos30} ${s.pulos30 == 1 ? 'dia' : 'dias'} nos últimos 30.'
+        : base;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cor.withValues(alpha: emRisco ? 0.7 : 0.35)),
+      ),
+      child: Row(
+        children: [
+          Text(emRisco ? '⚠️' : '🔥', style: const TextStyle(fontSize: 30)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titulo, style: alnText(16, weight: FontWeight.w800, color: cor)),
+                const SizedBox(height: 2),
+                Text(sub, style: alnText(12, color: kAlnTextSec)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final d in s.ultimos7)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: d.feito ? _verde : kAlnSurfaceAlt,
+                          border: Border.all(color: d.feito ? _verde : (d.pulou ? kAlnGold : kAlnBorder)),
+                        ),
+                        child: d.feito
+                            ? const Icon(Icons.check_rounded, size: 12, color: Colors.black)
+                            : (d.pulou ? const Icon(Icons.remove_rounded, size: 12, color: kAlnGold) : null),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        sem[((DateTime.tryParse(d.dia)?.weekday ?? 1) - 1) % 7],
+                        style: alnText(9.5, color: kAlnTextSec),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _respiracao() {
     return _CardSecao(
       n: 1,
@@ -573,6 +661,101 @@ class _CheckinMatinalScreenState extends ConsumerState<CheckinMatinalScreen> wit
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Cartão da revisão semanal: quais dias teve check-in e os motivos dos pulos.
+class CheckinSemanaCard extends ConsumerWidget {
+  final String inicio;
+  const CheckinSemanaCard({super.key, required this.inicio});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(checkinSemanaProvider(inicio)).value;
+    if (d == null) return const SizedBox.shrink();
+    final dias = [for (final e in (d['dias'] as List? ?? const [])) Map<String, dynamic>.from(e as Map)];
+    final feitos = (d['feitos'] as num?)?.toInt() ?? 0;
+    final passados = (d['passados'] as num?)?.toInt() ?? 0;
+    final pulados = dias.where((e) => e['pulou'] == true && e['feito'] != true).toList();
+    const sem = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kAlnSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kAlnBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('☀️ Check-in matinal', style: alnText(15, weight: FontWeight.w800))),
+              Text(
+                '$feitos/$passados dias',
+                style: alnText(13, weight: FontWeight.w700, color: feitos == passados && passados > 0 ? _verde : _laranja),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < dias.length; i++)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: dias[i]['feito'] == true ? _verde : kAlnSurfaceAlt,
+                          border: Border.all(
+                            color: dias[i]['feito'] == true
+                                ? _verde
+                                : (dias[i]['pulou'] == true
+                                      ? kAlnGold
+                                      : (dias[i]['futuro'] == true ? kAlnBorder : _vermelho.withValues(alpha: 0.6))),
+                          ),
+                        ),
+                        child: dias[i]['feito'] == true
+                            ? const Icon(Icons.check_rounded, size: 16, color: Colors.black)
+                            : (dias[i]['pulou'] == true
+                                  ? const Icon(Icons.remove_rounded, size: 16, color: kAlnGold)
+                                  : (dias[i]['futuro'] == true
+                                        ? null
+                                        : Icon(Icons.close_rounded, size: 14, color: _vermelho.withValues(alpha: 0.8)))),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(sem[i], style: alnText(10.5, color: kAlnTextSec)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (pulados.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Dias pulados e motivos', style: alnText(12.5, weight: FontWeight.w700, color: kAlnGold)),
+            const SizedBox(height: 6),
+            for (final p in pulados)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${(p['dia'] as String).substring(8, 10)}/${(p['dia'] as String).substring(5, 7)}'
+                  '${(p['vezes'] as num? ?? 1) > 1 ? ' (${p['vezes']}×)' : ''}: ${p['motivo']}',
+                  style: alnText(12.5, color: Colors.white70),
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text('Há um padrão? O que posso mudar na noite anterior para fazer o check-in?', style: alnText(12, color: kAlnTextSec)),
+          ] else if (feitos < passados) ...[
+            const SizedBox(height: 10),
+            Text('Dias sem check-in e sem justificativa aparecem com ✕.', style: alnText(12, color: kAlnTextSec)),
+          ],
+        ],
       ),
     );
   }
