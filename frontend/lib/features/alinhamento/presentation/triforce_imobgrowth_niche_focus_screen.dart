@@ -14,6 +14,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
 import 'imob_narrative_widgets.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 part 'triforce_imobgrowth_niche_map_view.dart';
@@ -24,7 +25,6 @@ const _kBad = Color(0xFFF87171);
 const _kAi = Color(0xFFA78BFA);
 const _kIndigo = Color(0xFF818CF8);
 const _kPink = Color(0xFFF472B6);
-const _kBase = '/alinhamento/operacao/infra-ia/imobgrowth';
 
 /// Triforce › … › ImobGrowth › Nichos › `nicho` (visão narrativa)
 ///
@@ -71,7 +71,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
   void _showPrompt(MarketNiche niche, String infraName) => showImobPrompt(
         context,
         title: 'Prompt do mapeamento do nicho',
-        prompt: buildImobNicheMapPrompt(niche, infraName: infraName),
+        prompt: buildImobNicheMapPrompt(niche, infraName: infraName, sector: InfraWorkspaceScope.of(context).sector),
       );
 
   Future<void> _import(CompanyRow market, MarketNiche niche, ImobNicheMap current) async {
@@ -137,12 +137,12 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
             : IconButton(
                 tooltip: 'Voltar para Nichos',
                 icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => context.go('$_kBase/nichos'),
+                onPressed: () => context.go(infraPath(context, 'nichos')),
               ),
         title: Row(children: [
           const Icon(Icons.hub_rounded, color: kImobAccent),
           const SizedBox(width: 10),
-          Flexible(child: Text(widget.home ? 'ImobGrowth · Nichos' : 'ImobGrowth · Nicho', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text(widget.home ? '${InfraWorkspaceScope.of(context).label} · Nichos' : '${InfraWorkspaceScope.of(context).label} · Nicho', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -153,7 +153,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: OutlinedButton.icon(
-                onPressed: () => context.push('$_kBase/nichos/${niche.id}/editar'),
+                onPressed: () => context.push(infraPath(context, 'nichos/${niche.id}/editar')),
                 icon: const Icon(Icons.edit_outlined, size: 16),
                 label: const Text('Editar'),
               ),
@@ -172,7 +172,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
             return Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('Nicho não encontrado.', style: alnText(14, weight: FontWeight.w700)),
-                TextButton(onPressed: () => context.go('$_kBase/nichos'), child: const Text('Voltar para Nichos')),
+                TextButton(onPressed: () => context.go(infraPath(context, 'nichos')), child: const Text('Voltar para Nichos')),
               ]),
             );
           }
@@ -211,7 +211,7 @@ class _NicheFocusState extends ConsumerState<TriforceImobGrowthNicheFocusScreen>
                     _Empty(
                       onPrompt: doPrompt,
                       onImport: _saving ? null : doImport,
-                      onEdit: () => context.push('$_kBase/nichos/${niche.id}/editar'),
+                      onEdit: () => context.push(infraPath(context, 'nichos/${niche.id}/editar')),
                     )
                   else ...[
                     if (hasMarket)
@@ -1044,23 +1044,23 @@ class _Next extends StatelessWidget {
           if (niche.isEmFoco)
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: _kFocus, foregroundColor: Colors.black),
-              onPressed: () => context.go('$_kBase/dores'),
+              onPressed: () => context.go(infraPath(context, 'dores')),
               icon: const Icon(Icons.healing_rounded, size: 18),
               label: const Text('Próximo passo: as dores deste nicho'),
             ),
           OutlinedButton.icon(
-            onPressed: () => context.go('$_kBase/precificacao'),
+            onPressed: () => context.go(infraPath(context, 'precificacao')),
             icon: const Icon(Icons.price_change_outlined, size: 18),
             label: const Text('Precificação'),
           ),
           OutlinedButton.icon(
-            onPressed: () => context.push('$_kBase/nichos/${niche.id}/editar'),
+            onPressed: () => context.push(infraPath(context, 'nichos/${niche.id}/editar')),
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('Editar Market Data e Score'),
           ),
           if (!home)
             OutlinedButton.icon(
-              onPressed: () => context.go('$_kBase/nichos'),
+              onPressed: () => context.go(infraPath(context, 'nichos')),
               icon: const Icon(Icons.hub_outlined, size: 18),
               label: const Text('Voltar para Nichos'),
             ),

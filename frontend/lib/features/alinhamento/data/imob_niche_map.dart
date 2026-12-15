@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'business_market.dart';
 import 'imob_market_map.dart';
 import 'imob_niche_io.dart' show kImobScoreCriteria;
+import 'infra_sector.dart';
 
 /// Mapeamento completo de UM nicho do ImobGrowth (o nicho em foco).
 ///
@@ -299,7 +300,7 @@ class ImobNicheMapImport {
 // ───────────────────────────── Prompt ─────────────────────────────
 
 /// Prompt para gerar, numa IA externa, o mapeamento completo de [niche].
-String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName}) {
+String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName, InfraSector sector = kImobSector}) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'resumo': 'Panorama do nicho em 3 a 5 frases.',
     'tese_uma_linha': 'Uma frase com a oportunidade deste nicho.',
@@ -329,9 +330,9 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName}) {
     'perfil': {
       'quem': 'Quem é o cliente típico deste nicho, em 2 a 3 frases.',
       'decisor': 'Quem decide a compra.',
-      'porte': 'Tamanho típico: equipe, faturamento, volume de leads por mês.',
+      'porte': 'Tamanho típico: equipe, faturamento, volume de ${sector.volumeUnit}.',
       'rotina': 'Como é o dia a dia dele, onde o tempo escapa.',
-      'ferramentas': ['o que ele já usa hoje (CRM, planilha, portais...)'],
+      'ferramentas': [sector.nicheTools],
       'como_falam': ['frase que ele diria sobre o próprio problema'],
     },
     'dores': [
@@ -348,14 +349,14 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName}) {
         'etapa': 'atrai',
         'hoje': 'como o cliente deste nicho faz hoje',
         'perda': 'onde perde dinheiro ou tempo',
-        'pontos_de_contato': ['Portais', 'Instagram'],
+        'pontos_de_contato': sector.touchpoints,
         'ia_entra': ['sugestão concreta de onde a IA entra para este nicho'],
         'kpi': 'métrica impactada',
         'intensidade_ia': 'baixa | media | alta',
       },
     ],
     'players': [
-      {'nome': '...', 'tipo': 'CRM | portal | site | agência | outro', 'preco': '...', 'forca': '...', 'fraqueza': '...', 'brecha': 'oportunidade para nós'},
+      {'nome': '...', 'tipo': sector.nichePlayerKinds, 'preco': '...', 'forca': '...', 'fraqueza': '...', 'brecha': 'oportunidade para nós'},
     ],
     'abordagem': {
       'gancho': 'A frase que abre a conversa com este nicho.',
@@ -374,9 +375,9 @@ String buildImobNicheMapPrompt(MarketNiche niche, {required String infraName}) {
 
   final desc = niche.description.isEmpty ? '' : ' (${niche.description})';
   return '''
-Você é um analista de mercado sênior do setor imobiliário brasileiro e especialista em IA aplicada a vendas.
+Você é um analista de mercado sênior do ${sector.sectorBr} e especialista em IA aplicada a vendas.
 
-Faça o MAPEAMENTO COMPLETO do nicho "${niche.name}"$desc para a infraestrutura $infraName. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto paga e como abordá-lo. Não fale do mercado imobiliário em geral.
+Faça o MAPEAMENTO COMPLETO do nicho "${niche.name}"$desc para a infraestrutura $infraName. Foque só neste nicho: quem é o cliente, o que dói, como ele opera, quem já o atende, quanto paga e como abordá-lo. Não fale do ${sector.sectorBr} em geral.
 
 O QUE ENTREGAR
 1. Resumo e tese do nicho, descrição do problema central, por que este nicho e por que agora.
@@ -385,7 +386,7 @@ O QUE ENTREGAR
 4. Perfil do cliente: quem é, quem decide, porte, rotina, ferramentas que já usa e como ele fala.
 5. As dores: de 4 a 8, com onde aparecem, quanto custam e com que frequência (alta = toda semana, media = todo mês, baixa = eventual).
 6. Jornada do cliente deste nicho nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Em cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES concretas de onde a IA pode entrar, KPI e intensidade da IA (baixa, media ou alta).
-7. Players que já atendem este nicho (CRMs, portais, agências, ferramentas): preço, força, fraqueza e brecha.
+7. Players que já atendem este nicho (${sector.nichePlayersLine}): preço, força, fraqueza e brecha.
 8. Abordagem: gancho, primeira mensagem, canais e as objeções mais comuns com a resposta.
 9. Tendências do nicho, as 5 teses e as fontes usadas.
 

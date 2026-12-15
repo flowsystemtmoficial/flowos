@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'infra_sector.dart';
+
 /// Mapa de mercado do ImobGrowth.
 ///
 /// O formato é o mesmo JSON (chaves em português) que o prompt pede para a IA devolver, então
@@ -423,12 +425,14 @@ Map<String, dynamic> extractAiJson(String text) {
 }
 
 /// Prompt para gerar o mapeamento completo numa IA externa.
-String buildImobMarketPrompt() {
+String buildImobMarketPrompt({InfraSector sector = kImobSector}) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'resumo': 'Panorama do mercado em 3 a 5 frases.',
     'tese_uma_linha': 'Uma frase com a oportunidade.',
     'contexto_setor': [
-      {'valor': '+400 mil', 'rotulo': 'corretores ativos no Brasil', 'fonte': 'COFECI', 'ano': '2024'},
+      identical(sector, kImobSector)
+          ? {'valor': '+400 mil', 'rotulo': sector.exampleStatLabel, 'fonte': 'COFECI', 'ano': '2024'}
+          : {'valor': '...', 'rotulo': sector.exampleStatLabel, 'fonte': 'fonte do dado', 'ano': '2024'},
     ],
     'tamanho': {
       'tam': {'valor': 'R\$ ...', 'conta': 'como chegou no número'},
@@ -436,21 +440,21 @@ String buildImobMarketPrompt() {
       'som': {'valor': 'R\$ ...', 'conta': '...'},
     },
     'segmentos': [
-      {'nome': 'Corretor autônomo', 'quantidade': '...', 'ticket': 'R\$ .../mês', 'dor_principal': '...', 'canal': '...'},
+      {'nome': sector.exampleSegment, 'quantidade': '...', 'ticket': 'R\$ .../mês', 'dor_principal': '...', 'canal': '...'},
     ],
     'jornada': [
       {
         'etapa': 'atrai',
         'hoje': 'como funciona hoje',
         'perda': 'onde perde dinheiro ou tempo',
-        'pontos_de_contato': ['Portais', 'Instagram'],
+        'pontos_de_contato': sector.touchpoints,
         'ia_entra': ['sugestão concreta de onde a IA poderia entrar'],
         'kpi': 'métrica impactada',
         'intensidade_ia': 'baixa | media | alta',
       },
     ],
     'players': [
-      {'nome': '...', 'tipo': 'CRM | portal | site | outro', 'preco': '...', 'forca': '...', 'fraqueza': '...', 'brecha': 'oportunidade para nós'},
+      {'nome': '...', 'tipo': sector.playerKinds, 'preco': '...', 'forca': '...', 'fraqueza': '...', 'brecha': 'oportunidade para nós'},
     ],
     'tendencias': ['...'],
     'regulacao': ['...'],
@@ -467,17 +471,17 @@ String buildImobMarketPrompt() {
   });
 
   return '''
-Você é um analista de mercado sênior especializado no mercado imobiliário brasileiro.
+Você é um analista de mercado sênior especializado no ${sector.marketAnalyst}.
 
-Faça o MAPEAMENTO COMPLETO DO MERCADO de intermediação imobiliária no Brasil (corretores de imóveis autônomos e imobiliárias). Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo.
+Faça o MAPEAMENTO COMPLETO DO MERCADO ${sector.marketScope}. Foque exclusivamente no mercado em visão ampla: tamanho, estrutura, quem compra, quem concorre e o que está mudando. Não avalie nenhum produto ou solução específica: as sugestões de IA devem ser gerais, valendo para o mercado como um todo.
 
 O QUE ENTREGAR
-1. Contexto do setor: 4 a 8 números-chave (corretores ativos, imobiliárias, transações por ano, volume financeiro, tempo médio de venda, comissão média etc.), com fonte e ano.
+1. Contexto do setor: 4 a 8 números-chave (${sector.statExamples} etc.), com fonte e ano.
 2. Tamanho do mercado: TAM, SAM e SOM em reais por ano, mostrando a conta.
 3. Segmentos do mercado: quantidade, quanto gastam hoje com ferramentas e marketing, dor principal e canal para alcançá-los.
-4. Jornada do cliente final do corretor nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
-5. Players e concorrentes no Brasil (CRMs imobiliários, portais, construtores de site, ferramentas de atendimento): preço, força, fraqueza e brecha de mercado.
-6. Tendências do setor e regulação (CRECI/COFECI, LGPD, portais, crédito imobiliário/juros).
+4. Jornada do ${sector.journeyOwner} nas 5 etapas, exatamente com estas chaves em "etapa": atrai, captura, converte, entrega, fideliza. Para cada uma: como funciona hoje, onde se perde dinheiro/tempo, pontos de contato, SUGESTÕES de onde a IA poderia entrar (ações concretas, não genéricas), KPI impactado e intensidade da IA (baixa, media ou alta).
+5. Players e concorrentes no Brasil (${sector.competitors}): preço, força, fraqueza e brecha de mercado.
+6. Tendências do setor e regulação (${sector.regulation}).
 7. As 5 teses do mercado e as 4 perguntas-chave.
 8. Fontes usadas.
 

@@ -1,5 +1,8 @@
 import 'package:flow_os/features/alinhamento/data/business_market.dart';
+import 'package:flow_os/features/alinhamento/data/imob_market_map.dart';
 import 'package:flow_os/features/alinhamento/data/imob_niche_io.dart';
+import 'package:flow_os/features/alinhamento/data/imob_niche_map.dart';
+import 'package:flow_os/features/alinhamento/data/infra_sector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -101,5 +104,30 @@ Aqui está:
     expect(buildImobPainsPrompt(niche, infraName: 'ImobGrowth'), contains('"problema_mais_caro"'));
     expect(buildImobNichesPrompt(infraName: 'ImobGrowth', existingNiches: ['A']), contains('- A'));
     expect(buildImobPersonaPrompt(infraName: 'ImobGrowth'), contains('"language_quotes"'));
+  });
+
+  test('prompts do Growth Restaurante usam o setor de restaurantes, sem texto imobiliário', () {
+    const niche = MarketNiche(id: 'n', name: 'Pizzarias com delivery');
+    const s = kRestauranteSector;
+    final prompts = [
+      buildImobMarketPrompt(sector: s),
+      buildImobNichesPrompt(infraName: 'Growth Restaurante', sector: s),
+      buildImobNichePrompt(niche, infraName: 'Growth Restaurante', sector: s),
+      buildImobPainsPrompt(niche, infraName: 'Growth Restaurante', sector: s),
+      buildImobNicheMapPrompt(niche, infraName: 'Growth Restaurante', sector: s),
+      buildImobPersonaPrompt(infraName: 'Growth Restaurante', sector: s),
+      buildImobBrandPrompt(infraName: 'Growth Restaurante', sector: s),
+      buildImobPricingPrompt(infraName: 'Growth Restaurante', sector: s),
+      buildImobMechanismOfferPrompt(infraName: 'Growth Restaurante', sector: s),
+    ];
+    for (final p in prompts) {
+      expect(p, contains('restaurantes e bares'));
+      expect(p.toLowerCase(), isNot(contains('imobili')));
+      expect(p.toLowerCase(), isNot(contains('corretor')));
+      expect(p.toLowerCase(), isNot(contains('imóve')));
+      expect(p, isNot(contains('COFECI')));
+    }
+    // O padrão continua sendo o ImobGrowth.
+    expect(buildImobMarketPrompt(), contains('mercado imobiliário brasileiro'));
   });
 }

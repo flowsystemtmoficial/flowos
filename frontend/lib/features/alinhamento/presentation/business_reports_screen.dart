@@ -7,6 +7,7 @@ import 'triforce_imobgrowth_niche_common.dart' show ImobWorkspaceGate, watchImob
 import '../data/business_market.dart';
 import '../data/company_map.dart';
 import 'alinhamento_theme.dart';
+import 'infra_workspace_config.dart';
 import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_infra_kpi_dialog.dart' show BizInfraMonthlyReportDialog;
@@ -45,7 +46,8 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
     final async = ref.watch(businessProvider);
     final marketsData = ref.watch(businessMarketsProvider).valueOrNull;
     final links = marketsData == null ? const <CompanyRow>[] : companyRows(marketsData['links']);
-    final title = widget.onlyImob ? 'ImobGrowth · Relatórios' : 'Relatórios';
+    final cfg = InfraWorkspaceScope.of(context);
+    final title = widget.onlyImob ? '${cfg.label} · Relatórios' : 'Relatórios';
 
     return AlnScaffold(
       navIndex: widget.onlyImob ? AlnBottomNav.infraIa : AlnBottomNav.business,
@@ -89,7 +91,8 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
             ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
           // No ImobGrowth, a receita vem dos clientes (mensalidades), não do valor digitado na infra.
-          final tenants = widget.onlyImob ? ref.watch(imobAdminTenantsProvider).valueOrNull : null;
+          // Só infras com app próprio têm clientes (tenants); o restaurante usa o valor da infra.
+          final tenants = widget.onlyImob && cfg.hasApp ? ref.watch(imobAdminTenantsProvider).valueOrNull : null;
           final paying = tenants?.where((t) => t.isPaying).toList();
           final mrr = paying?.fold<double>(0, (s, t) => s + t.monthlyFee);
           final revenue = mrr ?? infras.fold<double>(0, (s, i) => s + i.revenue);
@@ -165,7 +168,7 @@ class _ReportsState extends ConsumerState<BusinessReportsScreen> {
                   child: Text(
                     infras.isEmpty
                         ? (widget.onlyImob
-                            ? 'Nenhuma infraestrutura com "Imob" no nome. Crie a infraestrutura ImobGrowth em Negócio › Infraestruturas.'
+                            ? 'Nenhuma infraestrutura encontrada para ${cfg.label}. Abra Mercado para criar o workspace.'
                             : 'Nenhuma infraestrutura cadastrada ainda.')
                         : 'Nenhuma infraestrutura encontrada.',
                     textAlign: TextAlign.center,

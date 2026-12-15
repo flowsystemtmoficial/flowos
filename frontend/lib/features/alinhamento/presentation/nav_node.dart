@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
+import 'infra_workspace_config.dart';
 
 /// Predicado que diz se um nó corresponde à rota atual.
 typedef NavMatch = bool Function(Uri uri);
@@ -151,10 +152,13 @@ NavNode _plataforma({
 }
 
 NavNode _imob(String seg, String label, IconData icon,
-    {bool prefixo = false}) {
-  final rota = '/alinhamento/operacao/infra-ia/imobgrowth/$seg';
+    {bool prefixo = false,
+    InfraWorkspaceConfig infra = InfraWorkspaceConfig.imobgrowth}) {
+  final rota = '${infra.basePath}/$seg';
   return NavNode(
-    id: 'imob-$seg',
+    id: infra.key == InfraWorkspaceConfig.imobgrowth.key
+        ? 'imob-$seg'
+        : '${infra.key}-$seg',
     label: label,
     icon: icon,
     rota: rota,
@@ -562,6 +566,61 @@ List<NavSecao> triforceNavSecoes({
                     Icons.bug_report_outlined),
                 _imob('sites', 'Sites', Icons.language_rounded),
                 _imob('playbook', 'Playbook', Icons.menu_book_rounded),
+              ],
+            ),
+            NavNode(
+              id: 'growth-restaurante',
+              label: 'Growth Restaurante',
+              icon: Icons.restaurant_rounded,
+              cor: const Color(0xFFFF6B00),
+              filhos: [
+                _imob('mercado', 'Mercado', Icons.public_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('nichos', 'Nichos', Icons.hub_rounded,
+                    prefixo: true,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('dores', 'Dores', Icons.healing_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('personas', 'Persona', Icons.person_search_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('marca', 'Marca', Icons.palette_outlined,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('oferta', 'Mecanismo / Oferta', Icons.diamond_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                NavNode(
+                  id: 'growth-restaurante-infra',
+                  label: 'Infraestrutura',
+                  icon: Icons.layers_rounded,
+                  cor: const Color(0xFFFF6B00),
+                  filhos: [
+                    for (final (seg, label, icon) in const [
+                      ('dados', 'Dados', Icons.storage_rounded),
+                      ('inteligencia', 'Inteligência', Icons.psychology_rounded),
+                      ('orquestracao', 'Orquestração', Icons.account_tree_rounded),
+                      ('interface', 'Interface', Icons.forum_rounded),
+                      ('governanca', 'Governança', Icons.verified_user_rounded),
+                    ])
+                      NavNode(
+                        id: 'growth-restaurante-infra-$seg',
+                        label: label,
+                        icon: icon,
+                        rota:
+                            '${InfraWorkspaceConfig.growthRestaurante.basePath}/infraestrutura/$seg',
+                      ),
+                  ],
+                ),
+                _imob('modulos', 'Banco de Módulos', Icons.extension_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('precificacao', 'Precificação',
+                    Icons.price_change_outlined,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('relatorios', 'Relatórios', Icons.assignment_outlined,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('tarefas', 'Tarefas', Icons.task_alt_rounded,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
+                _imob('financeiro', 'Financeiro',
+                    Icons.account_balance_wallet_outlined,
+                    infra: InfraWorkspaceConfig.growthRestaurante),
               ],
             ),
           ],

@@ -9,6 +9,7 @@ import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_narrative_widgets.dart' show kImobAutoRefresh;
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_focus_screen.dart';
 
@@ -72,7 +73,8 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
 
   /// Cria o nicho e já o coloca em foco (o anterior volta a "ativo").
   Future<void> _create(CompanyRow market) async {
-    final result = await showDialog<(String, String)>(context: context, builder: (_) => const _NewNicheDialog());
+    final hint = InfraWorkspaceScope.of(context).nicheHint;
+    final result = await showDialog<(String, String)>(context: context, builder: (_) => _NewNicheDialog(hint: hint));
     if (result == null) return;
     final created = MarketNiche.createDefault(name: result.$1, description: result.$2);
     await _save(market, setImobFocus([..._all(market), created], created.id), 'Nicho "${created.name}" criado e em foco.');
@@ -125,6 +127,7 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
     final async = ref.watch(businessMarketsProvider);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
+    final cfg = InfraWorkspaceScope.of(context);
 
     if (market != null && focus != null) {
       return TriforceImobGrowthNicheFocusScreen(
@@ -149,9 +152,9 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          const Icon(Icons.hub_rounded, color: kImobAccent),
+          Icon(Icons.hub_rounded, color: cfg.accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Nichos', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} · Nichos', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -174,7 +177,7 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.star_outline_rounded, size: 56, color: Color(0xFFF59E0B)),
                   const SizedBox(height: 16),
-                  Text('Escolha o nicho do ImobGrowth', style: alnText(20, weight: FontWeight.w800)),
+                  Text('Escolha o nicho do ${cfg.label}', style: alnText(20, weight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   Text(
                     'Esta tela foca num nicho só e mapeia tudo sobre ele: perfil do cliente, dores, jornada com IA, '
@@ -185,7 +188,7 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
                   const SizedBox(height: 20),
                   Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
                     FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: kImobAccent),
+                      style: FilledButton.styleFrom(backgroundColor: cfg.accent),
                       onPressed: _saving ? null : () => _create(market),
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Novo nicho'),
@@ -208,7 +211,8 @@ class _NichesState extends ConsumerState<TriforceImobGrowthNichesScreen> {
 }
 
 class _NewNicheDialog extends StatefulWidget {
-  const _NewNicheDialog();
+  final String hint;
+  const _NewNicheDialog({required this.hint});
 
   @override
   State<_NewNicheDialog> createState() => _NewNicheDialogState();
@@ -236,7 +240,7 @@ class _NewNicheDialogState extends State<_NewNicheDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: InputDecoration(labelText: 'Nome do nicho', errorText: _error, hintText: 'Ex.: Corretor de lançamentos'),
+              decoration: InputDecoration(labelText: 'Nome do nicho', errorText: _error, hintText: widget.hint),
             ),
             const SizedBox(height: 10),
             TextField(

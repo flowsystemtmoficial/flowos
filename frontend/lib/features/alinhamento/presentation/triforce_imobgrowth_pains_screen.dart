@@ -10,6 +10,7 @@ import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kFocus = Color(0xFFF59E0B);
@@ -113,7 +114,7 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
         title: Row(children: [
           const Icon(Icons.healing_rounded, color: kImobAccent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Dores', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${InfraWorkspaceScope.of(context).label} · Dores', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -164,7 +165,10 @@ class _PainsState extends ConsumerState<TriforceImobGrowthPainsScreen> {
                       context,
                       title: 'Prompt · Dores do nicho em foco',
                       prompt: buildImobPainsPrompt(focus,
-                          infraName: infraCtx.name, mechanism: infraCtx.mechanism, offer: infraCtx.offer),
+                          infraName: infraCtx.name,
+                          mechanism: infraCtx.mechanism,
+                          offer: infraCtx.offer,
+                          sector: InfraWorkspaceScope.of(context).sector),
                     ),
                     onImport: () => _import(market, focus),
                   ),
@@ -199,14 +203,14 @@ class _ChooseFocus extends StatelessWidget {
             const SizedBox(height: 10),
             Text('Escolha o nicho em foco', textAlign: TextAlign.center, style: alnText(16, weight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('As dores são mapeadas para o nicho em foco do ImobGrowth.',
+            Text('As dores são mapeadas para o nicho em foco do ${InfraWorkspaceScope.of(context).label}.',
                 textAlign: TextAlign.center, style: alnText(12.5, color: kAlnTextSec)),
             const SizedBox(height: 16),
             if (niches.isEmpty)
               Center(
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(backgroundColor: kImobAccent),
-                  onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
+                  onPressed: () => context.go(infraPath(context, 'nichos')),
                   icon: const Icon(Icons.hub_rounded, size: 18),
                   label: const Text('Mapear nichos'),
                 ),
@@ -443,7 +447,7 @@ class _Hero extends StatelessWidget {
           label: const Text('Importar dores'),
         ),
         TextButton.icon(
-          onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
+          onPressed: () => context.go(infraPath(context, 'nichos')),
           icon: const Icon(Icons.swap_horiz_rounded, size: 16),
           label: const Text('Trocar foco'),
         ),

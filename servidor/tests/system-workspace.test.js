@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSystemWorkspaceService,IMOBGROWTH_INFRA_SEED,IMOBGROWTH_KEY} from '../src/business/system-workspace.js';
+import {createSystemWorkspaceService,IMOBGROWTH_INFRA_SEED,IMOBGROWTH_KEY,GROWTH_RESTAURANTE_KEY,GROWTH_RESTAURANTE_MARKET_NAME} from '../src/business/system-workspace.js';
 import {createBusinessService} from '../src/business/service.js';
 import {createMarketService,marketFields} from '../src/business/market-service.js';
 import {BUSINESS_LAYERS} from '../src/business/layers.js';
@@ -22,7 +22,7 @@ const fakeDb=(seed={})=>{
     if(s.startsWith('SELECT id FROM aln_business_infrastructures WHERE owner_email=$1 AND system_key=$2'))
       return {rows:state.infras.filter(i=>i.owner_email===p[0]&&i.system_key===p[1])};
     if(s.startsWith('SELECT id FROM aln_business_infrastructures WHERE owner_email=$1 AND system_key IS NULL'))
-      return {rows:state.infras.filter(i=>i.owner_email===p[0]&&!i.system_key&&/imob/i.test(i.name)).sort(byAge).slice(0,1)};
+      return {rows:state.infras.filter(i=>i.owner_email===p[0]&&!i.system_key&&new RegExp(String(p[1]).replace(/%/g,'.*'),'i').test(i.name)).sort(byAge).slice(0,1)};
     if(s.startsWith('UPDATE aln_business_infrastructures SET system_key')){
       const row=state.infras.find(i=>i.id===p[0]&&i.owner_email===p[1]&&!i.system_key);if(row)row.system_key=p[2];return {rows:row?[row]:[]};
     }
@@ -95,6 +95,33 @@ test('adota infraestrutura "ImobGrowth" e mercado vinculado existentes sem alter
   assert.equal(infra.system_key,IMOBGROWTH_KEY);assert.equal(JSON.stringify(infra.layers),snapshot);
   assert.equal(infra.market,'Imóveis');assert.equal(infra.niche,'Meu nicho');
   assert.equal(market.system_key,IMOBGROWTH_KEY);assert.deepEqual(market.details,{notes:'meu'});
+});
+
+test('Growth Restaurante convive com o ImobGrowth e é idempotente',async()=>{
+  const {state,pool}=fakeDb();
+  const service=createSystemWorkspaceService(pool);
+  const imob=await service.ensureWorkspace(OWNER,IMOBGROWTH_KEY);
+  const rest=await service.ensureWorkspace(OWNER,GROWTH_RESTAURANTE_KEY);
+  assert.deepEqual(await service.ensureWorkspace(OWNER,GROWTH_RESTAURANTE_KEY),rest);
+  assert.notEqual(rest.infrastructure_id,imob.infrastructure_id);assert.notEqual(rest.market_id,imob.market_id);
+  assert.equal(state.infras.length,2);assert.equal(state.markets.length,2);assert.equal(state.links.length,2);
+  const infra=state.infras.find(i=>i.system_key===GROWTH_RESTAURANTE_KEY),market=state.markets.find(m=>m.system_key===GROWTH_RESTAURANTE_KEY);
+  assert.equal(infra.name,'Growth Restaurante');assert.equal(infra.niche,'Restaurantes e bares');
+  assert.equal(market.name,GROWTH_RESTAURANTE_MARKET_NAME);
+});
+
+test('Growth Restaurante adota o mercado "Alimentação e agronegócio" já cadastrado, sem alterar os dados',async()=>{
+  const details={niches_json:'[{"name":"Restaurantes e bares"}]'};
+  const market={id:ID_B,owner_email:OWNER,name:'Alimentação e agronegócio',details,status:'ativo',created_at:'2026-01-02'};
+  const {state,pool}=fakeDb({markets:[market]});
+  const result=await createSystemWorkspaceService(pool).ensureWorkspace(OWNER,GROWTH_RESTAURANTE_KEY);
+  assert.equal(result.market_id,ID_B);assert.equal(state.markets.length,1);
+  assert.equal(market.system_key,GROWTH_RESTAURANTE_KEY);assert.deepEqual(market.details,details);
+});
+
+test('workspace desconhecido é recusado',async()=>{
+  const {pool}=fakeDb();
+  await assert.rejects(createSystemWorkspaceService(pool).ensureWorkspace(OWNER,'outra-coisa'),e=>e.statusCode===400);
 });
 
 test('conflito de concorrência (23505) relê e devolve o workspace já criado',async()=>{

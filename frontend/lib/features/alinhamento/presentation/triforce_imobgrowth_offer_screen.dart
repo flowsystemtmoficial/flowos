@@ -11,6 +11,7 @@ import 'business_forms.dart' show BizInfraDialog;
 import 'business_infra_blueprint.dart' show BizUniqueMechanism;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kMechColor = Color(0xFFA78BFA);
@@ -56,6 +57,7 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
       context,
       title: 'Prompt · Mecanismo Único e Oferta',
       prompt: buildImobMechanismOfferPrompt(
+        sector: InfraWorkspaceScope.of(context).sector,
         infraName: infra.name,
         focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
         personaSummary: persona == null ? '' : '${persona.name}${persona.profile.isEmpty ? '' : ': ${persona.profile}'}',
@@ -150,9 +152,9 @@ class TriforceImobGrowthOfferScreen extends ConsumerWidget {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          const Icon(Icons.diamond_rounded, color: kImobAccent),
+          Icon(Icons.diamond_rounded, color: InfraWorkspaceScope.of(context).accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Mecanismo / Oferta', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${InfraWorkspaceScope.of(context).label} · Mecanismo / Oferta', style: alnText(18, weight: FontWeight.w800))),
         ]),
         actions: [
           IconButton(
@@ -828,7 +830,7 @@ class _PlansChapter extends StatelessWidget {
     return ImobChapter(
       number: 5,
       title: 'Os planos',
-      subtitle: 'O que o corretor recebe e em que formato pode contratar',
+      subtitle: 'O que o cliente recebe e em que formato pode contratar',
       color: _kMechColor,
       onEdit: onEdit,
       child: empty

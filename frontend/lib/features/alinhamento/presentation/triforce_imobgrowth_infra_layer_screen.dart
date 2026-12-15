@@ -11,6 +11,7 @@ import 'business_data_dialog.dart';
 import 'business_forms.dart' show BizAgentDialog, BizConnectionDialog, BizModuleDialog;
 import 'business_widgets.dart' show brl;
 import 'package:flow_os/features/imobgrowth/data/imobgrowth_repository.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_data_base.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -200,6 +201,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
     final async = ref.watch(businessProvider);
     final spec = _spec;
     final isFront = widget.layerId == 'interface';
+    final cfg = InfraWorkspaceScope.of(context);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -212,7 +214,7 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
           Icon(Icons.layers_rounded, color: _color),
           const SizedBox(width: 10),
           Flexible(
-            child: Text('ImobGrowth · ${spec.name}', style: alnText(18, weight: FontWeight.w800)),
+            child: Text('${cfg.label} · ${spec.name}', style: alnText(18, weight: FontWeight.w800)),
           ),
           if (_saving) ...[
             const SizedBox(width: 12),
@@ -254,13 +256,15 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 items: items,
                 color: _color,
                 // Base viva de imóveis cobre "Histórico" (0) e "Memória do negócio" (2).
-                liveCovered: widget.layerId == 'dados' && (ref.watch(imobMarketSummaryProvider).valueOrNull?.total ?? 0) > 0
+                liveCovered: cfg.hasApp &&
+                        widget.layerId == 'dados' &&
+                        (ref.watch(imobMarketSummaryProvider).valueOrNull?.total ?? 0) > 0
                     ? const {0, 2}
                     : const {},
               ),
               const SizedBox(height: 12),
               _PlanCard(plan: plan, color: _color, onEdit: _saving ? null : () => _editPlan(infra, plan)),
-              if (widget.layerId == 'interface') ...[
+              if (cfg.hasApp && widget.layerId == 'interface') ...[
                 const SizedBox(height: 12),
                 _AppToSitesIntegration(infra: infra, data: data),
               ],
@@ -270,11 +274,11 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                   child: Text('INVENTÁRIO (${items.length})',
                       style: alnText(11.5, weight: FontWeight.w800, color: kAlnTextSec, spacing: 1.2)),
                 ),
-                if (widget.layerId == 'dados')
+                if (cfg.hasApp && widget.layerId == 'dados')
                   TextButton.icon(
                     onPressed: _saving ? null : () => _addSuggestions(infra, items),
                     icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                    label: const Text('Sugestões do ImobGrowth'),
+                    label: Text('Sugestões do ${cfg.label}'),
                   ),
                 const SizedBox(width: 6),
                 OutlinedButton.icon(
@@ -318,12 +322,14 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
                 _BusinessAgents(infra: infra, data: data),
               ],
               if (widget.layerId == 'dados') ...[
-                const SizedBox(height: 12),
-                const ImobPropertyBase(),
-                const SizedBox(height: 12),
-                ImobMemorySummary(
-                  onAutoSave: (memory) => _upsertAutoMemory(infra, items, memory),
-                ),
+                if (cfg.hasApp) ...[
+                  const SizedBox(height: 12),
+                  const ImobPropertyBase(),
+                  const SizedBox(height: 12),
+                  ImobMemorySummary(
+                    onAutoSave: (memory) => _upsertAutoMemory(infra, items, memory),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _SyncedSources(infra: infra),
               ],

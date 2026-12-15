@@ -10,6 +10,7 @@ import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kFocus = Color(0xFFF59E0B);
@@ -118,7 +119,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
             onPressed: () async {
               if (await _confirmLeave() && context.mounted) {
                 setState(() => _draft = null);
-                context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos');
+                context.go(infraPath(context, 'nichos'));
               }
             },
           ),
@@ -158,7 +159,7 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text('Nicho não encontrado.', style: alnText(14, weight: FontWeight.w700)),
                   TextButton(
-                    onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
+                    onPressed: () => context.go(infraPath(context, 'nichos')),
                     child: const Text('Voltar para Nichos'),
                   ),
                 ]),
@@ -176,7 +177,10 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                     context,
                     title: 'Prompt · Market Data e Niche Score',
                     prompt: buildImobNichePrompt(niche,
-                        infraName: infraCtx.name, mechanism: infraCtx.mechanism, offer: infraCtx.offer),
+                        infraName: infraCtx.name,
+                        mechanism: infraCtx.mechanism,
+                        offer: infraCtx.offer,
+                        sector: InfraWorkspaceScope.of(context).sector),
                   ),
                   onImport: () => _import(niche),
                 ),
@@ -201,12 +205,12 @@ class _NicheState extends ConsumerState<TriforceImobGrowthNicheScreen> {
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   if (niche.isEmFoco)
                     OutlinedButton.icon(
-                      onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/dores'),
+                      onPressed: () => context.go(infraPath(context, 'dores')),
                       icon: const Icon(Icons.healing_rounded, size: 16),
                       label: const Text('Ver as dores deste nicho'),
                     ),
                   OutlinedButton.icon(
-                    onPressed: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/precificacao'),
+                    onPressed: () => context.go(infraPath(context, 'precificacao')),
                     icon: const Icon(Icons.price_change_outlined, size: 16),
                     label: const Text('Custos e A conta em Precificação'),
                   ),

@@ -13,6 +13,7 @@ import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
 import 'imob_ai_io_dialogs.dart';
 import 'imob_narrative_widgets.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kStageColors = {
@@ -111,7 +112,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
   }
 
   Future<void> _showPrompt() =>
-      showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: buildImobMarketPrompt());
+      showImobPrompt(context, title: 'Prompt do mapeamento de mercado', prompt: buildImobMarketPrompt(sector: InfraWorkspaceScope.of(context).sector));
 
   Future<void> _import(CompanyRow market, ImobMarketMap current) async {
     final result = await showImobImport<ImobMarketMap>(
@@ -132,6 +133,7 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
     final market = watchImobGrowthMarket(ref);
     final business = ref.watch(businessProvider).valueOrNull;
     final infra = business == null ? null : watchImobGrowthInfra(ref, business);
+    final cfg = InfraWorkspaceScope.of(context);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -141,9 +143,9 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          const Icon(Icons.public_rounded, color: kImobAccent),
+          Icon(Icons.public_rounded, color: cfg.accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Mercado', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} · Mercado', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -167,8 +169,8 @@ class _MarketState extends ConsumerState<TriforceImobGrowthMarketScreen> {
                 constraints: const BoxConstraints(maxWidth: 1120),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   _Hero(
-                    name: '${market['name'] ?? 'Imobiliário'}',
-                    infraName: infra?.name ?? 'ImobGrowth',
+                    name: '${market['name'] ?? ''}',
+                    infraName: infra?.name ?? cfg.label,
                     map: map,
                     busy: _saving,
                     onPrompt: _showPrompt,
@@ -267,7 +269,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final pct = map.completeness;
     final wide = MediaQuery.sizeOf(context).width >= 860;
-    final tese = map.teseUmaLinha.isNotEmpty ? map.teseUmaLinha : 'Mapeie o mercado imobiliário e veja a oportunidade.';
+    final tese = map.teseUmaLinha.isNotEmpty ? map.teseUmaLinha : 'Mapeie o mercado ${name.isEmpty ? '' : '"$name" '}e veja a oportunidade.';
 
     final ring = SizedBox(
       width: 132,

@@ -228,7 +228,7 @@ DIRETRIZES
 - Valores de mensalidade, implantacao e preco: só número, sem "R\$". desconto_anual_percent: só número.
 - Não invente módulos: use só os ids da lista; sem correspondência, deixe modulo_id vazio.
 
-$_rules
+${_rules(kImobSector)}
 $example
 ''';
 }

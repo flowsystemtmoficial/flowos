@@ -47,6 +47,7 @@ class _TriforcePlatformCostsScreenState
     ('triforce', 'Triforce'),
     ('corretorlink', 'CorretorLink'),
     ('imobgrowth', 'ImobGrowth'),
+    ('growth-restaurante', 'Growth Restaurante'),
     ('bioflow', 'BioFlow'),
   ];
 

@@ -6,13 +6,27 @@ import '../data/business_market.dart';
 import '../data/company_map.dart';
 import '../data/imob_niche_io.dart' show imobScoreLabel;
 import 'alinhamento_theme.dart';
+import 'infra_workspace_config.dart';
 
 const kImobAccent = Color(0xFF0EA5E9);
 
-/// Workspace do ImobGrowth criado pelo próprio sistema: a infraestrutura de Negócio e o
-/// mercado "Imobiliário" fixos, vinculados entre si. Não se troca nem se desvincula.
+/// Workspace de uma infra de IA criado pelo próprio sistema: a infraestrutura de Negócio e o
+/// mercado fixos (ImobGrowth: "Imobiliário"), vinculados entre si. Não se troca nem se desvincula.
 typedef ImobGrowthWorkspace = ({String infraId, String marketId});
 
+/// Garante (e devolve) o workspace da infra [key] (ver [InfraWorkspaceConfig.key]).
+final infraWorkspaceProvider = FutureProvider.family<ImobGrowthWorkspace, String>((ref, key) async {
+  final res = await ref.watch(marketRepositoryProvider).client.mutation('alinhamento:ensureInfraWorkspace', {'key': key});
+  final row = companyRow(res);
+  final infraId = '${row['infrastructure_id'] ?? ''}', marketId = '${row['market_id'] ?? ''}';
+  if (infraId.isEmpty || marketId.isEmpty) {
+    throw Exception('Não foi possível preparar o workspace ${InfraWorkspaceConfig.byKey(key)?.label ?? key}.');
+  }
+  return (infraId: infraId, marketId: marketId);
+});
+
+/// Workspace da infra em exibição. Nome histórico: as telas leem este provider, e o
+/// [InfraWorkspaceHost] o sobrescreve para as outras infras. Sem host, é o do ImobGrowth.
 final imobGrowthWorkspaceProvider = FutureProvider<ImobGrowthWorkspace>((ref) async {
   final res = await ref.watch(marketRepositoryProvider).client.mutation('alinhamento:ensureImobGrowthWorkspace', {});
   final row = companyRow(res);
@@ -20,6 +34,23 @@ final imobGrowthWorkspaceProvider = FutureProvider<ImobGrowthWorkspace>((ref) as
   if (infraId.isEmpty || marketId.isEmpty) throw Exception('Não foi possível preparar o workspace do ImobGrowth.');
   return (infraId: infraId, marketId: marketId);
 });
+
+/// Envolve as telas de uma infra: fornece a [InfraWorkspaceConfig] e aponta
+/// [imobGrowthWorkspaceProvider] para o workspace dela.
+class InfraWorkspaceHost extends StatelessWidget {
+  final InfraWorkspaceConfig config;
+  final Widget child;
+  const InfraWorkspaceHost({super.key, required this.config, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+        key: ValueKey('infra-ws-${config.key}'),
+        overrides: [
+          imobGrowthWorkspaceProvider.overrideWith((ref) => ref.watch(infraWorkspaceProvider(config.key).future)),
+        ],
+        child: InfraWorkspaceScope(config: config, child: child),
+      );
+}
 
 /// Mercado do ImobGrowth (ou null enquanto carrega).
 CompanyRow? watchImobGrowthMarket(WidgetRef ref) {
@@ -62,22 +93,23 @@ class _ImobWorkspaceGateState extends ConsumerState<ImobWorkspaceGate> {
     }
     if (ws.isLoading) return const Center(child: CircularProgressIndicator());
     final error = ws.error;
+    final cfg = InfraWorkspaceScope.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(error == null ? Icons.sync_rounded : Icons.cloud_off_rounded, color: kImobAccent, size: 40),
+          Icon(error == null ? Icons.sync_rounded : Icons.cloud_off_rounded, color: cfg.accent, size: 40),
           const SizedBox(height: 10),
           Text(
             error == null
-                ? 'Preparando a infraestrutura ImobGrowth…'
-                : 'Não foi possível carregar a infraestrutura ImobGrowth.\n${'$error'.replaceFirst('Exception: ', '')}',
+                ? 'Preparando a infraestrutura ${cfg.label}…'
+                : 'Não foi possível carregar a infraestrutura ${cfg.label}.\n${'$error'.replaceFirst('Exception: ', '')}',
             textAlign: TextAlign.center,
             style: alnText(13, color: kAlnTextSec),
           ),
           const SizedBox(height: 14),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: kImobAccent),
+            style: FilledButton.styleFrom(backgroundColor: cfg.accent),
             onPressed: () {
               ref.invalidate(imobGrowthWorkspaceProvider);
               ref.invalidate(businessProvider);

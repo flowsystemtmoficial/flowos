@@ -12,6 +12,7 @@ import 'aln_page_widgets.dart';
 import 'business_personas.dart' show PersonaDialog;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_narrative_widgets.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _kAccent = kImobAccent;
@@ -110,10 +111,10 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
       counts: (v) => v.counts,
       allowReplace: persona != null,
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     final current = persona == null ? <String, String>{} : _personaValues(persona);
     final values = result.$1.applyTo(current, replace: result.$2);
-    if ((values['name'] ?? '').isEmpty) values['name'] = 'Persona ImobGrowth';
+    if ((values['name'] ?? '').isEmpty) values['name'] = 'Persona ${InfraWorkspaceScope.of(context).label}';
     await _run(() => _savePersona(infra, persona, values), 'Persona importada.');
   }
 
@@ -137,11 +138,13 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
         ? const <BizPersona>[]
         : data.personas.where((p) => p.infrastructureId == infra.id && p.status != 'arquivada').toList();
     final persona = active.firstOrNull;
+    final cfg = InfraWorkspaceScope.of(context);
 
     void prompt() => showImobPrompt(
           context,
-          title: 'Prompt da persona do ImobGrowth',
+          title: 'Prompt da persona do ${cfg.label}',
           prompt: buildImobPersonaPrompt(
+            sector: cfg.sector,
             infraName: infraCtx.name,
             mechanism: infraCtx.mechanism,
             offer: infraCtx.offer,
@@ -159,7 +162,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
         title: Row(children: [
           const Icon(Icons.person_search_rounded, color: _kAccent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Persona', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} · Persona', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -200,7 +203,7 @@ class _PersonaState extends ConsumerState<TriforceImobGrowthPersonasScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Há ${active.length} personas ativas nesta infra; o ImobGrowth usa uma só ("${persona!.name}"). '
+                            'Há ${active.length} personas ativas nesta infra; o ${cfg.label} usa uma só ("${persona!.name}"). '
                             'Arquive as outras para manter tudo alinhado.',
                             style: alnText(12.5),
                           ),
@@ -348,7 +351,7 @@ class _Hero extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: ImobGradientText(
-            p?.name.isNotEmpty == true ? p!.name : 'Quem é o cliente ideal do ImobGrowth?',
+            p?.name.isNotEmpty == true ? p!.name : 'Quem é o cliente ideal do $infraName?',
             colors: const [Colors.white, Color(0xFFBAE6FD), _kVoice],
             style: alnText(wide ? 40 : 29, weight: FontWeight.w900, spacing: -0.8).copyWith(height: 1.12),
           ),

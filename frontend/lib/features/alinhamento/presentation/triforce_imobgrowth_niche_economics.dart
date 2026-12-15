@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../data/business_market.dart';
 import 'alinhamento_theme.dart';
 import 'market_niche_view.dart' show openAndSaveMarketNiche;
+import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
 const _tabConta = 7, _tabCustos = 8;
@@ -50,7 +51,7 @@ class _EconomicsState extends ConsumerState<ImobNicheEconomicsSection> {
         _Link(
           text: 'Nenhum nicho ainda. Crie em Nichos para calcular a conta e os custos.',
           action: 'Ir para Nichos',
-          onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/nichos'),
+          onTap: () => context.go(infraPath(context, 'nichos')),
         ),
       ]);
     }

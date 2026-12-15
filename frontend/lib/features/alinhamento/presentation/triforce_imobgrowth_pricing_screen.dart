@@ -13,6 +13,7 @@ import 'front_office_pricing_dialog.dart' show PricingModelType;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
 import 'imob_site_plans_section.dart';
+import 'infra_workspace_config.dart';
 import 'market_niche_view.dart' show openAndSaveMarketNiche;
 import 'triforce_imobgrowth_niche_common.dart';
 import 'triforce_imobgrowth_niche_economics.dart';
@@ -179,10 +180,12 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     }
     final gain = focus?.account.additionalContributionPerMonth ?? 0;
     if (gain > 0) econ.add('ganho que a infra gera ao cliente ≈ R\$ ${gain.round()}/mês');
+    final cfg = InfraWorkspaceScope.of(context);
     showImobPrompt(
       context,
-      title: 'Prompt da precificação do ImobGrowth',
+      title: 'Prompt da precificação do ${cfg.label}',
       prompt: buildImobPricingPrompt(
+        sector: cfg.sector,
         infraName: infra.name,
         mechanism: ctx.mechanism,
         offer: ctx.offer,
@@ -242,6 +245,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
     final infra = data == null ? null : watchImobGrowthInfra(ref, data);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
+    final cfg = InfraWorkspaceScope.of(context);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -253,7 +257,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
         title: Row(children: [
           const Icon(Icons.price_change_rounded, color: _kGreen),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Precificação', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} · Precificação', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -340,7 +344,7 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                   ImobChapter(
                     number: 3,
                     title: 'Vale a pena para o cliente?',
-                    subtitle: 'O preço só é "óbvio" quando o ganho do corretor é bem maior do que ele paga.',
+                    subtitle: 'O preço só é "óbvio" quando o ganho do ${cfg.sector.customer} é bem maior do que ele paga.',
                     color: _kGreen,
                     onEdit: null,
                     child: _ClientRoi(
@@ -373,14 +377,15 @@ class _PricingState extends ConsumerState<TriforceImobGrowthPricingScreen> {
                     onEdit: null,
                     child: const ImobNicheEconomicsSection(),
                   ),
-                  const ImobChapter(
-                    number: 6,
-                    title: 'Planos do site',
-                    subtitle: 'Monte os planos com os módulos do Banco de Módulos e publique em /planos.',
-                    color: kImobAccent,
-                    onEdit: null,
-                    child: ImobSitePlansSection(),
-                  ),
+                  if (cfg.hasSitePlans)
+                    const ImobChapter(
+                      number: 6,
+                      title: 'Planos do site',
+                      subtitle: 'Monte os planos com os módulos do Banco de Módulos e publique em /planos.',
+                      color: kImobAccent,
+                      onEdit: null,
+                      child: ImobSitePlansSection(),
+                    ),
                 ]),
               ),
             ),
@@ -429,7 +434,7 @@ class _Hero extends StatelessWidget {
           ),
       ]),
       const SizedBox(height: 18),
-      Text('Quanto o corretor paga', style: alnText(15, color: kAlnTextSec)),
+      Text('Quanto o ${InfraWorkspaceScope.of(context).sector.customer} paga', style: alnText(15, color: kAlnTextSec)),
       const SizedBox(height: 6),
       ImobGradientText(
         pitch.isEmpty ? 'Defina o preço' : pitch,
@@ -665,9 +670,9 @@ class _Workbench extends StatelessWidget {
             initialValue: draft.metric,
             style: alnText(12.5),
             onChanged: (v) => onChanged(draft.copy(metric: v)),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Variável que a infra controla',
-              hintText: 'Ex.: vendas fechadas pelo canal do corretor',
+              hintText: 'Ex.: ${InfraWorkspaceScope.of(context).sector.performanceExample}',
             ),
           ),
           const SizedBox(height: 8),
@@ -818,7 +823,7 @@ class _ClientRoi extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         imobLabel('Por mês${nicheName.isEmpty ? '' : ' · $nicheName'}', kAlnTextSec),
         const SizedBox(height: 14),
-        _Bar('Ganho do corretor', gain, math.max(gain, pay), _kGreen),
+        _Bar('Ganho do ${InfraWorkspaceScope.of(context).sector.customer}', gain, math.max(gain, pay), _kGreen),
         const SizedBox(height: 12),
         _Bar('Ele paga', pay, math.max(gain, pay), _kBlue),
         const SizedBox(height: 14),

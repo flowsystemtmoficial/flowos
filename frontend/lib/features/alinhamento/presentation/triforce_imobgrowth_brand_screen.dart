@@ -8,6 +8,7 @@ import 'aln_page_widgets.dart';
 import 'business_brands.dart' show BrandDialog, BrandLogoWidget;
 import 'imob_ai_io_dialogs.dart';
 import 'imob_epic_widgets.dart';
+import 'infra_workspace_config.dart';
 import 'triforce_brand_studio_screen.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -125,10 +126,12 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
         ?.personas
         .where((p) => p.infrastructureId == infra.id && p.status != 'arquivada')
         .firstOrNull;
+    final cfg = InfraWorkspaceScope.of(context);
     showImobPrompt(
       context,
-      title: 'Prompt da marca do ImobGrowth',
+      title: 'Prompt da marca do ${cfg.label}',
       prompt: buildImobBrandPrompt(
+        sector: cfg.sector,
         infraName: infraCtx.name,
         mechanism: infraCtx.mechanism,
         offer: infraCtx.offer,
@@ -149,17 +152,22 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
     final brand = active.firstOrNull;
 
-    // Identidade visual (logo, cores e tela de login) do CorretorLink, mesclada com a marca textual.
-    final visual = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SizedBox(height: 24),
-      Row(children: [
-        const Icon(Icons.palette_outlined, color: kImobAccent, size: 20),
-        const SizedBox(width: 8),
-        Text('Identidade visual · CorretorLink', style: alnText(16, weight: FontWeight.w800)),
-      ]),
-      const SizedBox(height: 12),
-      const TriforceBrandStudioScreen(initialEcosystem: 'corretor_link', lockEcosystem: true, embedded: true),
-    ]);
+    final cfg = InfraWorkspaceScope.of(context);
+    // Identidade visual (logo, cores e tela de login) do app da infra, mesclada com a marca textual.
+    // Infra sem app (brandEcosystem nulo) não tem essa seção.
+    final ecosystem = cfg.brandEcosystem;
+    final Widget visual = ecosystem == null
+        ? const SizedBox.shrink()
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 24),
+            Row(children: [
+              Icon(Icons.palette_outlined, color: cfg.accent, size: 20),
+              const SizedBox(width: 8),
+              Text('Identidade visual · ${cfg.brandAppLabel}', style: alnText(16, weight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 12),
+            TriforceBrandStudioScreen(initialEcosystem: ecosystem, lockEcosystem: true, embedded: true),
+          ]);
 
     return AlnScaffold(
       navIndex: AlnBottomNav.infraIa,
@@ -169,9 +177,9 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          const Icon(Icons.palette_outlined, color: kImobAccent),
+          Icon(Icons.palette_outlined, color: cfg.accent),
           const SizedBox(width: 10),
-          Flexible(child: Text('ImobGrowth · Marca', style: alnText(18, weight: FontWeight.w800))),
+          Flexible(child: Text('${cfg.label} · Marca', style: alnText(18, weight: FontWeight.w800))),
           if (_saving) ...[
             const SizedBox(width: 12),
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -236,7 +244,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Há ${active.length} marcas ativas nesta infra; o ImobGrowth usa uma só ("${brand.name}"). '
+                            'Há ${active.length} marcas ativas nesta infra; o ${cfg.label} usa uma só ("${brand.name}"). '
                             'Arquive as outras para manter tudo alinhado.',
                             style: alnText(12.5),
                           ),
@@ -316,7 +324,7 @@ class _EmptyBrand extends StatelessWidget {
                 child: const Icon(Icons.palette_outlined, size: 44, color: Colors.white),
               ),
               const SizedBox(height: 14),
-              Text('Qual é a cara do ImobGrowth?',
+              Text('Qual é a cara do ${InfraWorkspaceScope.of(context).label}?',
                   textAlign: TextAlign.center, style: alnText(17, weight: FontWeight.w900)),
               const SizedBox(height: 6),
               Text(
@@ -603,7 +611,7 @@ class _Messages extends StatelessWidget {
     return ImobChapter(
       number: 3,
       title: 'As mensagens',
-      subtitle: 'A frase que resume a marca e o pitch que o corretor leva',
+      subtitle: 'A frase que resume a marca e o pitch que o ${InfraWorkspaceScope.of(context).sector.customer} leva',
       color: _kMsg,
       onEdit: onEdit,
       child: brand.masterMessage.trim().isEmpty && brand.commercialMessage.trim().isEmpty
@@ -645,7 +653,7 @@ class _Messages extends StatelessWidget {
                 Row(children: [
                   const Icon(Icons.campaign_rounded, size: 16, color: _kMsg),
                   const SizedBox(width: 6),
-                  imobLabel('O pitch do corretor', _kMsg),
+                  imobLabel('O pitch do ${InfraWorkspaceScope.of(context).sector.customer}', _kMsg),
                 ]),
                 const SizedBox(height: 12),
                 ImobReveal(

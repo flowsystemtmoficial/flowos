@@ -4,6 +4,7 @@ import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
 import 'business_market.dart';
 import 'imob_market_map.dart' show extractAiJson;
+import 'infra_sector.dart';
 
 part 'imob_plans_io.dart';
 
@@ -442,24 +443,25 @@ String _ctx({
   String offer = '',
   String marketSummary = '',
   bool basicOnly = false,
+  InfraSector sector = kImobSector,
 }) {
   if (basicOnly) {
     return '''INFRAESTRUTURA
 - Nome: $infraName
-- Setor: mercado imobiliário brasileiro (corretores autônomos e imobiliárias)
+- Setor: ${sector.sectorLine}
 ''';
   }
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
   return '''INFRAESTRUTURA
 - Nome: $infraName
-- Setor: mercado imobiliário brasileiro (corretores autônomos e imobiliárias)
-${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Panorama do mercado', marketSummary)}- O que o produto já faz: app do corretor para cadastrar imóveis, site-catálogo com a marca do corretor, contato pelo WhatsApp e painel com os imóveis.
+- Setor: ${sector.sectorLine}
+${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Panorama do mercado', marketSummary)}- O que o produto já faz: ${sector.productDoes}
 ''';
 }
 
-const _rules = '''REGRAS
+String _rules(InfraSector sector) => '''REGRAS
 - Dados do Brasil, com fonte e ano quando houver número. Se não der para comprovar, diga que é estimativa.
-- Português do Brasil, direto e específico para o setor imobiliário.
+- Português do Brasil, direto e específico para o ${sector.sectorBr}.
 - Responda SOMENTE com um JSON válido, sem texto antes ou depois, com exatamente as chaves do formato abaixo.
 ''';
 
@@ -508,7 +510,7 @@ const _marketDataHelp = '''MARKET DATA (só números nas faixas, sem "R\$" nem "
 - crescimento_min/max: crescimento anual em % a.a.
 - capacidade_min/max: clientes/atendimentos que um negócio atende por mês
 - receita_min/max: faturamento anual típico de um negócio do nicho
-- ltv_min/max: valor que um cliente do ImobGrowth gera ao longo da retenção
+- ltv_min/max: valor que um cliente da infraestrutura gera ao longo da retenção
 - tickets: o que eles pagariam (type: Único, Mensal ou Anual)
 ''';
 
@@ -522,24 +524,25 @@ String buildImobNichesPrompt({
   String offer = '',
   String marketSummary = '',
   List<String> existingNiches = const [],
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
-    'nichos': [_nicheDataExample('Corretor autônomo de imóveis usados')],
+    'nichos': [_nicheDataExample(sector.nicheExample)],
   });
   final existing = existingNiches.isEmpty
       ? ''
       : 'Nichos que já mapeei (atualize-os pelo mesmo nome e sugira novos):\n${existingNiches.map((n) => '- $n').join('\n')}\n\n';
-  return '''Você é um analista de mercado sênior do setor imobiliário brasileiro e especialista em IA aplicada a vendas.
+  return '''Você é um analista de mercado sênior do ${sector.sectorBr} e especialista em IA aplicada a vendas.
 
-Mapeie de 4 a 8 NICHOS dentro do setor imobiliário e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam), sem se prender a nenhum produto específico.
+Mapeie de 4 a 8 NICHOS dentro do ${sector.sectorBr} e dê o Market Data e o Niche Score de cada um. Foque exclusivamente nos nichos (quem são, quantos são, quanto faturam e quanto pagariam), sem se prender a nenhum produto específico.
 
 CONTEXTO
 - Infraestrutura: $infraName
-- Setor: mercado imobiliário brasileiro (corretores autônomos e imobiliárias)
+- Setor: ${sector.sectorLine}
 
 $existing$_marketDataHelp
 $_scoreHelp
-$_rules
+${_rules(sector)}
 $example
 ''';
 }
@@ -551,16 +554,17 @@ String buildImobNichePrompt(
   required String infraName,
   String mechanism = '',
   String offer = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert(_nicheDataExample(niche.name));
-  return '''Você é um analista de mercado sênior do setor imobiliário brasileiro e especialista em IA aplicada a vendas.
+  return '''Você é um analista de mercado sênior do ${sector.sectorBr} e especialista em IA aplicada a vendas.
 
 Levante o MARKET DATA e o NICHE SCORE do nicho "${niche.name}"${niche.description.isEmpty ? '' : ' (${niche.description})'} para a infraestrutura abaixo.
 
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer)}
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, sector: sector)}
 $_marketDataHelp
 $_scoreHelp
-$_rules
+${_rules(sector)}
 $example
 ''';
 }
@@ -571,6 +575,7 @@ String buildImobPainsPrompt(
   required String infraName,
   String mechanism = '',
   String offer = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'money_gap': {
@@ -621,12 +626,12 @@ String buildImobPainsPrompt(
       'first_conversation_questions': ['pergunta para a primeira conversa'],
     },
   });
-  return '''Você é um consultor sênior de vendas e operação no setor imobiliário brasileiro, especialista em IA.
+  return '''Você é um consultor sênior de vendas e operação no ${sector.sectorBr}, especialista em IA.
 
 Mapeie as DORES do nicho "${niche.name}"${niche.description.isEmpty ? '' : ' (${niche.description})'} e a solução com a infraestrutura abaixo: onde o dinheiro escapa (Money Gap), a oportunidade, a análise do gap e a solução.
 
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}
-$_rules
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}
+${_rules(sector)}
 $example
 ''';
 }
@@ -638,6 +643,7 @@ String buildImobMechanismOfferPrompt({
   String personaSummary = '',
   String painSummary = '',
   String currentMechanism = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'mecanismo': {
@@ -649,9 +655,9 @@ String buildImobMechanismOfferPrompt({
       'why_different_not_just_automation': 'por que não é só automação',
       'one_liner_mechanism': infraName,
       'one_liner_what': 'o que o mecanismo usa (a tecnologia/método)',
-      'one_liner_input': 'o que entra (a matéria-prima: leads, imóveis, conversas)',
+      'one_liner_input': 'o que entra (a matéria-prima: ${sector.inputExample})',
       'one_liner_output': 'o que sai (o resultado concreto)',
-      'one_liner_old_way': 'o método antigo de que o corretor deixa de depender',
+      'one_liner_old_way': 'o método antigo de que o ${sector.customer} deixa de depender',
     },
     'oferta': {
       'name': 'nome da oferta',
@@ -686,7 +692,7 @@ String buildImobMechanismOfferPrompt({
         },
         'roi_logic': {
           'results_to_breakeven': 'quantos resultados pagam o investimento',
-          'new_client_value': 'quanto vale um novo cliente para o corretor',
+          'new_client_value': 'quanto vale um novo cliente para o ${sector.customer}',
           'problem_value': 'quanto o problema custa hoje',
           'why_obvious': 'por que o retorno é óbvio',
         },
@@ -704,19 +710,19 @@ String buildImobMechanismOfferPrompt({
     },
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
-  return '''Você é um estrategista de ofertas e produto especializado em SaaS de IA para o mercado imobiliário brasileiro.
+  return '''Você é um estrategista de ofertas e produto especializado em SaaS de IA para o ${sector.marketAnalyst}.
 
-Defina o MECANISMO ÚNICO e a OFERTA da infraestrutura abaixo. O mecanismo é o "como" proprietário (nome comercial, frase de uma linha e por que é diferente). A oferta empacota a promessa, a equação de valor, a monetização, o ROI e os planos para vender ao corretor.
+Defina o MECANISMO ÚNICO e a OFERTA da infraestrutura abaixo. O mecanismo é o "como" proprietário (nome comercial, frase de uma linha e por que é diferente). A oferta empacota a promessa, a equação de valor, a monetização, o ROI e os planos para vender ao ${sector.customer}.
 
-${_ctx(infraName: infraName, basicOnly: true)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}${line('Dores principais', painSummary)}${line('Mecanismo já definido', currentMechanism)}
+${_ctx(infraName: infraName, basicOnly: true, sector: sector)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}${line('Dores principais', painSummary)}${line('Mecanismo já definido', currentMechanism)}
 DIRETRIZES
 - O mecanismo É o próprio "$infraName". Não invente nome comercial nem sufixo (OS, SYSTEM, ENGINE…): use "$infraName" como nome e deixe name_options vazio.
 - A frase do mecanismo segue: "O $infraName utiliza [o quê] para transformar [input] em [resultado], sem depender de [método antigo]".
-- Preços em R\$ realistas para corretor autônomo e imobiliária pequena; compare com o que o mercado cobra e explique a margem.
+- Preços em R\$ realistas para ${sector.customerSmall}; compare com o que o mercado cobra e explique a margem.
 - Planos: modelo DIY (faz sozinho), DWY (feito junto) ou DFY (feito para o cliente). De 2 a 3 planos. Valores dos planos só em número, sem "R\$".
 - Não invente dados; quando for estimativa, diga que é estimativa.
 
-$_rules
+${_rules(sector)}
 $example
 ''';
 }
@@ -728,6 +734,7 @@ String buildImobBrandPrompt({
   String offer = '',
   String focusNiche = '',
   String personaSummary = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'name': infraName,
@@ -736,22 +743,22 @@ String buildImobBrandPrompt({
     'keywords': ['4 a 8 palavras e conceitos que a marca usa'],
     'avoid_terms': ['4 a 8 palavras, clichês e promessas que a marca evita'],
     'master_message': 'A frase que resume a marca e a transformação, em 1 frase.',
-    'commercial_message': 'Pitch de 2 a 4 linhas para o corretor: o ganho concreto e o que deixa de fazer à mão.',
+    'commercial_message': 'Pitch de 2 a 4 linhas para o ${sector.customer}: o ganho concreto e o que deixa de fazer à mão.',
     'notes': 'Diretrizes internas para vendas, onboarding e suporte.',
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
-  return '''Você é um estrategista de branding especializado no mercado imobiliário brasileiro e em produtos de IA para corretores.
+  return '''Você é um estrategista de branding especializado no ${sector.marketAnalyst} e em produtos de IA para ${sector.customer}.
 
-Defina a MARCA da infraestrutura abaixo: nome, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o corretor leva consigo para falar com o cliente dele.
+Defina a MARCA da infraestrutura abaixo: nome, tom de voz, personalidade, palavras que usa e evita, mensagem-mestra e mensagem comercial. Vale para o site, o comercial, o WhatsApp e o Playbook, e é o que o ${sector.customer} leva consigo para falar com o cliente dele.
 
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}${line('Nicho em foco', focusNiche)}${line('Persona (cliente ideal)', personaSummary)}
 DIRETRIZES
-- Marca para corretor de imóveis: confiável, prática e sem jargão de tecnologia.
-- A IA ajuda o corretor a vender mais; ela não o substitui. Evite promessas milagrosas.
+- Marca para ${sector.customer}: confiável, prática e sem jargão de tecnologia.
+- A IA ajuda o ${sector.customer} a vender mais; ela não o substitui. Evite promessas milagrosas.
 - Palavras a evitar devem ser termos que baratearam a marca ou geram desconfiança neste setor.
 - Listas (personalidade, palavras a usar e a evitar): um array de textos, ou um por linha no mesmo texto.
 
-$_rules
+${_rules(sector)}
 $example
 ''';
 }
@@ -762,18 +769,19 @@ String buildImobPersonaPrompt({
   String mechanism = '',
   String offer = '',
   String focusNiche = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     for (final (k, label) in kImobPersonaFields) k: label,
   });
-  return '''Você é um estrategista de marketing especializado no mercado imobiliário brasileiro.
+  return '''Você é um estrategista de marketing especializado no ${sector.marketAnalyst}.
 
 Defina a PERSONA (cliente ideal) da infraestrutura abaixo: uma pessoa só, concreta, com nome fictício, contexto, dores, desejos e o jeito que ela fala.
 ${focusNiche.isEmpty ? '' : 'O nicho em foco é: $focusNiche.\n'}
-${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true)}
+${_ctx(infraName: infraName, mechanism: mechanism, offer: offer, basicOnly: true, sector: sector)}
 Campos em lista (características, frases, objeções): uma por linha no mesmo texto, ou um array de textos.
 
-$_rules
+${_rules(sector)}
 $example
 ''';
 }
@@ -957,6 +965,7 @@ String buildImobPricingPrompt({
   String focusNiche = '',
   String nicheEconomics = '',
   String currentPricing = '',
+  InfraSector sector = kImobSector,
 }) {
   final example = const JsonEncoder.withIndent('  ').convert({
     'modelo_recomendado': 'setup_recorrencia (ou: projeto, recorrencia_pura, fixo_performance)',
@@ -968,7 +977,7 @@ String buildImobPricingPrompt({
       'fixo_performance': {
         'monthly': 297,
         'fee_percent': 5,
-        'metric': 'a variável que a infraestrutura controla (ex.: comissão de vendas fechadas via canal)',
+        'metric': 'a variável que a infraestrutura controla (ex.: ${sector.performanceExample})',
         'justificativa': 'por que esses valores',
       },
     },
@@ -981,9 +990,9 @@ String buildImobPricingPrompt({
     },
     'faixa_de_mercado': 'o que concorrentes e soluções parecidas cobram (com fonte; se for estimativa, diga)',
     'conta_do_nicho': {
-      'oportunidades_mes': 40,
+      'oportunidades_mes': sector.exampleOpportunities,
       'melhora_conversao_percent': 10,
-      'margem_por_venda': 6000,
+      'margem_por_venda': sector.exampleSaleMargin,
       'implantacao': 'o que é feito na implantação para este nicho',
       'recorrencia': 'o que é entregue todo mês para este nicho',
     },
@@ -992,26 +1001,26 @@ String buildImobPricingPrompt({
     ],
   });
   String line(String label, String v) => v.trim().isEmpty ? '' : '- $label: ${v.trim()}\n';
-  return '''Você é um estrategista de precificação de SaaS e serviços de IA para o mercado imobiliário brasileiro.
+  return '''Você é um estrategista de precificação de SaaS e serviços de IA para o ${sector.marketAnalyst}.
 
-Precifique a infraestrutura abaixo. Compare os 4 MODELOS DE MONETIZAÇÃO, recomende o melhor para começar e dê os valores de cada um, pensando em corretor autônomo e imobiliária pequena. Considere capacidade de pagamento do nicho, o valor que a infraestrutura gera para o cliente, o custo de operar e a margem do fundador.
+Precifique a infraestrutura abaixo. Compare os 4 MODELOS DE MONETIZAÇÃO, recomende o melhor para começar e dê os valores de cada um, pensando em ${sector.customerSmall}. Considere capacidade de pagamento do nicho, o valor que a infraestrutura gera para o cliente, o custo de operar e a margem do fundador.
 
-${_ctx(infraName: infraName, basicOnly: true)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Precificação atual', currentPricing)}
+${_ctx(infraName: infraName, basicOnly: true, sector: sector)}${line('Mecanismo', mechanism)}${line('Oferta', offer)}${line('Nicho em foco', focusNiche)}${line('Conta e mercado do nicho', nicheEconomics)}${line('Precificação atual', currentPricing)}
 OS 4 MODELOS
-- projeto: o cliente paga a implantação uma vez, sem mensalidade. Só "setup" (faixa típica R\$ 5 mil a R\$ 30 mil, ajuste ao porte do corretor).
+- projeto: o cliente paga a implantação uma vez, sem mensalidade. Só "setup" (faixa típica ${sector.projectSetupRange}, ajuste ao porte do ${sector.customer}).
 - setup_recorrencia: implantação + mensalidade. "setup" e "monthly".
 - recorrencia_pura: sem setup, a implantação está na oferta. Só "monthly".
 - fixo_performance: base fixa mensal + percentual do resultado. "monthly", "fee_percent" (5 a 30) e "metric".
 
 DIRETRIZES
-- Valores em R\$ realistas para o corretor; compare com o que o mercado cobra e explique a margem.
+- Valores em R\$ realistas para o ${sector.customer}; compare com o que o mercado cobra e explique a margem.
 - Valores dos campos setup, monthly e fee_percent: só número, sem "R\$" nem "%".
 - Preencha os 4 modelos, mesmo o que não recomenda, para eu poder comparar.
-- conta_do_nicho: o ganho mensal que a infraestrutura gera para UM cliente do nicho em foco. oportunidades_mes = leads/contatos que ele recebe por mês; melhora_conversao_percent = quanto a infra aumenta o fechamento (só número); margem_por_venda = quanto ele ganha (comissão/contribuição) em cada venda fechada, em R\$. Use números conservadores e diga que são estimativas na justificativa.
+- conta_do_nicho: o ganho mensal que a infraestrutura gera para UM cliente do nicho em foco. oportunidades_mes = ${sector.opportunityUnit} que ele recebe por mês; melhora_conversao_percent = quanto a infra aumenta o fechamento (só número); margem_por_venda = quanto ele ganha (${sector.saleMarginHint}) em cada venda fechada, em R\$. Use números conservadores e diga que são estimativas na justificativa.
 - custos: o que custa operar um cliente deste nicho (IA, hospedagem, suporte, ferramentas). Cada item com categoria (Equipe, Aluguel / estrutura, Equipamentos, Marketing ou Outros), nome, valor em R\$ (só número) e recorrencia (mensal ou unico).
 - Não invente dados; quando for estimativa, diga que é estimativa.
 
-$_rules
+${_rules(sector)}
 $example
 ''';
 }

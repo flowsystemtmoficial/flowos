@@ -359,6 +359,7 @@ export const alinhamentoBusinessMutations = {
   'alinhamento:linkBusinessMarket':marketHandler('link'),
   'alinhamento:removeBusinessMarket':marketHandler('remove'),
   'alinhamento:ensureImobGrowthWorkspace':systemWorkspaceHandler('ensureImobGrowth'),
+  'alinhamento:ensureInfraWorkspace':async(req,args={})=>{const owner=await requireOwner(req);await ready();return systemWorkspace.ensureWorkspace(owner,String(args.key||''));},
   'alinhamento:saveBusinessLead':leadHandler('save'),
   'alinhamento:removeBusinessLead':leadHandler('remove'),
   'alinhamento:saveBusinessContent':contentHandler('save'),

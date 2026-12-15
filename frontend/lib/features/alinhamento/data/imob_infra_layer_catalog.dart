@@ -30,7 +30,7 @@ const _simNao = ['Sim', 'Não'];
 const kLayerItemTypes = <String, List<LayerItemType>>{
   'dados': [
     LayerItemType('fonte', 'Fonte de dados', Icons.storage_rounded, 0, [
-      LayerItemField('origem', 'Origem / sistema', hint: 'Ex.: app ImobGrowth, CRM, planilha, WhatsApp'),
+      LayerItemField('origem', 'Origem / sistema', hint: 'Ex.: app do produto, CRM, planilha, WhatsApp'),
       LayerItemField('tipo_dado', 'Tipo de dado', hint: 'Ex.: cadastro, histórico, mídia, conversa'),
       LayerItemField('frequencia', 'Atualização',
           options: ['Tempo real', 'Diária', 'Semanal', 'Mensal', 'Sob demanda', 'Manual']),
@@ -118,7 +118,7 @@ const kLayerItemTypes = <String, List<LayerItemType>>{
       LayerItemField('horario', 'Horário'),
     ]),
     LayerItemType('painel', 'CRM / painel do dono', Icons.dashboard_outlined, 1, [
-      LayerItemField('onde', 'Onde acessa', hint: 'Ex.: app ImobGrowth'),
+      LayerItemField('onde', 'Onde acessa', hint: 'Ex.: app do produto'),
       LayerItemField('o_que_ve', 'O que mostra', multiline: true),
     ]),
     LayerItemType('site', 'Site, LP ou formulário', Icons.language_rounded, 2, [
