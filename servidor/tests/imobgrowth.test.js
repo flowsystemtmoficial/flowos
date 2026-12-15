@@ -205,7 +205,7 @@ function leadDb({ dupClick = false } = {}) {
       const t = TENANTS[params[0]];
       return { rows: t && t.status === 'active' ? [{ id: t.id }] : [] };
     }
-    if (/SELECT id FROM ig_properties WHERE tenant_id = \$1 AND slug = \$2/.test(sql)) {
+    if (/SELECT id, title FROM ig_properties WHERE tenant_id = \$1 AND slug = \$2/.test(sql)) {
       return { rows: params[0] === 't-assis' && params[1] === 'casa' ? [{ id: 'p1' }] : [] };
     }
     if (/source = 'whatsapp_click' AND client_key/.test(sql)) return { rows: dupClick ? [{ '?column?': 1 }] : [] };
@@ -443,4 +443,42 @@ test('getMyPlan: corretor vê o próprio plano e o catálogo publicado, sem anot
   assert.equal(none.planName, null);
 
   await assert.rejects(svc.queries['imob:getMyPlan']({ email: 'fit@x.com' }, {}), (e) => e.statusCode === 403);
+});
+
+
+import { buildLeadEmail } from '../src/imobgrowth/lead_notification.js';
+
+test('aviso de lead: escapa HTML do visitante e inclui o imóvel', () => {
+  const m = buildLeadEmail({
+    tenant: { name: 'Assis Imóveis' },
+    lead: { name: '<b>Ana</b>', phone: '85999', email: null, message: 'Quero visitar' },
+    propertyTitle: 'Casa na praia',
+  });
+  assert.match(m.subject, /Casa na praia/);
+  assert.ok(!m.html.includes('<b>Ana'));
+  assert.match(m.html, /&lt;b&gt;Ana/);
+  assert.ok(!m.text.includes('E-mail'));
+});
+
+test('lead de formulário avisa o corretor; clique no WhatsApp e tenant sem e-mail não', async () => {
+  const sent = [];
+  const notify = async (p) => { sent.push(p); };
+  const withEmail = leadDb();
+  const orig = withEmail.query;
+  withEmail.query = async (sql, params) => {
+    const r = await orig(sql, params);
+    if (/FROM ig_tenants WHERE slug/.test(sql)) return { rows: r.rows.map((x) => ({ ...x, name: 'Assis', email: 'a@x.com' })) };
+    return r;
+  };
+  const svc = createImobService({ db: withEmail, getEmail: async () => null, toClient: (r) => r, notify });
+  await svc.publicCreateLead('assis', { name: 'Ana', phone: '85999' });
+  await svc.publicCreateLead('assis', {}, { source: 'whatsapp_click', clientKey: 'k' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].tenant.email, 'a@x.com');
+
+  const noEmail = createImobService({ db: leadDb(), getEmail: async () => null, toClient: (r) => r, notify });
+  await noEmail.publicCreateLead('assis', { name: 'Ana', phone: '85999' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.length, 1);
 });

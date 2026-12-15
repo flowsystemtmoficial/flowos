@@ -345,6 +345,12 @@ String _sourceLabel(dynamic value) {
       return 'Sentinela GPS';
     case 'fitflow':
       return 'FitFlow';
+    case 'alinhamento':
+      return 'Triforce';
+    case 'imobgrowth':
+      return 'ImobGrowth App';
+    case 'imobgrowth_site':
+      return 'ImobGrowth Site';
     default:
       return value?.toString() ?? '-';
   }

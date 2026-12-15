@@ -113,7 +113,7 @@ class _TriforceMapsLeadExtractionScreenState
           'niche': segment,
           'city': city,
           'query': '$segment em $city',
-          'productId': 'triforce',
+          'productId': 'imobgrowth',
           'requireWhatsapp': _requireWhatsapp,
         });
         return (result as List?)

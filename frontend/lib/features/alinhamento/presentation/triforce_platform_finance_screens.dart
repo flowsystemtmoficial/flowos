@@ -232,6 +232,41 @@ class TriforcePlatformErrorLogsScreen extends StatelessWidget {
   }
 }
 
+/// Logs de Erros só do ImobGrowth (app Flutter + site).
+class TriforceImobgrowthErrorLogsScreen extends StatelessWidget {
+  const TriforceImobgrowthErrorLogsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AlnScaffold(
+      navIndex: AlnBottomNav.operacao,
+      body: FlowOSFitflowErrorLogsScreen(
+        key: const ValueKey('error_logs_imobgrowth'),
+        productId: 'imobgrowth',
+        productData: const {'id': 'imobgrowth', 'color': Color(0xFF0EA5E9)},
+        embeddedInTriforce: true,
+        scopedSourceApps: const ['imobgrowth', 'imobgrowth_site'],
+        scopeTitle: 'Logs de Erros · ImobGrowth',
+        scopeSubtitle:
+            'Exceções, crashes e stack traces do app e do site ImobGrowth',
+      ),
+    );
+  }
+}
+
+/// Sites dos clientes ImobGrowth (ligar/desligar).
+class TriforceImobgrowthSitesScreen extends StatelessWidget {
+  const TriforceImobgrowthSitesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AlnScaffold(
+      navIndex: AlnBottomNav.operacao,
+      body: TriforceSitesManagementScreen(onlyInfra: true),
+    );
+  }
+}
+
 /// Wrapper do Triforce Operação para Instalações do App por plataforma.
 class TriforcePlatformAppClientsScreen extends StatelessWidget {
   final String platformSlug;

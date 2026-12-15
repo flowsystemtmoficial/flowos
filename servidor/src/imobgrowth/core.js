@@ -160,6 +160,7 @@ export function cleanTenantBillingInput(args = {}) {
     setup_fee: num(args.setupFee, 'setupFee'),
     billing_day: day,
     started_at: date(args.startedAt, 'startedAt'),
+    trial_ends_at: date(args.trialEndsAt, 'trialEndsAt'),
     payment_status: oneOf(args.paymentStatus, PAYMENT_STATUSES, 'paymentStatus'),
     canceled_at: date(args.canceledAt, 'canceledAt'),
     billing_notes: str(args.billingNotes, 2000),

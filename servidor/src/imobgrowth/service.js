@@ -21,6 +21,8 @@ import {
   slugify,
   toPublic,
 } from './core.js';
+import { convertLeadToTenant } from './lead_conversion.js';
+import { IMOB_BILLING_SQL, getOrCreatePix, nextCharge, ymd } from './billing.js';
 
 export const IMOB_SCHEMA_SQL = `
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -142,6 +144,7 @@ CREATE TABLE IF NOT EXISTS ig_plan_catalog (
 );
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS plan_id VARCHAR(60);
 ALTER TABLE ig_tenants ADD COLUMN IF NOT EXISTS site_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+${IMOB_BILLING_SQL}
 `;
 
 /** Métricas por cliente usadas no Triforce (mês corrente e últimos 30 dias). */
@@ -174,7 +177,7 @@ function isUniqueViolation(err, hint) {
  * @param {(req) => Promise<string|null>} deps.getEmail  e-mail do JWT
  * @param {(row) => object} [deps.toClient]   conversão para o app (padrão: toPublic)
  */
-export function createImobService({ db, getEmail, toClient = toPublic }) {
+export function createImobService({ db, getEmail, toClient = toPublic, notify = null, createPix = null }) {
   let schemaReady = false;
   async function ensureSchema() {
     if (schemaReady) return;
@@ -465,6 +468,20 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     }
   }
 
+  /** Prospecção → cliente: cria o cliente a partir de um lead do CRM (gt_leads) com teste grátis. */
+  async function adminConvertLead(req, args = {}) {
+    const admin = await requireAdmin(req);
+    if (!args.leadId) throw imobError('leadId é obrigatório.');
+    const res = await db.query('SELECT * FROM gt_leads WHERE id = $1 LIMIT 1', [args.leadId]);
+    const { tenant, alreadyConverted } = await convertLeadToTenant({
+      db,
+      lead: res.rows[0],
+      adminEmail: admin.email,
+      trialDays: args.trialDays,
+    });
+    return { ...toClient(tenant), alreadyConverted };
+  }
+
   async function adminUpdateTenant(req, args = {}) {
     await requireAdmin(req);
     if (!args.id) throw imobError('id é obrigatório.');
@@ -518,6 +535,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       started_at: tenant.started_at ?? null,
       payment_status: tenant.payment_status ?? 'em_dia',
       status: tenant.status ?? 'active',
+      trial_ends_at: ymd(tenant.trial_ends_at),
     });
     const published = (await readCatalogRow())?.published ?? null;
     const plans = Array.isArray(published?.plans) ? published.plans : [];
@@ -530,6 +548,47 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       addons: Array.isArray(published?.addons) ? published.addons : [],
       yearlyDiscount: Number(published?.yearlyDiscount ?? 0),
     };
+  }
+
+  /** Últimas faturas do corretor (sem o QR do PIX). */
+  async function getMyInvoices(req, args) {
+    const { tenant } = await getImobTenant(req, args);
+    const res = await db.query(
+      `SELECT id, reference_month, amount, due_date, status, paid_at, created_at
+         FROM ig_invoices WHERE tenant_id = $1 ORDER BY reference_month DESC LIMIT 12`,
+      [tenant.id],
+    );
+    const last = await db.query(
+      `SELECT reference_month FROM ig_invoices WHERE tenant_id = $1 AND status = 'paid' ORDER BY reference_month DESC LIMIT 1`,
+      [tenant.id],
+    );
+    const charge = nextCharge({
+      billingDay: tenant.billing_day,
+      trialEndsAt: tenant.trial_ends_at,
+      lastPaidRef: last.rows[0]?.reference_month ?? null,
+      today: ymd(new Date()),
+    });
+    return {
+      invoices: res.rows.map((r) => toClient({ ...r, due_date: ymd(r.due_date) })),
+      nextCharge: toClient({ reference_month: charge.referenceMonth, due_date: charge.dueDate, payable: charge.payable }),
+    };
+  }
+
+  /** Gera (ou reaproveita) o PIX da próxima mensalidade. O corretor só enxerga a própria conta. */
+  async function createMyPix(req, args) {
+    const { tenant } = await getImobTenant(req, args);
+    const r = await getOrCreatePix({ db, tenant, createPix });
+    if (!r.payable) return toClient({ payable: false, due_date: r.dueDate, reference_month: r.referenceMonth });
+    const i = r.invoice;
+    return toClient({
+      payable: true,
+      invoice_id: i.id,
+      reference_month: i.reference_month,
+      amount: Number(i.amount),
+      due_date: ymd(i.due_date),
+      pix_code: i.pix_code,
+      pix_qr_base64: i.pix_qr_base64,
+    });
   }
 
   async function updateMyTenant(req, args = {}) {
@@ -563,9 +622,15 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       const i = params.length;
       clauses.push(`(title ILIKE $${i} OR neighborhood ILIKE $${i} OR city ILIKE $${i})`);
     }
+    // Interesse dos últimos 30 dias por imóvel: formulários e cliques no WhatsApp.
     const res = await db.query(
-      `SELECT * FROM ig_properties WHERE ${clauses.join(' AND ')}
-       ORDER BY featured DESC, sort_order ASC, created_at DESC`,
+      `SELECT p.*,
+              (SELECT COUNT(*)::int FROM ig_leads l WHERE l.property_id = p.id AND l.source = 'form'
+                  AND l.created_at >= NOW() - INTERVAL '30 days') AS leads_30d,
+              (SELECT COUNT(*)::int FROM ig_leads l WHERE l.property_id = p.id AND l.source = 'whatsapp_click'
+                  AND l.created_at >= NOW() - INTERVAL '30 days') AS whatsapp_30d
+         FROM ig_properties p WHERE ${clauses.join(' AND ')}
+        ORDER BY p.featured DESC, p.sort_order ASC, p.created_at DESC`,
       params,
     );
     return res.rows.map(toClient);
@@ -777,16 +842,18 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     await ensureSchema();
     const s = String(slug || '').trim().toLowerCase();
     if (!s) throw imobError('Site não encontrado.', 404);
-    const t = await db.query("SELECT id FROM ig_tenants WHERE slug = $1 AND status = 'active' AND site_enabled = TRUE LIMIT 1", [s]);
+    const t = await db.query("SELECT id, name, email FROM ig_tenants WHERE slug = $1 AND status = 'active' AND site_enabled = TRUE LIMIT 1", [s]);
     const tenant = t.rows[0];
     if (!tenant) throw imobError('Site não encontrado.', 404);
     const lead = cleanLeadInput(body, source);
 
     let propertyId = null;
+    let propertyTitle = null;
     const propertySlug = String(body.propertySlug || '').trim().toLowerCase();
     if (propertySlug) {
-      const p = await db.query('SELECT id FROM ig_properties WHERE tenant_id = $1 AND slug = $2 LIMIT 1', [tenant.id, propertySlug]);
+      const p = await db.query('SELECT id, title FROM ig_properties WHERE tenant_id = $1 AND slug = $2 LIMIT 1', [tenant.id, propertySlug]);
       propertyId = p.rows[0]?.id ?? null;
+      propertyTitle = p.rows[0]?.title ?? null;
     }
 
     if (source === 'whatsapp_click' && clientKey) {
@@ -803,6 +870,12 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [tenant.id, propertyId, lead.name, lead.phone, lead.email, lead.message, lead.source, clientKey],
     );
+    // Só o formulário traz contato; clique no WhatsApp seria ruído. Falha de envio nunca derruba o lead.
+    if (notify && lead.source === 'form' && tenant.email) {
+      Promise.resolve()
+        .then(() => notify({ tenant, lead, propertyTitle }))
+        .catch((err) => console.error('[ImobGrowth] aviso de lead:', err.message));
+    }
     return { ok: true };
   }
 
@@ -919,6 +992,17 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     return res.rows.map((r) => ({ host: r.host, slug: r.slug }));
   }
 
+  /** Vitrine pública: todos os sites ativos (com ou sem domínio próprio). Só dados já públicos. */
+  async function publicSites() {
+    await ensureSchema();
+    const res = await db.query(
+      `SELECT slug, name, custom_domain AS host FROM ig_tenants
+        WHERE status = 'active' AND site_enabled = TRUE
+        ORDER BY name ASC`,
+    );
+    return res.rows.map((r) => ({ slug: r.slug, name: r.name, host: r.host || null }));
+  }
+
   /** Admin (Triforce): sites públicos de todos os clientes, com o estado do liga/desliga. */
   async function adminListSites(req) {
     await requireAdmin(req);
@@ -993,6 +1077,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
       'imob:adminTestCatalog': adminTestCatalog,
       'imob:getMyTenant': getMyTenant,
       'imob:getMyPlan': getMyPlan,
+      'imob:getMyInvoices': getMyInvoices,
       'imob:listProperties': listProperties,
       'imob:getProperty': getProperty,
       'imob:listLeads': listLeads,
@@ -1004,7 +1089,9 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     mutations: {
       'imob:adminCreateTenant': adminCreateTenant,
       'imob:adminUpdateTenant': adminUpdateTenant,
+      'imob:adminConvertLead': adminConvertLead,
       'imob:updateMyTenant': updateMyTenant,
+      'imob:createMyPix': createMyPix,
       'imob:createProperty': createProperty,
       'imob:updateProperty': updateProperty,
       'imob:deleteProperty': deleteProperty,
@@ -1021,6 +1108,7 @@ export function createImobService({ db, getEmail, toClient = toPublic }) {
     publicCreateLead,
     publicProperty,
     publicDomains,
+    publicSites,
     adminListSites,
     adminSetSiteEnabled,
   };

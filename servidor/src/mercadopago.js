@@ -5,6 +5,7 @@ import { processFitflowInvoicePaid } from './fitflow_fga_billing_helpers.js';
 import { ensureNextMonthlyPayment, syncMemberPaymentStatus } from './fitflow_billing_helpers.js';
 import { notifyAdminsPaymentPaid } from './fitflow_notifications.js';
 // Importa helper de geração automática de faturas
+import { settleImobPayment } from './imobgrowth/billing.js';
 import { generateNextMonthlyInvoice, syncPlatformAccessFromGtInvoice } from './billing_helpers.js';
 
 // Retorna a lista de contas do Mercado Pago configuradas no ambiente
@@ -192,6 +193,17 @@ export const handleMercadoPagoWebhook = async (paymentId) => {
   }
 
   if (!invoice) {
+    // Mensalidade do ImobGrowth (ig_invoices, isolada de gt_invoices).
+    try {
+      const imob = await settleImobPayment({ db: pool, paymentId, getPayment: getPaymentDetails });
+      if (imob.handled) {
+        console.log(`[MercadoPago Webhook] Pagamento ${paymentId} do ImobGrowth: ${imob.status}`);
+        return;
+      }
+    } catch (e) {
+      console.error('[MercadoPago Webhook] Erro ao baixar pagamento do ImobGrowth:', e.message);
+      throw e;
+    }
     console.warn(`[MercadoPago Webhook] Fatura para o pagamento ${paymentId} não encontrada em nenhum banco.`);
     return;
   }

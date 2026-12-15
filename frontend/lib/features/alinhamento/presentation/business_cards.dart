@@ -566,51 +566,6 @@ class _Portas extends StatelessWidget {
   );
 }
 
-/// Sugestões de módulos que ainda não estão no banco; abrem o formulário já preenchido.
-class BizIdeias extends StatelessWidget {
-  final List<BizModule> modules;
-  const BizIdeias({super.key, required this.modules});
-
-  @override
-  Widget build(BuildContext context) {
-    final nomes = {for (final m in modules) m.name};
-    final ideias = [for (final i in bizModuleIdeas) if (!nomes.contains(i.name)) i];
-    if (ideias.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('💡 Ideias para o banco', style: alnText(13, weight: FontWeight.w800, color: kAlnTextSec)),
-        const SizedBox(height: 4),
-        Text('Próximas peças que completam uma stack de IA. Toque para revisar e adicionar.', style: alnText(12, color: kAlnTextSec)),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final i in ideias)
-              ActionChip(
-                avatar: Icon(kindIcon(i.kind), size: 16, color: kindColor(i.kind)),
-                label: Text(i.name),
-                onPressed: () => abrirAssistente(
-                  context,
-                  fluxo: 'business_module',
-                  preset: {
-                    'name': i.name,
-                    'kind': i.kind,
-                    'provider': i.provider,
-                    'description': i.description,
-                    'provides': i.provides.join(', '),
-                    'needs': i.needs.join(', '),
-                  },
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 /// Card de exibição visual do Mapa Estratégico (Nicho, ICP, Gatilhos, Objeções, Crenças, Canais, Conversão).
 class BizStrategyCard extends ConsumerWidget {
   final BizStrategy strategy;

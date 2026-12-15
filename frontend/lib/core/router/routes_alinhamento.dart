@@ -126,6 +126,7 @@ import '../../features/alinhamento/presentation/configuracoes_screen.dart';
 import '../../features/alinhamento/presentation/aln_page_widgets.dart'
     show AlnScaffold, AlnBottomNav;
 import '../../features/alinhamento/presentation/assistente_bot.dart';
+import '../../features/leads/presentation/fga_leads_screen.dart';
 import '../../features/alinhamento/presentation/dias_screen.dart';
 import '../../features/alinhamento/presentation/checkin_matinal_screen.dart';
 import '../../features/alinhamento/presentation/gratidao_screen.dart';
@@ -854,6 +855,20 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     },
   ),
   GoRoute(
+    // Funil de prospecção do ImobGrowth: o CRM de leads (gt_leads) filtrado pelo produto.
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/prospeccao',
+    name: 'alinhamento_operacao_imobgrowth_prospeccao',
+    builder: (context, state) => const AlnScaffold(
+      navIndex: AlnBottomNav.operacao,
+      mostrarAssistente: false,
+      body: FgaLeadsScreen(
+        initialProductId: 'imobgrowth',
+        embedded: true,
+        searchRoute: '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
+      ),
+    ),
+  ),
+  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/extracao-maps',
     name: 'alinhamento_operacao_extracao_maps',
     builder: (context, state) {
@@ -935,6 +950,16 @@ List<RouteBase> buildAlinhamentoRoutes() => [
         TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados'),
   ),
   GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
+    name: 'alinhamento_operacao_imobgrowth_logs_erros',
+    builder: (context, state) => const TriforceImobgrowthErrorLogsScreen(),
+  ),
+  GoRoute(
+    path: '/alinhamento/operacao/infra-ia/imobgrowth/sites',
+    name: 'alinhamento_operacao_imobgrowth_sites',
+    builder: (context, state) => const TriforceImobgrowthSitesScreen(),
+  ),
+  GoRoute(
     path: '/alinhamento/operacao/infra-ia/imobgrowth/modulos',
     name: 'alinhamento_operacao_imobgrowth_modulos',
     builder: (context, state) => const BusinessScreen(initialTab: 1),
@@ -968,8 +993,8 @@ List<RouteBase> buildAlinhamentoRoutes() => [
     path: '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
     name: 'alinhamento_operacao_imobgrowth_financeiro',
     builder: (context, state) => const TriforcePlatformCostsScreen(
-      platformSlug: 'corretorlink',
-      platformTitle: 'CorretorLink',
+      platformSlug: 'imobgrowth',
+      platformTitle: 'ImobGrowth',
     ),
   ),
   GoRoute(

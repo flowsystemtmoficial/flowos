@@ -3167,6 +3167,18 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                                               isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/financeiro',
                                               onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/financeiro'),
                                             ),
+                                            _AlnSubNavItem(
+                                              label: 'Logs de Erros',
+                                              icon: Icons.bug_report_outlined,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/logs-erros',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/logs-erros'),
+                                            ),
+                                            _AlnSubNavItem(
+                                              label: 'Sites',
+                                              icon: Icons.language_rounded,
+                                              isSelected: currentPath == '/alinhamento/operacao/infra-ia/imobgrowth/sites',
+                                              onTap: () => context.go('/alinhamento/operacao/infra-ia/imobgrowth/sites'),
+                                            ),
                                           ],
                                         ),
                                       ),

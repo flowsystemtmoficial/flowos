@@ -72,6 +72,7 @@ class ImobTenant {
   final double setupFee;
   final int? billingDay;
   final String? startedAt;
+  final String? trialEndsAt;
   final String paymentStatus;
   final String? canceledAt;
   final String? billingNotes;
@@ -113,6 +114,7 @@ class ImobTenant {
     this.setupFee = 0,
     this.billingDay,
     this.startedAt,
+    this.trialEndsAt,
     this.paymentStatus = 'em_dia',
     this.canceledAt,
     this.billingNotes,
@@ -160,6 +162,7 @@ class ImobTenant {
         setupFee: _d(j['setupFee']),
         billingDay: j['billingDay'] == null ? null : _i(j['billingDay']),
         startedAt: _s(j['startedAt']),
+        trialEndsAt: _s(j['trialEndsAt']),
         paymentStatus: _s(j['paymentStatus']) ?? 'em_dia',
         canceledAt: _s(j['canceledAt']),
         billingNotes: _s(j['billingNotes']),
@@ -182,6 +185,7 @@ class ImobMyPlan {
   final double setupFee;
   final int? billingDay;
   final String? startedAt;
+  final String? trialEndsAt;
   final String paymentStatus;
   final ImobSitePlan? plan;
   final List<ImobSitePlan> otherPlans;
@@ -196,6 +200,7 @@ class ImobMyPlan {
     this.setupFee = 0,
     this.billingDay,
     this.startedAt,
+    this.trialEndsAt,
     this.paymentStatus = 'em_dia',
     this.plan,
     this.otherPlans = const [],
@@ -216,12 +221,41 @@ class ImobMyPlan {
         setupFee: _d(j['setupFee']),
         billingDay: j['billingDay'] == null ? null : _i(j['billingDay']),
         startedAt: _s(j['startedAt']),
+        trialEndsAt: _s(j['trialEndsAt']),
         paymentStatus: _s(j['paymentStatus']) ?? 'em_dia',
         plan: j['plan'] is Map ? ImobSitePlan.fromJson(_m(j['plan'])) : null,
         otherPlans: [for (final e in (j['otherPlans'] as List? ?? const [])) ImobSitePlan.fromJson(_m(e))],
         rows: [for (final e in (j['rows'] as List? ?? const [])) ImobPlanRow.fromJson(_m(e))],
         addons: [for (final e in (j['addons'] as List? ?? const [])) ImobPlanAddon.fromJson(_m(e))],
         yearlyDiscount: _d(j['yearlyDiscount']),
+      );
+}
+
+/// Resposta de `imob:createMyPix`: PIX da próxima mensalidade, ou a data em que ela poderá ser paga.
+class ImobPixCharge {
+  final bool payable;
+  final String? dueDate;
+  final String? referenceMonth;
+  final double amount;
+  final String? pixCode;
+  final String? pixQrBase64;
+
+  const ImobPixCharge({
+    required this.payable,
+    this.dueDate,
+    this.referenceMonth,
+    this.amount = 0,
+    this.pixCode,
+    this.pixQrBase64,
+  });
+
+  factory ImobPixCharge.fromJson(Map<String, dynamic> j) => ImobPixCharge(
+        payable: j['payable'] == true,
+        dueDate: _s(j['dueDate']),
+        referenceMonth: _s(j['referenceMonth']),
+        amount: _d(j['amount']),
+        pixCode: _s(j['pixCode']),
+        pixQrBase64: _s(j['pixQrBase64']),
       );
 }
 
@@ -382,6 +416,10 @@ class ImobProperty {
   final List<String> photoUrls;
   final bool featured;
 
+  /// Interesse dos últimos 30 dias (formulários e cliques no WhatsApp).
+  final int leads30d;
+  final int whatsapp30d;
+
   const ImobProperty({
     required this.id,
     required this.slug,
@@ -404,6 +442,8 @@ class ImobProperty {
     this.description,
     this.photoUrls = const [],
     this.featured = false,
+    this.leads30d = 0,
+    this.whatsapp30d = 0,
   });
 
   String? get cover => photoUrls.isEmpty ? null : photoUrls.first;
@@ -440,6 +480,8 @@ class ImobProperty {
       description: _s(j['description']),
       photoUrls: photos is List ? photos.map((e) => '$e').where((e) => e.isNotEmpty).toList() : const [],
       featured: j['featured'] == true,
+      leads30d: _i(j['leads30d']),
+      whatsapp30d: _i(j['whatsapp30d']),
     );
   }
 }
@@ -664,6 +706,11 @@ class ImobGrowthRepository {
   Future<ImobMyPlan> getMyPlan({String? tenantSlug}) async {
     final res = await _client.query('imob:getMyPlan', _t(tenantSlug));
     return ImobMyPlan.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<ImobPixCharge> createMyPix({String? tenantSlug}) async {
+    final res = await _client.mutation('imob:createMyPix', _t(tenantSlug));
+    return ImobPixCharge.fromJson(Map<String, dynamic>.from(res as Map));
   }
 
   Future<ImobTenant> updateMyTenant(Map<String, dynamic> data, {String? tenantSlug}) async {

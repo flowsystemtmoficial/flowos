@@ -16,7 +16,10 @@ const Color _sitePurple = Color(0xFFA855F7);
 const Color _siteAmber = Color(0xFFF59E0B);
 
 class TriforceSitesManagementScreen extends StatefulWidget {
-  const TriforceSitesManagementScreen({super.key});
+  /// Modo ImobGrowth: só os sites dos clientes ImobGrowth (sem Páginas/BioSites).
+  final bool onlyInfra;
+
+  const TriforceSitesManagementScreen({super.key, this.onlyInfra = false});
 
   @override
   State<TriforceSitesManagementScreen> createState() =>
@@ -41,6 +44,7 @@ class _TriforceSitesManagementScreenState
   @override
   void initState() {
     super.initState();
+    if (widget.onlyInfra) _group = 'infra';
     _loadSites();
     _autoRefreshTimer = Timer.periodic(
       const Duration(seconds: 20),
@@ -66,6 +70,16 @@ class _TriforceSitesManagementScreenState
       });
     }
     try {
+      if (widget.onlyInfra) {
+        final infra = await _fetchInfraSites();
+        if (!mounted) return;
+        setState(() {
+          _infraSites = infra;
+          _lastUpdated = DateTime.now();
+          _isLoading = false;
+        });
+        return;
+      }
       final res = await http.get(Uri.parse('$_apiBase/api/pagina/sites'));
       if (res.statusCode != 200) {
         throw Exception('HTTP ${res.statusCode}: ${res.body}');
@@ -388,7 +402,9 @@ class _TriforceSitesManagementScreenState
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'GERENCIAMENTO DE SITES · PAGINA',
+                      widget.onlyInfra
+                          ? 'SITES · IMOBGROWTH'
+                          : 'GERENCIAMENTO DE SITES · PAGINA',
                       style: alnText(20, weight: FontWeight.w900, color: Colors.white, spacing: 1.0),
                     ),
                     Container(
@@ -415,7 +431,9 @@ class _TriforceSitesManagementScreenState
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Ative ou desative qualquer rota/página do projeto pagina diretamente do Triforce em tempo real.',
+                  widget.onlyInfra
+                      ? 'Ative ou desative os sites públicos dos clientes ImobGrowth diretamente do Triforce em tempo real.'
+                      : 'Ative ou desative qualquer rota/página do projeto pagina diretamente do Triforce em tempo real.',
                   style: alnText(12.5, color: kAlnTextSec),
                 ),
               ],
@@ -437,6 +455,7 @@ class _TriforceSitesManagementScreenState
   }
 
   Widget _buildGroupTabs() {
+    if (widget.onlyInfra) return const SizedBox.shrink();
     Widget tab(String key, String label, IconData icon, int count, Color color) {
       final sel = _group == key;
       return InkWell(

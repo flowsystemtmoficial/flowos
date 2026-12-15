@@ -5,9 +5,19 @@ import rateLimit from 'express-rate-limit';
 import { pool } from '../db.js';
 import { toConvex, getUserEmailFromRequest } from './convex_emu_core.js';
 import { createImobService } from '../imobgrowth/service.js';
+import { createLeadNotifier } from '../imobgrowth/lead_notification.js';
+import { sendEmail } from '../email.js';
+import { createPixPayment } from '../mercadopago.js';
 import { resolveRequestOrigin, resolvePublicAssetUrl } from '../fitflow/pwa_manifest.js';
 
-const imob = createImobService({ db: pool, getEmail: getUserEmailFromRequest, toClient: toConvex });
+const imob = createImobService({
+  db: pool,
+  getEmail: getUserEmailFromRequest,
+  toClient: toConvex,
+  // Sem RESEND_API_KEY o envio falha e só é logado; o lead é gravado do mesmo jeito.
+  notify: createLeadNotifier(sendEmail),
+  createPix: ({ amount, description, email, name, invoiceId }) => createPixPayment(amount, description, email, name, invoiceId),
+});
 
 imob.ensureSchema().catch((err) => {
   console.error('[ImobGrowth] Erro ao inicializar schema PostgreSQL:', err.message);
@@ -71,6 +81,17 @@ router.get('/public/domains', async (_req, res) => {
   } catch (err) {
     console.error('[ImobGrowth] public/domains:', err.message);
     res.status(500).json({ error: 'Erro ao listar domínios.' });
+  }
+});
+
+// Vitrine: lista os sites ativos de clientes (nome, slug e domínio próprio, se houver).
+router.get('/public/sites', async (_req, res) => {
+  try {
+    publicCache(res);
+    res.json({ sites: await imob.publicSites() });
+  } catch (err) {
+    console.error('[ImobGrowth] public/sites:', err.message);
+    res.status(500).json({ error: 'Erro ao listar sites.' });
   }
 });
 

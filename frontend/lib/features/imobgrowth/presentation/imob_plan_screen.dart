@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -69,6 +72,8 @@ class ImobPlanScreen extends ConsumerWidget {
                   ),
                 ),
                 _CurrentPlanCard(plan: p, accent: accent),
+                if (p.hasPlan && p.monthlyFee > 0 && p.paymentStatus != 'cortesia' && p.paymentStatus != 'cancelado')
+                  _PixCard(plan: p, accent: accent),
                 if (p.plan != null && p.rows.isNotEmpty) _IncludedCard(plan: p.plan!, rows: p.rows, accent: accent),
                 if (p.otherPlans.isNotEmpty) _OtherPlans(myPlan: p, accent: accent),
                 if (p.addons.isNotEmpty) _Addons(addons: p.addons, accent: accent),
@@ -423,4 +428,102 @@ class _Addons extends StatelessWidget {
             ),
         ]),
       );
+}
+
+
+/// Mensalidade por PIX: gera o QR e o copia e cola da próxima cobrança.
+class _PixCard extends ConsumerStatefulWidget {
+  final ImobMyPlan plan;
+  final Color accent;
+  const _PixCard({required this.plan, required this.accent});
+
+  @override
+  ConsumerState<_PixCard> createState() => _PixCardState();
+}
+
+class _PixCardState extends ConsumerState<_PixCard> {
+  bool _busy = false;
+  ImobPixCharge? _charge;
+  String? _error;
+
+  Future<void> _generate() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final slug = ref.read(imobActingTenantSlugProvider);
+      final c = await ref.read(imobGrowthRepositoryProvider).createMyPix(tenantSlug: slug);
+      if (mounted) setState(() => _charge = c);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = widget.accent;
+    final trial = DateTime.tryParse(widget.plan.trialEndsAt ?? '');
+    final inTrial = trial != null && trial.isAfter(DateTime.now());
+    final c = _charge;
+    return _Card(
+      title: 'Mensalidade',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (inTrial)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _Meta(Icons.hourglass_top_rounded, 'Teste grátis até ${_dateBr(widget.plan.trialEndsAt)}'),
+          ),
+        if (c == null || !c.payable) ...[
+          Text(
+            c != null && !c.payable
+                ? 'Sua próxima mensalidade vence em ${_dateBr(c.dueDate) ?? '—'}. O PIX é liberado 10 dias antes.'
+                : 'Pague a mensalidade de ${_brl(widget.plan.monthlyFee)} por PIX. A baixa é automática.',
+            style: imobText(12.5, color: kImobTextSec),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
+            onPressed: _busy ? null : _generate,
+            icon: _busy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.qr_code_2_rounded),
+            label: const Text('Pagar com PIX'),
+          ),
+        ] else ...[
+          Text('${_brl(c.amount)} · vence ${_dateBr(c.dueDate) ?? '—'}', style: imobText(14, weight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          if ((c.pixQrBase64 ?? '').isNotEmpty)
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: Image.memory(base64Decode(c.pixQrBase64!), width: 200, height: 200, gaplessPlayback: true),
+              ),
+            ),
+          const SizedBox(height: 12),
+          if ((c.pixCode ?? '').isNotEmpty)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: kImobBorder)),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: c.pixCode!));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Código PIX copiado')));
+                }
+              },
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copiar código PIX'),
+            ),
+          const SizedBox(height: 8),
+          Text('Depois de pagar, seu plano é atualizado sozinho em instantes.', style: imobText(12, color: kImobTextSec)),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: imobText(12.5, color: Colors.redAccent)),
+        ],
+      ]),
+    );
+  }
 }

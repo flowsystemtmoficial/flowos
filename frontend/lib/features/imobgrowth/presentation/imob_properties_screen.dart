@@ -777,6 +777,21 @@ class _PropertyCard extends StatelessWidget {
                         ),
                     ]),
                   ],
+                  if (p.leads30d + p.whatsapp30d > 0) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      const Icon(Icons.trending_up_rounded, size: 14, color: Color(0xFF10B981)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '30 dias: ${p.leads30d} ${p.leads30d == 1 ? 'contato' : 'contatos'} · ${p.whatsapp30d} no WhatsApp',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: imobText(11.5, color: kImobTextSec),
+                        ),
+                      ),
+                    ]),
+                  ],
                 ]),
               ),
               if (dragIndex != null)

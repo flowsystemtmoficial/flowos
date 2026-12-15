@@ -24,11 +24,19 @@ class FlowOSFitflowErrorLogsScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? productData;
   final bool embeddedInTriforce;
 
+  /// Quando informado, a tela mostra só essas origens (ex.: ImobGrowth app + site).
+  final List<String>? scopedSourceApps;
+  final String? scopeTitle;
+  final String? scopeSubtitle;
+
   const FlowOSFitflowErrorLogsScreen({
     super.key,
     required this.productId,
     this.productData,
     this.embeddedInTriforce = false,
+    this.scopedSourceApps,
+    this.scopeTitle,
+    this.scopeSubtitle,
   });
 
   @override
@@ -66,7 +74,28 @@ class _FlowOSFitflowErrorLogsScreenState
     ('grillflow', 'GrillFlow', Color(0xFFFF6B00), Icons.restaurant_rounded),
     ('flowos', 'FGA Admin', Color(0xFF3B82F6), Icons.admin_panel_settings_rounded),
     ('alinhamento', 'Triforce', Color(0xFFA855F7), Icons.auto_awesome_rounded),
+    ('imobgrowth', 'ImobGrowth App', Color(0xFF0EA5E9), Icons.apartment_rounded),
+    ('imobgrowth_site', 'ImobGrowth Site', Color(0xFF14B8A6), Icons.language_rounded),
   ];
+
+  /// Chips visíveis: todos, ou só o escopo (com "Todos" = o escopo inteiro).
+  List<(String, String, Color, IconData)> get _visibleSourceApps {
+    final scope = widget.scopedSourceApps;
+    if (scope == null) {
+      return _sourceApps
+          .where((e) => !e.$1.startsWith('imobgrowth'))
+          .toList();
+    }
+    return [
+      (
+        'all',
+        scope.length > 1 ? 'App + Site' : 'Todos',
+        _cyanAccent,
+        Icons.apps_rounded,
+      ),
+      ..._sourceApps.where((e) => scope.contains(e.$1)),
+    ];
+  }
 
   static const _errorTypes = [
     (null, 'Todos tipos'),
@@ -125,6 +154,8 @@ class _FlowOSFitflowErrorLogsScreenState
           'status': _status,
           'search': _searchController.text.trim(),
           'sourceApp': _sourceApp,
+          if (_sourceApp == 'all' && widget.scopedSourceApps != null)
+            'sourceApps': widget.scopedSourceApps,
           if (_errorType != null) 'errorType': _errorType,
           'sort': _sortByCount ? 'count' : 'recent',
           if (_organizationId != null) 'organizationId': _organizationId,
@@ -422,7 +453,7 @@ class _FlowOSFitflowErrorLogsScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Central de Telemetria & Logs',
+                widget.scopeTitle ?? 'Central de Telemetria & Logs',
                 style: GoogleFonts.inter(
                   color: Colors.white,
                   fontSize: isWide ? 20 : 17,
@@ -431,7 +462,8 @@ class _FlowOSFitflowErrorLogsScreenState
                 ),
               ),
               Text(
-                'Monitoramento unificado de exceções, crashes e stack traces do ecossistema',
+                widget.scopeSubtitle ??
+                    'Monitoramento unificado de exceções, crashes e stack traces do ecossistema',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.inter(
@@ -628,7 +660,7 @@ class _FlowOSFitflowErrorLogsScreenState
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: _sourceApps.map((entry) {
+              children: _visibleSourceApps.map((entry) {
                 final selected = _sourceApp == entry.$1;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -1708,6 +1740,10 @@ String _sourceLabel(dynamic value) {
       return 'FitFlow';
     case 'alinhamento':
       return 'Triforce';
+    case 'imobgrowth':
+      return 'ImobGrowth App';
+    case 'imobgrowth_site':
+      return 'ImobGrowth Site';
     default:
       return value?.toString() ?? '-';
   }
@@ -1727,6 +1763,10 @@ Color _sourceColor(dynamic value) {
       return const Color(0xFF10B981);
     case 'alinhamento':
       return const Color(0xFFA855F7);
+    case 'imobgrowth':
+      return const Color(0xFF0EA5E9);
+    case 'imobgrowth_site':
+      return const Color(0xFF14B8A6);
     default:
       return const Color(0xFF94A3B8);
   }

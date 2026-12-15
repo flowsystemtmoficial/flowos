@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
 import {
@@ -15,7 +13,38 @@ import {
   Monitor,
   Smartphone,
   User,
+  BrainCircuit,
+  Globe,
+  Building2,
 } from "lucide-react";
+import { IMOB_API_URL } from "@/lib/imobgrowth";
+
+interface ClientSite {
+  slug: string;
+  name: string;
+  host: string | null;
+}
+
+async function getJson<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(`${IMOB_API_URL}/api/imobgrowth/public${path}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sites ativos de clientes ImobGrowth. Falha da API = lista vazia. */
+async function fetchClientSites(): Promise<ClientSite[]> {
+  const all = await getJson<{ sites?: ClientSite[] }>("/sites");
+  if (Array.isArray(all?.sites)) return all.sites;
+  // Fallback enquanto o backend novo não está no ar: só clientes com domínio próprio.
+  const legacy = await getJson<{ domains?: { host: string; slug: string }[] }>("/domains");
+  return (legacy?.domains ?? []).map((d) => ({ slug: d.slug, name: d.host, host: d.host }));
+}
 
 interface RouteCard {
   title: string;
@@ -29,6 +58,26 @@ interface RouteCard {
 }
 
 const ROUTES: RouteCard[] = [
+  {
+    title: "Infraestrutura de IA — ImobGrowth",
+    description: "Plataforma de IA para imobiliárias: nossos sites, os sites dos clientes (imobiliárias e corretores), planos, produtos e app Android em um só lugar.",
+    path: "/imobgrowth",
+    category: "services",
+    badge: "IA",
+    icon: <BrainCircuit className="w-6 h-6" />,
+    themeColor: "from-violet-500 to-fuchsia-600",
+    glowColor: "rgba(139, 92, 246, 0.28)"
+  },
+  {
+    title: "Sites ImobGrowth",
+    description: "Site para imobiliária e corretor com catálogo de imóveis, captação de leads e WhatsApp. Veja o produto e como os sites dos clientes funcionam.",
+    path: "/imobgrowth/produtos/sites",
+    category: "services",
+    badge: "Novo",
+    icon: <Globe className="w-6 h-6" />,
+    themeColor: "from-fuchsia-500 to-pink-600",
+    glowColor: "rgba(217, 70, 239, 0.24)"
+  },
   {
     title: "Baixar apps — FGA OS",
     description: "Todos os APKs Android disponíveis para download (ImobGrowth, Sentinela GPS e demais apps FGA), sempre na última versão publicada.",
@@ -156,7 +205,8 @@ const ROUTES: RouteCard[] = [
   }
 ];
 
-export default function PortalPage() {
+export default async function PortalPage() {
+  const clientSites = await fetchClientSites();
   return (
     <div className="min-h-screen bg-[#06070a] text-white font-sans antialiased relative overflow-hidden bg-grid py-20 px-6 md:px-12 lg:px-24">
       {/* Background Gradients */}
@@ -252,6 +302,36 @@ export default function PortalPage() {
             </Link>
           ))}
         </main>
+
+        {/* Sites de clientes ImobGrowth */}
+        {clientSites.length > 0 && (
+          <section className="mt-20 space-y-6">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-black tracking-tight text-white">Sites de clientes — ImobGrowth</h2>
+              <p className="text-xs text-slate-400 font-medium">
+                Sites de imobiliárias e corretores ativos na plataforma.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {clientSites.map((site) => (
+                <Link
+                  key={site.slug}
+                  href={`/imoveis/${encodeURIComponent(site.slug)}`}
+                  className="group flex items-center gap-4 p-5 rounded-3xl bg-white/[0.02] border border-white/5 backdrop-blur-md hover:bg-white/[0.04] hover:border-white/15 transition-all duration-300 hover:-translate-y-1"
+                >
+                  <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-black shadow-lg shadow-black/20">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-black text-white truncate">{site.name}</p>
+                    <p className="text-[10px] text-slate-500 font-mono truncate">{site.host ?? `/imoveis/${site.slug}`}</p>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-slate-400 transform group-hover:translate-x-1 transition-transform" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Footer */}
         <footer className="text-center mt-20 text-[10px] uppercase tracking-widest text-slate-600 border-t border-white/5 pt-8 font-black">

@@ -166,6 +166,13 @@ function resolveSourceApp(args, req) {
   return 'fitflow';
 }
 
+/** Lista de apps de origem (escopo de telas por produto). Retorna null se vazia/inválida. */
+function cleanSourceApps(raw) {
+  if (!Array.isArray(raw)) return null;
+  const list = raw.map((v) => clip(v, 50)).filter(Boolean).slice(0, 20);
+  return list.length ? list : null;
+}
+
 export const appErrorQueries = {
   'app_errors:list': async (req, args) => {
     requireFlowosAdmin(req);
@@ -195,6 +202,9 @@ export const appErrorQueries = {
     if (sourceApp && sourceApp !== 'all') {
       clauses.push(`source_app = $${i++}`);
       params.push(sourceApp);
+    } else if (cleanSourceApps(args.sourceApps)) {
+      clauses.push(`source_app = ANY($${i++})`);
+      params.push(cleanSourceApps(args.sourceApps));
     }
     if (search) {
       clauses.push(`(message ILIKE $${i} OR user_email ILIKE $${i} OR organization_name ILIKE $${i} OR current_route ILIKE $${i} OR source_app ILIKE $${i})`);
@@ -378,6 +388,9 @@ export const appErrorMutations = {
     if (args.sourceApp && args.sourceApp !== 'all') {
       clauses.push(`source_app = $${i++}`);
       params.push(args.sourceApp);
+    } else if (cleanSourceApps(args.sourceApps)) {
+      clauses.push(`source_app = ANY($${i++})`);
+      params.push(cleanSourceApps(args.sourceApps));
     }
     if (args.organizationId) {
       clauses.push(`organization_id = $${i++}`);

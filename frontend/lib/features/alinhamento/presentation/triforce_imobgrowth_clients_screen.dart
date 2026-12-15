@@ -861,6 +861,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   final _setup = TextEditingController();
   final _billingDay = TextEditingController();
   final _startedAt = TextEditingController();
+  final _trialEndsAt = TextEditingController();
   final _billingNotes = TextEditingController();
   String _payment = 'em_dia';
   String _planValue = _kNoPlan;
@@ -869,7 +870,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
   List<TextEditingController> get _controllers => [
         _name, _whats, _creci, _creciUf, _city, _domain, _color, _about,
         _appName, _logo, _video, _color2,
-        _plan, _fee, _setup, _billingDay, _startedAt, _billingNotes,
+        _plan, _fee, _setup, _billingDay, _startedAt, _trialEndsAt, _billingNotes,
       ];
 
   bool get _dirty => _snapshot != null && jsonEncode(_payload()) != _snapshot;
@@ -929,6 +930,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
     _setup.text = money(t.setupFee);
     _billingDay.text = t.billingDay?.toString() ?? '';
     _startedAt.text = (t.startedAt ?? '').length >= 10 ? t.startedAt!.substring(0, 10) : '';
+    _trialEndsAt.text = (t.trialEndsAt ?? '').length >= 10 ? t.trialEndsAt!.substring(0, 10) : '';
     _billingNotes.text = t.billingNotes ?? '';
     _payment = kImobPaymentStatuses.containsKey(t.paymentStatus) ? t.paymentStatus : 'em_dia';
     _snapshot = jsonEncode(_payload());
@@ -954,6 +956,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
         'setupFee': _num(_setup.text),
         'billingDay': _billingDay.text.trim().isEmpty ? null : int.tryParse(_billingDay.text.trim()),
         'startedAt': _startedAt.text.trim().isEmpty ? null : _startedAt.text.trim(),
+        'trialEndsAt': _trialEndsAt.text.trim().isEmpty ? null : _trialEndsAt.text.trim(),
         'paymentStatus': _payment,
         'billingNotes': _billingNotes.text.trim(),
       };
@@ -1180,6 +1183,7 @@ class _DetailState extends ConsumerState<TriforceImobGrowthClientDetailScreen> {
                 const SizedBox(width: 8),
                 Expanded(child: _Field(_startedAt, 'Cliente desde', hint: 'AAAA-MM-DD')),
               ]),
+              _Field(_trialEndsAt, 'Teste grátis até', hint: 'AAAA-MM-DD (vazio = sem teste)'),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Wrap(spacing: 8, runSpacing: 8, children: [

@@ -225,11 +225,14 @@ export const leadsQueries = {
   },
 
   'gt_leads:metrics': async (req, args) => {
-    const result = await pool.query(`
-      SELECT status, COUNT(*)::int AS count
-      FROM gt_leads
-      GROUP BY status
-    `);
+    const productId = args?.productId ? String(args.productId) : null;
+    const result = await pool.query(
+      `SELECT status, COUNT(*)::int AS count
+       FROM gt_leads
+       WHERE ($1::text IS NULL OR product_id = $1)
+       GROUP BY status`,
+      [productId]
+    );
     const metrics = { total: 0 };
     for (const status of LEAD_STATUSES) metrics[status] = 0;
     for (const row of result.rows) {
@@ -244,9 +247,10 @@ export const leadsQueries = {
     const result = await pool.query(
       `SELECT * FROM gt_leads
        WHERE status != ALL($1::varchar[])
+         AND ($2::text IS NULL OR product_id = $2)
        ORDER BY RANDOM()
        LIMIT 1`,
-      [excludeStatuses]
+      [excludeStatuses, args.productId ? String(args.productId) : null]
     );
     if (result.rows.length === 0) {
       throw new Error('Nenhum lead disponível para sorteio.');

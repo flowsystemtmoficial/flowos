@@ -7,7 +7,6 @@ import '../data/business.dart';
 import '../data/business_layers.dart';
 import '../data/imob_capability_contract.dart' show resolvePort;
 import 'alinhamento_theme.dart';
-import 'business_cards.dart' show BizIdeias;
 import 'business_forms.dart';
 import 'business_widgets.dart';
 
@@ -43,7 +42,7 @@ class ImobModuleBank extends ConsumerStatefulWidget {
 class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
   String _query = '';
   String? _layer;
-  bool _soAtivos = false;
+  bool _soAtivos = true;
 
   void _novo() => showDialog<void>(context: context, builder: (_) => const BizModuleDialog());
 
@@ -156,8 +155,6 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
               );
             },
           ),
-        const SizedBox(height: 28),
-        BizIdeias(modules: mods),
       ],
     );
   }

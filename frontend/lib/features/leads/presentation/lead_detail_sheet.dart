@@ -7,11 +7,15 @@ class LeadDetailSheet extends StatefulWidget {
   final Future<void> Function(Map<String, dynamic> updates) onSave;
   final Future<void> Function() onDelete;
 
+  /// Quando informado, mostra "Converter em cliente" (ex.: ImobGrowth cria o cliente com teste grátis).
+  final Future<void> Function()? onConvert;
+
   const LeadDetailSheet({
     super.key,
     required this.lead,
     required this.onSave,
     required this.onDelete,
+    this.onConvert,
   });
 
   static Future<void> show(
@@ -19,6 +23,7 @@ class LeadDetailSheet extends StatefulWidget {
     required Map<String, dynamic> lead,
     required Future<void> Function(Map<String, dynamic> updates) onSave,
     required Future<void> Function() onDelete,
+    Future<void> Function()? onConvert,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -27,7 +32,7 @@ class LeadDetailSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => LeadDetailSheet(lead: lead, onSave: onSave, onDelete: onDelete),
+      builder: (_) => LeadDetailSheet(lead: lead, onSave: onSave, onDelete: onDelete, onConvert: onConvert),
     );
   }
 
@@ -213,6 +218,15 @@ class _LeadDetailSheetState extends State<LeadDetailSheet> {
                     )
                   : const Text('Salvar'),
             ),
+            if (widget.onConvert != null && widget.lead['status'] != 'cliente')
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await widget.onConvert!();
+                  if (context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.how_to_reg_rounded),
+                label: const Text('Converter em cliente'),
+              ),
             TextButton(
               onPressed: () async {
                 await widget.onDelete();

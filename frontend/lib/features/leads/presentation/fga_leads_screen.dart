@@ -10,7 +10,21 @@ import 'lead_detail_sheet.dart';
 import 'leads_list_view.dart';
 
 class FgaLeadsScreen extends ConsumerStatefulWidget {
-  const FgaLeadsScreen({super.key});
+  /// Abre já filtrada por produto (ex.: 'imobgrowth').
+  final String? initialProductId;
+
+  /// Sem Scaffold/AppBar próprios, para ficar dentro de outra tela.
+  final bool embedded;
+
+  /// Rota do botão de busca no Google Maps.
+  final String searchRoute;
+
+  const FgaLeadsScreen({
+    super.key,
+    this.initialProductId,
+    this.embedded = false,
+    this.searchRoute = '/admin/leads/search',
+  });
 
   @override
   ConsumerState<FgaLeadsScreen> createState() => _FgaLeadsScreenState();
@@ -40,6 +54,7 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
   @override
   void initState() {
     super.initState();
+    _filterProductId = widget.initialProductId;
     _fetchLeads();
     _fetchMetrics();
   }
@@ -81,7 +96,9 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
   Future<void> _fetchMetrics() async {
     try {
       final convex = ref.read(convexClientProvider);
-      final result = await convex.query('gt_leads:metrics', {});
+      final result = await convex.query('gt_leads:metrics', {
+        if (_filterProductId != null) 'productId': _filterProductId,
+      });
       if (mounted && result != null) {
         setState(() => _metrics = Map<String, dynamic>.from(result as Map));
       }
@@ -89,7 +106,7 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
   }
 
   Future<void> _openSearch() async {
-    final imported = await context.push<bool>('/admin/leads/search');
+    final imported = await context.push<bool>(widget.searchRoute);
     if (imported == true && mounted) {
       await _fetchLeads();
       await _fetchMetrics();
@@ -100,7 +117,9 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
     setState(() => _isPickingRandom = true);
     try {
       final convex = ref.read(convexClientProvider);
-      final result = await convex.query('gt_leads:random', {});
+      final result = await convex.query('gt_leads:random', {
+        if (_filterProductId != null) 'productId': _filterProductId,
+      });
       if (!mounted || result == null) return;
       final lead = Map<String, dynamic>.from(result as Map);
       await _openLeadDetail(lead);
@@ -198,7 +217,29 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
         await _fetchLeads();
         await _fetchMetrics();
       },
+      onConvert: lead['productId'] == 'imobgrowth' ? () => _convertLead(lead) : null,
     );
+  }
+
+  /// ImobGrowth: cria o cliente (com teste grátis) a partir do lead e marca o lead como cliente.
+  Future<void> _convertLead(Map<String, dynamic> lead) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final convex = ref.read(convexClientProvider);
+      final r = await convex.mutation('imob:adminConvertLead', {'leadId': lead['_id']});
+      final slug = r is Map ? '${r['slug'] ?? ''}' : '';
+      final again = r is Map && r['alreadyConverted'] == true;
+      messenger.showSnackBar(SnackBar(
+        content: Text(again ? 'Este lead já era cliente ($slug).' : 'Cliente criado ($slug) com teste grátis.'),
+      ));
+      await _fetchLeads();
+      await _fetchMetrics();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('$e'.replaceFirst('Exception: ', '')),
+        backgroundColor: const Color(0xFFB91C1C),
+      ));
+    }
   }
 
   Widget _buildMetricsRow() {
@@ -334,6 +375,27 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final content = SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildMetricsRow(),
+          const SizedBox(height: 16),
+          _buildRandomLeadButton(),
+          const SizedBox(height: 16),
+          _buildFilters(),
+          const SizedBox(height: 16),
+          LeadsListView(
+            leads: _leads,
+            isLoading: _isLoadingLeads,
+            errorMsg: _errorMsg,
+            onTapLead: _openLeadDetail,
+          ),
+        ],
+      ),
+    );
+    if (widget.embedded) return Material(color: Colors.transparent, child: content);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: FlowHeader(
@@ -347,26 +409,7 @@ class _FgaLeadsScreenState extends ConsumerState<FgaLeadsScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildMetricsRow(),
-            const SizedBox(height: 16),
-            _buildRandomLeadButton(),
-            const SizedBox(height: 16),
-            _buildFilters(),
-            const SizedBox(height: 16),
-            LeadsListView(
-              leads: _leads,
-              isLoading: _isLoadingLeads,
-              errorMsg: _errorMsg,
-              onTapLead: _openLeadDetail,
-            ),
-          ],
-        ),
-      ),
+      body: content,
     );
   }
 }

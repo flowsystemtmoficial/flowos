@@ -46,6 +46,7 @@ class _TriforcePlatformCostsScreenState
     ('conectaplay', 'ConectaPlay'),
     ('triforce', 'Triforce'),
     ('corretorlink', 'CorretorLink'),
+    ('imobgrowth', 'ImobGrowth'),
     ('bioflow', 'BioFlow'),
   ];
 

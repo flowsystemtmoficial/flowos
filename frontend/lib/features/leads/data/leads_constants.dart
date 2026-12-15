@@ -71,6 +71,12 @@ class LeadsConstants {
       'color': Color(0xFF00F0FF),
       'icon': Icons.fitness_center,
     },
+    {
+      'id': 'imobgrowth',
+      'name': 'ImobGrowth',
+      'color': Color(0xFF0EA5E9),
+      'icon': Icons.real_estate_agent_rounded,
+    },
   ];
 
   static Map<String, dynamic>? productById(String? id) {
