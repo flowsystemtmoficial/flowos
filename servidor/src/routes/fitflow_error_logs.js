@@ -204,8 +204,11 @@ export const appErrorQueries = {
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     params.push(limit);
+    const orderBy = args.sort === 'count'
+      ? 'occurrence_count DESC, last_seen_at DESC'
+      : 'last_seen_at DESC';
     const { rows } = await fitflowPool.query(
-      `SELECT * FROM app_error_logs ${where} ORDER BY last_seen_at DESC LIMIT $${i}`,
+      `SELECT * FROM app_error_logs ${where} ORDER BY ${orderBy} LIMIT $${i}`,
       params
     );
     return rows.map((row) => mapErrorLog(row));
@@ -243,6 +246,47 @@ export const appErrorMutations = {
     const organizationSlug = clip(args.organizationSlug || org?.slug || org?.subdomain, 100);
 
     try {
+      // Agrupa: mesmo fingerprint + app + organização já existente (aberto ou resolvido → reabre como regressão).
+      const existing = await fitflowPool.query(
+        `SELECT id FROM app_error_logs
+         WHERE fingerprint = $1
+           AND COALESCE(source_app, '') = COALESCE($2, '')
+           AND organization_id IS NOT DISTINCT FROM $3::uuid
+           AND status IN ('open', 'resolved', 'ignored')
+         ORDER BY (status = 'open') DESC, last_seen_at DESC
+         LIMIT 1`,
+        [fingerprint, sourceApp, organizationId]
+      );
+      if (existing.rows[0]) {
+        const updated = await fitflowPool.query(
+          `UPDATE app_error_logs SET
+             occurrence_count = occurrence_count + 1,
+             last_seen_at = NOW(),
+             -- 'ignored' continua ignorado; 'resolved' reabre (regressão).
+             resolved_at = CASE WHEN status = 'ignored' THEN resolved_at ELSE NULL END,
+             resolved_by = CASE WHEN status = 'ignored' THEN resolved_by ELSE NULL END,
+             status = CASE WHEN status = 'ignored' THEN 'ignored' ELSE 'open' END,
+             user_email = COALESCE($2, user_email),
+             current_route = COALESCE($3, current_route),
+             app_version = COALESCE(NULLIF($4, ''), app_version),
+             stack = COALESCE(stack, $5),
+             breadcrumbs = COALESCE($6::jsonb, breadcrumbs),
+             extra = COALESCE($7::jsonb, extra)
+           WHERE id = $1
+           RETURNING id`,
+          [
+            existing.rows[0].id,
+            userEmail,
+            clip(args.currentRoute, 512),
+            clip(args.appVersion, 50),
+            clip(args.stack, MAX_STACK_LEN),
+            JSON.stringify(normalizeBreadcrumbs(args.breadcrumbs)),
+            args.extra && typeof args.extra === 'object' ? JSON.stringify(args.extra) : null,
+          ]
+        );
+        return { ok: true, id: updated.rows[0].id, grouped: true };
+      }
+
       const inserted = await fitflowPool.query(
       `INSERT INTO app_error_logs (
          id, fingerprint, error_type, message, stack, source_app,
@@ -299,5 +343,58 @@ export const appErrorMutations = {
       [id, admin.email || 'flowos_admin']
     );
     return mapErrorLog(rows[0], { includeDetails: true });
+  },
+
+  // Marca como 'ignored' (ruído conhecido) ou reabre ('open').
+  'app_errors:setStatus': async (req, args) => {
+    const admin = requireFlowosAdmin(req);
+    const id = args.id;
+    const status = args.status;
+    if (!id) throw new Error('id é obrigatório.');
+    if (!['open', 'ignored', 'resolved'].includes(status)) throw new Error('status inválido.');
+    const { rows } = await fitflowPool.query(
+      `UPDATE app_error_logs
+       SET status = $2,
+           resolved_at = CASE WHEN $2 = 'open' THEN NULL ELSE NOW() END,
+           resolved_by = CASE WHEN $2 = 'open' THEN NULL ELSE $3 END
+       WHERE id = $1
+       RETURNING *`,
+      [id, status, admin.email || 'flowos_admin']
+    );
+    return mapErrorLog(rows[0], { includeDetails: true });
+  },
+
+  // Resolve/ignora em lote todos os erros ABERTOS que batem com os filtros.
+  'app_errors:resolveMany': async (req, args) => {
+    const admin = requireFlowosAdmin(req);
+    const status = args.status === 'ignored' ? 'ignored' : 'resolved';
+    const clauses = [`status = 'open'`];
+    const params = [status, admin.email || 'flowos_admin'];
+    let i = 3;
+    if (args.errorType) {
+      clauses.push(`error_type = $${i++}`);
+      params.push(args.errorType);
+    }
+    if (args.sourceApp && args.sourceApp !== 'all') {
+      clauses.push(`source_app = $${i++}`);
+      params.push(args.sourceApp);
+    }
+    if (args.organizationId) {
+      clauses.push(`organization_id = $${i++}`);
+      params.push(args.organizationId);
+    }
+    const message = (args.messageContains || '').trim();
+    if (message) {
+      clauses.push(`message ILIKE $${i++}`);
+      params.push(`%${message}%`);
+    }
+    // Exige ao menos um filtro além de status para evitar limpar tudo sem querer.
+    if (clauses.length === 1) throw new Error('Informe ao menos um filtro.');
+    const { rowCount } = await fitflowPool.query(
+      `UPDATE app_error_logs SET status = $1, resolved_at = NOW(), resolved_by = $2
+       WHERE ${clauses.join(' AND ')}`,
+      params
+    );
+    return { ok: true, updated: rowCount };
   },
 };

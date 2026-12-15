@@ -85,6 +85,7 @@ dependencies:
   web: ^1.1.1
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
+  device_info_plus: ^13.3.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

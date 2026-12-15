@@ -56,6 +56,7 @@ class _FlowOSFitflowErrorLogsScreenState
   String? _organizationId;
   String _sourceApp = 'all';
   String? _errorType;
+  bool _sortByCount = false;
 
   static const _sourceApps = [
     ('all', 'Todos os apps', _cyanAccent, Icons.apps_rounded),
@@ -125,6 +126,7 @@ class _FlowOSFitflowErrorLogsScreenState
           'search': _searchController.text.trim(),
           'sourceApp': _sourceApp,
           if (_errorType != null) 'errorType': _errorType,
+          'sort': _sortByCount ? 'count' : 'recent',
           if (_organizationId != null) 'organizationId': _organizationId,
         }),
         convex.query('organizations:list', {}),
@@ -212,6 +214,97 @@ class _FlowOSFitflowErrorLogsScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Falha ao resolver: $e'),
+          backgroundColor: _errorAccent,
+        ),
+      );
+    }
+  }
+
+  Future<void> _ignoreLog(String id) async {
+    setState(() => _isResolving = true);
+    try {
+      final convex = ref.read(convexClientProvider);
+      final res = await convex.mutation(
+        'app_errors:setStatus',
+        {'id': id, 'status': 'ignored'},
+      );
+      if (!mounted) return;
+      if (res is Map) _selectedLogDetail = Map<String, dynamic>.from(res);
+      setState(() => _isResolving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Incidente ignorado.'),
+          backgroundColor: _bgSurface,
+        ),
+      );
+      await _load(silent: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isResolving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Falha ao ignorar: $e'),
+          backgroundColor: _errorAccent,
+        ),
+      );
+    }
+  }
+
+  /// Resolve todos os abertos do mesmo app + tipo + mensagem do erro selecionado.
+  Future<void> _resolveSimilar(Map<String, dynamic> log) async {
+    final message = log['message']?.toString() ?? '';
+    final app = _sourceLabel(log['sourceApp']);
+    final type = (log['errorType'] ?? '').toString();
+    if (message.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _bgCard,
+        title: Text(
+          'Resolver todos iguais?',
+          style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        content: Text(
+          'Todos os incidentes ABERTOS de $app, tipo ${type.toUpperCase()}, com a mesma mensagem serão marcados como resolvidos.',
+          style: GoogleFonts.inter(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Resolver todos'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final convex = ref.read(convexClientProvider);
+      final res = await convex.mutation('app_errors:resolveMany', {
+        'sourceApp': log['sourceApp'],
+        'errorType': type,
+        'messageContains': message.length > 120 ? message.substring(0, 120) : message,
+        'status': 'resolved',
+      });
+      if (!mounted) return;
+      final n = res is Map ? res['updated'] : null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$n incidente(s) resolvido(s).'),
+          backgroundColor: _greenAccent,
+        ),
+      );
+      _selectedLogId = null;
+      _selectedLogDetail = null;
+      await _load(silent: true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Falha ao resolver em lote: $e'),
           backgroundColor: _errorAccent,
         ),
       );
@@ -514,6 +607,21 @@ class _FlowOSFitflowErrorLogsScreenState
                   },
                 );
               }),
+              Container(
+                width: 1,
+                height: 22,
+                color: Colors.white.withValues(alpha: 0.1),
+              ),
+              _FilterPill(
+                label: _sortByCount ? 'Mais frequentes' : 'Mais recentes',
+                icon: Icons.sort_rounded,
+                selected: _sortByCount,
+                color: _amberAccent,
+                onTap: () {
+                  setState(() => _sortByCount = !_sortByCount);
+                  _load();
+                },
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -570,6 +678,7 @@ class _FlowOSFitflowErrorLogsScreenState
         children: [
           _statusTab('open', 'Abertos', _errorAccent),
           _statusTab('resolved', 'Resolvidos', _greenAccent),
+          _statusTab('ignored', 'Ignorados', _amberAccent),
           _statusTab('all', 'Todos', _cyanAccent),
         ],
       ),
@@ -800,6 +909,14 @@ class _FlowOSFitflowErrorLogsScreenState
             onResolve: _selectedLogDetail != null &&
                     _selectedLogDetail!['status'] == 'open'
                 ? () => _resolveLog(_selectedLogDetail!['_id'].toString())
+                : null,
+            onIgnore: _selectedLogDetail != null &&
+                    _selectedLogDetail!['status'] == 'open'
+                ? () => _ignoreLog(_selectedLogDetail!['_id'].toString())
+                : null,
+            onResolveSimilar: _selectedLogDetail != null &&
+                    _selectedLogDetail!['status'] == 'open'
+                ? () => _resolveSimilar(_selectedLogDetail!)
                 : null,
             onCopyDump: _selectedLogDetail != null
                 ? () => _copyFullDump(_selectedLogDetail!)
@@ -1124,6 +1241,8 @@ class _ErrorInspectorPanel extends StatelessWidget {
   final bool isLoading;
   final bool isResolving;
   final VoidCallback? onResolve;
+  final VoidCallback? onIgnore;
+  final VoidCallback? onResolveSimilar;
   final VoidCallback? onCopyDump;
   final VoidCallback? onCopyStack;
   final VoidCallback? onOpenFullScreen;
@@ -1133,6 +1252,8 @@ class _ErrorInspectorPanel extends StatelessWidget {
     required this.isLoading,
     required this.isResolving,
     this.onResolve,
+    this.onIgnore,
+    this.onResolveSimilar,
     this.onCopyDump,
     this.onCopyStack,
     this.onOpenFullScreen,
@@ -1194,8 +1315,16 @@ class _ErrorInspectorPanel extends StatelessWidget {
           child: Row(
             children: [
               _TagBadge(
-                label: isOpen ? 'ABERTO' : 'RESOLVIDO',
-                color: isOpen ? _errorAccent : _greenAccent,
+                label: isOpen
+                    ? 'ABERTO'
+                    : data['status'] == 'ignored'
+                        ? 'IGNORADO'
+                        : 'RESOLVIDO',
+                color: isOpen
+                    ? _errorAccent
+                    : data['status'] == 'ignored'
+                        ? _amberAccent
+                        : _greenAccent,
               ),
               const SizedBox(width: 8),
               _TagBadge(
@@ -1204,10 +1333,26 @@ class _ErrorInspectorPanel extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               _TagBadge(
-                label: '${data['occurrenceCount'] ?? 1} ocorrências',
+                label: ((data['occurrenceCount'] as num?)?.toInt() ?? 1) == 1
+                    ? '1 ocorrência'
+                    : '${data['occurrenceCount']} ocorrências',
                 color: _amberAccent,
               ),
               const Spacer(),
+              if (onIgnore != null)
+                IconButton(
+                  onPressed: isResolving ? null : onIgnore,
+                  tooltip: 'Ignorar (ruído conhecido)',
+                  icon: const Icon(Icons.visibility_off_rounded,
+                      color: Colors.white70, size: 18),
+                ),
+              if (onResolveSimilar != null)
+                IconButton(
+                  onPressed: isResolving ? null : onResolveSimilar,
+                  tooltip: 'Resolver todos iguais a este',
+                  icon: const Icon(Icons.done_all_rounded,
+                      color: Colors.white70, size: 18),
+                ),
               if (onCopyDump != null)
                 IconButton(
                   onPressed: onCopyDump,
@@ -1385,7 +1530,8 @@ class _ErrorInspectorPanel extends StatelessWidget {
                 ),
                 child: SelectableText(
                   (stack == null || stack.isEmpty)
-                      ? '// Sem stack trace capturado (crash nativo ou encerramento pelo SO).'
+                      ? '// Sem stack trace: a sessão anterior não foi encerrada normalmente '
+                          '(crash nativo ou kill pelo SO). Veja "lastRoute" e "lastLifecycleState" nos dados extras.'
                       : stack,
                   style: GoogleFonts.jetBrainsMono(
                     color: (stack == null || stack.isEmpty)

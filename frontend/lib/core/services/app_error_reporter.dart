@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _kTokenKey = 'auth_jwt_token';
 const _kQueueKey = 'app_error_report_queue';
 const _kSessionActiveKey = 'app_error_session_active';
 const _kCleanExitKey = 'app_error_clean_exit';
+const _kLastRouteKey = 'app_error_last_route';
+const _kLastStateKey = 'app_error_last_state';
 const _kMaxQueue = 40;
 const _kMaxBreadcrumbs = 10;
 const _kReportPath = 'app_errors:report';
@@ -72,6 +76,7 @@ class AppErrorReporter {
   final Map<String, DateTime> _ultimoEnvio = {};
   final List<DateTime> _enviosRecentes = [];
   DateTime? _pausadoAte;
+  static PackageInfo? _packageInfo;
 
   static void configure(AppErrorReporterConfig config) {
     _config = config;
@@ -97,6 +102,19 @@ class AppErrorReporter {
       instance.capture(error, stack, type: 'zone');
       return true;
     };
+  }
+
+  static Future<void> recordLifecycle(String state) async {
+    if (kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLastStateKey, state);
+      await prefs.setString(_kLastRouteKey, AppErrorRouteObserver.instance.currentRoute);
+      if (state == 'resumed') {
+        await prefs.setBool(_kSessionActiveKey, true);
+        await prefs.setBool(_kCleanExitKey, false);
+      }
+    } catch (_) {}
   }
 
   static Future<void> markCleanExit() async {
@@ -298,6 +316,22 @@ class AppErrorReporter {
       }
     } catch (_) {}
 
+    await _loadDeviceInfo();
+    var appVersion = const String.fromEnvironment('APP_VERSION', defaultValue: '');
+    if (appVersion.isEmpty) {
+      try {
+        _packageInfo ??= await PackageInfo.fromPlatform();
+        appVersion = '${_packageInfo!.version}+${_packageInfo!.buildNumber}';
+      } catch (_) {}
+    }
+
+    final context = <String, dynamic>{
+      'locale': WidgetsBinding.instance.platformDispatcher.locale.toLanguageTag(),
+      if (kIsWeb) 'url': Uri.base.toString(),
+      if (kIsWeb) 'webHost': Uri.base.host,
+      if (extra != null) ...extra,
+    };
+
     final jwt = _decodeJwt(token);
     return {
       'fingerprint': fingerprint,
@@ -316,10 +350,10 @@ class AppErrorReporter {
       'osVersion': _osVersion(),
       'deviceModel': _deviceModel(),
       'appName': config.appName,
-      'appVersion': const String.fromEnvironment('APP_VERSION', defaultValue: ''),
+      'appVersion': appVersion,
       'screenSize': _screenSize(),
       'breadcrumbs': breadcrumbs,
-      'extra': extra,
+      'extra': context,
     };
   }
 
@@ -354,8 +388,48 @@ class AppErrorReporter {
     }
   }
 
-  static String? _osVersion() => kIsWeb ? 'web' : defaultTargetPlatform.name;
-  static String? _deviceModel() => kIsWeb ? 'browser' : defaultTargetPlatform.name;
+  static String? _osVersion() => _deviceOs;
+  static String? _deviceModel() => _deviceModelName;
+
+  static String? _deviceOs;
+  static String? _deviceModelName;
+  static bool _deviceInfoLoaded = false;
+
+  /// Lê SO/modelo reais uma única vez (device_info_plus); falha silenciosa.
+  static Future<void> _loadDeviceInfo() async {
+    if (_deviceInfoLoaded) return;
+    _deviceInfoLoaded = true;
+    try {
+      final d = (await DeviceInfoPlugin().deviceInfo).data;
+      String? s(String k) => d[k]?.toString();
+      if (kIsWeb) {
+        _deviceOs = s('platform');
+        _deviceModelName = [s('browserName'), s('userAgent')]
+            .whereType<String>()
+            .where((e) => e.isNotEmpty && e != 'BrowserName.unknown')
+            .join(' | ');
+      } else {
+        switch (defaultTargetPlatform) {
+          case TargetPlatform.android:
+            final v = d['version'];
+            final rel = v is Map ? v['release']?.toString() : null;
+            _deviceOs = rel != null ? 'Android $rel' : 'Android';
+            _deviceModelName = [s('manufacturer'), s('model')]
+                .whereType<String>()
+                .where((e) => e.isNotEmpty)
+                .join(' ');
+          case TargetPlatform.iOS:
+            _deviceOs = 'iOS ${s('systemVersion') ?? ''}'.trim();
+            final uts = d['utsname'];
+            _deviceModelName =
+                uts is Map ? uts['machine']?.toString() : s('model');
+          default:
+            _deviceOs = s('productName') ?? s('osRelease') ?? s('prettyName');
+            _deviceModelName = s('computerName') ?? s('model');
+        }
+      }
+    } catch (_) {}
+  }
 
   static String? _screenSize() {
     try {
@@ -404,13 +478,20 @@ class AppErrorReporter {
   }
 
   static Future<void> _detectPreviousNativeCrash() async {
+    // Na web não existe crash nativo: fechar/recarregar a aba não dispara
+    // paused/detached e gerava falso positivo a cada reload.
+    if (kIsWeb) return;
     final prefs = await SharedPreferences.getInstance();
     final wasActive = prefs.getBool(_kSessionActiveKey) ?? false;
     final cleanExit = prefs.getBool(_kCleanExitKey) ?? true;
     if (wasActive && !cleanExit) {
       instance.captureNative(
         'App encerrado inesperadamente (possível crash nativo ou kill pelo SO)',
-        extra: {'detection': 'session_marker'},
+        extra: {
+          'detection': 'session_marker',
+          'lastRoute': prefs.getString(_kLastRouteKey),
+          'lastLifecycleState': prefs.getString(_kLastStateKey),
+        },
       );
     }
   }
@@ -422,9 +503,12 @@ class _LifecycleObserver with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.detached || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.detached ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       unawaited(AppErrorReporter.markCleanExit());
     }
+    unawaited(AppErrorReporter.recordLifecycle(state.name));
     if (state == AppLifecycleState.resumed) {
       unawaited(AppErrorReporter.instance.flushQueue());
     }
