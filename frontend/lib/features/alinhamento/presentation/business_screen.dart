@@ -27,7 +27,10 @@ import 'imob_module_bank.dart';
 /// Business do Triforce: infraestruturas de IA (stacks) montadas com módulos reutilizáveis do banco.
 class BusinessScreen extends ConsumerStatefulWidget {
   final int? initialTab;
-  const BusinessScreen({super.key, this.initialTab});
+
+  /// Infra dona do Banco de Módulos exibido (`imobgrowth`, `growth-restaurante`…).
+  final String moduleProduct;
+  const BusinessScreen({super.key, this.initialTab, this.moduleProduct = 'imobgrowth'});
 
   @override
   ConsumerState<BusinessScreen> createState() => _BusinessScreenState();
@@ -302,7 +305,7 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
                       else if (_aba == 0)
                         _Stacks(data: data)
                       else if (_aba == 1)
-                        ImobModuleBank(data: data)
+                        ImobModuleBank(data: data, product: widget.moduleProduct)
                       else if (_aba == 2)
                         BusinessFinanceiroScreen(data: data, initialSubTab: 2)
                       else if (_aba == 3)

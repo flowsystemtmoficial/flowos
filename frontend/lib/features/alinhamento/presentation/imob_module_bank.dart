@@ -5,10 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/business.dart';
 import '../data/business_layers.dart';
-import '../data/imob_capability_contract.dart' show resolvePort;
+import '../data/imob_capability_contract.dart' show imobCapabilities, resolvePort;
+import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
 import 'business_forms.dart';
 import 'business_widgets.dart';
+import 'imob_ai_io_dialogs.dart';
+import 'infra_workspace_config.dart';
+import 'triforce_imobgrowth_niche_common.dart';
 
 const _kLayerColors = {
   'dados': Color(0xFF22D3EE),
@@ -29,11 +33,12 @@ const _kLayerIcons = {
 Color _layerColor(String id) => _kLayerColors[id] ?? kAlnPrimary;
 IconData _layerIcon(String id) => _kLayerIcons[id] ?? Icons.extension_rounded;
 
-/// Banco de Módulos do ImobGrowth: todos os módulos pertencem ao produto,
+/// Banco de Módulos de uma infra: mostra só os módulos cujo `product` é a chave da infra,
 /// com capa, entregáveis, portas de capacidade e custo de ferramentas.
 class ImobModuleBank extends ConsumerStatefulWidget {
   final BusinessData data;
-  const ImobModuleBank({super.key, required this.data});
+  final String product;
+  const ImobModuleBank({super.key, required this.data, this.product = 'imobgrowth'});
 
   @override
   ConsumerState<ImobModuleBank> createState() => _ImobModuleBankState();
@@ -44,7 +49,67 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
   String? _layer;
   bool _soAtivos = true;
 
-  void _novo() => showDialog<void>(context: context, builder: (_) => const BizModuleDialog());
+  void _novo() => showDialog<void>(context: context, builder: (_) => BizModuleDialog(product: widget.product));
+
+  List<BizModule> get _mods => [for (final m in widget.data.modules) if (m.product == widget.product) m];
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF065F46),
+    ));
+  }
+
+  void _prompt() {
+    final infraCtx = watchImobInfraContext(ref);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
+    final cfg = InfraWorkspaceScope.of(context);
+    final mods = _mods;
+    showImobPrompt(
+      context,
+      title: 'Prompt do Banco de Módulos do ${cfg.label}',
+      prompt: buildImobModulesPrompt(
+        sector: cfg.sector,
+        infraName: infraCtx.name,
+        mechanism: infraCtx.mechanism,
+        offer: infraCtx.offer,
+        focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
+        existing: [for (final m in mods) (m.name, m.layer)],
+        knownCapabilities: {
+          for (final m in mods) ...m.provides,
+          for (final m in mods) ...m.needs,
+          if (cfg.hasApp) for (final c in imobCapabilities) c.id,
+        }.toList(),
+      ),
+    );
+  }
+
+  Future<void> _import() async {
+    final names = _mods.map((m) => m.name).toList();
+    final result = await showImobImport<ImobModulesImport>(
+      context,
+      title: 'Importar módulos da IA',
+      parse: (t) => ImobModulesImport.parse(t, existingNames: names),
+      counts: (v) => v.counts,
+      allowReplace: false,
+    );
+    if (result == null) return;
+    final repo = ref.read(businessRepositoryProvider);
+    var done = 0;
+    try {
+      for (final d in result.$1.modules) {
+        await repo.salvar('module', d.toSaveJson(widget.product));
+        done++;
+      }
+      _snack('$done módulo(s) adicionado(s) ao banco.');
+    } catch (e) {
+      _snack('Importou $done de ${result.$1.modules.length}: ${'$e'.replaceFirst('Exception: ', '')}', error: true);
+    } finally {
+      ref.invalidate(businessProvider);
+    }
+  }
 
   bool _match(BizModule m) {
     if (_layer != null && m.layer != _layer) return false;
@@ -57,7 +122,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
 
   @override
   Widget build(BuildContext context) {
-    final mods = widget.data.modules;
+    final mods = [for (final m in widget.data.modules) if (m.product == widget.product) m];
     final filtered = mods.where(_match).toList();
     final entregaveis = mods.fold<int>(0, (a, m) => a + m.deliverables.length);
     final ferramentas = {for (final m in mods) for (final t in m.tools) t.id}.length;
@@ -72,6 +137,11 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
           ferramentas: ferramentas,
           custo: custo,
           onNovo: _novo,
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ImobAiButtons(onPrompt: _prompt, onImport: _import, importLabel: 'Importar módulos'),
         ),
         const SizedBox(height: 18),
         _LayerStrip(
@@ -130,7 +200,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
         ),
         const SizedBox(height: 18),
         if (mods.isEmpty)
-          _Empty(titulo: 'O banco ainda está vazio', texto: 'Crie o primeiro módulo do ImobGrowth e dê a ele uma capa e entregáveis.', onNovo: _novo)
+          _Empty(titulo: 'O banco ainda está vazio', texto: 'Crie o primeiro módulo desta infra e dê a ele uma capa e entregáveis.', onNovo: _novo)
         else if (filtered.isEmpty)
           _Empty(titulo: 'Nenhum módulo encontrado', texto: 'Ajuste a busca ou limpe os filtros de camada e de ativos.', onNovo: null)
         else
@@ -461,7 +531,7 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
         'needs': m.needs,
         'deliverables': m.deliverables,
         'cover_url': m.coverUrl,
-        'product': 'imobgrowth',
+        'product': m.product,
         'status': ativo ? 'ativo' : 'inativo',
       }, id: m.id);
       ref.invalidate(businessProvider);

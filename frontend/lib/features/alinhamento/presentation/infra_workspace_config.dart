@@ -125,8 +125,8 @@ class InfraWorkspaceConfig {
     nicheHint: 'Ex.: Corretor de lançamentos',
     sector: kImobSector,
     icon: Icons.real_estate_agent_rounded,
-    brandEcosystem: 'corretor_link',
-    brandAppLabel: 'CorretorLink',
+    brandEcosystem: 'imobgrowth',
+    brandAppLabel: 'ImobGrowth',
     hasApp: true,
     hasSitePlans: true,
   );
@@ -139,6 +139,8 @@ class InfraWorkspaceConfig {
     sector: kRestauranteSector,
     icon: Icons.restaurant_rounded,
     screens: kInfraScreensWithoutApp,
+    brandEcosystem: 'growth_restaurante',
+    brandAppLabel: 'Growth Restaurante',
   );
 
   static const all = [imobgrowth, growthRestaurante];

@@ -179,7 +179,12 @@ export const validateBusiness = (entity, input) => {
     if (field === 'stages') { values[field] = validateSystemStages(input[field]); continue; }
     if (field === 'plans' && entity === 'offer') { values[field] = cleanOfferPlans(input[field]); continue; }
     if (field === 'one_sentence_offer') { values[field] = typeof input[field] === 'object' && input[field] !== null ? input[field] : {}; continue; }
-    if (field === 'product') { values.product = 'imobgrowth'; continue; }
+    // Banco de módulos por infra: `product` é a chave da infra (imobgrowth, growth-restaurante…).
+    if (field === 'product') {
+      const p = String(input.product ?? '').trim().toLowerCase();
+      values.product = /^[a-z0-9][a-z0-9-]{0,39}$/.test(p) ? p : 'imobgrowth';
+      continue;
+    }
     if (field === 'primary_kpi') { values[field] = typeof input[field] === 'object' && input[field] !== null ? input[field] : {}; continue; }
     if (field === 'plans') {
       values[field] = cleanToolPlans(input[field]);

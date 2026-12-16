@@ -39,6 +39,8 @@ const _kPlatformEcosystems = [
   'conecta_play',
   'alinhamento',
   'corretor_link',
+  'imobgrowth',
+  'growth_restaurante',
   'bioflow',
 ];
 

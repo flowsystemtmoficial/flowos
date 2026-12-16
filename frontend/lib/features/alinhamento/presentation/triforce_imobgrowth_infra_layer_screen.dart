@@ -5,7 +5,9 @@ import '../data/business.dart';
 import '../data/business_layers.dart';
 import '../data/imob_capability_contract.dart';
 import '../data/imob_infra_layer_catalog.dart';
+import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
+import 'imob_ai_io_dialogs.dart';
 import 'aln_page_widgets.dart';
 import 'business_data_dialog.dart';
 import 'business_forms.dart' show BizAgentDialog, BizConnectionDialog, BizModuleDialog;
@@ -154,6 +156,51 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
     await _saveItems(infra, [...items, ...toAdd], '${toAdd.length} fonte(s) adicionada(s).');
   }
 
+  void _promptLayer(BizLayerPlan plan) {
+    final infraCtx = watchImobInfraContext(ref);
+    final market = watchImobGrowthMarket(ref);
+    final focus = market == null ? null : imobFocusNiche(market);
+    final cfg = InfraWorkspaceScope.of(context);
+    final existing = plan.items.map((i) => '- ${i.type}: ${i.name}').join('\n');
+    showImobPrompt(
+      context,
+      title: 'Prompt de ${_spec.name} do ${cfg.label}',
+      prompt: buildImobLayerPrompt(
+        layerId: widget.layerId,
+        sector: cfg.sector,
+        infraName: infraCtx.name,
+        mechanism: infraCtx.mechanism,
+        offer: infraCtx.offer,
+        focusNiche: focus == null ? '' : '${focus.name}${focus.description.isEmpty ? '' : ' (${focus.description})'}',
+        existing: existing,
+      ),
+    );
+  }
+
+  Future<void> _importLayer(BizInfra infra, BizLayerPlan plan) async {
+    final result = await showImobImport<ImobLayerImport>(
+      context,
+      title: 'Importar camada ${_spec.name} da IA',
+      parse: (t) => ImobLayerImport.parse(t, layerId: widget.layerId),
+      counts: (v) => v.counts,
+      allowReplace: plan.items.isNotEmpty || plan.plan.isNotEmpty,
+    );
+    if (result == null) return;
+    final (nextPlan, nextItems) = result.$1.applyTo(plan, replace: result.$2);
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(businessRepositoryProvider)
+          .saveInfraLayer(infra.id, widget.layerId, plan: nextPlan, items: nextItems);
+      ref.invalidate(businessProvider);
+      _snack('Camada ${_spec.name} importada.');
+    } catch (e) {
+      _snack('$e'.replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _connectModule(BizInfra infra, BusinessData data, {BizConnection? connection}) async {
     // Qualquer módulo do banco pode ser encaixado nesta camada; o encaixe guarda a camada escolhida.
     final modules = data.modules;
@@ -267,6 +314,16 @@ class _LayerState extends ConsumerState<TriforceImobGrowthInfraLayerScreen> {
               if (cfg.hasApp && widget.layerId == 'interface') ...[
                 const SizedBox(height: 12),
                 _AppToSitesIntegration(infra: infra, data: data),
+              ],
+              if (kLayerItemTypes.containsKey(widget.layerId)) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ImobAiButtons(
+                    onPrompt: () => _promptLayer(plan),
+                    onImport: _saving ? null : () => _importLayer(infra, plan),
+                  ),
+                ),
               ],
               const SizedBox(height: 22),
               Row(children: [

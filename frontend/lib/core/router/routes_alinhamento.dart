@@ -239,12 +239,12 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
                   host(TriforceImobGrowthInfraLayerScreen(layerId: state.pathParameters['camada'] ?? 'dados')),
             ),
           ],
-        // O Banco de Módulos é global (compartilhado por todas as infras): mesma tela do Negócio.
+        // Cada infra tem o seu Banco de Módulos (filtrado por `product` = chave da infra).
         InfraScreen.modulos => [
             GoRoute(
               path: '$base/modulos',
               name: name('modulos'),
-              builder: (context, state) => const BusinessScreen(initialTab: 1),
+              builder: (context, state) => BusinessScreen(initialTab: 1, moduleProduct: cfg.key),
             ),
           ],
         InfraScreen.precificacao => [

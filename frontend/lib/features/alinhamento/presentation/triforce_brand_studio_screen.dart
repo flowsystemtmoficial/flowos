@@ -12,8 +12,10 @@ import '../../../core/config/dynamic_config_service.dart';
 import '../../../core/network/convex_client.dart';
 import '../../../core/utils/url_helper.dart';
 import '../../../core/utils/web_utils.dart';
+import '../data/brand_visual_prompts.dart';
 import 'alinhamento_theme.dart';
 import 'aln_page_widgets.dart';
+import 'imob_ai_io_dialogs.dart';
 
 const Color _brCard = Color(0xFF101218);
 const Color _brCyan = Color(0xFF00E5FF);
@@ -86,6 +88,20 @@ const List<_AppBrandTarget> _kBrandTargets = [
     icon: Icons.real_estate_agent_rounded,
   ),
   _AppBrandTarget(
+    ecosystem: 'imobgrowth',
+    label: 'ImobGrowth',
+    subtitle: 'Infraestrutura de Growth Imobiliário',
+    defaultHex: '0EA5E9',
+    icon: Icons.trending_up_rounded,
+  ),
+  _AppBrandTarget(
+    ecosystem: 'growth_restaurante',
+    label: 'Growth Restaurante',
+    subtitle: 'Infraestrutura de Growth para Restaurantes',
+    defaultHex: 'FF6B00',
+    icon: Icons.restaurant_rounded,
+  ),
+  _AppBrandTarget(
     ecosystem: 'bioflow',
     label: 'BioFlow',
     subtitle: 'BioSites, Links & NFC',
@@ -116,11 +132,15 @@ class TriforceBrandStudioScreen extends ConsumerStatefulWidget {
   final bool lockEcosystem;
   final bool embedded;
 
+  /// Contexto extra da infraestrutura (mecanismo, oferta, nicho, persona) para os prompts de IA.
+  final String aiContext;
+
   const TriforceBrandStudioScreen({
     super.key,
     this.initialEcosystem = 'alinhamento',
     this.lockEcosystem = false,
     this.embedded = false,
+    this.aiContext = '',
   });
 
   @override
@@ -550,6 +570,29 @@ class _TriforceBrandStudioScreenState
     );
   }
 
+  Widget _aiPromptButton(String label, VoidCallback onPressed) => FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: kImobAiColor,
+          foregroundColor: Colors.black,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+        label: Text(label),
+      );
+
+  void _showAiPrompt({required bool isVideo}) {
+    final t = _currentTarget;
+    final hex = _colorCtrl.text.trim().isEmpty ? t.defaultHex : _colorCtrl.text;
+    showImobPrompt(
+      context,
+      title: isVideo ? 'Prompt do vídeo de login · ${t.label}' : 'Prompt da logo · ${t.label}',
+      prompt: isVideo
+          ? buildBrandLoginVideoPrompt(name: t.label, subtitle: t.subtitle, primaryHex: hex, segment: t.subtitle, extraContext: widget.aiContext)
+          : buildBrandLogoPrompt(name: t.label, subtitle: t.subtitle, primaryHex: hex, segment: t.subtitle, extraContext: widget.aiContext),
+    );
+  }
+
   Widget _buildControlsColumn(Color accent) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -630,6 +673,8 @@ class _TriforceBrandStudioScreenState
                   ],
                 ],
               ),
+              const SizedBox(height: 8),
+              _aiPromptButton('Gerar prompt da logo com IA', () => _showAiPrompt(isVideo: false)),
             ],
           ),
         ),
@@ -681,6 +726,8 @@ class _TriforceBrandStudioScreenState
                   ],
                 ],
               ),
+              const SizedBox(height: 8),
+              _aiPromptButton('Gerar prompt do vídeo com IA', () => _showAiPrompt(isVideo: true)),
             ],
           ),
         ),

@@ -869,7 +869,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     _operacaoExpanded = widget.index == AlnBottomNav.operacao;
     _plataformasExpanded = widget.index == AlnBottomNav.plataformas;
     _infraIaExpanded = widget.index == AlnBottomNav.infraIa;
-    _imobgrowthExpanded = widget.index == AlnBottomNav.infraIa;
+    // Cada infra abre só na própria rota (didChangeDependencies): outra infra não abre o ImobGrowth.
+    _imobgrowthExpanded = false;
   }
 
   @override

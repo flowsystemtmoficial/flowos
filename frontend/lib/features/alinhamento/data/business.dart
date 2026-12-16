@@ -253,6 +253,8 @@ class BizModule {
   final List<String> provides, needs, deliverables;
   final String coverUrl;
   final String status;
+  /// Chave da infra dona do módulo (`imobgrowth`, `growth-restaurante`…).
+  final String product;
   final List<BizTool> tools;
   final double totalToolCost;
   final int usageCount;
@@ -261,6 +263,7 @@ class BizModule {
 
   BizModule.fromJson(Map<String, dynamic> j)
     : status = _s(j, 'status') == 'inativo' ? 'inativo' : 'ativo',
+      product = _s(j, 'product').isEmpty ? 'imobgrowth' : _s(j, 'product'),
       layer = _s(j, 'layer').isEmpty ? layerForKind(_s(j, 'kind')) : _s(j, 'layer'),
       id = _s(j, 'id'),
       name = _s(j, 'name'),

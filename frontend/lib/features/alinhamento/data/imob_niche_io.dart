@@ -2,10 +2,14 @@ import 'dart:convert';
 
 import 'package:flow_os/features/imobgrowth/data/imob_plan_catalog.dart';
 
+import 'business_layers.dart';
 import 'business_market.dart';
+import 'imob_infra_layer_catalog.dart';
 import 'imob_market_map.dart' show extractAiJson;
 import 'infra_sector.dart';
 
+part 'imob_data_layer_io.dart';
+part 'imob_modules_io.dart';
 part 'imob_plans_io.dart';
 
 /// Prompt e importação (via IA externa) dos Nichos, Dores e Persona do ImobGrowth.

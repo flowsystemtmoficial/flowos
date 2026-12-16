@@ -580,7 +580,7 @@ export const cerebroConhecimentoQueries = {
   'cerebro:listTodasAnotacoesFontes': async (req) => {
     const owner = await dono(req);
     const rows = await qa(
-      `SELECT v.id, v.fonte_id, f.nome AS fonte_nome, f.foto_url AS fonte_foto,
+      `SELECT v.id, v.fonte_id, f.nome AS fonte_nome, f.yt_avatar_url AS fonte_foto,
               v.video_id, v.titulo, v.link, v.thumbnail, v.published_at,
               v.visto, v.ignorado, v.notas, v.prints
          FROM cer_youtube_videos v

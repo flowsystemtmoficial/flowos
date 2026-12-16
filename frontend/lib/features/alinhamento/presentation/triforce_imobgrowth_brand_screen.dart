@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/brand_visual_prompts.dart';
 import '../data/business.dart';
 import '../data/imob_niche_io.dart';
 import 'alinhamento_theme.dart';
@@ -156,6 +157,16 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
     // Identidade visual (logo, cores e tela de login) do app da infra, mesclada com a marca textual.
     // Infra sem app (brandEcosystem nulo) não tem essa seção.
     final ecosystem = cfg.brandEcosystem;
+    final ctxForAi = watchImobInfraContext(ref);
+    final marketForAi = watchImobGrowthMarket(ref);
+    final focusForAi = marketForAi == null ? null : imobFocusNiche(marketForAi);
+    final personaForAi = data?.personas.where((p) => infra != null && p.infrastructureId == infra.id && p.status != 'arquivada').firstOrNull;
+    final aiContext = buildBrandInfraContext(
+      mechanism: ctxForAi.mechanism,
+      offer: ctxForAi.offer,
+      focusNiche: focusForAi == null ? '' : '${focusForAi.name}${focusForAi.description.isEmpty ? '' : ' (${focusForAi.description})'}',
+      personaSummary: personaForAi == null ? '' : '${personaForAi.name}${personaForAi.profile.isEmpty ? '' : ': ${personaForAi.profile}'}',
+    );
     final Widget visual = ecosystem == null
         ? const SizedBox.shrink()
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -166,7 +177,7 @@ class _BrandState extends ConsumerState<TriforceImobGrowthBrandScreen> {
               Text('Identidade visual · ${cfg.brandAppLabel}', style: alnText(16, weight: FontWeight.w800)),
             ]),
             const SizedBox(height: 12),
-            TriforceBrandStudioScreen(initialEcosystem: ecosystem, lockEcosystem: true, embedded: true),
+            TriforceBrandStudioScreen(initialEcosystem: ecosystem, lockEcosystem: true, embedded: true, aiContext: aiContext),
           ]);
 
     return AlnScaffold(

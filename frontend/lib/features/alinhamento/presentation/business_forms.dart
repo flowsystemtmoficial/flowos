@@ -1743,7 +1743,10 @@ class BizModuleDialog extends ConsumerStatefulWidget {
   final String? presetLayer;
   final BizModule? module;
   final BizModuleIdea? idea;
-  const BizModuleDialog({super.key, this.module, this.idea, this.presetLayer});
+
+  /// Infra dona de um módulo novo. Ao editar, vale o `product` do próprio módulo.
+  final String product;
+  const BizModuleDialog({super.key, this.module, this.idea, this.presetLayer, this.product = 'imobgrowth'});
 
   @override
   ConsumerState<BizModuleDialog> createState() => _BizModuleDialogState();
@@ -1835,7 +1838,7 @@ class _BizModuleDialogState extends ConsumerState<BizModuleDialog> {
         'needs': parsePortas(_needs.text),
         'deliverables': [for (final l in _deliverables.text.split('\n')) if (l.trim().isNotEmpty) l.trim()],
         'cover_url': _coverUrl,
-        'product': 'imobgrowth',
+        'product': widget.module?.product ?? widget.product,
         'status': _active ? 'ativo' : 'inativo',
         'tools': [for (final t in _moduleTools) t.toJson()],
       }, id: widget.module?.id);
