@@ -65,9 +65,9 @@ declare -A APP_WEB_ICON=(
   [grillflow]="assets/logos/grillflow/grillflow.png"
   [barber]="assets/logos/agendaos/logo-agendaos.png"
   [tracker]="assets/logos/sentinelagps/icon_tracker_final.png"
-  [admin]="assets/logos/FGA OS/Logo_slogan(branco).png"
+  [admin]="assets/logos/FGA OS/triforce-pwa-icon.png"
   [fitflow]="assets/images/logo-atualizada.png"
-  [alinhamento]="assets/logos/FGA OS/Logo_slogan(branco).png"
+  [alinhamento]="assets/logos/FGA OS/triforce-pwa-icon.png"
 )
 
 # Flags extras para flutter build web (ex.: --no-wasm-dry-run economiza ~30-60s)

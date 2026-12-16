@@ -71,6 +71,7 @@ import {
   resolveManifestHost,
   buildFightFlowManifest,
   buildCtManifest,
+  buildEcosystemManifest,
   resolveRequestOrigin,
   resolvePublicAssetUrl,
   resolveCtIconTarget,
@@ -351,6 +352,25 @@ app.get('/api/fitflow/pwa-manifest', async (req, res) => {
     res.setHeader('X-PWA-Manifest', 'fightflow');
     return res.json(buildFightFlowManifest(origin));
   }
+});
+
+// Manifest PWA dinâmico por ecossistema (ex.: Triforce) — usa a logo definida em Marca.
+app.get('/api/pwa-manifest/:ecosystem', async (req, res) => {
+  const ecosystem = String(req.params.ecosystem || '').toLowerCase().trim();
+  const origin = resolveRequestOrigin(req, resolveManifestHost(req));
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+  let row = null;
+  try {
+    const { rows } = await pool.query(
+      'SELECT logo_url, primary_color FROM ecosystem_configs WHERE ecosystem = $1 LIMIT 1',
+      [ecosystem],
+    );
+    row = rows[0] || null;
+  } catch (err) {
+    console.error('[PWA Manifest] ecossistema:', err.message);
+  }
+  return res.json(buildEcosystemManifest(origin, ecosystem, row));
 });
 
 // Ícone para "Adicionar à Tela de Início" no iOS Safari (ignora manifest, lê este link)

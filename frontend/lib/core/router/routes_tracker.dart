@@ -13,9 +13,16 @@ import '../../features/tracking/presentation/guardian_vehicles_screen.dart';
 import '../../features/tracking/presentation/guardian_edit_vehicle_screen.dart';
 import '../../features/tracking/presentation/about_app_screen.dart';
 import '../../features/tracking/domain/tracking_provider.dart';
+import '../../features/tracking/presentation/guardian_contract_agreement_screen.dart';
 
 List<RouteBase> buildTrackerRoutes() => [
   // === ROTAS: SENTINELA GPS ===
+  // Contrato do Sentinela: vive aqui (módulo adiado) para os outros flavors não compilarem o tracking.
+  GoRoute(
+    path: '/contract-agreement',
+    name: 'contract_agreement',
+    builder: (context, state) => const GuardianContractAgreementScreen(),
+  ),
   // /guardian-center fica FORA do ShellRoute para funcionar como initialLocation
   GoRoute(
     path: '/guardian-center',

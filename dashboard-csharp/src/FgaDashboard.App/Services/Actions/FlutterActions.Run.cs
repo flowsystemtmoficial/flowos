@@ -54,6 +54,7 @@ public sealed partial class FlutterActions
         }
 
         var browserOpened = false;
+        var runClock = System.Diagnostics.Stopwatch.StartNew(); // reiniciado a cada tentativa; mede a compilação até servir o app
         var dicaDepurador = false;
         Action<string>? onLine = null;
         if (device == "web")
@@ -79,6 +80,7 @@ public sealed partial class FlutterActions
                     !line.Contains("devtools", StringComparison.OrdinalIgnoreCase))
                 {
                     browserOpened = true;
+                    ctx.WriteLine($"[tempo] flutter run até servir o app: {runClock.Elapsed.TotalSeconds:F1}s");
                     var port = match.Groups["port"].Value;
                     var pcUrl = $"http://localhost:{port}";
                     var localIp = GetLocalIpAddress();
@@ -179,6 +181,7 @@ public sealed partial class FlutterActions
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             hot.Reset();
+            runClock.Restart();
             exit = await ctx.RunProcessAsync(
                 "flutter", args,
                 workspace, markActive: true, onOutputLine: line =>

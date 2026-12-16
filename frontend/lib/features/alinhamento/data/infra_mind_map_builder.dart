@@ -63,7 +63,7 @@ Map<String, dynamic> buildInfraMindMap({
   final name = infra.name.isEmpty ? cfg.label : infra.name;
   nodes.add({
     'id': 'root',
-    'text': '${cfg.label}\n$name',
+    'text': name.trim().toLowerCase() == cfg.label.trim().toLowerCase() ? cfg.label : '${cfg.label}\n$name',
     'x': 0.0,
     'y': 0.0,
     'color': accent,
@@ -140,6 +140,13 @@ Map<String, dynamic> buildInfraMindMap({
       return Size(220, 44.0 + lines * 16 + bullets * 18);
     },
   );
+
+  // Tudo fechado por padrão: só a raiz e as camadas aparecem. Fecha depois do layout para que
+  // os filhos já tenham posição quando o nó for aberto.
+  final parents = {for (final e in edges) e['from']};
+  for (final n in nodes) {
+    if (n['isRoot'] != true && parents.contains(n['id'])) n['collapsed'] = true;
+  }
 
   return {
     'nodes': nodes,

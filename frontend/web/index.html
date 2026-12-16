@@ -161,7 +161,28 @@
   </script>
 
 
-  <link rel="manifest" href="manifest.json">
+  <script>
+    // O manifest do PWA vem da API para usar a logo definida em Marca (ecosystem_configs).
+    // Hosts de scripts/ci/unified-vercel.mjs; FitFlow white-label (*.fitflow.fgaos.com.br) fica de fora.
+    (function () {
+      var ecosystems = {
+        'triforce.fgaos.com.br': 'alinhamento',
+        'sentinela.fgaos.com.br': 'guardian_tracker',
+        'fitflow.fgaos.com.br': 'fit_flow',
+        'agenda.fgaos.com.br': 'barber_flow',
+        'grillflow.fgaos.com.br': 'grill_flow',
+        'autoflow.fgaos.com.br': 'auto_flow',
+        'admin.fgaos.com.br': 'flowos_admin',
+        'corretorlink.fgaos.com.br': 'corretorlink',
+        'imobgrowth.fgaos.com.br': 'imobgrowth'
+      };
+      var eco = ecosystems[location.hostname];
+      var link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = eco ? '/api/pwa-manifest/' + eco : 'manifest.json';
+      document.head.appendChild(link);
+    })();
+  </script>
   <script src="https://github.com/corbado/flutter-passkeys/releases/download/2.4.0/bundle.js"></script>
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBInNJ8moA9_tEXtmh6yGRuZF2iOF24LYg&loading=async" async defer></script>
 </head>

@@ -7,6 +7,7 @@ import '../../dashboard/presentation/mindmap_api.dart';
 import '../data/business.dart';
 import '../data/infra_mind_map_builder.dart';
 import 'alinhamento_theme.dart';
+import 'aln_page_widgets.dart' show AlnScaffold, AlnBottomNav;
 import 'infra_workspace_config.dart';
 import 'triforce_imobgrowth_niche_common.dart';
 
@@ -156,7 +157,11 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
           );
         }
         final map = snap.data!;
-        return Stack(children: [
+        return AlnScaffold(
+          navIndex: AlnBottomNav.infraIa,
+          mostrarAssistente: false,
+          backgroundColor: kAlnBackground,
+          body: Stack(children: [
           FlowOSMindMapEditorScreen(
             key: ValueKey('infra-mm-${infra.id}-$_generation'),
             mapId: _idOf(map),
@@ -177,7 +182,8 @@ class _State extends ConsumerState<TriforceInfraMindMapScreen> {
               label: const Text('Atualizar a partir da infraestrutura'),
             ),
           ),
-        ]);
+          ]),
+        );
       },
     );
   }

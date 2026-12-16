@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'core/router/route_bundle_core.dart';
 import 'core/config/app_config.dart';
 import 'core/desktop/velopack_update_host.dart';
 import 'core/utils/http_overrides.dart';
@@ -47,6 +48,8 @@ Future<void> main(List<String> args) async {
         isWhiteLabel: ClientConfig.isCustomClient,
         orgSlug: ClientConfig.isCustomClient ? ClientConfig.orgSlug : null,
       );
+
+      registerAllCoreRoutes();
 
       runApp(
         ProviderScope(

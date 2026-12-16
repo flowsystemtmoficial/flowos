@@ -12,16 +12,7 @@ import '../../features/auth/presentation/change_password_screen.dart'; // <--- N
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/grillflow/core/grill_access.dart';
 
-import '../../features/tracking/presentation/guardian_contract_agreement_screen.dart';
-import 'routes_barber.dart';
-import 'routes_grillflow.dart';
-import 'routes_autoflow.dart';
-import 'routes_alinhamento.dart';
-import 'routes_financeiro.dart';
-import 'routes_cerebro.dart';
-import 'routes_tracker.dart';
-import 'routes_admin.dart';
-import 'routes_imobgrowth.dart';
+import 'route_registry.dart';
 export 'route_pages.dart' show buildGrillPage, buildTransparentPage;
 
 // O hasWorkspaceProvider agora reside no clerk_service.dart
@@ -183,21 +174,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'onboarding',
         builder: (context, state) => const OnboardingScreen(),
       ),
-      GoRoute(
-        path: '/contract-agreement',
-        name: 'contract_agreement',
-        builder: (context, state) => const GuardianContractAgreementScreen(),
-      ),
-
-      ...buildBarberRoutes(),
-      ...buildGrillflowRoutes(),
-      ...buildAutoflowRoutes(),
-      ...buildAlinhamentoRoutes(),
-      ...buildFinanceiroRoutes(),
-      ...buildCerebroRoutes(config),
-      ...buildTrackerRoutes(),
-      ...buildAdminRoutes(),
-      ...buildImobgrowthRoutes(),
+      // Rotas dos produtos: só os módulos registrados pelo main do flavor (ver route_registry.dart).
+      // '/contract-agreement' vem do módulo do tracker.
+      ...RouteRegistry.build(config),
     ],
   );
 });

@@ -28,7 +28,6 @@ import 'piramide_screen.dart' show corScore;
 import 'triforce_header.dart';
 import 'triforce_cerebro_nav.dart';
 import 'triforce_search_dialog.dart';
-import 'aln_app_drawer.dart';
 import 'business_financeiro_screen.dart' show kBizFinanceiroSubItems;
 import 'zona_acao_screen.dart' show abrirCheckinMatinalGlobal;
 import 'checkin_matinal_screen.dart' show CheckinGate;
@@ -719,13 +718,33 @@ class _AlnSubNavItemState extends ConsumerState<_AlnSubNavItem> {
 /// Barra lateral de navegação para PC / Telas Largas (>= 800px). Recolhível: 196 px ↔ 64 px (só ícones).
 class AlnSideNav extends ConsumerStatefulWidget {
   final int index;
-  const AlnSideNav({super.key, required this.index});
+
+  /// `true` quando usada dentro do Drawer do celular/PWA: mesma navegação do PC,
+  /// sempre expandida, com largura do drawer e fechando ao navegar.
+  final bool emDrawer;
+  const AlnSideNav({super.key, required this.index, this.emDrawer = false});
 
   @override
   ConsumerState<AlnSideNav> createState() => _AlnSideNavState();
 }
 
 class _AlnSideNavState extends ConsumerState<AlnSideNav> {
+  String? _uriInicial;
+
+  /// Fecha o drawer quando a rota muda (toque em qualquer item do menu).
+  void _fecharDrawerSeRotaMudou() {
+    if (!widget.emDrawer) return;
+    final atual = alnCurrentUri(context).toString();
+    if (_uriInicial != null && _uriInicial != atual) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final sc = Scaffold.maybeOf(context);
+        if (sc != null && sc.isDrawerOpen) sc.closeDrawer();
+      });
+    }
+    _uriInicial = atual;
+  }
+
   /// Posição da rolagem compartilhada entre páginas: cada rota recria a sidebar,
   /// e sem isso ela voltaria ao topo (e itens abaixo da dobra nem seriam montados).
   static double _savedScrollOffset = 0;
@@ -948,6 +967,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _fecharDrawerSeRotaMudou();
     try {
       final currentUri = alnCurrentUri(context);
       final path = currentUri.path;
@@ -1115,7 +1135,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
   Widget build(BuildContext context) {
     final concluido = ref.watch(comeceConcluidoProvider).asData?.value ?? true;
     final checkinMatinalFeito = ref.watch(checkinMatinalFeitoProvider);
-    final recolhida = ref.watch(alnNavRecolhidaProvider);
+    final recolhidaPref = ref.watch(alnNavRecolhidaProvider);
+    final recolhida = !widget.emDrawer && recolhidaPref;
     final zonaModulos = ref.watch(zonaAlinhamentoProvider).asData?.value.modulos ?? const [];
     int? saudePara(String rota, {String? rotaAlt}) {
       for (final m in zonaModulos) {
@@ -1238,7 +1259,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
-      width: recolhida ? 64 : 220,
+      width: widget.emDrawer ? null : (recolhida ? 64 : 220),
       decoration: const BoxDecoration(
         color: kAlnSurface,
         border: Border(right: BorderSide(color: kAlnBorder, width: 1)),
@@ -1271,7 +1292,13 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                           icon: const Icon(Icons.close_rounded, size: 16, color: kAlnTextSec),
-                          onPressed: () => ref.read(alnNavFechadaProvider.notifier).fechar(),
+                          onPressed: () {
+                            if (widget.emDrawer) {
+                              Scaffold.maybeOf(context)?.closeDrawer();
+                            } else {
+                              ref.read(alnNavFechadaProvider.notifier).fechar();
+                            }
+                          },
                         ),
                       ],
                     ),
@@ -3581,7 +3608,8 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
               ),
               ),
             ),
-            // Recolher / expandir
+            // Recolher / expandir (não existe no drawer do celular)
+            if (!widget.emDrawer) ...[
             const Divider(color: kAlnBorder, height: 1),
             Tooltip(
               message: recolhida ? 'Expandir menu' : 'Recolher menu',
@@ -3609,6 +3637,7 @@ class _AlnSideNavState extends ConsumerState<AlnSideNav> {
                 ),
               ),
             ),
+            ],
           ],
         ),
       ),
@@ -3714,7 +3743,13 @@ class AlnScaffold extends ConsumerWidget {
       );
     }
 
-    final effectiveDrawer = drawer ?? const AlnAppDrawer();
+    // No celular/PWA o drawer mostra a mesma navegação do PC (AlnSideNav).
+    final effectiveDrawer = drawer ??
+        Drawer(
+          width: 300,
+          backgroundColor: kAlnSurface,
+          child: AlnSideNav(index: resolvedNavIndex ?? AlnBottomNav.zona, emDrawer: true),
+        );
 
     if (!isDesktop) {
       return Scaffold(

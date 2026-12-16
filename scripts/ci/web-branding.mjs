@@ -18,12 +18,7 @@ export function applyBranding(flavor, frontend = path.join(root, 'frontend')) {
   const manifestPath = path.join(web, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, name: product.title, short_name: product.title }, null, 2) + '\n');
-  const logo = path.join(frontend, product.logo);
-  if (!fs.existsSync(logo)) throw new Error(`Missing product logo: ${product.logo}`);
-  fs.mkdirSync(path.join(web, 'icons'), { recursive: true });
-  for (const destination of ['favicon.png', ...['192', '512', 'maskable-192', 'maskable-512'].map(size => `icons/Icon-${size}.png`)]) {
-    fs.copyFileSync(logo, path.join(web, destination));
-  }
+  // Ícones/logo do PWA não são mais copiados aqui: vêm da Marca via /api/pwa-manifest/:ecosystem.
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) applyBranding(process.argv[2]);

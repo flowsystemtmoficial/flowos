@@ -9,6 +9,7 @@ import 'core/config/dynamic_config_service.dart';
 import 'features/imobgrowth/data/imob_runtime_config.dart';
 import 'core/desktop/velopack_update_host.dart';
 import 'fitflow/core/update/android_ota_update_host.dart';
+import 'core/router/route_registry.dart';
 import 'core/router/router.dart';
 import 'core/theme/flow_theme.dart';
 import 'core/widgets/splash_video_screen.dart';
@@ -16,7 +17,6 @@ import 'core/notifications/ignition_listener.dart';
 import 'core/auth/auth_service.dart';
 import 'core/auth/fga_permissions.dart';
 
-import 'fitflow/core/router/app_router.dart' as fitflow_router;
 import 'fitflow/core/theme/app_theme.dart' as fitflow_theme;
 import 'fitflow/core/pwa/pwa_utils.dart';
 import 'fitflow/core/config/runtime_ct_config.dart';
@@ -247,7 +247,7 @@ class _FlowOSAppState extends ConsumerState<FlowOSApp> {
 
     // === APP PRINCIPAL ===
     final router = config.flavor == Flavor.fitflow
-        ? ref.watch(fitflow_router.routerProvider)
+        ? ref.watch(RouteRegistry.fitflowRouterProvider!)
         : ref.watch(routerProvider);
 
     // ImobGrowth white-label: tema claro/escuro e cor secundária vêm do cliente.

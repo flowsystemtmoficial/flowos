@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/router/router.dart' as core_router;
-import '../router/app_router.dart';
+import '../router/fitflow_navigator_key.dart';
 import 'android_ota_service.dart';
 
 /// Diálogo OTA Android (APK sideload white-label).

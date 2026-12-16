@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'core/router/route_bundle_triforce.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
@@ -20,7 +21,6 @@ void main() {
     body: () async {
       await initializeDateFormatting('pt_BR', null);
       await AppConfig.initEnv(Flavor.alinhamento);
-
       const alinhamentoConfig = AppConfig(
         flavor: Flavor.alinhamento,
         appName: 'Triforce',
@@ -44,6 +44,8 @@ void main() {
       } catch (e) {
         debugPrint('Lembretes de água indisponíveis: $e');
       }
+
+      registerTriforceRoutes();
 
       runApp(UncontrolledProviderScope(container: container, child: const FlowOSApp()));
     },

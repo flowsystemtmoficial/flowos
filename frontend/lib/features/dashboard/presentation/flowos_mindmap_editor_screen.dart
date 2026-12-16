@@ -1790,12 +1790,41 @@ class _FlowOSMindMapEditorScreenState
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1F2833),
+        builder: (ctx, setDialogState) => Theme(
+          data: _nodeDialogTheme(ctx),
+          child: AlertDialog(
+          backgroundColor: const Color(0xFF151B26),
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          constraints: const BoxConstraints(maxWidth: 560),
+          titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 6),
+          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 8, 20, 18),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: selectedColor.withValues(alpha: 0.35)),
           ),
-          title: const Text('Editar nó', style: TextStyle(color: Colors.white)),
+          title: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: selectedColor.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: selectedColor.withValues(alpha: 0.6)),
+                ),
+                child: Icon(Icons.edit_note_rounded, color: selectedColor, size: 20),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Editar nó',
+                  style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1813,12 +1842,21 @@ class _FlowOSMindMapEditorScreenState
                               ? FontWeight.w900
                               : FontWeight.normal,
                         ),
+                        minLines: 1,
+                        maxLines: 3,
                         decoration: InputDecoration(
-                          labelText: 'Texto',
+                          labelText: 'Texto do nó',
                           suffixIcon: DictationButton(controller: ctrl),
-                          labelStyle: TextStyle(color: Colors.white54),
-                          enabledBorder: UnderlineInputBorder(
-                            borderSide: BorderSide(color: Colors.white24),
+                          labelStyle: const TextStyle(color: Colors.white54),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.06),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Color(0xFF8B5CF6), width: 1.5),
                           ),
                         ),
                         onSubmitted: (_) => Navigator.pop(ctx, true),
@@ -1929,17 +1967,9 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ),
                 ],
-                const SizedBox(height: 12),
+                _dlgHeader('Aparência', Icons.palette_outlined),
                 Row(
                   children: [
-                    const Text(
-                      'Tamanho',
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                     IconButton(
                       tooltip: 'Diminuir',
                       icon: const Icon(
@@ -1996,38 +2026,36 @@ class _FlowOSMindMapEditorScreenState
                 ),
                 const SizedBox(height: 8),
                 Wrap(
-                  spacing: 10,
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
                   children: _kPalette.map((c) {
                     final isSelected = c.toARGB32() == selectedColor.toARGB32();
                     return GestureDetector(
                       onTap: () => setDialogState(() => selectedColor = c),
-                      child: Container(
-                        width: 28,
-                        height: 28,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
                           color: c,
                           shape: BoxShape.circle,
-                          border: isSelected
-                              ? Border.all(color: Colors.white, width: 2)
+                          border: Border.all(
+                            color: isSelected ? Colors.white : Colors.transparent,
+                            width: 2.5,
+                          ),
+                          boxShadow: isSelected
+                              ? [BoxShadow(color: c.withValues(alpha: 0.6), blurRadius: 10)]
                               : null,
                         ),
+                        child: isSelected
+                            ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
+                            : null,
                       ),
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Ícone lateral',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                _dlgHeader('Ícone lateral', Icons.emoji_symbols_rounded),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -2076,7 +2104,7 @@ class _FlowOSMindMapEditorScreenState
                     }),
                   ],
                 ),
-                const SizedBox(height: 16),
+                _dlgHeader('Imagem', Icons.image_outlined),
                 if (pendingImageUrl != null && pendingImageUrl!.isNotEmpty)
                   Stack(
                     children: [
@@ -2165,19 +2193,7 @@ class _FlowOSMindMapEditorScreenState
                       ),
                     ),
                   ),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Links',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                _dlgHeader('Links', Icons.link_rounded),
                 if (pendingLinks.isNotEmpty || pendingMapLinks.isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -2263,19 +2279,7 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'PDFs vinculados',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                _dlgHeader('PDFs vinculados', Icons.picture_as_pdf_outlined),
                 ...pendingPdfs.asMap().entries.map((entry) {
                   final pdf = entry.value;
                   return Container(
@@ -2378,19 +2382,7 @@ class _FlowOSMindMapEditorScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Bullets',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                _dlgHeader('Bullets', Icons.format_list_bulleted_rounded),
                 ...bulletCtrls.asMap().entries.map((entry) {
                   final index = entry.key;
                   final controller = entry.value;
@@ -2473,6 +2465,7 @@ class _FlowOSMindMapEditorScreenState
               child: const Text('Salvar'),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -4795,4 +4788,51 @@ class _SketchDotGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+
+/// Cabeçalho de seção dos diálogos do editor (ícone, título em caixa alta e filete).
+Widget _dlgHeader(String title, IconData icon) => Padding(
+  padding: const EdgeInsets.only(top: 22, bottom: 10),
+  child: Row(
+    children: [
+      Icon(icon, size: 15, color: const Color(0xFFA78BFA)),
+      const SizedBox(width: 8),
+      Text(
+        title.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.white60,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
+      ),
+      const SizedBox(width: 10),
+      const Expanded(child: Divider(color: Colors.white12, height: 1)),
+    ],
+  ),
+);
+
+/// Tema do diálogo "Editar nó": botões arredondados e consistentes.
+ThemeData _nodeDialogTheme(BuildContext context) {
+  final base = Theme.of(context);
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  return base.copyWith(
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white70,
+        side: const BorderSide(color: Colors.white24),
+        shape: shape,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: shape,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: shape)),
+  );
 }

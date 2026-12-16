@@ -48,7 +48,7 @@ jobs:
           - flavor: triforce
             entrypoint: lib/main_alinhamento.dart
             title: Triforce
-            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
           - flavor: tracker
             entrypoint: lib/main_tracker.dart
@@ -73,22 +73,22 @@ jobs:
           - flavor: autoflow
             entrypoint: lib/main_autoflow.dart
             title: AutoFlow
-            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
           - flavor: admin
             entrypoint: lib/main_admin.dart
             title: FGA OS Admin
-            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
           - flavor: corretorlink
             entrypoint: lib/main_corretorlink.dart
             title: CorretorLink
-            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
           - flavor: imobgrowth
             entrypoint: lib/main_imobgrowth.dart
             title: ImobGrowth
-            logo: assets/logos/FGA OS/Logo_slogan(branco).png
+            logo: assets/logos/FGA OS/triforce-pwa-icon.png
             filter_assets: true
     steps:
       - uses: actions/checkout@v4
@@ -140,13 +140,6 @@ jobs:
           const manifestPath = path.join(web, 'manifest.json');
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
           fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, name: process.env.TITLE, short_name: process.env.TITLE }, null, 2) + '\n');
-          const logoSrc = path.resolve('frontend', process.env.LOGO);
-          if (fs.existsSync(logoSrc)) {
-            fs.mkdirSync(path.join(web, 'icons'), { recursive: true });
-            for (const dest of ['favicon.png', ...['192', '512', 'maskable-192', 'maskable-512'].map(s => `icons/Icon-${s}.png`)]) {
-              fs.copyFileSync(logoSrc, path.join(web, dest));
-            }
-          }
           NODE
 
       - name: Filter flavor assets

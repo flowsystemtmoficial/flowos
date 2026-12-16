@@ -107,12 +107,6 @@ function buildFightFlowIcons(origin) {
   return [
     { src: `${base}/icons/Icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: `${base}/icons/Icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-    {
-      src: `${base}/icons/Icon-maskable-512.png`,
-      sizes: '512x512',
-      type: 'image/png',
-      purpose: 'maskable',
-    },
   ];
 }
 
@@ -176,6 +170,56 @@ function buildCtManifest(origin, org) {
   };
 }
 
+const ECOSYSTEM_PWA = {
+  alinhamento: { name: 'Triforce', description: 'Triforce — planejamento e gestão do seu negócio.' },
+  guardian_tracker: { name: 'Sentinela GPS', description: 'Sentinela GPS — rastreamento veicular.' },
+  barber_flow: { name: 'Agenda OS', description: 'Agenda OS — agenda e gestão para barbearias.' },
+  grill_flow: { name: 'GrillFlow', description: 'GrillFlow — gestão e PDV para restaurantes.' },
+  fit_flow: { name: 'FitFlow', description: 'FitFlow — gestão de academias e artes marciais.' },
+  auto_flow: { name: 'AutoFlow', description: 'AutoFlow — gestão para revenda de veículos.' },
+  flowos_admin: { name: 'FGA OS Admin', description: 'FGA OS — painel administrativo.' },
+  financeiro: { name: 'Financeiro', description: 'Financeiro — controle financeiro.' },
+  cerebro: { name: 'Segundo Cérebro', description: 'Segundo Cérebro — organização de conhecimento.' },
+  imobgrowth: { name: 'ImobGrowth', description: 'ImobGrowth — crescimento para imobiliárias.' },
+  corretorlink: { name: 'CorretorLink', description: 'CorretorLink — seu link de corretor.' },
+};
+
+/** Ícones genéricos de reserva (FGA) quando o ecossistema ainda não tem logo na Marca. */
+function buildGenericIcons(origin) {
+  const base = origin.replace(/\/$/, '');
+  return [
+    { src: `${base}/icons/Icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: `${base}/icons/Icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+  ];
+}
+
+/**
+ * Manifest do PWA de um ecossistema FlowOS, com a logo definida em Marca
+ * (`ecosystem_configs.logo_url`). `row` pode ser null (usa os ícones genéricos do build).
+ */
+function buildEcosystemManifest(origin, ecosystem, row) {
+  const meta = ECOSYSTEM_PWA[ecosystem] || { name: 'FlowOS', description: 'FlowOS' };
+  const base = origin.replace(/\/$/, '');
+  const color = row?.primary_color ? `#${String(row.primary_color).replace('#', '')}` : '#0B0C10';
+  const logo = resolvePublicAssetUrl(origin, row?.logo_url || '');
+  const hasLogo = !!logo && !isSvgUrl(logo);
+  return {
+    name: meta.name,
+    short_name: truncateShortName(meta.name),
+    description: meta.description,
+    id: '/',
+    theme_color: color,
+    background_color: '#0B0C10',
+    display: 'standalone',
+    orientation: 'portrait',
+    scope: '/',
+    start_url: '/',
+    prefer_related_applications: false,
+    icons: hasLogo ? buildCtIcons(origin, row.logo_url) : buildGenericIcons(origin),
+    apple_touch_icon: hasLogo ? logo : `${base}/icons/Icon-192.png`,
+  };
+}
+
 function resolveManifestHost(req) {
   const queryHost = typeof req.query?.host === 'string' ? req.query.host.trim() : '';
   if (queryHost) return queryHost;
@@ -236,6 +280,7 @@ export {
   resolveManifestHost,
   buildFightFlowManifest,
   buildCtManifest,
+  buildEcosystemManifest,
   resolveRequestOrigin,
   resolvePublicAssetUrl,
   resolveCtIconTarget,

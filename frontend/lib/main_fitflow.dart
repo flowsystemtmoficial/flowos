@@ -18,6 +18,8 @@ import 'fitflow/core/services/error_reporter.dart';
 import 'fitflow/core/config/client_config.dart';
 import 'fitflow/core/config/white_label_session_guard.dart';
 import 'fitflow/core/config/runtime_ct_config.dart';
+import 'core/router/route_registry.dart';
+import 'fitflow/core/router/app_router.dart' as fitflow_router;
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'app.dart';
@@ -70,7 +72,6 @@ void main() {
       }
 
       await AppConfig.initEnv(Flavor.fitflow);
-
       if (ClientConfig.isCustomClient || runtimeCt != null) {
         unawaited(
           FitflowClientTracker.instance.sendHeartbeat(
@@ -99,6 +100,8 @@ void main() {
         primaryColor: runtimeCt?.primaryColor ?? ClientConfig.primaryColor,
         isWhiteLabel: isWhiteLabel,
       );
+
+      RouteRegistry.fitflowRouterProvider = fitflow_router.routerProvider;
 
       runApp(
         ProviderScope(

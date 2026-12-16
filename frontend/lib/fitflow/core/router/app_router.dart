@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'fitflow_navigator_key.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -198,8 +199,6 @@ class _RouterNotifier extends ChangeNotifier {
     return null;
   }
 }
-
-final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Provider do [GoRouter] que observa o estado de autenticação.
 final routerProvider = Provider<GoRouter>((ref) {

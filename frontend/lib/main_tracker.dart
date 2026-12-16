@@ -6,6 +6,7 @@ import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platf
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
+import 'core/router/route_bundle_core.dart';
 import 'core/config/app_config.dart';
 import 'core/utils/http_overrides.dart';
 import 'core/services/app_error_reporter.dart';
@@ -46,13 +47,14 @@ void main() {
       }
 
       await AppConfig.initEnv(Flavor.tracker);
-
       const trackerConfig = AppConfig(
         flavor: Flavor.tracker,
         appName: 'SentinelaGPS',
         initialRoute: '/guardian-center',
         primaryColor: Color(0xFF00E5FF),
       );
+
+      registerAllCoreRoutes();
 
       runApp(
         ProviderScope(
