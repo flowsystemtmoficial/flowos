@@ -244,7 +244,7 @@ List<RouteBase> _buildInfraRoutes(InfraWorkspaceConfig cfg) {
             GoRoute(
               path: '$base/modulos',
               name: name('modulos'),
-              builder: (context, state) => BusinessScreen(initialTab: 1, moduleProduct: cfg.key),
+              builder: (context, state) => host(BusinessScreen(initialTab: 1, moduleProduct: cfg.key)),
             ),
           ],
         InfraScreen.precificacao => [

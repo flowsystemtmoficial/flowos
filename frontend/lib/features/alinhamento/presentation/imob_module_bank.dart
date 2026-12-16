@@ -53,6 +53,9 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
 
   List<BizModule> get _mods => [for (final m in widget.data.modules) if (m.product == widget.product) m];
 
+  /// Infra dona deste banco (pela chave do produto; cai no escopo do host se não houver).
+  InfraWorkspaceConfig get _cfg => InfraWorkspaceConfig.byKey(widget.product) ?? InfraWorkspaceScope.of(context);
+
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -65,7 +68,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
     final infraCtx = watchImobInfraContext(ref);
     final market = watchImobGrowthMarket(ref);
     final focus = market == null ? null : imobFocusNiche(market);
-    final cfg = InfraWorkspaceScope.of(context);
+    final cfg = _cfg;
     final mods = _mods;
     showImobPrompt(
       context,
@@ -132,6 +135,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Hero(
+          infraLabel: _cfg.label,
           modulos: mods.length,
           entregaveis: entregaveis,
           ferramentas: ferramentas,
@@ -218,7 +222,7 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
                       child: _Reveal(
                         key: ValueKey('${filtered[i].id}-${_layer ?? 'all'}'),
                         index: i,
-                        child: _ModuleTile(module: filtered[i]),
+                        child: _ModuleTile(module: filtered[i], infraLabel: _cfg.label),
                       ),
                     ),
                 ],
@@ -233,10 +237,11 @@ class _ImobModuleBankState extends ConsumerState<ImobModuleBank> {
 // ───────────────────────── Hero ─────────────────────────
 
 class _Hero extends StatefulWidget {
+  final String infraLabel;
   final int modulos, entregaveis, ferramentas;
   final double custo;
   final VoidCallback onNovo;
-  const _Hero({required this.modulos, required this.entregaveis, required this.ferramentas, required this.custo, required this.onNovo});
+  const _Hero({required this.infraLabel, required this.modulos, required this.entregaveis, required this.ferramentas, required this.custo, required this.onNovo});
 
   @override
   State<_Hero> createState() => _HeroState();
@@ -296,11 +301,11 @@ class _HeroState extends State<_Hero> with SingleTickerProviderStateMixin {
                         children: [
                           const Icon(Icons.apartment_rounded, size: 15, color: Color(0xFFC4B5FD)),
                           const SizedBox(width: 6),
-                          Text('IMOBGROWTH', style: alnText(11, weight: FontWeight.w900, color: const Color(0xFFC4B5FD)).copyWith(letterSpacing: 1.6)),
+                          Text(widget.infraLabel.toUpperCase(), style: alnText(11, weight: FontWeight.w900, color: const Color(0xFFC4B5FD)).copyWith(letterSpacing: 1.6)),
                         ],
                       ),
                     ),
-                    Text('Todos os módulos pertencem ao ImobGrowth', style: alnText(12, color: kAlnTextSec)),
+                    Text('Todos os módulos pertencem ao ${widget.infraLabel}', style: alnText(12, color: kAlnTextSec)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -312,7 +317,7 @@ class _HeroState extends State<_Hero> with SingleTickerProviderStateMixin {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 620),
                   child: Text(
-                    'Peças reutilizáveis que o ImobGrowth entrega aos corretores e imobiliárias. '
+                    'Peças reutilizáveis que o ${widget.infraLabel} entrega aos clientes. '
                     'Cada módulo mostra o que entrega, o que exige e quanto custa operar.',
                     style: alnText(13.5, color: const Color(0xFFB4B8C5)).copyWith(height: 1.45),
                   ),
@@ -503,7 +508,8 @@ class _Reveal extends StatelessWidget {
 
 class _ModuleTile extends ConsumerStatefulWidget {
   final BizModule module;
-  const _ModuleTile({required this.module});
+  final String infraLabel;
+  const _ModuleTile({required this.module, required this.infraLabel});
 
   @override
   ConsumerState<_ModuleTile> createState() => _ModuleTileState();
@@ -776,7 +782,7 @@ class _ModuleTileState extends ConsumerState<_ModuleTile> {
                           children: [
                             Icon(Icons.apartment_rounded, size: 13, color: kAlnPrimary.withValues(alpha: 0.9)),
                             const SizedBox(width: 5),
-                            Text('ImobGrowth', style: alnText(11, weight: FontWeight.w800, color: const Color(0xFFC4B5FD))),
+                            Text(widget.infraLabel, style: alnText(11, weight: FontWeight.w800, color: const Color(0xFFC4B5FD))),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(

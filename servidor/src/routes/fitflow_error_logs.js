@@ -65,7 +65,9 @@ function asUuidOrNull(value) {
 function jsonbOrNull(value) {
   if (value == null) return null;
   try {
-    return JSON.parse(JSON.stringify(value));
+    // String JSON: o driver pg converte arrays JS em array do Postgres ({...}), o que
+    // quebra colunas jsonb ("invalid input syntax for type json").
+    return JSON.stringify(value);
   } catch {
     return null;
   }
@@ -309,7 +311,7 @@ export const appErrorMutations = {
          $6, $7, $8,
          $9, $10, $11,
          $12, $13, $14, $15,
-         $16, $17, $18, $19, $20
+         $16, $17, $18, $19::jsonb, $20::jsonb
        ) RETURNING id`,
       [
         fingerprint,

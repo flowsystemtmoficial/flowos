@@ -17,7 +17,7 @@ restart_api() {
   if pm2 describe server >/dev/null 2>&1; then
     pm2 restart server --update-env
   else
-    pm2 start src/server.js --name server
+    pm2 start server.config.cjs
   fi
 }
 
